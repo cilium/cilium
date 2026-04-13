@@ -34,12 +34,6 @@ import (
 	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 )
 
-func policyOwnerIdFunc(id string) func() string {
-	return func() string {
-		return id
-	}
-}
-
 type recordingEndpointProxy struct {
 	mu lock.Mutex
 
@@ -112,7 +106,7 @@ func (p *recordingEndpointProxy) UpdateNetworkPolicy(ep proxyendpoint.EndpointUp
 	err := p.syncErrByEndpoint[endpointID]
 	trackUpdates := p.expectedUpdates > 0
 	if err == nil && wg != nil && trackUpdates {
-		p.completions[endpointID] = wg.AddCompletionWithCallback(policyOwnerIdFunc("network-policy-update"), nil)
+		p.completions[endpointID] = wg.AddCompletionWithCallback(blockingCompletionOwner("network-policy-update"), nil)
 	}
 	if trackUpdates {
 		p.updatesSeen++
