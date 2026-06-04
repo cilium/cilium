@@ -128,6 +128,12 @@ The following options have been introduced in this version of Cilium:
 * The ``cni.checkHostPortConflict`` Helm value (``--cni-check-host-port-conflict`` agent flag)
   controls whether Cilium checks whether a Pod HostPort conflicts with an existing
   listener in the host network namespace. Defaults to ``true``.
+* When ``ipam.mode=delegated-plugin`` is combined with ``gatewayAPI.enabled=true``,
+  the cilium-agent now allocates Gateway ingress IPs by executing the configured
+  IPAM plugin binary out of the host CNI bin directory. The new
+  ``--delegated-ipam-cni-bin-path`` agent flag (default ``/host/opt/cni/bin``)
+  controls where the agent looks for the binary, and the Helm chart automatically
+  mounts that path into the agent pod when both options are set.
 
 Changed Options
 ###############
