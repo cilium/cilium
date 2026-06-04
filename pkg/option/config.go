@@ -298,6 +298,9 @@ const (
 	// EnableSharedPolicy enables the shared policy map.
 	EnableSharedPolicy = "enable-shared-policy"
 
+	// DelegatedIPAMCNIBinPath sets the CNI bin directory used for delegated IPAM plugin invocations.
+	DelegatedIPAMCNIBinPath = "delegated-ipam-cni-bin-path"
+
 	// IPMasqAgentConfigPath is the configuration file path
 	IPMasqAgentConfigPath = "ip-masq-agent-config-path"
 
