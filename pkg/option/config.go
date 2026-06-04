@@ -295,6 +295,9 @@ const (
 	// EnableEnvoyConfig enables processing of CiliumClusterwideEnvoyConfig and CiliumEnvoyConfig CRDs
 	EnableEnvoyConfig = "enable-envoy-config"
 
+	// DelegatedIPAMCNIBinPath sets the CNI bin directory used for delegated IPAM plugin invocations.
+	DelegatedIPAMCNIBinPath = "delegated-ipam-cni-bin-path"
+
 	// IPMasqAgentConfigPath is the configuration file path
 	IPMasqAgentConfigPath = "ip-masq-agent-config-path"
 
