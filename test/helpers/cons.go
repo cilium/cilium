@@ -194,6 +194,7 @@ const (
 	failedToUpdateLock                = "Failed to update lock"
 	failedToReleaseLock               = "Failed to release lock:"
 	errorCreatingInitialLeader        = "error initially creating leader election record:"
+	failedToRetrieveLock              = "Error retrieving lease lock"                                           // cf. https://github.com/cilium/cilium/issues/45426 ; client-go v1.35+ renamed "error retrieving resource lock".
 	cantEnableJIT                     = "bpf_jit_enable: no such file or directory"                             // Because we run tests in Kind.
 	delMissingService                 = "Deleting no longer present service"                                    // cf. https://github.com/cilium/cilium/issues/29679
 	podCIDRUnavailable                = " PodCIDR not available"                                                // cf. https://github.com/cilium/cilium/issues/29680
@@ -255,7 +256,8 @@ var badLogMessages = map[string][]string{
 	// error cannot be fixed in Cilium or in the test.
 	logutils.ErrorLogs: {opCantBeFulfilled, initLeaderElection, globalDataSupport,
 		failedToListCRDs, retrieveResLock, failedToRelLockEmptyName, failedToUpdateLock,
-		failedToReleaseLock, errorCreatingInitialLeader, errorCreatingInitialLeaderGEK8s35},
+		failedToReleaseLock, errorCreatingInitialLeader, errorCreatingInitialLeaderGEK8s35,
+		failedToRetrieveLock},
 	logutils.WarningLogs: {cantEnableJIT, delMissingService, podCIDRUnavailable,
 		unableGetNode, objectHasBeenModified, etcdTimeout, endpointRestoreFailed,
 		cantFindIdentityInCache, keyAllocFailedFoundMaster, cantRecreateMasterKey,
