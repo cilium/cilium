@@ -2925,7 +2925,7 @@ func TestDecode_PolicyVerdictNotifyHostEndpoint(t *testing.T) {
 	nodeIP := netip.MustParseAddr("10.211.60.1")
 
 	policyLabel := utils.GetPolicyLabels("", "host-fw", "1234-5678", utils.ResourceTypeCiliumClusterwideNetworkPolicy)
-	expectedPolicy := []*flowpb.Policy{
+	hostFWPolicy := []*flowpb.Policy{
 		{
 			Name: "host-fw",
 			Kind: "CiliumClusterwideNetworkPolicy",
@@ -2947,31 +2947,56 @@ func TestDecode_PolicyVerdictNotifyHostEndpoint(t *testing.T) {
 		audited   bool
 		verdict   int32
 		allowedBy func(*flowpb.Flow) []*flowpb.Policy
+		expected  []*flowpb.Policy
 	}{
 		{
 			name:      "ingress_allowed",
 			key:       ingressKey,
 			allowedBy: (*flowpb.Flow).GetIngressAllowedBy,
+			expected:  hostFWPolicy,
 		},
 		{
 			name:      "egress_allowed",
 			key:       egressKey,
 			allowedBy: (*flowpb.Flow).GetEgressAllowedBy,
+			expected:  hostFWPolicy,
 		},
 		{
 			name:      "ingress_audited",
 			key:       ingressKey,
 			audited:   true,
 			allowedBy: (*flowpb.Flow).GetIngressDeniedBy,
+			expected:  hostFWPolicy,
 		},
 		{
-			name:      "ingress_denied",
+			name:      "egress_audited",
+			key:       egressKey,
+			audited:   true,
+			allowedBy: (*flowpb.Flow).GetEgressDeniedBy,
+			expected:  hostFWPolicy,
+		},
+		{
+			name:      "ingress_deny",
+			key:       ingressKey,
+			verdict:   -int32(flowpb.DropReason_POLICY_DENY),
+			allowedBy: (*flowpb.Flow).GetIngressDeniedBy,
+			expected:  hostFWPolicy,
+		},
+		{
+			name:      "egress_deny",
+			key:       egressKey,
+			verdict:   -int32(flowpb.DropReason_POLICY_DENY),
+			allowedBy: (*flowpb.Flow).GetEgressDeniedBy,
+			expected:  hostFWPolicy,
+		},
+		{
+			name:      "ingress_default_denied",
 			key:       ingressKey,
 			verdict:   -int32(flowpb.DropReason_POLICY_DENIED),
 			allowedBy: (*flowpb.Flow).GetIngressDeniedBy,
 		},
 		{
-			name:      "egress_denied",
+			name:      "egress_default_denied",
 			key:       egressKey,
 			verdict:   -int32(flowpb.DropReason_POLICY_DENIED),
 			allowedBy: (*flowpb.Flow).GetEgressDeniedBy,
@@ -3035,7 +3060,7 @@ func TestDecode_PolicyVerdictNotifyHostEndpoint(t *testing.T) {
 
 			require.Zero(t, f.GetSource().GetID())
 			require.Zero(t, f.GetDestination().GetID())
-			testutils.AssertProtoEqual(t, expectedPolicy, tc.allowedBy(f))
+			testutils.AssertProtoEqual(t, tc.expected, tc.allowedBy(f))
 		})
 	}
 }
