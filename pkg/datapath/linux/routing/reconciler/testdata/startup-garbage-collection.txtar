@@ -55,6 +55,3 @@ status:
         subnet:
           id: subnet-1
           cidr: 192.0.2.0/24
-        vpc:
-          id: vpc-1
-          primary-cidr: 192.0.2.0/24
