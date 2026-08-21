@@ -98,14 +98,16 @@ const (
 	DeviceManagerTypeDummy
 	DeviceManagerTypeSRIOV
 	DeviceManagerTypeRXQueue
+	DeviceManagerTypeEswitchSRIOV
 	DeviceManagerTypeUnknown
 )
 
 const (
-	deviceManagerTypeMockStr = "mock"
-	dummyDeviceManagerStr    = "dummy"
-	sriovDeviceManagerStr    = "sr-iov"
-	rxQueueDeviceManagerStr  = "rxQueue"
+	deviceManagerTypeMockStr     = "mock"
+	dummyDeviceManagerStr        = "dummy"
+	sriovDeviceManagerStr        = "sr-iov"
+	rxQueueDeviceManagerStr      = "rxQueue"
+	eswitchSriovDeviceManagerStr = "eswitch-sr-iov"
 )
 
 func (d DeviceManagerType) String() string {
@@ -121,6 +123,9 @@ func (d DeviceManagerType) String() string {
 
 	case DeviceManagerTypeRXQueue:
 		return rxQueueDeviceManagerStr
+
+	case DeviceManagerTypeEswitchSRIOV:
+		return eswitchSriovDeviceManagerStr
 	}
 
 	return ""
@@ -139,6 +144,9 @@ func (d DeviceManagerType) MarshalText() (text []byte, err error) {
 
 	case DeviceManagerTypeRXQueue:
 		return []byte(rxQueueDeviceManagerStr), nil
+
+	case DeviceManagerTypeEswitchSRIOV:
+		return []byte(eswitchSriovDeviceManagerStr), nil
 	}
 
 	return nil, errUnknownDeviceManagerType
@@ -154,6 +162,8 @@ func (d *DeviceManagerType) UnmarshalText(text []byte) error {
 		*d = DeviceManagerTypeSRIOV
 	case strings.ToLower(rxQueueDeviceManagerStr):
 		*d = DeviceManagerTypeRXQueue
+	case strings.ToLower(eswitchSriovDeviceManagerStr):
+		*d = DeviceManagerTypeEswitchSRIOV
 	default:
 		return errUnknownDeviceManagerType
 	}
