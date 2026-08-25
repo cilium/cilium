@@ -6,6 +6,7 @@ package gateway_api
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -112,16 +113,26 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return controllerruntime.Fail(fmt.Errorf("failed to load translation inputs: %w", err))
 	}
 
-	if err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
-		HTTPRoutes:      inputs.HTTPRoutes,
-		TLSRoutes:       inputs.TLSRoutes,
-		GRPCRoutes:      inputs.GRPCRoutes,
-		TCPRoutes:       inputs.TCPRoutes,
-		UDPRoutes:       inputs.UDPRoutes,
-		ReferenceGrants: inputs.ReferenceGrants,
-	}); err != nil {
+	originalHTTPRoutes := inputs.HTTPRoutes
+	originalGRPCRoutes := inputs.GRPCRoutes
+
+	routeStatusResult, err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
+		Gateway:             gw,
+		ListenerSets:        slices.Concat(inputs.AttachedListenerSets, inputs.DisallowedListenerSets),
+		HTTPRoutes:          inputs.HTTPRoutes,
+		TLSRoutes:           inputs.TLSRoutes,
+		GRPCRoutes:          inputs.GRPCRoutes,
+		TCPRoutes:           inputs.TCPRoutes,
+		UDPRoutes:           inputs.UDPRoutes,
+		ReferenceGrants:     inputs.ReferenceGrants,
+		ExtensionRefFilters: inputs.ExtProcFilters,
+	})
+	if err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to update route status: %w", err))
 	}
+
+	inputs.HTTPRoutes = routeStatusResult.HTTPRoutes
+	inputs.GRPCRoutes = routeStatusResult.GRPCRoutes
 
 	// Attached*Routes() relies on route status parents populated by the status
 	// update helpers above, so it must only be used after route status has been
@@ -146,7 +157,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 
-	listenerStatusResult, err := r.listenerStatusManager.SetListenerStatuses(ctx, gw, ListenerStatusInputs{
+	listenerStatusInputs := ListenerStatusInputs{
 		MergedListeners:        inputs.MergedListeners,
 		NamespaceLabels:        inputs.NamespaceLabels,
 		AttachedListenerSets:   inputs.AttachedListenerSets,
@@ -157,15 +168,15 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		TCPRoutes:              inputs.TCPRoutes,
 		UDPRoutes:              inputs.UDPRoutes,
 		ReferenceGrants:        inputs.ReferenceGrants,
-	})
-	if err != nil {
-		setGatewayAccepted(gw, false, "Unable to set listener status", gatewayv1.GatewayReasonNoResources)
-		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to set listener status", gatewayv1.GatewayReasonListenersNotValid)
-		return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("failed to set listener status: %w", err), original, gw)
 	}
+	listenerStatusResult := r.listenerStatusManager.prepareListenerStatuses(ctx, gw, listenerStatusInputs)
 
 	switch listenerStatusResult.GatewayStatus {
 	case ListenersStatusNoneValid:
+		if err := r.routeStatusManager.persistExtProcRouteStatuses(ctx, scopedLog, originalHTTPRoutes, inputs.HTTPRoutes, originalGRPCRoutes, inputs.GRPCRoutes); err != nil {
+			return controllerruntime.Fail(fmt.Errorf("failed to update Route status: %w", err))
+		}
+		r.listenerStatusManager.setGatewayAttachedRoutes(gw, listenerStatusInputs)
 		setGatewayAccepted(gw, false, "No Accepted Listeners", gatewayv1.GatewayReasonListenersNotValid)
 		setGatewayProgrammed(gw, metav1.ConditionFalse, "No Accepted Listeners", gatewayv1.GatewayReasonListenersNotValid)
 		if err := r.ensureOwnedEnvoyConfigDeleted(ctx, gw); err != nil {
@@ -207,21 +218,34 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	// Step 3: Ingest loaded and validated resources into internal model
 	m := ingestion.GatewayAPI(scopedLog, ingestion.Input{
-		GatewayClass:        *gwc,
-		GatewayClassConfig:  inputs.GatewayClassConfig,
-		Gateway:             *gw,
-		HTTPRoutes:          inputs.AttachedHTTPRoutes(gw),
-		TLSRoutes:           inputs.AttachedTLSRoutes(gw),
-		GRPCRoutes:          inputs.AttachedGRPCRoutes(gw),
-		TCPRoutes:           inputs.AttachedTCPRoutes(gw),
-		UDPRoutes:           inputs.AttachedUDPRoutes(gw),
-		Services:            inputs.Services,
-		ServiceImports:      inputs.ServiceImports,
-		ReferenceGrants:     inputs.ReferenceGrants,
-		BackendTLSPolicyMap: btlspStatusMap,
-		MergedListeners:     listenerStatusResult.MergedAndValidListeners,
-		InferencePools:      inputs.InferencePools,
+		GatewayClass:              *gwc,
+		GatewayClassConfig:        inputs.GatewayClassConfig,
+		Gateway:                   *gw,
+		HTTPRoutes:                inputs.AttachedHTTPRoutes(gw),
+		TLSRoutes:                 inputs.AttachedTLSRoutes(gw),
+		GRPCRoutes:                inputs.AttachedGRPCRoutes(gw),
+		TCPRoutes:                 inputs.AttachedTCPRoutes(gw),
+		UDPRoutes:                 inputs.AttachedUDPRoutes(gw),
+		Services:                  inputs.Services,
+		ServiceImports:            inputs.ServiceImports,
+		ReferenceGrants:           inputs.ReferenceGrants,
+		BackendTLSPolicyMap:       btlspStatusMap,
+		MergedListeners:           listenerStatusResult.MergedAndValidListeners,
+		EnableExtensionRefFilters: r.enableExtensionRefFilters,
+		CiliumEnvoyExtProcFilters: inputs.ExtProcFilters,
+		InferencePools:            inputs.InferencePools,
 	})
+
+	r.overlayExtProcOrderingConflictsInMemory(m, listenerStatusInputs.HTTPRoutes, listenerStatusInputs.GRPCRoutes)
+	if err := r.routeStatusManager.persistExtProcRouteStatuses(ctx, scopedLog, originalHTTPRoutes, inputs.HTTPRoutes, originalGRPCRoutes, inputs.GRPCRoutes); err != nil {
+		scopedLog.ErrorContext(ctx, "Unable to update Route status", logfields.Error, err)
+		return controllerruntime.Fail(err)
+	}
+	if err := r.listenerStatusManager.finalizeListenerStatuses(ctx, gw, listenerStatusInputs, listenerStatusResult); err != nil {
+		setGatewayAccepted(gw, false, "Unable to set listener status", gatewayv1.GatewayReasonNoResources)
+		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to set listener status", gatewayv1.GatewayReasonListenersNotValid)
+		return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("failed to set listener status: %w", err), original, gw)
+	}
 
 	// Step 4: Translate the listeners into Cilium model
 	cec, svc, eps, err := r.translator.Translate(m)

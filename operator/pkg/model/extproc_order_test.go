@@ -12,7 +12,7 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-func TestAnalyzeExtProcOrderKeepsUniqueFiltersOnConflict(t *testing.T) {
+func TestAnalyzeExtProcOrderReportsLosingRuleAndKeepsUniqueFilters(t *testing.T) {
 	old := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	newer := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	analysis := AnalyzeExtProcOrder(&Model{HTTP: []HTTPListener{{Routes: []HTTPRoute{
@@ -21,9 +21,14 @@ func TestAnalyzeExtProcOrderKeepsUniqueFiltersOnConflict(t *testing.T) {
 			extProcOrderFilter("beta", "old", old, 0, "old", 1),
 		}},
 		{ExtensionRefFilters: []ExtensionRefFilter{
-			extProcOrderFilter("beta", "new", newer, 0, "new", 0),
-			extProcOrderFilter("alpha", "new", newer, 0, "new", 1),
-			extProcOrderFilter("only-losing", "new", newer, 0, "new", 2),
+			extProcOrderFilter("beta", "new", newer, 1, "new", 2),
+			extProcOrderFilter("alpha", "new", newer, 1, "new", 2),
+			extProcOrderFilter("only-losing", "new", newer, 1, "new", 2),
+		}},
+		{ExtensionRefFilters: []ExtensionRefFilter{
+			extProcOrderFilter("beta", "new", newer, 1, "new", 3),
+			extProcOrderFilter("alpha", "new", newer, 1, "new", 3),
+			extProcOrderFilter("only-losing", "new", newer, 1, "new", 3),
 		}},
 	}}}})
 
@@ -32,6 +37,8 @@ func TestAnalyzeExtProcOrderKeepsUniqueFiltersOnConflict(t *testing.T) {
 		analysis.Filters[1].Name,
 		analysis.Filters[2].Name,
 	})
+
+	require.Equal(t, []HTTPRouteRule{{Source: FullyQualifiedResource{Name: "new", Namespace: "default", Kind: "HTTPRoute", UID: "new"}, RuleIndex: 1}}, analysis.ConflictedRules)
 }
 
 func TestAnalyzeExtProcOrderKeepsRepeatedMatchesTogether(t *testing.T) {
@@ -48,6 +55,7 @@ func TestAnalyzeExtProcOrderKeepsRepeatedMatchesTogether(t *testing.T) {
 	}}}})
 
 	require.Equal(t, []string{"default/alpha", "default/beta"}, []string{analysis.Filters[0].Name, analysis.Filters[1].Name})
+	require.Empty(t, analysis.ConflictedRules)
 }
 
 func TestAnalyzeExtProcOrderPrecedenceAndFallback(t *testing.T) {
@@ -155,6 +163,7 @@ func TestAnalyzeExtProcOrderEqualTimestampTies(t *testing.T) {
 				names = append(names, filter.Name)
 			}
 			require.Equal(t, expected, names)
+			require.Empty(t, analysis.ConflictedRules)
 		})
 	}
 }
@@ -245,10 +254,10 @@ func TestAnalyzeExtProcOrderComparisonTails(t *testing.T) {
 				sequence(tc.first, "default/beta", "default/alpha"),
 				sequence(tc.second, "default/alpha", "default/beta"),
 			}
-			winner := tc.second
+			winner, loser := tc.second, tc.first
 			names := []string{"default/alpha", "default/beta"}
 			if tc.firstWins {
-				winner = tc.first
+				winner, loser = tc.first, tc.second
 				names = []string{"default/beta", "default/alpha"}
 			}
 			if tc.first.SourceRouteRule == nil && tc.second.SourceRouteRule == nil {
@@ -263,6 +272,11 @@ func TestAnalyzeExtProcOrderComparisonTails(t *testing.T) {
 			require.Equal(t, names, actualNames)
 			require.Equal(t, winner.MessageTimeout, analysis.Filters[0].MessageTimeout)
 			require.Equal(t, winner.MessageTimeout, analysis.Filters[1].MessageTimeout)
+			if loser.SourceRouteRule == nil {
+				require.Empty(t, analysis.ConflictedRules)
+			} else {
+				require.Equal(t, []HTTPRouteRule{*loser.SourceRouteRule}, analysis.ConflictedRules)
+			}
 		})
 	}
 }

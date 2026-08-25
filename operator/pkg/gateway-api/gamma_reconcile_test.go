@@ -16,9 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/testing/protocmp"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -30,6 +32,7 @@ import (
 	"github.com/cilium/cilium/operator/pkg/model/translation"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	k8stestutils "github.com/cilium/cilium/pkg/k8s/testutils"
 )
 
@@ -196,6 +199,125 @@ func Test_gammaReconciler_Reconcile(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGammaExtProcParentStatuses(t *testing.T) {
+	ctx := t.Context()
+	logger := hivetest.Logger(t)
+	gateway := extProcOrderingGateway("gateway")
+	gatewayClass := &gatewayv1.GatewayClass{
+		ObjectMeta: metav1.ObjectMeta{Name: string(gateway.Spec.GatewayClassName)},
+		Spec:       gatewayv1.GatewayClassSpec{ControllerName: gatewayv1.GatewayController(defaultControllerName)},
+	}
+	service := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "frontend", Namespace: "default"},
+		Spec:       corev1.ServiceSpec{ClusterIP: "10.0.0.10", Ports: []corev1.ServicePort{{Port: 80}}},
+	}
+	backend := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "backend", Namespace: "default"},
+		Spec:       corev1.ServiceSpec{ClusterIP: "10.0.0.11", Ports: []corev1.ServicePort{{Port: 8080}}},
+	}
+	processor := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "processor", Namespace: "default"},
+		Spec:       corev1.ServiceSpec{ClusterIP: "10.0.0.12", Ports: []corev1.ServicePort{{Port: 9000}}},
+	}
+	filter := &v2alpha1.CiliumEnvoyExtProcFilter{
+		ObjectMeta: metav1.ObjectMeta{Name: "filter", Namespace: "default"},
+		Spec:       v2alpha1.CiliumEnvoyExtProcFilterSpec{BackendRef: v2alpha1.ExtProcBackendRef{Name: processor.Name, Port: 9000}},
+	}
+	gatewayParent := extProcGatewayParent(gateway.Name, "http", 80)
+	serviceParent := gatewayv1.ParentReference{
+		Group: ptr.To(gatewayv1.Group("")), Kind: ptr.To(gatewayv1.Kind("Service")), Name: gatewayv1.ObjectName(service.Name),
+	}
+	common := gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{gatewayParent, serviceParent}}
+	extensionRef := &gatewayv1.LocalObjectReference{Group: "cilium.io", Kind: "CiliumEnvoyExtProcFilter", Name: gatewayv1.ObjectName(filter.Name)}
+	backendRef := gatewayv1.BackendRef{BackendObjectReference: gatewayv1.BackendObjectReference{
+		Name: gatewayv1.ObjectName(backend.Name), Port: ptr.To(gatewayv1.PortNumber(8080)),
+	}}
+	httpRoute := &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "http-route", Namespace: "default"},
+		Spec: gatewayv1.HTTPRouteSpec{
+			CommonRouteSpec: common,
+			Hostnames:       []gatewayv1.Hostname{"http.example.com"},
+			Rules: []gatewayv1.HTTPRouteRule{{
+				Filters:     []gatewayv1.HTTPRouteFilter{{Type: gatewayv1.HTTPRouteFilterExtensionRef, ExtensionRef: extensionRef}},
+				BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: backendRef}},
+			}},
+		},
+	}
+	grpcRoute := &gatewayv1.GRPCRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "grpc-route", Namespace: "default"},
+		Spec: gatewayv1.GRPCRouteSpec{
+			CommonRouteSpec: common,
+			Hostnames:       []gatewayv1.Hostname{"grpc.example.com"},
+			Rules: []gatewayv1.GRPCRouteRule{{
+				Filters:     []gatewayv1.GRPCRouteFilter{{Type: gatewayv1.GRPCRouteFilterExtensionRef, ExtensionRef: extensionRef}},
+				BackendRefs: []gatewayv1.GRPCBackendRef{{BackendRef: backendRef}},
+			}},
+		},
+	}
+
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithObjects(gatewayClass, gateway, service, backend, processor, filter, httpRoute, grpcRoute).
+		WithStatusSubresource(httpRoute, grpcRoute).
+		Build()
+	getRoutes := func() (*gatewayv1.HTTPRouteList, *gatewayv1.GRPCRouteList) {
+		t.Helper()
+		httpRoutes := &gatewayv1.HTTPRouteList{}
+		grpcRoutes := &gatewayv1.GRPCRouteList{}
+		require.NoError(t, c.List(ctx, httpRoutes))
+		require.NoError(t, c.List(ctx, grpcRoutes))
+		require.Len(t, httpRoutes.Items, 1)
+		require.Len(t, grpcRoutes.Items, 1)
+		return httpRoutes, grpcRoutes
+	}
+
+	httpRoutes, grpcRoutes := getRoutes()
+	gamma := &gammaReconciler{client: c, logger: logger, controllerName: defaultControllerName}
+	grants := &gatewayv1.ReferenceGrantList{}
+	require.NoError(t, gamma.setHTTPRouteStatuses(logger, ctx, service, httpRoutes, grants))
+	require.NoError(t, gamma.setGRPCRouteStatuses(logger, ctx, service, grpcRoutes, grants))
+
+	httpRoutes, grpcRoutes = getRoutes()
+	manager := NewRouteStatusManager(c, logger, defaultControllerName, helpers.ResourceConfig{IncludeExtProcFilters: true}, nil)
+	result, err := manager.SetRouteStatuses(ctx, logger, RouteStatusInputs{
+		HTTPRoutes:          httpRoutes.Items,
+		GRPCRoutes:          grpcRoutes.Items,
+		ExtensionRefFilters: []v2alpha1.CiliumEnvoyExtProcFilter{*filter},
+	})
+	require.NoError(t, err)
+	require.NoError(t, manager.persistExtProcRouteStatuses(ctx, logger, httpRoutes.Items, result.HTTPRoutes, grpcRoutes.Items, result.GRPCRoutes))
+
+	httpRoutes, grpcRoutes = getRoutes()
+	assertParents := func(t *testing.T, parents []gatewayv1.RouteParentStatus) {
+		t.Helper()
+		require.Len(t, parents, 2)
+		byName := map[gatewayv1.ObjectName]gatewayv1.RouteParentStatus{}
+		for _, parent := range parents {
+			byName[parent.ParentRef.Name] = parent
+		}
+		for _, want := range []struct {
+			ref    gatewayv1.ParentReference
+			status metav1.ConditionStatus
+			reason gatewayv1.RouteConditionReason
+		}{
+			{gatewayParent, metav1.ConditionTrue, gatewayv1.RouteReasonResolvedRefs},
+			{serviceParent, metav1.ConditionFalse, gatewayv1.RouteReasonInvalidKind},
+		} {
+			parent := byName[want.ref.Name]
+			require.Equal(t, want.ref, parent.ParentRef)
+			accepted := meta.FindStatusCondition(parent.Conditions, string(gatewayv1.RouteConditionAccepted))
+			require.NotNil(t, accepted, "parent %q", want.ref.Name)
+			assert.Equal(t, metav1.ConditionTrue, accepted.Status, "parent %q", want.ref.Name)
+			resolved := meta.FindStatusCondition(parent.Conditions, string(gatewayv1.RouteConditionResolvedRefs))
+			require.NotNil(t, resolved, "parent %q", want.ref.Name)
+			assert.Equal(t, want.status, resolved.Status, "parent %q", want.ref.Name)
+			assert.Equal(t, string(want.reason), resolved.Reason, "parent %q", want.ref.Name)
+		}
+	}
+	t.Run("HTTPRoute", func(t *testing.T) { assertParents(t, httpRoutes.Items[0].Status.Parents) })
+	t.Run("GRPCRoute", func(t *testing.T) { assertParents(t, grpcRoutes.Items[0].Status.Parents) })
 }
 
 func Test_gammaReconciler_Reconcile_BackendRequestHeaderModifier(t *testing.T) {

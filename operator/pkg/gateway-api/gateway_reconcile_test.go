@@ -28,6 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
@@ -1113,6 +1114,145 @@ func Test_gatewayReconciler_Reconcile_deletesOwnedCECWithoutListeners(t *testing
 	require.ErrorContains(t, c.Get(t.Context(), client.ObjectKeyFromObject(cec), &ciliumv2.CiliumEnvoyConfig{}), "not found")
 }
 
+func ordinaryRouteForStatusTest(gw client.ObjectKey) *gatewayv1.HTTPRoute {
+	return &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Namespace: gw.Namespace, Name: "ordinary", Generation: 2},
+		Spec: gatewayv1.HTTPRouteSpec{
+			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{Name: gatewayv1.ObjectName(gw.Name)}}},
+			Rules: []gatewayv1.HTTPRouteRule{{BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
+				BackendObjectReference: gatewayv1.BackendObjectReference{Name: "infra-backend-v1", Port: ptr.To[gatewayv1.PortNumber](8080)},
+			}}}}},
+		},
+	}
+}
+
+func Test_gatewayReconciler_Reconcile_publishesRouteStatusOnShadowServiceCollision(t *testing.T) {
+	t.Parallel()
+
+	gw := client.ObjectKey{Namespace: "gateway-conformance-infra", Name: "same-namespace"}
+	ordinary := ordinaryRouteForStatusTest(gw)
+	pool := &gateway_inf_ext.InferencePool{
+		ObjectMeta: metav1.ObjectMeta{Namespace: gw.Namespace, Name: "pool"},
+		Spec: gateway_inf_ext.InferencePoolSpec{
+			EndpointPickerRef: &gateway_inf_ext.EndpointPickerRef{Name: "infra-backend-v1", Port: &gateway_inf_ext.Port{Number: 8080}},
+			TargetPorts:       []gateway_inf_ext.Port{{Number: 8080}},
+		},
+	}
+	inference := ordinary.DeepCopy()
+	inference.Name = "inference"
+	inference.Spec.Rules[0].BackendRefs[0].BackendObjectReference = gatewayv1.BackendObjectReference{
+		Group: ptr.To(gatewayv1.Group(gateway_inf_ext.GroupVersion.Group)), Kind: ptr.To[gatewayv1.Kind]("InferencePool"), Name: gatewayv1.ObjectName(pool.Name),
+	}
+	collision := helpers.DesiredShadowService(pool)
+	collision.OwnerReferences = nil
+
+	logger := hivetest.Logger(t)
+	scheme := testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)
+	cfg := helpers.ResourceConfig{IncludeInferencePools: true}
+	builder := fake.NewClientBuilder().WithScheme(scheme).
+		WithObjects(k8stestutils.ReadObjectsDir(t, "testdata/gateway/base", scheme)...).
+		WithObjects(ordinary, inference, pool, collision).
+		WithStatusSubresource(&gatewayv1.Gateway{}, pool).
+		WithInterceptorFuncs(typeMetaInterceptor(scheme))
+	addStatusAndIndexersToClient(logger, builder, resource.NewGatewayRegistry(cfg))
+	c := builder.Build()
+	r := &gatewayReconciler{
+		client: c, logger: logger, controllerName: defaultControllerName,
+		gatewayAPIInferenceExtensionEnabled: true,
+		inputLoader:                         loading.NewTranslationInputLoader(c, logger, defaultControllerName, cfg),
+		gatewayStatusManager:                NewGatewayStatusManager(c, logger),
+		listenerStatusManager:               NewListenerStatusManager(c, logger, defaultControllerName, cfg),
+		routeStatusManager:                  NewRouteStatusManager(c, logger, defaultControllerName, cfg, nil),
+		backendTLSPolicyStatusManager:       NewBackendTLSPolicyStatusManager(c, defaultControllerName),
+		inferencePoolStatusManager:          NewInferencePoolStatusManager(c, defaultControllerName),
+	}
+	_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: gw})
+	require.ErrorContains(t, err, "refusing to overwrite it")
+
+	var got gatewayv1.HTTPRoute
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(ordinary), &got))
+	require.Len(t, got.Status.Parents, 1, "the unrelated Route must still receive its parent status")
+	parent := got.Status.Parents[0]
+	require.Equal(t, ordinary.Spec.ParentRefs[0], parent.ParentRef)
+	require.Equal(t, gatewayv1.GatewayController(defaultControllerName), parent.ControllerName)
+	accepted := findRouteAcceptedCondition(parent.Conditions)
+	require.NotNil(t, accepted)
+	require.Equal(t, metav1.ConditionTrue, accepted.Status)
+	require.Equal(t, ordinary.Generation, accepted.ObservedGeneration)
+}
+
+func Test_gatewayReconciler_Reconcile_routeStatusOnPolicyWriteError(t *testing.T) {
+	t.Parallel()
+
+	gw := client.ObjectKey{Namespace: "gateway-conformance-infra", Name: "same-namespace"}
+	ordinary := ordinaryRouteForStatusTest(gw)
+	filtered := ordinary.DeepCopy()
+	filtered.Name = "filtered"
+	rule := &filtered.Spec.Rules[0]
+	rule.BackendRefs[0].Name = "infra-backend-v2"
+	filter := &v2alpha1.CiliumEnvoyExtProcFilter{
+		ObjectMeta: metav1.ObjectMeta{Name: "processor", Namespace: gw.Namespace},
+		Spec:       v2alpha1.CiliumEnvoyExtProcFilterSpec{BackendRef: v2alpha1.ExtProcBackendRef{Name: "infra-backend-v1", Port: 8080}},
+	}
+	ref := gatewayv1.HTTPRouteFilter{Type: gatewayv1.HTTPRouteFilterExtensionRef, ExtensionRef: &gatewayv1.LocalObjectReference{
+		Group: "cilium.io", Kind: "CiliumEnvoyExtProcFilter", Name: gatewayv1.ObjectName(filter.Name),
+	}}
+	// The duplicate is rejected during ingestion, not by the initial reference checks.
+	rule.Filters = []gatewayv1.HTTPRouteFilter{ref, ref}
+	policy := &gatewayv1.BackendTLSPolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "backend-tls", Namespace: gw.Namespace},
+		Spec: gatewayv1.BackendTLSPolicySpec{
+			TargetRefs: []gatewayv1.LocalPolicyTargetReferenceWithSectionName{{LocalPolicyTargetReference: gatewayv1.LocalPolicyTargetReference{Kind: "Service", Name: rule.BackendRefs[0].Name}}},
+			Validation: gatewayv1.BackendTLSPolicyValidation{Hostname: "backend.example.com", WellKnownCACertificates: ptr.To[gatewayv1.WellKnownCACertificatesType]("System")},
+		},
+	}
+
+	scheme := testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)
+	calls := typeMetaInterceptor(scheme)
+	policyErr := errors.New("policy status write failed")
+	var filteredWrites int
+	calls.SubResourceUpdate = func(ctx context.Context, c client.Client, subresource string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+		if subresource == "status" {
+			switch obj.(type) {
+			case *gatewayv1.BackendTLSPolicy:
+				return policyErr
+			case *gatewayv1.HTTPRoute:
+				if obj.GetName() == filtered.Name {
+					filteredWrites++
+				}
+			}
+		}
+		return c.SubResource(subresource).Update(ctx, obj, opts...)
+	}
+	logger := hivetest.Logger(t)
+	cfg := helpers.ResourceConfig{IncludeExtProcFilters: true}
+	builder := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(calls).
+		WithObjects(k8stestutils.ReadObjectsDir(t, "testdata/gateway/base", scheme)...).
+		WithObjects(ordinary, filtered, filter, policy)
+	addStatusAndIndexersToClient(logger, builder, resource.NewGatewayRegistry(cfg))
+	c := builder.Build()
+	r := &gatewayReconciler{
+		client: c, logger: logger, controllerName: defaultControllerName, enableExtensionRefFilters: true,
+		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, cfg),
+		routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, cfg, nil),
+		backendTLSPolicyStatusManager: NewBackendTLSPolicyStatusManager(c, defaultControllerName),
+	}
+	_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: gw})
+	require.ErrorIs(t, err, policyErr)
+	require.Zero(t, filteredWrites, "the filtered Route must not publish provisional status")
+
+	var got gatewayv1.HTTPRoute
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(ordinary), &got))
+	require.Len(t, got.Status.Parents, 1, "the ordinary Route must publish status independently of the policy")
+	parent := got.Status.Parents[0]
+	require.Equal(t, ordinary.Spec.ParentRefs[0], parent.ParentRef)
+	require.Equal(t, gatewayv1.GatewayController(defaultControllerName), parent.ControllerName)
+	accepted := findRouteAcceptedCondition(parent.Conditions)
+	require.NotNil(t, accepted)
+	require.Equal(t, metav1.ConditionTrue, accepted.Status)
+	require.Equal(t, ordinary.Generation, accepted.ObservedGeneration)
+}
+
 func Test_gatewayReconciler_Reconcile_failsOnGatewayClassGetError(t *testing.T) {
 	t.Parallel()
 
@@ -1384,19 +1524,7 @@ func Test_gatewayReconciler_setListenerStatus(t *testing.T) {
 				TCPUDPUnsupportedReason: hostNetworkTCPUDPRouteUnsupportedReason,
 			}
 			r.listenerStatusManager = NewListenerStatusManager(r.client, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), defaultControllerName, resourceConfig)
-			gotStatus, err := r.listenerStatusManager.setGatewayListenerStatus(
-				t.Context(),
-				gw,
-				nil,
-				nil,
-				nil,
-				nil,
-				nil,
-				nil,
-				nil,
-				helpers.NewNamespaceLabelIndex(nil),
-			)
-			require.NoError(t, err)
+			gotStatus := r.listenerStatusManager.setGatewayListenerStatus(t.Context(), gw, nil, nil)
 			require.Equal(t, tt.wantStatus, gotStatus)
 
 			for name, wantCond := range tt.wantListeners {
@@ -1658,19 +1786,7 @@ func Test_setListenerStatus_FrontendTLSConfigMapReferenceGrant(t *testing.T) {
 				},
 			}
 
-			gotStatus, err := manager.setGatewayListenerStatus(
-				t.Context(),
-				gw,
-				nil,
-				nil,
-				nil,
-				nil,
-				nil,
-				nil,
-				grants,
-				helpers.NewNamespaceLabelIndex(nil),
-			)
-			require.NoError(t, err)
+			gotStatus := manager.setGatewayListenerStatus(t.Context(), gw, nil, grants)
 			require.Equal(t, tt.wantStatus, gotStatus)
 
 			listener := findListenerStatus(gw.Status.Listeners, "https")
@@ -1825,7 +1941,8 @@ func TestGatewayReconciler_statuses(t *testing.T) {
 
 		hrList := &gatewayv1.HTTPRouteList{}
 		require.NoError(t, c.List(ctx, hrList))
-		require.NoError(t, r.routeStatusManager.setHTTPRouteStatuses(ctx, r.logger, hrList.Items, nil))
+		_, err := r.routeStatusManager.setHTTPRouteStatuses(ctx, r.logger, RouteStatusInputs{HTTPRoutes: hrList.Items})
+		require.NoError(t, err)
 
 		var updatedValidRoute, updatedInvalidRoute gatewayv1.HTTPRoute
 		require.NoError(t, c.Get(ctx, types.NamespacedName{Name: validRoute.Name, Namespace: validRoute.Namespace}, &updatedValidRoute))
@@ -1893,7 +2010,8 @@ func TestGatewayReconciler_statuses(t *testing.T) {
 
 		hrList := &gatewayv1.GRPCRouteList{}
 		require.NoError(t, c.List(ctx, hrList))
-		require.NoError(t, r.routeStatusManager.setGRPCRouteStatuses(ctx, r.logger, hrList.Items, nil))
+		_, err := r.routeStatusManager.setGRPCRouteStatuses(ctx, r.logger, RouteStatusInputs{GRPCRoutes: hrList.Items})
+		require.NoError(t, err)
 
 		var updatedValidRoute, updatedInvalidRoute gatewayv1.GRPCRoute
 		require.NoError(t, c.Get(ctx, types.NamespacedName{Name: validRoute.Name, Namespace: validRoute.Namespace}, &updatedValidRoute))

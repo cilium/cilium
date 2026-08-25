@@ -80,6 +80,10 @@ func (g *GRPCRouteRule) GetExtensionRefs() []gatewayv1.LocalObjectReference {
 	return refs
 }
 
+func (g *GRPCRouteRule) HasBackendExtProcFilter() bool {
+	return helpers.HasGRPCBackendExtProcFilter(g.Rule.BackendRefs)
+}
+
 func (g *GRPCRouteInput) GetRules() []GenericRule {
 	var rules []GenericRule
 	for _, rule := range g.GRPCRoute.Spec.Rules {

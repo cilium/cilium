@@ -24,3 +24,59 @@ func FindExtProcFilter(filters []v2alpha1.CiliumEnvoyExtProcFilter, namespace, n
 func IsExtProcExtensionRef(ref *gatewayv1.LocalObjectReference) bool {
 	return ref != nil && ref.Group == v2alpha1.CustomResourceDefinitionGroup && ref.Kind == v2alpha1.CEEPFKindDefinition
 }
+
+// HTTPRouteUsesExtProc reports whether an HTTPRoute rule or one of its backends
+// declares a CiliumEnvoyExtProcFilter reference. It does not resolve the reference.
+func HTTPRouteUsesExtProc(route *gatewayv1.HTTPRoute) bool {
+	for _, rule := range route.Spec.Rules {
+		if HasHTTPBackendExtProcFilter(rule.BackendRefs) {
+			return true
+		}
+		for _, filter := range rule.Filters {
+			if IsExtProcExtensionRef(filter.ExtensionRef) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// GRPCRouteUsesExtProc reports whether a GRPCRoute rule or one of its backends
+// declares a CiliumEnvoyExtProcFilter reference. It does not resolve the reference.
+func GRPCRouteUsesExtProc(route *gatewayv1.GRPCRoute) bool {
+	for _, rule := range route.Spec.Rules {
+		if HasGRPCBackendExtProcFilter(rule.BackendRefs) {
+			return true
+		}
+		for _, filter := range rule.Filters {
+			if IsExtProcExtensionRef(filter.ExtensionRef) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// HasHTTPBackendExtProcFilter reports whether any HTTP backend declares an ext_proc filter.
+func HasHTTPBackendExtProcFilter(backends []gatewayv1.HTTPBackendRef) bool {
+	for _, backend := range backends {
+		for _, filter := range backend.Filters {
+			if filter.Type == gatewayv1.HTTPRouteFilterExtensionRef && IsExtProcExtensionRef(filter.ExtensionRef) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// HasGRPCBackendExtProcFilter reports whether any gRPC backend declares an ext_proc filter.
+func HasGRPCBackendExtProcFilter(backends []gatewayv1.GRPCBackendRef) bool {
+	for _, backend := range backends {
+		for _, filter := range backend.Filters {
+			if filter.Type == gatewayv1.GRPCRouteFilterExtensionRef && IsExtProcExtensionRef(filter.ExtensionRef) {
+				return true
+			}
+		}
+	}
+	return false
+}

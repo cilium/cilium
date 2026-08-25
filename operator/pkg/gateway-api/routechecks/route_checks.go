@@ -87,7 +87,6 @@ func CheckExtensionRefs(input Input, parentRef gatewayv1.ParentReference) (bool,
 	}
 
 	continueChecks := true
-
 	for _, rule := range input.GetRules() {
 		ruleWithExtensionRefs, ok := rule.(extensionRefRule)
 		if !ok {

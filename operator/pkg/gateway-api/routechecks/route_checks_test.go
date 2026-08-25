@@ -202,6 +202,30 @@ func TestCheckExtensionRefsResolvesNestedBackendService(t *testing.T) {
 	}
 }
 
+func TestCheckExtensionRefsOnlyChecksReferences(t *testing.T) {
+	parentRef := gatewayv1.ParentReference{Name: "gateway"}
+	ref := extensionRef("ext-proc")
+	filter := extProcFilter("default", "ext-proc", "ext-proc-service", nil)
+	extProc := gatewayv1.HTTPRouteFilter{Type: gatewayv1.HTTPRouteFilterExtensionRef, ExtensionRef: &ref}
+	extAuth := gatewayv1.HTTPRouteFilter{
+		Type:         gatewayv1.HTTPRouteFilterExternalAuth,
+		ExternalAuth: &gatewayv1.HTTPExternalAuthFilter{BackendRef: gatewayv1.BackendObjectReference{Name: "auth-service", Port: ptr.To(gatewayv1.PortNumber(9000))}},
+	}
+	for name, filters := range map[string][]gatewayv1.HTTPRouteFilter{
+		"duplicate reference":         {extProc, extProc},
+		"ext_proc after ExternalAuth": {extAuth, extProc},
+	} {
+		t.Run(name, func(t *testing.T) {
+			input := httpRouteInputWithExtensionRef("default", extProcService("default"), ref, true, []v2alpha1.CiliumEnvoyExtProcFilter{filter}, nil)
+			input.HTTPRoute.Spec.Rules[0].Filters = filters
+			resolved, err := CheckExtensionRefs(input, parentRef)
+			require.NoError(t, err)
+			require.True(t, resolved)
+			require.Empty(t, input.HTTPRoute.Status.Parents)
+		})
+	}
+}
+
 func TestCheckExtensionRefs_GRPCRouteNilGrants(t *testing.T) {
 	parentRef := gatewayv1.ParentReference{Name: "gateway"}
 	input := &GRPCRouteInput{

@@ -31,7 +31,8 @@ import (
 )
 
 const (
-	allHosts = "*"
+	allHosts                       = "*"
+	extProcBackendPlacementMessage = "ext_proc is not supported in backendRefs[].filters; use rules[].filters instead"
 )
 
 type ListenerWithContext struct {
@@ -370,6 +371,7 @@ func extractRoutes(logger *slog.Logger,
 	extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter,
 ) []model.HTTPRoute {
 	var httpRoutes []model.HTTPRoute
+	routeUsesExtProc := helpers.HTTPRouteUsesExtProc(&hr)
 	for ruleIndex, rule := range hr.Spec.Rules {
 		var backendHTTPFilters []*model.BackendHTTPFilter
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
@@ -427,6 +429,10 @@ func extractRoutes(logger *slog.Logger,
 		var requestCORS *model.HTTPCORSFilter
 		var extensionRefFilters []model.ExtensionRefFilter
 		var dr *model.DirectResponse
+		externalAuthSeen := false
+
+		extProcInvalidMessage := ""
+		seenExtProcRefs := map[string]struct{}{}
 
 		for _, f := range rule.Filters {
 			switch f.Type {
@@ -459,6 +465,7 @@ func extractRoutes(logger *slog.Logger,
 				if f.ExternalAuth == nil {
 					continue
 				}
+				externalAuthSeen = true
 
 				beRef := gatewayv1.BackendRef{BackendObjectReference: f.ExternalAuth.BackendRef}
 				if !helpers.IsBackendReferenceAllowed(hr.GetNamespace(), beRef, helpers.GatewayV1GVK("HTTPRoute"), grants) {
@@ -487,6 +494,17 @@ func extractRoutes(logger *slog.Logger,
 				}
 			case gatewayv1.HTTPRouteFilterExtensionRef:
 				if f.ExtensionRef != nil {
+					if helpers.IsExtProcExtensionRef(f.ExtensionRef) {
+						if externalAuthSeen && extProcInvalidMessage == "" {
+							extProcInvalidMessage = fmt.Sprintf("declares ext_proc filter %q after ExternalAuth; all ext_proc filters must be declared before ExternalAuth", f.ExtensionRef.Name)
+						}
+						key := extensionRefKey(f.ExtensionRef)
+						if _, duplicate := seenExtProcRefs[key]; duplicate {
+							extProcInvalidMessage = fmt.Sprintf("references ext_proc filter %q more than once", key)
+						}
+						seenExtProcRefs[key] = struct{}{}
+					}
+
 					extensionRefFilter, ok := resolveExtensionRef(
 						logger,
 						enableExtensionRefFilters,
@@ -521,7 +539,14 @@ func extractRoutes(logger *slog.Logger,
 			}
 		}
 
-		if externalAuthInvalid {
+		if helpers.HasHTTPBackendExtProcFilter(rule.BackendRefs) {
+			extProcInvalidMessage = extProcBackendPlacementMessage
+		}
+		extProcInvalidReason := ""
+		if extProcInvalidMessage != "" {
+			extProcInvalidReason = string(gatewayv1.RouteReasonIncompatibleFilters)
+		}
+		if externalAuthInvalid || extProcInvalidReason != "" {
 			dr = &model.DirectResponse{
 				StatusCode: 500,
 			}
@@ -534,9 +559,17 @@ func extractRoutes(logger *slog.Logger,
 			extensionRefFilters = nil
 		}
 
+		var sourceRoute *model.FullyQualifiedResource
+		if routeUsesExtProc {
+			source := sourceHTTPRouteRule(hr, ruleIndex, 0).Source
+			sourceRoute = &source
+		}
 		if len(rule.Matches) == 0 {
 			httpRoutes = append(httpRoutes, model.HTTPRoute{
+				SourceRoute:            sourceRoute,
 				SourceRule:             sourceHTTPRouteRule(hr, ruleIndex, 0),
+				ExtProcInvalidReason:   extProcInvalidReason,
+				ExtProcInvalidMessage:  extProcInvalidMessage,
 				Hostnames:              hostnames,
 				Backends:               bes,
 				BackendHTTPFilters:     backendHTTPFilters,
@@ -558,7 +591,10 @@ func extractRoutes(logger *slog.Logger,
 		for matchIndex, match := range rule.Matches {
 			pathMatch := toPathMatch(match)
 			httpRoutes = append(httpRoutes, model.HTTPRoute{
+				SourceRoute:            sourceRoute,
 				SourceRule:             sourceHTTPRouteRule(hr, ruleIndex, matchIndex),
+				ExtProcInvalidReason:   extProcInvalidReason,
+				ExtProcInvalidMessage:  extProcInvalidMessage,
 				Hostnames:              hostnames,
 				PathMatch:              pathMatch,
 				HeadersMatch:           toHeaderMatch(match),
@@ -642,7 +678,9 @@ func retainDuplicateRuleSources(routes []model.HTTPRoute) {
 			continue
 		}
 		key := routes[i].GetMatchKey()
-		if len(ruleIndexesByMatch[key]) < 2 {
+		// Keep provenance on synthetic ext_proc-invalid routes so downstream
+		// status handling can identify the whole source rule that was rejected.
+		if len(ruleIndexesByMatch[key]) < 2 && routes[i].ExtProcInvalidReason == "" {
 			routes[i].SourceRule = nil
 		}
 	}
@@ -827,6 +865,7 @@ func toGRPCRoutes(log *slog.Logger,
 
 func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant, btlspMap helpers.BackendTLSPolicyServiceMap, enableExtensionRefFilters bool, extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter) []model.HTTPRoute {
 	var grpcRoutes []model.HTTPRoute
+	routeUsesExtProc := helpers.GRPCRouteUsesExtProc(&grpcr)
 	for ruleIndex, rule := range grpcr.Spec.Rules {
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
@@ -853,6 +892,9 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 		var requestMirrors []*model.HTTPRequestMirror
 		var extensionRefFilters []model.ExtensionRefFilter
 
+		extProcInvalidMessage := ""
+		seenExtProcRefs := map[string]struct{}{}
+
 		for _, f := range rule.Filters {
 			switch f.Type {
 			case gatewayv1.GRPCRouteFilterRequestHeaderModifier:
@@ -878,6 +920,14 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 				}
 			case gatewayv1.GRPCRouteFilterExtensionRef:
 				if f.ExtensionRef != nil {
+					if helpers.IsExtProcExtensionRef(f.ExtensionRef) {
+						key := extensionRefKey(f.ExtensionRef)
+						if _, duplicate := seenExtProcRefs[key]; duplicate {
+							extProcInvalidMessage = fmt.Sprintf("references ext_proc filter %q more than once", key)
+						}
+						seenExtProcRefs[key] = struct{}{}
+					}
+
 					extensionRefFilter, ok := resolveExtensionRef(
 						log,
 						enableExtensionRefFilters,
@@ -906,6 +956,15 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 			}
 		}
 
+		if helpers.HasGRPCBackendExtProcFilter(rule.BackendRefs) {
+			extProcInvalidMessage = extProcBackendPlacementMessage
+		}
+		extProcInvalidReason := ""
+		if extProcInvalidMessage != "" {
+			dr = &model.DirectResponse{StatusCode: 500}
+			extProcInvalidReason = string(gatewayv1.RouteReasonIncompatibleFilters)
+		}
+
 		// Fail-closed: if any filter failed, clear backends and extensionRefFilters
 		// to ensure the route carries no backends or ext_proc filters.
 		if dr != nil && dr.StatusCode == 500 {
@@ -913,8 +972,17 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 			extensionRefFilters = nil
 		}
 
+		var sourceRoute *model.FullyQualifiedResource
+		if routeUsesExtProc {
+			source := sourceGRPCRouteRule(grpcr, ruleIndex, 0).Source
+			sourceRoute = &source
+		}
 		if len(rule.Matches) == 0 {
 			grpcRoutes = append(grpcRoutes, model.HTTPRoute{
+				SourceRoute:            sourceRoute,
+				SourceRule:             sourceGRPCRouteRule(grpcr, ruleIndex, 0),
+				ExtProcInvalidReason:   extProcInvalidReason,
+				ExtProcInvalidMessage:  extProcInvalidMessage,
 				Hostnames:              hostnames,
 				Backends:               bes,
 				DirectResponse:         dr,
@@ -926,9 +994,13 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 			})
 		}
 
-		for _, match := range rule.Matches {
+		for matchIndex, match := range rule.Matches {
 			pathMatch := toGRPCPathMatch(match)
 			grpcRoutes = append(grpcRoutes, model.HTTPRoute{
+				SourceRoute:            sourceRoute,
+				SourceRule:             sourceGRPCRouteRule(grpcr, ruleIndex, matchIndex),
+				ExtProcInvalidReason:   extProcInvalidReason,
+				ExtProcInvalidMessage:  extProcInvalidMessage,
 				Hostnames:              hostnames,
 				PathMatch:              pathMatch,
 				HeadersMatch:           toGRPCHeaderMatch(match),
@@ -943,7 +1015,7 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 			})
 		}
 	}
-
+	retainDuplicateRuleSources(grpcRoutes)
 	return grpcRoutes
 }
 
@@ -1364,6 +1436,10 @@ func crdToExtensionRefFilter(log *slog.Logger, crd *v2alpha1.CiliumEnvoyExtProcF
 		ProcessingMode: toExtProcProcessingMode(crd.Spec.ProcessingMode),
 		MessageTimeout: messageTimeout,
 	}, true
+}
+
+func extensionRefKey(ref *gatewayv1.LocalObjectReference) string {
+	return string(ref.Group) + "/" + string(ref.Kind) + "/" + string(ref.Name)
 }
 
 func toExtProcProcessingMode(pm *v2alpha1.ExtProcProcessingMode) *model.ExtProcProcessingMode {

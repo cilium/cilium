@@ -55,6 +55,7 @@ type gatewayReconciler struct {
 	gatewayAPIInferenceExtensionEnabled bool
 	resourceRegistry                    resource.Registry
 	translationExtensions               []TranslationExtension
+	enableExtensionRefFilters           bool
 }
 
 func newGatewayReconciler(

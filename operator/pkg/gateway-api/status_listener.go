@@ -71,6 +71,7 @@ type ListenerStatusInputs struct {
 type ListenerStatusResult struct {
 	GatewayStatus           ListenersStatus
 	MergedAndValidListeners []ingestion.ListenerWithContext
+	conflictedListeners     listenerConflictsBySource
 }
 
 type ListenersStatus string
@@ -91,15 +92,27 @@ func NewListenerStatusManager(client client.Client, logger *slog.Logger, control
 	}
 }
 
-func (m *ListenerStatusManager) SetListenerStatuses(ctx context.Context, gw *gatewayv1.Gateway, inputs ListenerStatusInputs) (*ListenerStatusResult, error) {
+func (m *ListenerStatusManager) prepareListenerStatuses(ctx context.Context, gw *gatewayv1.Gateway, inputs ListenerStatusInputs) ListenerStatusResult {
 	conflictedListeners := m.conflictsAcrossSources(inputs.MergedListeners)
 	conflictFreeListeners := m.filterOutConflictedListeners(inputs.MergedListeners, conflictedListeners)
 	mergedAndValidListeners, _ := m.filterOutInvalidListeners(ctx, gw, conflictFreeListeners, inputs.ReferenceGrants)
 
-	gatewayStatus, err := m.setGatewayListenerStatus(
+	return ListenerStatusResult{
+		GatewayStatus:           m.setGatewayListenerStatus(ctx, gw, conflictedListeners, inputs.ReferenceGrants),
+		MergedAndValidListeners: mergedAndValidListeners,
+		conflictedListeners:     conflictedListeners,
+	}
+}
+
+// finalizeListenerStatuses counts attachments from the final Route conditions.
+func (m *ListenerStatusManager) finalizeListenerStatuses(ctx context.Context, gw *gatewayv1.Gateway, inputs ListenerStatusInputs, result ListenerStatusResult) error {
+	m.setGatewayAttachedRoutes(gw, inputs)
+	return m.setListenerSetStatuses(
 		ctx,
 		gw,
-		conflictedListeners,
+		inputs.AttachedListenerSets,
+		result.conflictedListeners,
+		inputs.DisallowedListenerSets,
 		inputs.HTTPRoutes,
 		inputs.TLSRoutes,
 		inputs.GRPCRoutes,
@@ -108,33 +121,6 @@ func (m *ListenerStatusManager) SetListenerStatuses(ctx context.Context, gw *gat
 		inputs.ReferenceGrants,
 		inputs.NamespaceLabels,
 	)
-	if err != nil {
-		return nil, err
-	}
-
-	if gatewayStatus != ListenersStatusNoneValid {
-		if err := m.setListenerSetStatuses(
-			ctx,
-			gw,
-			inputs.AttachedListenerSets,
-			conflictedListeners,
-			inputs.DisallowedListenerSets,
-			inputs.HTTPRoutes,
-			inputs.TLSRoutes,
-			inputs.GRPCRoutes,
-			inputs.TCPRoutes,
-			inputs.UDPRoutes,
-			inputs.ReferenceGrants,
-			inputs.NamespaceLabels,
-		); err != nil {
-			return nil, err
-		}
-	}
-
-	return &ListenerStatusResult{
-		GatewayStatus:           gatewayStatus,
-		MergedAndValidListeners: mergedAndValidListeners,
-	}, nil
 }
 
 func (m *ListenerStatusManager) conflictsAcrossSources(listeners []ingestion.ListenerWithContext) listenerConflictsBySource {
@@ -301,14 +287,8 @@ func (m *ListenerStatusManager) setGatewayListenerStatus(
 	ctx context.Context,
 	gw *gatewayv1.Gateway,
 	conflictedListeners listenerConflictsBySource,
-	httpRoutes []gatewayv1.HTTPRoute,
-	tlsRoutes []gatewayv1.TLSRoute,
-	grpcRoutes []gatewayv1.GRPCRoute,
-	tcpRoutes []gatewayv1.TCPRoute,
-	udpRoutes []gatewayv1.UDPRoute,
 	grants []gatewayv1.ReferenceGrant,
-	namespaceLabels helpers.NamespaceLabelIndex,
-) (ListenersStatus, error) {
+) ListenersStatus {
 	conflictedGatewayListeners := conflictedListeners[gatewayFQR(gw)]
 
 	validListeners := 0
@@ -363,16 +343,12 @@ func (m *ListenerStatusManager) setGatewayListenerStatus(
 				listenerAcceptedCondition(gw.GetGeneration(), true, gatewayv1.ListenerReasonAccepted, "Listener Accepted"),
 				listenerProgrammedCondition(gw.GetGeneration(), false, gatewayv1.ListenerReasonPending, "Address not ready yet"))
 		}
-		gwSource := gatewayFQR(gw)
-		attachedRoutes := m.countAttachedRoutes(gw, &l, &gwSource, httpRoutes, tlsRoutes, grpcRoutes, tcpRoutes, udpRoutes, namespaceLabels)
-
 		found := false
 		for i := range gw.Status.Listeners {
 			if l.Name == gw.Status.Listeners[i].Name {
 				found = true
 				gw.Status.Listeners[i].SupportedKinds = supportedKinds
 				gw.Status.Listeners[i].Conditions = conds
-				gw.Status.Listeners[i].AttachedRoutes = attachedRoutes
 				break
 			}
 		}
@@ -381,7 +357,6 @@ func (m *ListenerStatusManager) setGatewayListenerStatus(
 				Name:           l.Name,
 				SupportedKinds: supportedKinds,
 				Conditions:     conds,
-				AttachedRoutes: attachedRoutes,
 			})
 		}
 	}
@@ -399,13 +374,29 @@ func (m *ListenerStatusManager) setGatewayListenerStatus(
 
 	switch {
 	case validListeners == 0:
-		return ListenersStatusNoneValid, nil
+		return ListenersStatusNoneValid
 	case unsupportedProtocolListeners > 0:
-		return ListenersStatusValidWithUnsupportedProtocol, nil
+		return ListenersStatusValidWithUnsupportedProtocol
 	case invalidListeners > 0:
-		return ListenersStatusSomeInvalid, nil
+		return ListenersStatusSomeInvalid
 	default:
-		return ListenersStatusAllValid, nil
+		return ListenersStatusAllValid
+	}
+}
+
+func (m *ListenerStatusManager) setGatewayAttachedRoutes(gw *gatewayv1.Gateway, inputs ListenerStatusInputs) {
+	source := gatewayFQR(gw)
+	for _, listener := range gw.Spec.Listeners {
+		for i := range gw.Status.Listeners {
+			if gw.Status.Listeners[i].Name != listener.Name {
+				continue
+			}
+			gw.Status.Listeners[i].AttachedRoutes = m.countAttachedRoutes(
+				gw, &listener, &source, inputs.HTTPRoutes, inputs.TLSRoutes, inputs.GRPCRoutes,
+				inputs.TCPRoutes, inputs.UDPRoutes, inputs.NamespaceLabels,
+			)
+			break
+		}
 	}
 }
 

@@ -28,12 +28,18 @@ import (
 // Gateway API: creation timestamp, then namespace and name (see
 // https://gateway-api.sigs.k8s.io/guides/api-design/#conflicts). Unlike the usual
 // case, the loser is not discarded, only its ordering constraints are.
+//
+// ConflictedRules carries the losing rules to the Gateway API status layer,
+// which maps them onto Route conditions.
 
 // ExtProcOrderAnalysis is the result of analyzing ExtensionRef filter ordering
 // across all HTTP routes in a model.
 type ExtProcOrderAnalysis struct {
 	// Filters is the deterministic HCM filter chain.
 	Filters []ExtensionRefFilter
+	// ConflictedRules identifies each sourced rule whose constraints would
+	// introduce a cycle. Only Source and RuleIndex identify the rule.
+	ConflictedRules []HTTPRouteRule
 }
 
 type extProcRuleSequence struct {
@@ -85,6 +91,7 @@ func AnalyzeExtProcOrder(m *Model) ExtProcOrderAnalysis {
 		}
 	}
 
+	var conflictRules []HTTPRouteRule
 	for _, sequence := range sequences {
 		candidate := adjacentExtProcEdges(sequence.filters)
 		if len(candidate) == 0 {
@@ -102,6 +109,9 @@ func AnalyzeExtProcOrder(m *Model) ExtProcOrderAnalysis {
 		}
 
 		if extProcGraphHasCycle(copyAdjacency) {
+			if sequence.hasSource {
+				conflictRules = append(conflictRules, HTTPRouteRule{Source: sequence.source, RuleIndex: sequence.ruleIndex})
+			}
 			continue
 		}
 		adjacency = copyAdjacency
@@ -112,7 +122,10 @@ func AnalyzeExtProcOrder(m *Model) ExtProcOrderAnalysis {
 	for _, name := range orderedNames {
 		orderedFilters = append(orderedFilters, filters[name])
 	}
-	return ExtProcOrderAnalysis{Filters: orderedFilters}
+	return ExtProcOrderAnalysis{
+		Filters:         orderedFilters,
+		ConflictedRules: conflictRules,
+	}
 }
 
 func collectExtProcRuleSequences(m *Model) []extProcRuleSequence {
