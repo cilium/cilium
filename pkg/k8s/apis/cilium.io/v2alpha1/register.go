@@ -106,6 +106,11 @@ const (
 	CQPPluralName     = "ciliumqospolicies"
 	CQPKindDefinition = "CiliumQoSPolicy"
 	CQPName           = CQPPluralName + "." + CustomResourceDefinitionGroup
+
+	// CiliumEnvoyExtProcFilter (CEEPF)
+	CEEPFPluralName     = "ciliumenvoyextprocfilters"
+	CEEPFKindDefinition = "CiliumEnvoyExtProcFilter"
+	CEEPFName           = CEEPFPluralName + "." + CustomResourceDefinitionGroup
 )
 
 // SchemeGroupVersion is group version used to register these objects
@@ -183,6 +188,9 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 		&CiliumQoSClassList{},
 		&CiliumQoSPolicy{},
 		&CiliumQoSPolicyList{},
+
+		&CiliumEnvoyExtProcFilter{},
+		&CiliumEnvoyExtProcFilterList{},
 	)
 
 	metav1.AddToGroupVersion(scheme, SchemeGroupVersion)
