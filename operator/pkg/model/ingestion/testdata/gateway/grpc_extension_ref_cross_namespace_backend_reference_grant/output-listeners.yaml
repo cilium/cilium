@@ -1,0 +1,35 @@
+- hostname: "*"
+  name: prod-web-gw
+  port: 80
+  routes:
+    - backends:
+        - name: grpc-service
+          namespace: default
+          port:
+            port: 8080
+      extension_ref_filters:
+        - backend:
+            name: ext-proc-service
+            namespace: ext-proc
+            port:
+              port: 4317
+          name: default/permitted-ext-proc
+      is_grpc: true
+      path_match:
+        exact: /service.Echo/Permitted
+      timeout: {}
+    - direct_response:
+        status_code: 500
+      is_grpc: true
+      path_match:
+        exact: /service.Echo/Denied
+      timeout: {}
+  service:
+    type: LoadBalancer
+    load_balancer_source_ranges_policy: Allow
+  sources:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: my-gateway
+      namespace: default
+      version: v1

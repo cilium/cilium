@@ -183,7 +183,7 @@ func toGammaHTTPRoutes(
 				}
 				res.Gamma = true
 				emptyBackendTLSPolicyMap := make(helpers.BackendTLSPolicyServiceMap)
-				res.Routes = append(res.Routes, extractRoutes(log, int32(portVal), []string{res.Hostname}, hr, services, []mcsapiv1beta1.ServiceImport{}, grants, emptyBackendTLSPolicyMap, nil)...)
+				res.Routes = append(res.Routes, extractRoutes(log, int32(portVal), []string{res.Hostname}, hr, services, []mcsapiv1beta1.ServiceImport{}, grants, emptyBackendTLSPolicyMap, nil, false, nil)...)
 				resHTTP = append(resHTTP, res)
 			}
 
@@ -328,7 +328,7 @@ func toGammaGRPCRoutes(
 				}
 				res.Gamma = true
 				emptyBackendTLSPolicyMap := make(helpers.BackendTLSPolicyServiceMap)
-				res.Routes = append(res.Routes, extractGRPCRoutes(log, []string{res.Hostname}, grpcr, services, []mcsapiv1beta1.ServiceImport{}, grants, emptyBackendTLSPolicyMap)...)
+				res.Routes = append(res.Routes, extractGRPCRoutes(log, []string{res.Hostname}, grpcr, services, []mcsapiv1beta1.ServiceImport{}, grants, emptyBackendTLSPolicyMap, false, nil)...)
 				resGRPC = append(resGRPC, res)
 			}
 

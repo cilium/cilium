@@ -1,0 +1,33 @@
+- hostname: "*"
+  name: prod-web-gw
+  port: 80
+  routes:
+    - backends:
+        - name: backend-service
+          namespace: default
+          port:
+            port: 8080
+      extension_ref_filters:
+        - backend:
+            name: ext-proc-service
+            namespace: ext-proc
+            port:
+              port: 4317
+          name: default/permitted-ext-proc
+      path_match:
+        prefix: /permitted
+      timeout: {}
+    - direct_response:
+        status_code: 500
+      path_match:
+        prefix: /denied
+      timeout: {}
+  service:
+    type: LoadBalancer
+    load_balancer_source_ranges_policy: Allow
+  sources:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: my-gateway
+      namespace: default
+      version: v1
