@@ -217,3 +217,10 @@ annotations:
       displayName: Cilium QoS Policy
       description: |
         CiliumQoSPolicy applies QoS classes to the egress traffic of the pods it selects.
+    - kind: CiliumEnvoyExtProcFilter
+      version: v2alpha1
+      name: ciliumenvoyextprocfilters.cilium.io
+      displayName: Cilium Envoy ExtProc Filter
+      description: |
+        CiliumEnvoyExtProcFilter configures an Envoy ext_proc filter that can be
+        referenced from Gateway API HTTPRoute and GRPCRoute ExtensionRef filters.
