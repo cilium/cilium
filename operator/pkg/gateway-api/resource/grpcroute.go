@@ -49,6 +49,9 @@ func (grpcr *GRPCRouteResource) GetIndexers(logger *slog.Logger) IndexerFuncMap 
 	if grpcr.registryConfig.IncludeServiceImports {
 		returnMap[indexers.BackendServiceImportGRPCRouteIndex] = indexers.IndexGRPCRouteByBackendServiceImport
 	}
+	if grpcr.registryConfig.IncludeExtProcFilters {
+		returnMap[indexers.ExtProcFilterGRPCRouteIndex] = indexers.IndexGRPCRouteByExtProcFilter
+	}
 
 	return returnMap
 }

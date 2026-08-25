@@ -53,6 +53,9 @@ func (hr *HTTPRouteResource) GetIndexers(logger *slog.Logger) IndexerFuncMap {
 	if hr.registryConfig.IncludeInferencePools {
 		returnMap[indexers.InferencePoolHTTPRouteIndex] = indexers.GenerateIndexerHTTPRouteByInferencePool
 	}
+	if hr.registryConfig.IncludeExtProcFilters {
+		returnMap[indexers.ExtProcFilterHTTPRouteIndex] = indexers.IndexHTTPRouteByExtProcFilter
+	}
 	return returnMap
 }
 

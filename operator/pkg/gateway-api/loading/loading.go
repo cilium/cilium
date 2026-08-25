@@ -407,27 +407,14 @@ func (l *TranslationInputLoader) collectBackendReferencesFromExtProcFilters(refs
 
 func (r *routeCollections) extProcFilterKeys() []types.NamespacedName {
 	keys := make(map[types.NamespacedName]struct{})
-	add := func(namespace string, ref *gatewayv1.LocalObjectReference) {
-		if helpers.IsExtProcExtensionRef(ref) {
-			keys[types.NamespacedName{Namespace: namespace, Name: string(ref.Name)}] = struct{}{}
+	for i := range r.httpRoutes {
+		for _, key := range helpers.HTTPRouteExtProcFilterKeys(&r.httpRoutes[i]) {
+			keys[key] = struct{}{}
 		}
 	}
-	for _, route := range r.httpRoutes {
-		for _, rule := range route.Spec.Rules {
-			for _, filter := range rule.Filters {
-				if filter.Type == gatewayv1.HTTPRouteFilterExtensionRef {
-					add(route.Namespace, filter.ExtensionRef)
-				}
-			}
-		}
-	}
-	for _, route := range r.grpcRoutes {
-		for _, rule := range route.Spec.Rules {
-			for _, filter := range rule.Filters {
-				if filter.Type == gatewayv1.GRPCRouteFilterExtensionRef {
-					add(route.Namespace, filter.ExtensionRef)
-				}
-			}
+	for i := range r.grpcRoutes {
+		for _, key := range helpers.GRPCRouteExtProcFilterKeys(&r.grpcRoutes[i]) {
+			keys[key] = struct{}{}
 		}
 	}
 	return sortedRefKeys(keys)
