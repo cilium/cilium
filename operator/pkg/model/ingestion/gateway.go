@@ -1259,7 +1259,7 @@ func resolveExtensionRef(
 		return nil, false
 	}
 
-	if ref.Group != v2alpha1.CustomResourceDefinitionGroup || ref.Kind != v2alpha1.CEEPFKindDefinition {
+	if !helpers.IsExtProcExtensionRef(ref) {
 		log.Debug(
 			"ExtensionRef group/kind not supported",
 			logfields.Group, string(ref.Group),

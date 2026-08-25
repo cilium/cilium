@@ -16,6 +16,7 @@ import (
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
@@ -77,6 +78,129 @@ func CheckBackend(input Input, parentRef gatewayv1.ParentReference) (bool, error
 	}
 
 	return continueChecks, nil
+}
+
+func CheckExtensionRefs(input Input, parentRef gatewayv1.ParentReference) (bool, error) {
+	extRefInput, ok := input.(ExtensionRefInput)
+	if !ok {
+		return true, nil
+	}
+
+	continueChecks := true
+
+	for _, rule := range input.GetRules() {
+		ruleWithExtensionRefs, ok := rule.(extensionRefRule)
+		if !ok {
+			continue
+		}
+
+		for _, ref := range ruleWithExtensionRefs.GetExtensionRefs() {
+			if !extRefInput.GetExtensionRefFiltersEnabled() {
+				input.SetParentCondition(parentRef, metav1.Condition{
+					Type:    string(gatewayv1.RouteConditionResolvedRefs),
+					Status:  metav1.ConditionFalse,
+					Reason:  string(gatewayv1.RouteReasonInvalidKind),
+					Message: "ExtensionRef filters are disabled",
+				})
+				continueChecks = false
+				continue
+			}
+
+			if !helpers.IsExtProcExtensionRef(&ref) {
+				input.SetParentCondition(parentRef, metav1.Condition{
+					Type:    string(gatewayv1.RouteConditionResolvedRefs),
+					Status:  metav1.ConditionFalse,
+					Reason:  string(gatewayv1.RouteReasonInvalidKind),
+					Message: fmt.Sprintf("Unsupported ExtensionRef group/kind %s/%s", ref.Group, ref.Kind),
+				})
+				continueChecks = false
+				continue
+			}
+
+			filter := helpers.FindExtProcFilter(extRefInput.GetExtensionRefFilters(), input.GetNamespace(), string(ref.Name))
+			if filter == nil {
+				input.SetParentCondition(parentRef, metav1.Condition{
+					Type:    string(gatewayv1.RouteConditionResolvedRefs),
+					Status:  metav1.ConditionFalse,
+					Reason:  string(gatewayv1.RouteReasonBackendNotFound),
+					Message: fmt.Sprintf("Referenced CiliumEnvoyExtProcFilter %s/%s does not exist", input.GetNamespace(), ref.Name),
+				})
+				continueChecks = false
+				continue
+			}
+
+			resolved, err := checkExtProcBackendService(input, parentRef, filter)
+			if err != nil {
+				return false, err
+			}
+			if !resolved {
+				continueChecks = false
+			}
+		}
+	}
+
+	return continueChecks, nil
+}
+
+func checkExtProcBackendService(input Input, parentRef gatewayv1.ParentReference, filter *v2alpha1.CiliumEnvoyExtProcFilter) (bool, error) {
+	backendNamespace := helpers.NamespaceDerefOr(
+		helpers.ExtProcBackendRefNamespace(filter.Spec.BackendRef),
+		filter.Namespace,
+	)
+	if !helpers.IsReferenceAllowed(
+		filter.Namespace,
+		filter.Spec.BackendRef.Name,
+		helpers.ExtProcBackendRefNamespace(filter.Spec.BackendRef),
+		v2alpha1.SchemeGroupVersion.WithKind(v2alpha1.CEEPFKindDefinition),
+		corev1.SchemeGroupVersion.WithKind("Service"),
+		input.GetGrants(),
+	) {
+		input.SetParentCondition(parentRef, metav1.Condition{
+			Type:    string(gatewayv1.RouteConditionResolvedRefs),
+			Status:  metav1.ConditionFalse,
+			Reason:  string(gatewayv1.RouteReasonRefNotPermitted),
+			Message: "CiliumEnvoyExtProcFilter backendRef is not permitted",
+		})
+		return false, nil
+	}
+
+	service := &corev1.Service{}
+	if err := input.GetClient().Get(input.GetContext(), client.ObjectKey{Namespace: backendNamespace, Name: filter.Spec.BackendRef.Name}, service); err != nil {
+		if !k8serrors.IsNotFound(err) {
+			input.Log().Error("Failed to get ext_proc backend Service", logfields.Error, err)
+			return false, err
+		}
+		input.SetParentCondition(parentRef, metav1.Condition{
+			Type:    string(gatewayv1.RouteConditionResolvedRefs),
+			Status:  metav1.ConditionFalse,
+			Reason:  string(gatewayv1.RouteReasonBackendNotFound),
+			Message: fmt.Sprintf("CiliumEnvoyExtProcFilter backend Service %s/%s does not exist", backendNamespace, filter.Spec.BackendRef.Name),
+		})
+		return false, nil
+	}
+
+	if service.Spec.Type == corev1.ServiceTypeExternalName {
+		input.SetParentCondition(parentRef, metav1.Condition{
+			Type:    string(gatewayv1.RouteConditionResolvedRefs),
+			Status:  metav1.ConditionFalse,
+			Reason:  string(gatewayv1.RouteReasonInvalidKind),
+			Message: fmt.Sprintf("CiliumEnvoyExtProcFilter backend Service %s/%s is of unsupported type ExternalName", service.Namespace, service.Name),
+		})
+		return false, nil
+	}
+
+	port := filter.Spec.BackendRef.Port
+	if helpers.MatchServicePort(service.Spec.Ports, uint16(port), corev1.ProtocolTCP) == nil {
+		input.SetParentCondition(parentRef, metav1.Condition{
+			Type:    string(gatewayv1.RouteConditionResolvedRefs),
+			Status:  metav1.ConditionFalse,
+			Reason:  string(gatewayv1.RouteReasonBackendNotFound),
+			Message: fmt.Sprintf("TCP Service port %d could not be resolved for backend %s/%s", port, service.Namespace, service.Name),
+		})
+		return false, nil
+	}
+
+	return true, nil
 }
 
 func CheckHasServiceImportSupport(input Input, parentRef gatewayv1.ParentReference) (bool, error) {
