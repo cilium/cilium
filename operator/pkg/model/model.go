@@ -573,11 +573,53 @@ type HTTPCookieSessionPersistence struct {
 	SameSite string `json:"sameSite,omitempty"`
 }
 
+// ExtensionRefFilter holds a resolved Gateway API external processing filter.
+type ExtensionRefFilter struct {
+	// Name identifies the referenced filter as "namespace/name".
+	Name string `json:"name"`
+	// Backend is the filter's backend service.
+	Backend *Backend `json:"backend,omitempty"`
+	// ProcessingMode controls which parts of the HTTP exchange go to the processor.
+	ProcessingMode *ExtProcProcessingMode `json:"processing_mode,omitempty"`
+	// MessageTimeout overrides the default when set. Zero is an explicit timeout.
+	MessageTimeout *time.Duration `json:"message_timeout,omitempty"`
+}
+
+// ExtProcHeaderMode controls whether headers or trailers are sent to the processor.
+// The zero value leaves the mode at its default.
+type ExtProcHeaderMode string
+
+const (
+	ExtProcHeaderModeSend ExtProcHeaderMode = "SEND"
+	ExtProcHeaderModeSkip ExtProcHeaderMode = "SKIP"
+)
+
+// ExtProcBodyMode controls how bodies are sent to the processor.
+// The zero value leaves the mode at its default.
+type ExtProcBodyMode string
+
+const (
+	ExtProcBodyModeNone            ExtProcBodyMode = "NONE"
+	ExtProcBodyModeStreamed        ExtProcBodyMode = "STREAMED"
+	ExtProcBodyModeBuffered        ExtProcBodyMode = "BUFFERED"
+	ExtProcBodyModeBufferedPartial ExtProcBodyMode = "BUFFERED_PARTIAL"
+)
+
+// ExtProcProcessingMode holds the modes for each part of the HTTP exchange.
+type ExtProcProcessingMode struct {
+	RequestHeaderMode   ExtProcHeaderMode `json:"request_header_mode,omitempty"`
+	ResponseHeaderMode  ExtProcHeaderMode `json:"response_header_mode,omitempty"`
+	RequestBodyMode     ExtProcBodyMode   `json:"request_body_mode,omitempty"`
+	ResponseBodyMode    ExtProcBodyMode   `json:"response_body_mode,omitempty"`
+	RequestTrailerMode  ExtProcHeaderMode `json:"request_trailer_mode,omitempty"`
+	ResponseTrailerMode ExtProcHeaderMode `json:"response_trailer_mode,omitempty"`
+}
+
 // HTTPRoute holds all the details needed to route HTTP traffic to a backend.
 type HTTPRoute struct {
 	Name string `json:"name,omitempty"`
-	// SourceRule identifies the Gateway API HTTPRoute rule and match that
-	// produced this route when rule identity must be preserved internally.
+	// SourceRule identifies the Gateway API HTTPRoute or GRPCRoute rule and
+	// match when rule identity must be preserved for precedence or aggregation.
 	SourceRule *HTTPRouteRule `json:"-"`
 	// Hostnames that the route should match
 	Hostnames []string `json:"hostnames,omitempty"`
@@ -619,6 +661,9 @@ type HTTPRoute struct {
 
 	// ExternalAuth configures external authorization for this route.
 	ExternalAuth *HTTPExternalAuthFilter `json:"external_auth,omitempty"`
+
+	// ExtensionRefFilter is the external processor resolved from a Gateway API ExtensionRef filter.
+	ExtensionRefFilter *ExtensionRefFilter `json:"extension_ref_filter,omitempty"`
 
 	// IsGRPC is an indicator if this route is related to GRPC
 	IsGRPC bool `json:"is_grpc,omitempty"`
@@ -736,6 +781,12 @@ func (r *HTTPRoute) GetMatchKey() string {
 	if r.SessionPersistence != nil {
 		sb.WriteString("session:")
 		sb.WriteString(r.SessionPersistence.String())
+		sb.WriteString("|")
+	}
+
+	if r.ExtensionRefFilter != nil {
+		sb.WriteString("extproc:")
+		sb.WriteString(r.ExtensionRefFilter.Name)
 		sb.WriteString("|")
 	}
 

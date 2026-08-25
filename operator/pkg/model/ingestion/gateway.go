@@ -157,6 +157,9 @@ type Input struct {
 	BackendTLSPolicyMap helpers.BackendTLSPolicyServiceMap
 	MergedListeners     []ListenerWithContext
 	InferencePools      []gateway_inf_ext.InferencePool
+
+	EnableExtensionRefFilters bool
+	CiliumEnvoyExtProcFilters []v2alpha1.CiliumEnvoyExtProcFilter
 }
 
 // GatewayAPI translates Gateway API resources into a model.
@@ -223,8 +226,8 @@ func GatewayAPI(log *slog.Logger, input Input) *model.Model {
 
 			var httpRoutes []model.HTTPRoute
 
-			httpRoutes = append(httpRoutes, toHTTPRoutes(log, l.Listener, listenerHostnames, filteredHTTPRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap, infPoolsByKey)...)
-			httpRoutes = append(httpRoutes, toGRPCRoutes(log, l.Listener, listenerHostnames, filteredGRPCRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap)...)
+			httpRoutes = append(httpRoutes, toHTTPRoutes(log, l.Listener, listenerHostnames, filteredHTTPRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap, infPoolsByKey, input.EnableExtensionRefFilters, input.CiliumEnvoyExtProcFilters)...)
+			httpRoutes = append(httpRoutes, toGRPCRoutes(log, l.Listener, listenerHostnames, filteredGRPCRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap, input.EnableExtensionRefFilters, input.CiliumEnvoyExtProcFilters)...)
 			m.HTTP = append(m.HTTP, model.HTTPListener{
 				Name:                       string(l.Name),
 				Sources:                    []model.FullyQualifiedResource{l.Source},
@@ -336,6 +339,8 @@ func toHTTPRoutes(log *slog.Logger,
 	grants []gatewayv1.ReferenceGrant,
 	btlspMap helpers.BackendTLSPolicyServiceMap,
 	infPoolsByKey map[types.NamespacedName]*gateway_inf_ext.InferencePool,
+	enableExtensionRefFilters bool,
+	extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter,
 ) []model.HTTPRoute {
 	input = slices.Clone(input)
 	// Sort by age, namespace and name. Rule identity keeps equal-priority
@@ -359,7 +364,7 @@ func toHTTPRoutes(log *slog.Logger,
 			computedHost = nil
 		}
 
-		routes := extractRoutes(log, int32(listener.Port), computedHost, r, services, serviceImports, grants, btlspMap, infPoolsByKey)
+		routes := extractRoutes(log, int32(listener.Port), computedHost, r, services, serviceImports, grants, btlspMap, infPoolsByKey, enableExtensionRefFilters, extProcFilters)
 		for i := range routes {
 			routes[i].SourceHostnames = sourceHostnames
 		}
@@ -377,6 +382,8 @@ func extractRoutes(logger *slog.Logger,
 	grants []gatewayv1.ReferenceGrant,
 	btlspMap helpers.BackendTLSPolicyServiceMap,
 	infPoolsByKey map[types.NamespacedName]*gateway_inf_ext.InferencePool,
+	enableExtensionRefFilters bool,
+	extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter,
 ) []model.HTTPRoute {
 	var httpRoutes []model.HTTPRoute
 	for ruleIndex, rule := range hr.Spec.Rules {
@@ -394,7 +401,7 @@ func extractRoutes(logger *slog.Logger,
 				continue
 			}
 
-			//if the backendref is an InferencePool
+			// if the backendref is an InferencePool
 			if helpers.IsInferencePool(be.BackendRef.BackendObjectReference) {
 				ns := helpers.NamespaceDerefOr(be.Namespace, hr.GetNamespace())
 				if pool, ok := infPoolsByKey[types.NamespacedName{Namespace: ns, Name: string(be.Name)}]; ok {
@@ -438,6 +445,9 @@ func extractRoutes(logger *slog.Logger,
 		var externalAuth *model.HTTPExternalAuthFilter
 		var externalAuthInvalid bool
 		var requestCORS *model.HTTPCORSFilter
+		var extensionRefFilter *model.ExtensionRefFilter
+		var dr *model.DirectResponse
+		extensionRefResolutionFailed := false
 
 		for _, f := range rule.Filters {
 			switch f.Type {
@@ -501,9 +511,34 @@ func extractRoutes(logger *slog.Logger,
 					// Local tests can bypass this, ensuring we always get a default.
 					MaxAge: cmp.Or(f.CORS.MaxAge, int32(5)),
 				}
+			case gatewayv1.HTTPRouteFilterExtensionRef:
+				if f.ExtensionRef != nil {
+					resolvedFilter, ok := resolveExtensionRef(
+						logger,
+						enableExtensionRefFilters,
+						hr.Namespace,
+						f.ExtensionRef,
+						extProcFilters,
+						grants,
+						services,
+					)
+					if ok {
+						extensionRefFilter = resolvedFilter
+					} else {
+						extensionRefResolutionFailed = true
+						logger.Debug(
+							"ExtensionRef resolution failed; route will return 500",
+							logfields.K8sNamespace, hr.Namespace,
+							logfields.Name, string(f.ExtensionRef.Name),
+							logfields.Group, string(f.ExtensionRef.Group),
+							logfields.Kind, string(f.ExtensionRef.Kind),
+						)
+						dr = &model.DirectResponse{StatusCode: 500}
+						// Fail-closed: route will return 500, cleanup happens after loop
+					}
+				}
 			}
 		}
-		var dr *model.DirectResponse
 
 		if len(bes) == 0 && requestRedirectFilter == nil {
 			dr = &model.DirectResponse{
@@ -523,9 +558,20 @@ func extractRoutes(logger *slog.Logger,
 			}
 		}
 
+		// Fail closed without a backend or ext_proc filter.
+		if dr != nil && dr.StatusCode == 500 {
+			bes = nil
+			extensionRefFilter = nil
+		}
+
+		var sourceRule *model.HTTPRouteRule
+		if !extensionRefResolutionFailed {
+			sourceRule = sourceHTTPRouteRule(hr, ruleIndex, 0)
+		}
+
 		if len(rule.Matches) == 0 {
 			httpRoutes = append(httpRoutes, model.HTTPRoute{
-				SourceRule:             sourceHTTPRouteRule(hr, ruleIndex, 0),
+				SourceRule:             sourceRule,
 				Hostnames:              hostnames,
 				Backends:               bes,
 				BackendHTTPFilters:     backendHTTPFilters,
@@ -536,6 +582,7 @@ func extractRoutes(logger *slog.Logger,
 				Rewrite:                rewriteFilter,
 				RequestMirrors:         requestMirrors,
 				ExternalAuth:           externalAuth,
+				ExtensionRefFilter:     extensionRefFilter,
 				Timeout:                toTimeout(rule.Timeouts),
 				Retry:                  toHTTPRetry(rule.Retry),
 				CORS:                   requestCORS,
@@ -546,7 +593,7 @@ func extractRoutes(logger *slog.Logger,
 		for matchIndex, match := range rule.Matches {
 			pathMatch := toPathMatch(match)
 			httpRoutes = append(httpRoutes, model.HTTPRoute{
-				SourceRule:             sourceHTTPRouteRule(hr, ruleIndex, matchIndex),
+				SourceRule:             sourceHTTPRouteRuleForMatch(sourceRule, matchIndex),
 				Hostnames:              hostnames,
 				PathMatch:              pathMatch,
 				HeadersMatch:           toHeaderMatch(match),
@@ -561,6 +608,7 @@ func extractRoutes(logger *slog.Logger,
 				Rewrite:                rewriteFilter,
 				RequestMirrors:         requestMirrors,
 				ExternalAuth:           externalAuth,
+				ExtensionRefFilter:     extensionRefFilter,
 				Timeout:                toTimeout(rule.Timeouts),
 				Retry:                  toHTTPRetry(rule.Retry),
 				CORS:                   requestCORS,
@@ -568,7 +616,17 @@ func extractRoutes(logger *slog.Logger,
 			})
 		}
 	}
+
 	return httpRoutes
+}
+
+func sourceHTTPRouteRuleForMatch(sourceRule *model.HTTPRouteRule, matchIndex int) *model.HTTPRouteRule {
+	if sourceRule == nil {
+		return nil
+	}
+	rule := *sourceRule
+	rule.MatchIndex = matchIndex
+	return &rule
 }
 
 func sourceHTTPRouteRule(hr gatewayv1.HTTPRoute, ruleIndex, matchIndex int) *model.HTTPRouteRule {
@@ -583,6 +641,50 @@ func sourceHTTPRouteRule(hr gatewayv1.HTTPRoute, ruleIndex, matchIndex int) *mod
 		},
 		RuleIndex:  ruleIndex,
 		MatchIndex: matchIndex,
+	}
+}
+
+func sourceGRPCRouteRule(grpcr gatewayv1.GRPCRoute, ruleIndex, matchIndex int) *model.HTTPRouteRule {
+	return &model.HTTPRouteRule{
+		Source: model.FullyQualifiedResource{
+			Name:      grpcr.GetName(),
+			Namespace: grpcr.GetNamespace(),
+			Group:     gatewayv1.GroupVersion.Group,
+			Kind:      "GRPCRoute",
+			Version:   gatewayv1.GroupVersion.Version,
+			UID:       string(grpcr.GetUID()),
+		},
+		RuleIndex:  ruleIndex,
+		MatchIndex: matchIndex,
+	}
+}
+
+// retainDuplicateRuleSources keeps rule identity only when one Gateway API Route has
+// identical request matches in multiple rules. Other routes keep the existing
+// match-key backend aggregation behavior.
+func retainDuplicateRuleSources(routes []model.HTTPRoute) {
+	ruleIndexesByMatch := map[string]map[int]struct{}{}
+	// First, record which rule indexes produced each request match.
+	for i := range routes {
+		if routes[i].SourceRule == nil {
+			continue
+		}
+		key := routes[i].GetMatchKey()
+		if _, ok := ruleIndexesByMatch[key]; !ok {
+			ruleIndexesByMatch[key] = map[int]struct{}{}
+		}
+		ruleIndexesByMatch[key][routes[i].SourceRule.RuleIndex] = struct{}{}
+	}
+
+	// Then, clear rule identity unless the same match came from multiple rules.
+	for i := range routes {
+		if routes[i].SourceRule == nil {
+			continue
+		}
+		key := routes[i].GetMatchKey()
+		if len(ruleIndexesByMatch[key]) < 2 {
+			routes[i].SourceRule = nil
+		}
 	}
 }
 
@@ -735,6 +837,8 @@ func toGRPCRoutes(log *slog.Logger,
 	serviceImports []mcsapiv1beta1.ServiceImport,
 	grants []gatewayv1.ReferenceGrant,
 	btlspMap helpers.BackendTLSPolicyServiceMap,
+	enableExtensionRefFilters bool,
+	extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter,
 ) []model.HTTPRoute {
 	input = slices.Clone(input)
 	sortRoutesByCreationTimeThenNamespacedName(input, func(r gatewayv1.GRPCRoute) metav1.ObjectMeta { return r.ObjectMeta })
@@ -755,7 +859,7 @@ func toGRPCRoutes(log *slog.Logger,
 		if len(computedHost) == 1 && computedHost[0] == allHosts {
 			computedHost = nil
 		}
-		routes := extractGRPCRoutes(log, computedHost, r, services, serviceImports, grants, btlspMap)
+		routes := extractGRPCRoutes(log, computedHost, r, services, serviceImports, grants, btlspMap, enableExtensionRefFilters, extProcFilters)
 		for i := range routes {
 			routes[i].SourceHostnames = sourceHostnames
 		}
@@ -764,7 +868,7 @@ func toGRPCRoutes(log *slog.Logger,
 	return grpcRoutes
 }
 
-func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant, btlspMap helpers.BackendTLSPolicyServiceMap) []model.HTTPRoute {
+func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant, btlspMap helpers.BackendTLSPolicyServiceMap, enableExtensionRefFilters bool, extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter) []model.HTTPRoute {
 	var grpcRoutes []model.HTTPRoute
 	for ruleIndex, rule := range grpcr.Spec.Rules {
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
@@ -790,6 +894,7 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 		var requestHeaderFilter *model.HTTPHeaderFilter
 		var responseHeaderFilter *model.HTTPHeaderFilter
 		var requestMirrors []*model.HTTPRequestMirror
+		var extensionRefFilter *model.ExtensionRefFilter
 
 		for _, f := range rule.Filters {
 			switch f.Type {
@@ -819,11 +924,43 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 					continue
 				}
 				requestMirrors = append(requestMirrors, toHTTPRequestMirror(backend, f.RequestMirror))
+			case gatewayv1.GRPCRouteFilterExtensionRef:
+				if f.ExtensionRef != nil {
+					resolvedFilter, ok := resolveExtensionRef(
+						log,
+						enableExtensionRefFilters,
+						grpcr.Namespace,
+						f.ExtensionRef,
+						extProcFilters,
+						grants,
+						services,
+					)
+					if ok {
+						extensionRefFilter = resolvedFilter
+					} else {
+						log.Debug(
+							"ExtensionRef resolution failed; route will return 500",
+							logfields.K8sNamespace, grpcr.Namespace,
+							logfields.Name, string(f.ExtensionRef.Name),
+							logfields.Group, string(f.ExtensionRef.Group),
+							logfields.Kind, string(f.ExtensionRef.Kind),
+						)
+						dr = &model.DirectResponse{StatusCode: 500}
+						// Fail-closed: route will return 500, cleanup happens after loop
+					}
+				}
 			}
+		}
+
+		// Fail closed without a backend or ext_proc filter.
+		if dr != nil && dr.StatusCode == 500 {
+			bes = nil
+			extensionRefFilter = nil
 		}
 
 		if len(rule.Matches) == 0 {
 			grpcRoutes = append(grpcRoutes, model.HTTPRoute{
+				SourceRule:             sourceGRPCRouteRule(grpcr, ruleIndex, 0),
 				Hostnames:              hostnames,
 				Backends:               bes,
 				DirectResponse:         dr,
@@ -831,12 +968,14 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 				ResponseHeaderModifier: responseHeaderFilter,
 				RequestMirrors:         requestMirrors,
 				SessionPersistence:     toHTTPSessionPersistence(rule.SessionPersistence, helpers.GRPCRouteKind, grpcr.Namespace, grpcr.Name, ruleIndex, model.StringMatch{}),
+				ExtensionRefFilter:     extensionRefFilter,
 			})
 		}
 
-		for _, match := range rule.Matches {
+		for matchIndex, match := range rule.Matches {
 			pathMatch := toGRPCPathMatch(match)
 			grpcRoutes = append(grpcRoutes, model.HTTPRoute{
+				SourceRule:             sourceGRPCRouteRule(grpcr, ruleIndex, matchIndex),
 				Hostnames:              hostnames,
 				PathMatch:              pathMatch,
 				HeadersMatch:           toGRPCHeaderMatch(match),
@@ -845,12 +984,13 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 				RequestHeaderFilter:    requestHeaderFilter,
 				ResponseHeaderModifier: responseHeaderFilter,
 				RequestMirrors:         requestMirrors,
+				ExtensionRefFilter:     extensionRefFilter,
 				IsGRPC:                 true,
 				SessionPersistence:     toHTTPSessionPersistence(rule.SessionPersistence, helpers.GRPCRouteKind, grpcr.Namespace, grpcr.Name, ruleIndex, pathMatch),
 			})
 		}
 	}
-
+	retainDuplicateRuleSources(grpcRoutes)
 	return grpcRoutes
 }
 
@@ -1201,6 +1341,147 @@ func toHTTPRequestMirror(backend model.Backend, mirror *gatewayv1.HTTPRequestMir
 		Backend:     ptr.To(backend),
 		Numerator:   n,
 		Denominator: d,
+	}
+}
+
+// resolveExtensionRef resolves a rule's ExtensionRef to a model filter.
+// On failure it returns nil, false so the caller can return HTTP 500 for that rule.
+func resolveExtensionRef(
+	log *slog.Logger,
+	enableExtensionRefFilters bool,
+	namespace string,
+	ref *gatewayv1.LocalObjectReference,
+	extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter,
+	grants []gatewayv1.ReferenceGrant,
+	services []corev1.Service,
+) (*model.ExtensionRefFilter, bool) {
+	if !enableExtensionRefFilters {
+		log.Debug(
+			"ExtensionRef filters are disabled",
+			logfields.K8sNamespace, namespace,
+			logfields.Name, string(ref.Name),
+		)
+		return nil, false
+	}
+
+	if !helpers.IsExtProcExtensionRef(ref) {
+		log.Debug(
+			"ExtensionRef group/kind not supported",
+			logfields.Group, string(ref.Group),
+			logfields.Kind, string(ref.Kind),
+		)
+		return nil, false
+	}
+
+	found := helpers.FindExtProcFilter(extProcFilters, namespace, string(ref.Name))
+	if found == nil {
+		log.Debug(
+			"Referenced CiliumEnvoyExtProcFilter not found",
+			logfields.K8sNamespace, namespace,
+			logfields.Name, string(ref.Name),
+		)
+		return nil, false
+	}
+
+	return crdToExtensionRefFilter(log, found, grants, services)
+}
+
+// crdToExtensionRefFilter resolves the processor backend and maps the filter config into the model.
+func crdToExtensionRefFilter(log *slog.Logger, crd *v2alpha1.CiliumEnvoyExtProcFilter, grants []gatewayv1.ReferenceGrant, services []corev1.Service) (*model.ExtensionRefFilter, bool) {
+	backendNamespace := helpers.ExtProcBackendRefNamespace(crd.Spec.BackendRef)
+	if !helpers.IsReferenceAllowed(
+		crd.Namespace,
+		crd.Spec.BackendRef.Name,
+		backendNamespace,
+		v2alpha1.SchemeGroupVersion.WithKind(v2alpha1.CEEPFKindDefinition),
+		corev1.SchemeGroupVersion.WithKind("Service"),
+		grants,
+	) {
+		log.Debug(
+			"CiliumEnvoyExtProcFilter backendRef is not allowed by ReferenceGrant",
+			logfields.ResourceName, crd.Name,
+			logfields.K8sNamespace, crd.Namespace,
+			logfields.BackendName, crd.Spec.BackendRef.Name,
+			logfields.ServiceNamespace, helpers.NamespaceDerefOr(backendNamespace, crd.Namespace),
+		)
+		return nil, false
+	}
+
+	ns := helpers.NamespaceDerefOr(backendNamespace, crd.Namespace)
+	service := getServiceSpec(crd.Spec.BackendRef.Name, ns, services)
+	if service != nil && service.Spec.Type == corev1.ServiceTypeExternalName {
+		log.Debug(
+			"CiliumEnvoyExtProcFilter backend Service type ExternalName is not supported",
+			logfields.ResourceName, crd.Name,
+			logfields.K8sNamespace, crd.Namespace,
+			logfields.BackendName, service.Name,
+			logfields.ServiceNamespace, service.Namespace,
+		)
+		return nil, false
+	}
+	if service == nil || helpers.MatchServicePort(service.Spec.Ports, uint16(crd.Spec.BackendRef.Port), corev1.ProtocolTCP) == nil {
+		log.Debug(
+			"CiliumEnvoyExtProcFilter backend Service or TCP port was not found",
+			logfields.ResourceName, crd.Name,
+			logfields.K8sNamespace, crd.Namespace,
+			logfields.BackendName, crd.Spec.BackendRef.Name,
+			logfields.ServiceNamespace, ns,
+			logfields.Port, crd.Spec.BackendRef.Port,
+		)
+		return nil, false
+	}
+
+	backend := &model.Backend{
+		Name:      crd.Spec.BackendRef.Name,
+		Namespace: ns,
+		Port: &model.BackendPort{
+			Port: uint32(crd.Spec.BackendRef.Port),
+		},
+	}
+
+	var messageTimeout *time.Duration
+	if timeout := crd.Spec.MessageTimeout; timeout != nil {
+		duration, err := time.ParseDuration(*timeout)
+		if err != nil {
+			log.Debug(
+				"Invalid CiliumEnvoyExtProcFilter messageTimeout",
+				logfields.ResourceName, crd.Name,
+				logfields.K8sNamespace, crd.Namespace,
+				logfields.Error, err,
+			)
+			return nil, false
+		}
+		if duration < 0 || duration > time.Hour {
+			log.Debug(
+				"CiliumEnvoyExtProcFilter messageTimeout is outside Envoy's supported range",
+				logfields.ResourceName, crd.Name,
+				logfields.K8sNamespace, crd.Namespace,
+				logfields.Duration, duration,
+			)
+			return nil, false
+		}
+		messageTimeout = ptr.To(duration)
+	}
+
+	return &model.ExtensionRefFilter{
+		Name:           types.NamespacedName{Namespace: crd.Namespace, Name: crd.Name}.String(),
+		Backend:        backend,
+		ProcessingMode: toExtProcProcessingMode(crd.Spec.ProcessingMode),
+		MessageTimeout: messageTimeout,
+	}, true
+}
+
+func toExtProcProcessingMode(pm *v2alpha1.ExtProcProcessingMode) *model.ExtProcProcessingMode {
+	if pm == nil {
+		return nil
+	}
+	return &model.ExtProcProcessingMode{
+		RequestHeaderMode:   model.ExtProcHeaderMode(ptr.Deref(pm.RequestHeaderMode, "")),
+		ResponseHeaderMode:  model.ExtProcHeaderMode(ptr.Deref(pm.ResponseHeaderMode, "")),
+		RequestBodyMode:     model.ExtProcBodyMode(ptr.Deref(pm.RequestBodyMode, "")),
+		ResponseBodyMode:    model.ExtProcBodyMode(ptr.Deref(pm.ResponseBodyMode, "")),
+		RequestTrailerMode:  model.ExtProcHeaderMode(ptr.Deref(pm.RequestTrailerMode, "")),
+		ResponseTrailerMode: model.ExtProcHeaderMode(ptr.Deref(pm.ResponseTrailerMode, "")),
 	}
 }
 
