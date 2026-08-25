@@ -1,0 +1,39 @@
+http:
+  - hostname: "*"
+    name: prod-grpc-gw
+    port: 80
+    routes:
+      - backends:
+          - TLS: null
+            name: grpc-service
+            namespace: default
+            port:
+              port: 9090
+        extension_ref_filters:
+          - backend:
+              TLS: null
+              name: ext-proc-service
+              namespace: default
+              port:
+                port: 4317
+            name: default/my-ext-proc
+        is_grpc: true
+        path_match:
+          exact: /service.Echo/Process
+        timeout: {}
+      - backends:
+          - TLS: null
+            name: health-service
+            namespace: default
+            port:
+              port: 9090
+        is_grpc: true
+        path_match:
+          exact: /grpc.health.v1.Health/Check
+        timeout: {}
+    sources:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+        name: my-gateway
+        namespace: default
+        version: v1
