@@ -535,6 +535,7 @@ func parseENI(iface *ec2_types.NetworkInterface, vpcs ipamTypes.VirtualNetworkMa
 
 	if iface.Attachment != nil {
 		eni.Number = int(aws.ToInt32(iface.Attachment.DeviceIndex))
+		eni.ENAQueueCount = aws.ToInt32(iface.Attachment.EnaQueueCount)
 
 		if iface.Attachment.InstanceId != nil {
 			instanceID = aws.ToString(iface.Attachment.InstanceId)
@@ -952,6 +953,12 @@ func enaSrdSpecification(enaExpress types.ENAExpress) *ec2_types.EnaSrdSpecifica
 type AttachNetworkInterfaceOptions struct {
 	// ENAExpress is the ENA Express configuration of the attachment
 	ENAExpress types.ENAExpress
+
+	// ENAQueueCount is the number of ENA queues of the attachment, zero leaves
+	// it to EC2. EC2 rejects the attachment if the count exceeds the maximum
+	// per interface of the instance type, or the queue budget left by the
+	// interfaces already attached.
+	ENAQueueCount int32
 }
 
 // AttachNetworkInterface attaches a previously created ENI to an instance with
@@ -974,6 +981,10 @@ func (c *Client) AttachNetworkInterface(ctx context.Context, index int32, instan
 		// See https://github.com/cilium/cilium/pull/42512
 		NetworkCardIndex:    aws.Int32(0),
 		EnaSrdSpecification: enaSrdSpecification(opts.ENAExpress),
+	}
+
+	if opts.ENAQueueCount > 0 {
+		input.EnaQueueCount = aws.Int32(opts.ENAQueueCount)
 	}
 
 	c.limiter.Limit(ctx, AttachNetworkInterface)

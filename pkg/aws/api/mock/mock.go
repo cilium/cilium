@@ -66,6 +66,18 @@ type API struct {
 	limiter        *rate.Limiter
 	delaySim       *helpers.DelaySimulator
 	pdSubnet       netip.Prefix
+	// rejectENAQueueCount makes AttachNetworkInterface reject any attachment
+	// asking for a specific number of ENA queues, as AWS does when the count
+	// is not one it accepts.
+	rejectENAQueueCount bool
+}
+
+// RejectENAQueueCount makes the mock reject any attachment which asks for a
+// specific number of ENA queues.
+func (e *API) RejectENAQueueCount(reject bool) {
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	e.rejectENAQueueCount = reject
 }
 
 // NewAPI returns a new mocked EC2 API
@@ -428,6 +440,15 @@ func (e *API) AttachNetworkInterface(ctx context.Context, index int32, instanceI
 		return "", fmt.Errorf("ENI ID %s does not exist", eniID)
 	}
 
+	// AWS only accepts a power of two as the number of ENA queues of an
+	// attachment, and rejects the attachment otherwise.
+	if n := opts.ENAQueueCount; n > 0 && (e.rejectENAQueueCount || n&(n-1) != 0) {
+		return "", &smithy.GenericAPIError{
+			Code:    api.InvalidParameterValueStr,
+			Message: "The ENA queue count specified must be a power of 2",
+		}
+	}
+
 	delete(e.unattached, eniID)
 
 	if _, ok := e.enis[instanceID]; !ok {
@@ -439,6 +460,7 @@ func (e *API) AttachNetworkInterface(ctx context.Context, index int32, instanceI
 	if opts.ENAExpress.Enabled {
 		eni.ENAExpress = opts.ENAExpress
 	}
+	eni.ENAQueueCount = opts.ENAQueueCount
 
 	e.enis[instanceID][eniID] = eni
 
