@@ -921,6 +921,7 @@ userInfo
 userspace
 uuid
 vCPU
+vCPUs
 vSphere
 vSwitch
 vSwitches
