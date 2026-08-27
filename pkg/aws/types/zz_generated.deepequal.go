@@ -212,6 +212,10 @@ func (in *ENI) DeepEqual(other *ENI) bool {
 		return false
 	}
 
+	if in.ENAQueueCount != other.ENAQueueCount {
+		return false
+	}
+
 	return true
 }
 
@@ -372,6 +376,10 @@ func (in *ENISpec) DeepEqual(other *ENISpec) bool {
 		if *in.ENAExpressUDP != *other.ENAExpressUDP {
 			return false
 		}
+	}
+
+	if in.ENAQueueCount != other.ENAQueueCount {
+		return false
 	}
 
 	return true

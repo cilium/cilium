@@ -54,6 +54,7 @@ var defaultConfig = config{
 	ENIDeleteOnTermination:     defaults.ENIDeleteOnTermination,
 	ENIENAExpress:              defaults.ENIENAExpress,
 	ENIENAExpressUDP:           defaults.ENIENAExpressUDP,
+	ENIENAQueueCount:           defaults.ENIENAQueueCount,
 
 	AzureInterfaceName: "",
 
@@ -80,6 +81,7 @@ type config struct {
 	ENIDeleteOnTermination     bool
 	ENIENAExpress              string
 	ENIENAExpressUDP           bool
+	ENIENAQueueCount           string
 
 	AzureInterfaceName string
 
@@ -121,6 +123,7 @@ func (c config) Flags(flags *pflag.FlagSet) {
 	flags.Bool("eni-delete-on-termination", c.ENIDeleteOnTermination, "Whether the ENI should be deleted when the associated instance is terminated at the node level")
 	flags.String("eni-ena-express", c.ENIENAExpress, "Whether ENIs attached to the instance use ENA Express (disabled, enabled if the instance type supports it, or inherit from the primary ENI) at the node level")
 	flags.Bool("eni-ena-express-udp", c.ENIENAExpressUDP, "Whether UDP traffic uses ENA Express on ENIs attached to the instance when eni-ena-express is enabled at the node level")
+	flags.String("eni-ena-queue-count", c.ENIENAQueueCount, "Number of ENA queues to request for each ENI attached to the node by Cilium: \"default\" to leave the number of queues to AWS, \"auto\" for as many as the interface can use, or a positive number of queues. ENA queues are a budget shared by all interfaces of an instance, so a high number of queues per ENI may reduce the number of ENIs, and therefore the number of pods, that fit on the node")
 
 	flags.String("azure-interface-name", c.AzureInterfaceName, "InterfaceName the cilium-operator will use to allocate all the IPs on at the node level")
 
