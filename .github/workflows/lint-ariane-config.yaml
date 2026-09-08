@@ -88,7 +88,7 @@ jobs:
       - name: Install Ariane linter
         shell: bash
         run: |
-          go install github.com/cilium/ariane/linter@586e65bab2ac5b5a66bd87adf22c10677f7d4a97
+          go install github.com/cilium/ariane/linter@7861f527d0337724e3fb515b86c0496d89989ed1
 
       - name: Lint Ariane config
         shell: bash
