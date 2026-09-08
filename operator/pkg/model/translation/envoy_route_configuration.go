@@ -36,6 +36,8 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 	hostNamePortRoutes := map[string]map[string][]model.HTTPRoute{}
 	insecurePorts := map[string]uint32{}
 	splitHTTP := m.NeedsPerPortHTTPListeners()
+	// Listeners that disagree on protocol under one port key fall back to HTTP.
+	portProtocol := map[string]model.ListenerProtocol{}
 
 	for _, l := range m.HTTP {
 		port := insecureHost
@@ -52,6 +54,12 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 			insecurePorts[port] = l.Port
 		}
 		for _, r := range l.Routes {
+			if p, ok := portProtocol[port]; ok && p != l.Protocol {
+				portProtocol[port] = model.ListenerProtocolHTTP
+			} else if !ok {
+				portProtocol[port] = l.Protocol
+			}
+
 			if len(r.Hostnames) == 0 {
 				hnr := hostnameRedirect{
 					hostname: l.Hostname,
@@ -184,6 +192,7 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 				HostNames:                    []string{h.hostname},
 				HTTPSRedirect:                false,
 				ListenerPort:                 listenerPort,
+				ListenerProtocol:             portProtocol[port],
 				AllAuthFilters:               allAuthFilters,
 				AllEndpointPickers:           allEPPs,
 				StatefulSessionFilterEnabled: statefulSessionFilterEnabled,
