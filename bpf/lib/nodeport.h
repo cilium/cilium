@@ -837,6 +837,7 @@ int tail_nodeport_ipv6_dsr(struct __ctx_buff *ctx)
 			       (union v6addr *)&ip6->saddr);
 		ipv6_addr_copy((union v6addr *)&fib_params.l.ipv6_dst,
 			       (union v6addr *)&ip6->daddr);
+		fib_params.l.flowinfo = ipv6_flowinfo(ip6);
 		ret = fib_set_l4_v6(ctx, ETH_HLEN, ip6, &fib_params);
 		if (ret < 0)
 			goto drop_err;
@@ -1096,6 +1097,7 @@ fib_lookup:
 			       (union v6addr *)&ip6->saddr);
 		ipv6_addr_copy((union v6addr *)&fib_params.l.ipv6_dst,
 			       (union v6addr *)&ip6->daddr);
+		fib_params.l.flowinfo = ipv6_flowinfo(ip6);
 	}
 	fib_set_l4_from_tuple(&fib_params, tuple.nexthdr, tuple.dport, tuple.sport);
 
@@ -1378,6 +1380,7 @@ fib_ipv4:
 			       (union v6addr *)&ip6->saddr);
 		ipv6_addr_copy((union v6addr *)&fib_params->l.ipv6_dst,
 			       (union v6addr *)&ip6->daddr);
+		fib_params->l.flowinfo = ipv6_flowinfo(ip6);
 		ret = fib_set_l4_v6(ctx, ETH_HLEN, ip6, fib_params);
 		if (ret < 0)
 			goto drop_err;
