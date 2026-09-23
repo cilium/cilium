@@ -437,6 +437,7 @@ func Test_tlsFilterChains_Backends(t *testing.T) {
 				assert.Equal(t, tlsTransportProtocol, filterChains[0].GetFilterChainMatch().GetTransportProtocol())
 				assert.Equal(t, []string{"test.example.com"}, filterChains[0].GetFilterChainMatch().GetServerNames())
 				assert.Empty(t, filterChains[0].Filters)
+				assert.Nil(t, filterChains[0].GetTransportSocket())
 				return
 			}
 
@@ -453,6 +454,27 @@ func Test_tlsFilterChains_Backends(t *testing.T) {
 			assert.Equal(t, tt.wantWeighted, tcpProxy.GetWeightedClusters().GetClusters())
 		})
 	}
+}
+
+func Test_tlsFilterChainsForPort_NoBackends(t *testing.T) {
+	m := &model.Model{
+		TLS: []model.TLSListener{
+			{
+				Port: 443,
+				Routes: []model.TLSRoute{
+					{Hostnames: []string{"test.example.com"}},
+				},
+			},
+		},
+	}
+
+	filterChains := tlsFilterChainsForPort(443, m)
+	require.Len(t, filterChains, 1)
+	assert.Equal(t, []string{"test.example.com"}, filterChains[0].GetFilterChainMatch().GetServerNames())
+	assert.Equal(t, tlsTransportProtocol, filterChains[0].GetFilterChainMatch().GetTransportProtocol())
+	assert.Empty(t, filterChains[0].GetFilters())
+	assert.Nil(t, filterChains[0].GetTransportSocket())
+	assert.Empty(t, tlsFilterChainsForPort(8443, m))
 }
 
 func TestTLSRejectionPerPort(t *testing.T) {
