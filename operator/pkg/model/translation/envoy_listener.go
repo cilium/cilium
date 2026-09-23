@@ -352,7 +352,7 @@ func (i *cecTranslator) filterChains(name string, m *model.Model) ([]*envoy_conf
 	}
 
 	if m.IsTLSListenerConfigured() {
-		filterChains = append(filterChains, tlsFilterChains(m)...)
+		filterChains = append(filterChains, tlsFilterChains(m, i.Config.SecretsNamespace)...)
 	}
 
 	return filterChains, nil
@@ -516,7 +516,7 @@ func (i *cecTranslator) desiredEnvoyListenerPerPort(m *model.Model) ([]ciliumv2.
 		}
 
 		if hasTLSForBase {
-			filterChains = append(filterChains, tlsFilterChains(m)...)
+			filterChains = append(filterChains, tlsFilterChains(m, i.Config.SecretsNamespace)...)
 		}
 
 		insecureListener := &envoy_config_listener.Listener{
@@ -591,7 +591,7 @@ func (i *cecTranslator) desiredEnvoyListenerPerPort(m *model.Model) ([]ciliumv2.
 		for _, port := range m.TLSPorts() {
 			lName := listenerNameForPort(port)
 
-			tlsFC := tlsFilterChainsForPort(port, m)
+			tlsFC := tlsFilterChainsForPort(port, m, i.Config.SecretsNamespace)
 			if len(tlsFC) == 0 {
 				continue
 			}
@@ -646,7 +646,7 @@ func (i *cecTranslator) desiredEnvoyListenerHTTPPerPort(m *model.Model) ([]ciliu
 			return nil, err
 		}
 		chains = append(chains, https...)
-		chains = append(chains, tlsFilterChainsForPort(port, m)...)
+		chains = append(chains, tlsFilterChainsForPort(port, m, i.Config.SecretsNamespace)...)
 		listener := &envoy_config_listener.Listener{
 			Name:         name,
 			FilterChains: chains,
@@ -822,14 +822,14 @@ func getHostNetworkListenerAddresses(ports []uint32, ipv4Enabled, ipv6Enabled bo
 	}, additionalAddress
 }
 
-// tlsFilterChains returns TLS passthrough filter chains for all listener ports.
-func tlsFilterChains(m *model.Model) []*envoy_config_listener.FilterChain {
-	return tlsFilterChainsForPort(0, m)
+// tlsFilterChains returns SNI-matched TLS filter chains for all listener ports.
+func tlsFilterChains(m *model.Model, secretsNamespace string) []*envoy_config_listener.FilterChain {
+	return tlsFilterChainsForPort(0, m, secretsNamespace)
 }
 
-// tlsFilterChainsForPort returns TLS passthrough filter chains for
-// routes on the given listener port. Port zero includes all listeners.
-func tlsFilterChainsForPort(port uint32, m *model.Model) []*envoy_config_listener.FilterChain {
+// tlsFilterChainsForPort returns SNI-matched TLS filter chains for routes on
+// the given listener port. Port zero includes all listeners.
+func tlsFilterChainsForPort(port uint32, m *model.Model, secretsNamespace string) []*envoy_config_listener.FilterChain {
 	var filterChains []*envoy_config_listener.FilterChain
 	rejectedHostnames := map[string]struct{}{}
 	rejectCatchAll := false
@@ -849,9 +849,9 @@ func tlsFilterChainsForPort(port uint32, m *model.Model) []*envoy_config_listene
 				continue
 			}
 
-			tcpProxy := tcpProxyForTLSRoute(route, backends)
+			tcpProxy := tcpProxyForTLSRoute(listener.Mode, route, backends)
 			tcpProxy.AccessLog = getTCPAccessLogs(m)
-			filterChains = append(filterChains, &envoy_config_listener.FilterChain{
+			filterChain := &envoy_config_listener.FilterChain{
 				FilterChainMatch: match,
 				Filters: []*envoy_config_listener.Filter{
 					{
@@ -861,7 +861,11 @@ func tlsFilterChainsForPort(port uint32, m *model.Model) []*envoy_config_listene
 						},
 					},
 				},
-			})
+			}
+			if listener.Mode == model.TLSModeTerminate {
+				filterChain.TransportSocket = toTransportSocket(secretsNamespace, listener.TLS, nil, normalizeTLSOptions(listener.TLSOptions))
+			}
+			filterChains = append(filterChains, filterChain)
 		}
 	}
 	if !rejectCatchAll && len(rejectedHostnames) == 0 {
@@ -945,9 +949,9 @@ func stableTLSBackends(backends []model.Backend) []model.Backend {
 	return stable
 }
 
-func tcpProxyForTLSRoute(route model.TLSRoute, backends []model.Backend) *envoy_extensions_filters_network_tcp_v3.TcpProxy {
+func tcpProxyForTLSRoute(mode model.TLSMode, route model.TLSRoute, backends []model.Backend) *envoy_extensions_filters_network_tcp_v3.TcpProxy {
 	tcpProxy := &envoy_extensions_filters_network_tcp_v3.TcpProxy{
-		StatPrefix: tlsFilterChainStatPrefix(route),
+		StatPrefix: tlsFilterChainStatPrefix(mode, route),
 	}
 
 	if len(backends) == 1 {
@@ -978,8 +982,12 @@ func tlsClusterName(backend model.Backend) string {
 	return getClusterName(backend.Namespace, backend.Name, backend.Port.GetPort())
 }
 
-func tlsFilterChainStatPrefix(route model.TLSRoute) string {
-	return "tls-passthrough:" + tlsHostnamesKey(route.Hostnames)
+func tlsFilterChainStatPrefix(mode model.TLSMode, route model.TLSRoute) string {
+	prefix := "tls-passthrough:"
+	if mode == model.TLSModeTerminate {
+		prefix = "tls-terminate:"
+	}
+	return prefix + tlsHostnamesKey(route.Hostnames)
 }
 
 func tlsHostnamesKey(hostnames []string) string {
@@ -1027,7 +1035,7 @@ func toTransportSocket(ciliumSecretNamespace string, tls []model.TLSSecret, fron
 		tlsMap[syncnames.SyncedSDSSecretName(ciliumSecretNamespace, types.NamespacedName{Namespace: t.Namespace, Name: t.Name})] = struct{}{}
 	}
 
-	for k := range tlsMap {
+	for _, k := range goslices.Sorted(maps.Keys(tlsMap)) {
 		tlsSdsConfig = append(tlsSdsConfig, &envoy_extensions_transport_sockets_tls_v3.SdsSecretConfig{
 			Name: k,
 		})
