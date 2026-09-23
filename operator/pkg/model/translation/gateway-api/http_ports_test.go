@@ -123,12 +123,12 @@ func TestHTTPListenerPortIsolation(t *testing.T) {
 					m.HTTP = append(m.HTTP, secure)
 				}
 				if protocols.passthrough {
-					m.TLSPassthrough = []model.TLSPassthroughListener{
+					m.TLS = []model.TLSListener{
 						{
 							Port:     8080,
 							Hostname: "pass.example.test",
 							Sources:  m.HTTP[0].Sources,
-							Routes: []model.TLSPassthroughRoute{
+							Routes: []model.TLSRoute{
 								{
 									Hostnames: []string{"pass.example.test"},
 									Backends:  []model.Backend{{Name: "tls", Namespace: "default", Port: &model.BackendPort{Port: 8443}}},
