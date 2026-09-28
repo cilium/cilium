@@ -123,12 +123,12 @@ type DropNotify struct {
 
 // DSRConfig is generated from the BPF C type dsr_config.
 type DSRConfig struct {
-	_                structs.HostLayout
-	Enable           bool
-	EnableICMPErrors bool
-	EnableByUser     bool
-	_                [1]byte
-	DispatchMode     DSRDispatchMode
+	_                        structs.HostLayout
+	Enable                   bool
+	EnableICMPErrors         bool
+	EnablePMTUDiscoveryRelay bool
+	EnableByUser             bool
+	DispatchMode             DSRDispatchMode
 }
 
 // DSRDispatchMode is generated from the BPF C type dsr_dispatch_mode.
