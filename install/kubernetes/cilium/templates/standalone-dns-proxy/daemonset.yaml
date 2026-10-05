@@ -73,6 +73,8 @@ spec:
             readOnly: true
           - mountPath: /var/run/standalone-dns-proxy
             name: runtime-dir
+          - mountPath: /var/run/cilium/standalone-dns-proxy/sockets
+            name: cilium-sdp-sockets
           securityContext:
             capabilities:
               add: ["NET_ADMIN", "NET_RAW"]
@@ -84,4 +86,8 @@ spec:
         name: standalone-dns-proxy-config-path
       - emptyDir: {}
         name: runtime-dir
+      - name: cilium-sdp-sockets
+        hostPath:
+          path: "{{ .Values.daemon.runPath }}/standalone-dns-proxy/sockets"
+          type: DirectoryOrCreate
 {{- end }}

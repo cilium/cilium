@@ -4742,8 +4742,6 @@ standaloneDnsProxy:
   annotations: {}
   # -- Standalone DNS proxy debug mode
   debug: false
-  # -- Standalone DNS proxy server port
-  serverPort: 10095
   # -- Standalone DNS proxy Node Selector
   nodeSelector:
     kubernetes.io/os: linux
