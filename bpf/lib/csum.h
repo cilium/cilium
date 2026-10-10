@@ -88,12 +88,24 @@ static __always_inline int csum_l4_replace(struct __ctx_buff *ctx, __u64 l4_off,
  * The address change is in the pseudo-header, so it is matched by the change
  * of the L4 checksum and skb->csum of a CHECKSUM_COMPLETE skb must not move.
  * This assumes the address was written without BPF_F_RECOMPUTE_CSUM.
+ *
+ * Without an L4 checksum over the pseudo-header (csum->offset == 0, e.g. a
+ * non-first fragment or SCTP) nothing absorbs the address change, so
+ * skb->csum has to follow it. That is wrong for the embedded packet of an
+ * ICMPv6 error, where the outer ICMPv6 checksum absorbs it (see
+ * snat_v6_calc_icmp_error_csum_diff()), so don't use this helper there with
+ * csum->offset == 0.
  */
 static __always_inline int
 csum_l4_replace_ipv6_addr(struct __ctx_buff *ctx, __u64 l4_off,
 			  const struct csum_offset *csum, __be32 sum)
 {
 	int ret;
+
+	if (!csum->offset) {
+		csum_update(ctx, sum);
+		return 0;
+	}
 
 	/* Newer kernels support the BPF_F_IPV6 flag which addresses the below
 	 * bug. So let's try this first. -EINVAL indicates the flag probably isn't
