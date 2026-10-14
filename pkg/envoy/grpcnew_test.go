@@ -252,12 +252,11 @@ func TestADSWaitAfterNACK(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{}, nil, nil)
+				resources := xds.Resources{Listeners: map[string]*listener.Listener{"example": {Name: "example"}}}
+				server, _ := newSeededADSServerFixture(t, resources)
 				client := newTestADSClient(t, server)
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
-				resources := xds.Resources{Listeners: map[string]*listener.Listener{"example": {Name: "example"}}}
-				require.NoError(t, server.UpdateEnvoyResources(ctx, xds.Resources{}, resources, nil))
 
 				type adsStream = discovery.AggregatedDiscoveryService_StreamAggregatedResourcesClient
 				receive := func(stream adsStream) *discovery.DiscoveryResponse {
@@ -339,9 +338,10 @@ func TestADSWaitAfterNACK(t *testing.T) {
 					retryStream, _, retry = open()
 					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
 				}
+				var newerDone <-chan error
 				if tt.newer {
 					more := xds.Resources{Listeners: map[string]*listener.Listener{"another": {Name: "another"}}}
-					require.NoError(t, server.UpdateEnvoyResources(ctx, xds.NewResources(), more, nil))
+					newerDone = startADSResourceUpdate(server, ctx, xds.Resources{}, more)
 					// Keep the newer response in flight while registering the no-op wait.
 					retry = receive(retryStream)
 					require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
@@ -350,22 +350,26 @@ func TestADSWaitAfterNACK(t *testing.T) {
 					requireNoCachedResource(t, server.cache, localNodeID, ListenerTypeURL, "example")
 				}
 
-				wg := completion.NewWaitGroup(ctx)
-				require.NoError(t, server.UpdateEnvoyResources(ctx, resources, resources, wg))
+				done := startADSResourceUpdate(server, ctx, resources, resources)
 				if tt.expectNACK {
-					require.EqualError(t, wg.Wait(), fmt.Sprintf("NACK from %s for %s version %s: %s",
+					require.EqualError(t, <-done, fmt.Sprintf("NACK from %s for %s version %s: %s",
 						localNodeID, ListenerTypeURL, rejected.GetVersionInfo(), tt.detail))
 					return
 				}
-				done := waitForADSCompletion(t, wg)
 				synctest.Wait()
 				requireADSCompletionPending(t, done)
+				if newerDone != nil {
+					requireADSCompletionPending(t, newerDone)
+				}
 				if retry == nil {
 					retry = receive(retryStream)
 					require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
 				}
 				reply(retryStream, retry, retry.GetVersionInfo(), nil, names)
 				require.NoError(t, <-done)
+				if newerDone != nil {
+					require.NoError(t, <-newerDone)
+				}
 			})
 		})
 	}
@@ -424,14 +428,15 @@ func TestADSKnownNodeEmptyStateAndReconnect(t *testing.T) {
 	}))
 	resources := xds.NewResources()
 	resources.Listeners["listener"] = &listener.Listener{Name: "listener"}
-	require.NoError(t, server.UpdateEnvoyResources(t.Context(), xds.NewResources(), resources, nil))
+	updated := startADSResourceUpdate(server, ctx, xds.NewResources(), resources)
 	added, err := stream.Recv()
 	require.NoError(t, err)
 	require.Len(t, added.GetResources(), 1)
 	require.NoError(t, stream.Send(&discovery.DiscoveryRequest{
 		TypeUrl: ListenerTypeURL, VersionInfo: added.GetVersionInfo(), ResponseNonce: added.GetNonce(),
 	}))
-	require.NoError(t, server.DeleteEnvoyResources(t.Context(), resources, nil))
+	require.NoError(t, <-updated)
+	require.NoError(t, server.DeleteEnvoyResources(t.Context(), resources))
 	removed, err := stream.Recv()
 	require.NoError(t, err)
 	require.Empty(t, removed.GetResources())
