@@ -398,23 +398,20 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	}
 
 	datapathRegenCtxt.prepareForProxyUpdates(regenContext.parentContext)
-	defer datapathRegenCtxt.completionCancel()
+	defer func() {
+		datapathRegenCtxt.completionCancel()
+		// Canceling the parent context alone does not finish callbacks or owner
+		// cleanup. Cancel the WaitGroup for early error returns and on a fake Endpoints
+		// for which we do not Wait.
+		datapathRegenCtxt.proxyWaitGroup.Cancel()
+
+		// Ignore finalizing of proxy state in dry mode.
+		if !e.IsProperty(PropertyFakeEndpoint) {
+			e.finalizeProxyState(regenContext, reterr)
+		}
+	}()
 
 	err = e.runPreCompilationSteps(regenContext)
-
-	// Ignore finalizing of proxy state in dry mode.
-	if !e.IsProperty(PropertyFakeEndpoint) {
-		// Keep track of the side-effects of the regeneration that need to be
-		// reverted in case of failure.
-		// Also keep track of the regeneration finalization code that can't be
-		// reverted, and execute it in case of regeneration success.
-		defer func() {
-			// Must use closure to get the current value of 'reterr' at the time
-			// of execution.
-			e.finalizeProxyState(regenContext, reterr)
-		}()
-	}
-
 	if err != nil {
 		return 0, err
 	}
@@ -478,7 +475,7 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 		}
 
 		stats.proxyWaitForAck.Start()
-		err = e.waitForProxyCompletions(datapathRegenCtxt.proxyWaitGroup)
+		err = e.waitForProxyCompletions(datapathRegenCtxt.completionCtx, datapathRegenCtxt.proxyWaitGroup)
 		stats.proxyWaitForAck.End(err == nil)
 		if err != nil {
 			return 0, fmt.Errorf("Error while updating network policy: %w", err)
@@ -517,7 +514,7 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	}
 
 	stats.proxyWaitForAck.Start()
-	err = e.waitForProxyCompletions(datapathRegenCtxt.proxyWaitGroup)
+	err = e.waitForProxyCompletions(datapathRegenCtxt.completionCtx, datapathRegenCtxt.proxyWaitGroup)
 	stats.proxyWaitForAck.End(err == nil)
 	if err != nil {
 		return 0, fmt.Errorf("error while configuring proxy redirects: %w", err)
