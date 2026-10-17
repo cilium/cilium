@@ -1332,6 +1332,9 @@ func (s *adsServer) UpdateEnvoyResources(ctx context.Context, oldResources, newR
 	// restore handles failures synchronously below instead.
 	deleteWG := completion.NewWaitGroup(ctx)
 	if err := s.updateSnapshotWithRevert(ctx, staged, "", deleteWG, map[string]func(error){ListenerTypeURL: nil}, nil, false); err != nil {
+		// Failed admission does not reach the ACK wait. Release the owned
+		// group's context and settle any completions before returning.
+		deleteWG.Cancel()
 		return err
 	}
 	if err := deleteWG.Wait(); err != nil {
@@ -1355,6 +1358,8 @@ func (s *adsServer) UpdateEnvoyResources(ctx context.Context, oldResources, newR
 		err := s.updateSnapshotWithRevert(ctx, &updated, "", replaceWG, callbackTypeURLs, nil, false)
 		if err == nil {
 			err = replaceWG.Wait()
+		} else {
+			replaceWG.Cancel()
 		}
 		if err == nil {
 			return nil
