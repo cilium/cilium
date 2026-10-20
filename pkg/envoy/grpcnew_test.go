@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 
 	"github.com/cilium/hive/hivetest"
+	envoy_config_cluster "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	endpoint "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	listener "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
@@ -632,6 +633,198 @@ func TestADSKnownNodeEmptyStateAndReconnect(t *testing.T) {
 	require.Empty(t, reconnected.GetResources(), "the empty local node remains known across disconnects")
 }
 
+func TestDeltaADSIncrementalACKAndNACKRollback(t *testing.T) {
+	server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{
+		envoyXDSMode: config.EnvoyXDSModeDeltaADS,
+	}, nil, nil)
+	client := newTestADSClient(t, server)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	baseline := &listener.Listener{Name: "listener-a"}
+	unchanged := &listener.Listener{Name: "listener-b"}
+	marker := &envoy_config_cluster.Cluster{Name: "ack-marker"}
+	require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, typeurl.Listener, baseline.Name, baseline, nil))
+	require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, typeurl.Listener, unchanged.Name, unchanged, nil))
+	require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, typeurl.Cluster, marker.Name, marker, nil))
+
+	stream, err := client.DeltaAggregatedResources(ctx)
+	require.NoError(t, err)
+	require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{
+		Node: &core.Node{Id: localNodeID}, TypeUrl: ListenerTypeURL,
+	}))
+	initial, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, ListenerTypeURL, initial.GetTypeUrl())
+	require.ElementsMatch(t, []string{baseline.Name, unchanged.Name}, deltaResponseResourceNames(initial))
+	require.Empty(t, initial.GetRemovedResources())
+
+	// ACK the initial LDS state. The following CDS request is an ordered marker
+	// proving that the ACK has been processed before the update is applied.
+	require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{
+		TypeUrl: ListenerTypeURL, ResponseNonce: initial.GetNonce(),
+	}))
+	require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{TypeUrl: ClusterTypeURL}))
+	markerResponse, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, ClusterTypeURL, markerResponse.GetTypeUrl())
+	require.Equal(t, []string{marker.Name}, deltaResponseResourceNames(markerResponse))
+
+	updated := &listener.Listener{
+		Name: baseline.Name, TrafficDirection: core.TrafficDirection_OUTBOUND,
+	}
+	wg := completion.NewWaitGroup(ctx)
+	done := waitForADSCompletion(t, wg)
+	require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, typeurl.Listener, updated.Name, updated, wg))
+
+	updateResponse, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, ListenerTypeURL, updateResponse.GetTypeUrl())
+	require.Equal(t, []string{updated.Name}, deltaResponseResourceNames(updateResponse),
+		"Delta ADS must not resend an unchanged listener")
+	require.True(t, proto.Equal(updated, deltaResponseListener(t, updateResponse)))
+	requireADSCompletionPending(t, done)
+
+	require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{
+		TypeUrl:       ListenerTypeURL,
+		ResponseNonce: updateResponse.GetNonce(),
+		ErrorDetail:   &statuspb.Status{Message: "rejected listener"},
+	}))
+	reverted, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, []string{baseline.Name}, deltaResponseResourceNames(reverted))
+	require.True(t, proto.Equal(baseline, deltaResponseListener(t, reverted)))
+	require.ErrorContains(t, <-done, "rejected listener")
+
+	cached, ok := server.cache.GetResource(localNodeID, typeurl.Listener, baseline.Name).(*listener.Listener)
+	require.True(t, ok)
+	require.True(t, proto.Equal(baseline, cached), "a Delta NACK must restore the accepted resource")
+}
+
+func TestDeltaADSRemovalNACKRestoresResource(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		typeURL  typeurl.Index
+		resource proto.Message
+	}{
+		{
+			name:     "endpoint",
+			typeURL:  typeurl.Endpoint,
+			resource: &endpoint.ClusterLoadAssignment{ClusterName: "resource"},
+		},
+		{
+			name:     "route",
+			typeURL:  typeurl.Route,
+			resource: &route.RouteConfiguration{Name: "resource"},
+		},
+		{
+			name:     "secret",
+			typeURL:  typeurl.Secret,
+			resource: &tls.Secret{Name: "resource"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{
+				envoyXDSMode: config.EnvoyXDSModeDeltaADS,
+			}, nil, nil)
+			client := newTestADSClient(t, server)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+
+			const resourceName = "resource"
+			marker := &envoy_config_cluster.Cluster{Name: "ack-marker"}
+			require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, test.typeURL, resourceName, test.resource, nil))
+			require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, typeurl.Cluster, marker.Name, marker, nil))
+
+			stream, err := client.DeltaAggregatedResources(ctx)
+			require.NoError(t, err)
+			require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{
+				Node:                   &core.Node{Id: localNodeID},
+				TypeUrl:                test.typeURL.URL(),
+				ResourceNamesSubscribe: []string{resourceName},
+			}))
+			initial, err := stream.Recv()
+			require.NoError(t, err)
+			require.Equal(t, []string{resourceName}, deltaResponseResourceNames(initial))
+
+			require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{
+				TypeUrl: test.typeURL.URL(), ResponseNonce: initial.GetNonce(),
+			}))
+			require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{TypeUrl: ClusterTypeURL}))
+			markerResponse, err := stream.Recv()
+			require.NoError(t, err)
+			require.Equal(t, []string{marker.Name}, deltaResponseResourceNames(markerResponse))
+
+			wg := completion.NewWaitGroup(ctx)
+			done := waitForADSCompletion(t, wg)
+			require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, test.typeURL, resourceName, nil, wg))
+			removed, err := stream.Recv()
+			require.NoError(t, err)
+			require.Empty(t, removed.GetResources())
+			require.Equal(t, []string{resourceName}, removed.GetRemovedResources())
+
+			require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{
+				TypeUrl:       test.typeURL.URL(),
+				ResponseNonce: removed.GetNonce(),
+				ErrorDetail:   &statuspb.Status{Message: "rejected removal"},
+			}))
+			restored, err := stream.Recv()
+			require.NoError(t, err)
+			require.Equal(t, []string{resourceName}, deltaResponseResourceNames(restored))
+			require.Empty(t, restored.GetRemovedResources())
+			restoredResource, err := restored.GetResources()[0].GetResource().UnmarshalNew()
+			require.NoError(t, err)
+			require.True(t, proto.Equal(test.resource, restoredResource))
+			require.ErrorContains(t, <-done, "rejected removal")
+			require.True(t, proto.Equal(test.resource, server.cache.GetResource(localNodeID, test.typeURL, resourceName)))
+		})
+	}
+}
+
+func TestDeltaADSRejectsUnknownNodes(t *testing.T) {
+	server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{
+		envoyXDSMode: config.EnvoyXDSModeDeltaADS,
+	}, nil, nil)
+	client := newTestADSClient(t, server)
+	for _, test := range []struct {
+		name string
+		node *core.Node
+		code codes.Code
+	}{
+		{"unknown", &core.Node{Id: "unknown-node"}, codes.NotFound},
+		{"empty", &core.Node{}, codes.InvalidArgument},
+		{"missing", nil, codes.InvalidArgument},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			stream, err := client.DeltaAggregatedResources(ctx)
+			require.NoError(t, err)
+			require.NoError(t, stream.Send(&discovery.DeltaDiscoveryRequest{
+				Node: test.node, TypeUrl: ListenerTypeURL,
+			}))
+			_, err = stream.Recv()
+			require.Equal(t, test.code, status.Code(err))
+		})
+	}
+}
+
+func deltaResponseResourceNames(response *discovery.DeltaDiscoveryResponse) []string {
+	names := make([]string, 0, len(response.GetResources()))
+	for _, resource := range response.GetResources() {
+		names = append(names, resource.GetName())
+	}
+	return names
+}
+
+func deltaResponseListener(t *testing.T, response *discovery.DeltaDiscoveryResponse) *listener.Listener {
+	t.Helper()
+	require.Len(t, response.GetResources(), 1)
+	resource := &listener.Listener{}
+	require.NoError(t, response.GetResources()[0].GetResource().UnmarshalTo(resource))
+	return resource
+}
+
 func TestADSRecognizesInitializedNodes(t *testing.T) {
 	const nodeID = "another-known-node"
 	logger := hivetest.Logger(t)
@@ -682,4 +875,42 @@ func TestADSGRPCServerStopsOnContextCancel(t *testing.T) {
 
 	_, err := os.Stat(server.socketPath)
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestADSCallbacksPinStreamNode(t *testing.T) {
+	logger := hivetest.Logger(t)
+	server := newTestADSServerWithCache(t, newADSCache(logger, config.EnvoyXDSModeDeltaADS, nil), logger, nil, nil, xdsServerConfig{}, nil, nil)
+	cbs := server.newCallbacks()
+	local := &core.Node{Id: localNodeID}
+	other := &core.Node{Id: "other-node"}
+
+	t.Run("sotw", func(t *testing.T) {
+		require.NoError(t, cbs.OnStreamRequest(5, &discovery.DiscoveryRequest{Node: local, TypeUrl: ListenerTypeURL}))
+		err := cbs.OnStreamRequest(5, &discovery.DiscoveryRequest{Node: other, TypeUrl: ListenerTypeURL})
+		require.Equal(t, codes.InvalidArgument, status.Code(err), "a stream cannot change its node")
+		require.NoError(t, cbs.OnStreamRequest(5, &discovery.DiscoveryRequest{Node: local, TypeUrl: ListenerTypeURL}))
+	})
+
+	t.Run("delta", func(t *testing.T) {
+		// SotW stream 5 remains pinned; Delta stream 5 is independent of it.
+		err := cbs.OnStreamDeltaRequest(5, &discovery.DeltaDiscoveryRequest{Node: other, TypeUrl: ListenerTypeURL})
+		require.Equal(t, codes.NotFound, status.Code(err))
+		require.NoError(t, cbs.OnStreamDeltaRequest(5, &discovery.DeltaDiscoveryRequest{Node: local, TypeUrl: ListenerTypeURL}))
+
+		// Delta invokes callbacks before go-control-plane restores an omitted node.
+		req := &discovery.DeltaDiscoveryRequest{TypeUrl: ListenerTypeURL}
+		require.NoError(t, cbs.OnStreamDeltaRequest(5, req))
+		require.Same(t, local, req.GetNode())
+
+		err = cbs.OnStreamDeltaRequest(5, &discovery.DeltaDiscoveryRequest{Node: other, TypeUrl: ListenerTypeURL})
+		require.Equal(t, codes.InvalidArgument, status.Code(err), "a stream cannot change its node")
+	})
+
+	t.Run("close", func(t *testing.T) {
+		cbs.OnStreamClosed(5, local)
+		cbs.OnDeltaStreamClosed(5, local)
+		// Reused stream IDs start without a pinned node.
+		require.Equal(t, codes.NotFound, status.Code(cbs.OnStreamRequest(5, &discovery.DiscoveryRequest{Node: other, TypeUrl: ListenerTypeURL})))
+		require.Equal(t, codes.NotFound, status.Code(cbs.OnStreamDeltaRequest(5, &discovery.DeltaDiscoveryRequest{Node: other, TypeUrl: ListenerTypeURL})))
+	})
 }
