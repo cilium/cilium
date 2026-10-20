@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"slices"
 
-	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
-
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/container/set"
 	"github.com/cilium/cilium/pkg/envoy/xdsnew/typeurl"
@@ -48,19 +46,7 @@ type nackRecovery struct {
 // handleNACK enters the cache transaction before claiming any inverses. A cache
 // caller therefore cannot attach a new wait between selection and compensation.
 // The callbacks lock is never held while acquiring the cache lock.
-func (cb *CompletionCallbacks) handleNACK(streamID int64, req *discovery.DiscoveryRequest) error {
-	cb.mutex.Lock()
-	stream, started := cb.streamForRequest(streamID, req)
-	nodeID := stream.nodeID
-	cb.mutex.Unlock()
-	if started && cb.streamLifecycle != nil {
-		cb.streamLifecycle.StreamStarted(streamID, nodeID, StreamModeSotW)
-	}
-	typeURL, supported := typeurl.FromURL(req.GetTypeUrl())
-	if !supported {
-		return nil
-	}
-
+func (cb *CompletionCallbacks) handleNACK(key streamKey, nodeID string, typeURL typeurl.Index, req streamRequest) error {
 	var recovery *nackRecovery
 	var watchVersion string
 	err := cb.nackHandler.HandleNACK(nodeID, func(revert RevertBatch) error {
@@ -69,22 +55,24 @@ func (cb *CompletionCallbacks) handleNACK(streamID int64, req *discovery.Discove
 		// lock. Revalidate instead of acting on an earlier response identity.
 		// A NACK must echo the outstanding nonempty nonce, even if its accepted
 		// version is empty because Envoy rejected its first response.
-		stream := cb.streams[streamKey{streamID: streamID, mode: StreamModeSotW}]
-		if stream == nil || stream.nodeID != nodeID || stream.responses[typeURL].pendingNonce == "" ||
-			stream.responses[typeURL].pendingNonce != req.GetResponseNonce() {
+		stream := cb.streams[key]
+		var response *pendingResponse
+		if stream != nil && stream.nodeID == nodeID {
+			response = stream.outstandingResponse(typeURL, req.nonce)
+		}
+		if response == nil {
 			cb.mutex.Unlock()
 			return nil
 		}
-		response := &stream.responses[typeURL]
-		if req.GetResponseNonce() != "" && response.coverage != nil {
-			lastNames, names := response.coverage.requested, req.GetResourceNames()
+		if key.mode == StreamModeSotW && req.nonce != "" && response.coverage != nil {
+			lastNames, names := response.coverage.requested, req.sotwRequest.GetResourceNames()
 			// The cache normalizes wildcard requests to an empty list.
 			if slices.Equal(lastNames, names) || (len(lastNames) == 0 && slices.Contains(names, "*")) ||
 				set.NewSet(lastNames...).Equal(set.NewSet(names...)) {
 				watchVersion = response.pendingVersion
 			}
 		}
-		recovery = cb.handleNACKLocked(streamID, req, stream, typeURL, cb.ensureTypeURLState(nodeID, typeURL))
+		recovery = cb.handleNACKLocked(key, req, stream, response, typeURL, cb.ensureTypeURLState(nodeID, typeURL))
 		cb.mutex.Unlock()
 
 		rollbacks := make([]Rollback, len(recovery.reverts))
@@ -95,21 +83,21 @@ func (cb *CompletionCallbacks) handleNACK(streamID int64, req *discovery.Discove
 			cb.mutex.Lock()
 			cb.finishNACKLocked(recovery)
 			cb.mutex.Unlock()
-			return fmt.Errorf("failed to revert NACKed %s for node %s: %w", req.GetTypeUrl(), nodeID, err)
+			return fmt.Errorf("failed to revert NACKed %s for node %s: %w", req.typeURL, nodeID, err)
 		}
 		return nil
 	})
 	if recovery != nil {
 		recovery.complete()
 		if cb.metrics != nil {
-			cb.metrics.IncreaseNACK(req.GetTypeUrl())
+			cb.metrics.IncreaseNACK(req.typeURL)
 		}
 	}
 	if err == nil && watchVersion != "" {
 		// go-control-plane reuses this request to open the next watch. Use the
 		// rejected version there so an unchanged snapshot waits for a change.
 		// NACK recovery above used Envoy's actual last accepted version.
-		req.VersionInfo = watchVersion
+		req.sotwRequest.VersionInfo = watchVersion
 	}
 	return err
 }
