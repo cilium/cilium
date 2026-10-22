@@ -291,16 +291,28 @@ func (s *EnvoySuite) waitForProxyCompletion() error {
 	return err
 }
 
+func runStandaloneADSModes(t *testing.T, run func(*testing.T, config.XDSMode)) {
+	t.Helper()
+	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
+		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
+	}
+	for _, mode := range []config.XDSMode{config.EnvoyXDSModeADS, config.EnvoyXDSModeDeltaADS} {
+		t.Run(string(mode), func(t *testing.T) {
+			run(t, mode)
+		})
+	}
+}
+
 func TestEnvoyAds(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAds)
+}
+
+func testEnvoyAds(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	s.waitGroup = completion.NewWaitGroup(ctx)
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	testRunDir, err := os.MkdirTemp("", "envoy_go_test")
 	require.NoError(t, err)
@@ -319,20 +331,18 @@ func TestEnvoyAds(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		certificatemanager.NewMockSecretManagerInline(), nil)
 	require.NotNil(t, xdsServer)
 
 	go func() {
-		err = xdsServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, xdsServer.run(t.Context()))
 	}()
 	accessLogServer := newAccessLogServer(logger, &proxyAccessLoggerMock{}, testRunDir, 1337, localEndpointStore, 4096)
 	require.NotNil(t, accessLogServer)
 	go func() {
-		err = accessLogServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, accessLogServer.run(t.Context()))
 	}()
 
 	// launch debug variant of the Envoy proxy
@@ -348,7 +358,7 @@ func TestEnvoyAds(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -420,15 +430,16 @@ func TestEnvoyAds(t *testing.T) {
 }
 
 func TestEnvoyAdsResourcesHandling(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsResourcesHandling)
+}
+
+func testEnvoyAdsResourcesHandling(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	s.waitGroup = completion.NewWaitGroup(ctx)
 
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 	resources := validADSTestResources(t)
 
 	logging.SetLogLevel(slog.LevelDebug)
@@ -449,20 +460,18 @@ func TestEnvoyAdsResourcesHandling(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		certificatemanager.NewMockSecretManagerInline(), nil)
 	require.NotNil(t, xdsServer)
 
 	go func() {
-		err = xdsServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, xdsServer.run(t.Context()))
 	}()
 	accessLogServer := newAccessLogServer(logger, &proxyAccessLoggerMock{}, testRunDir, 1337, localEndpointStore, 4096)
 	require.NotNil(t, accessLogServer)
 	go func() {
-		err = accessLogServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, accessLogServer.run(t.Context()))
 	}()
 
 	// launch debug variant of the Envoy proxy
@@ -478,7 +487,7 @@ func TestEnvoyAdsResourcesHandling(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -559,15 +568,15 @@ func TestEnvoyAdsResourcesHandling(t *testing.T) {
 }
 
 func TestEnvoyAdsNetworkPoliciesHandling(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsNetworkPoliciesHandling)
+}
+
+func testEnvoyAdsNetworkPoliciesHandling(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	s.waitGroup = completion.NewWaitGroup(ctx)
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	logging.SetLogLevel(slog.LevelDebug)
 	flowdebug.Enable()
@@ -587,20 +596,18 @@ func TestEnvoyAdsNetworkPoliciesHandling(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		certificatemanager.NewMockSecretManagerInline(), nil)
 	require.NotNil(t, xdsServer)
 
 	go func() {
-		err = xdsServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, xdsServer.run(t.Context()))
 	}()
 	accessLogServer := newAccessLogServer(logger, &proxyAccessLoggerMock{}, testRunDir, 1337, localEndpointStore, 4096)
 	require.NotNil(t, accessLogServer)
 	go func() {
-		err = accessLogServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, accessLogServer.run(t.Context()))
 	}()
 
 	// launch debug variant of the Envoy proxy
@@ -616,7 +623,7 @@ func TestEnvoyAdsNetworkPoliciesHandling(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -643,6 +650,7 @@ func TestEnvoyAdsNetworkPoliciesHandling(t *testing.T) {
 		policy := cachedNetworkPolicy(t, xdsServer.cache, localNodeID, strconv.FormatUint(ep.id, 10))
 		require.Equal(t, ep.id, policy.GetEndpointId())
 		require.Equal(t, ep.GetPolicyNames(), policy.GetEndpointIps())
+		requireEnvoyConfigDumpContains(t, envoyProxy.GetAdminClient(), "NetworkPoliciesConfigDump", ep.ipv4)
 	}
 
 	// Step 3: An unknown policy name returns no resource.
@@ -659,6 +667,12 @@ func TestEnvoyAdsNetworkPoliciesHandling(t *testing.T) {
 	policy := cachedNetworkPolicy(t, xdsServer.cache, localNodeID, "30")
 	require.Equal(t, uint64(30), policy.GetEndpointId())
 	require.Equal(t, endpoints[1].GetPolicyNames(), policy.GetEndpointIps())
+	require.Eventually(t, func() bool {
+		dump, err := envoyProxy.GetAdminClient().Get("config_dump")
+		return err == nil &&
+			!configDumpContains(dump, "NetworkPoliciesConfigDump", endpoints[0].ipv4) &&
+			configDumpContains(dump, "NetworkPoliciesConfigDump", endpoints[1].ipv4)
+	}, 5*time.Second, 100*time.Millisecond, "Envoy must remove only endpoint 40's policy")
 	t.Log("completed removing network policy for endpoint 40")
 
 	// Step 5: Remove the remaining endpoint's policy.
@@ -668,6 +682,18 @@ func TestEnvoyAdsNetworkPoliciesHandling(t *testing.T) {
 	for _, ep := range endpoints {
 		requireNoCachedResource(t, xdsServer.cache, localNodeID, NetworkPolicyTypeURL, strconv.FormatUint(ep.id, 10))
 	}
+	require.Eventually(t, func() bool {
+		dump, err := envoyProxy.GetAdminClient().Get("config_dump")
+		if err != nil || !json.Valid([]byte(dump)) {
+			return false
+		}
+		for _, ep := range endpoints {
+			if configDumpContains(dump, "NetworkPoliciesConfigDump", ep.ipv4) {
+				return false
+			}
+		}
+		return true
+	}, 5*time.Second, 100*time.Millisecond, "Envoy must remove both endpoint policies")
 	t.Log("completed removing remaining network policy")
 
 	t.Log("stopping Envoy")
@@ -676,15 +702,15 @@ func TestEnvoyAdsNetworkPoliciesHandling(t *testing.T) {
 
 // Regression test for https://github.com/cilium/cilium/issues/47624.
 func TestEnvoyAdsNetworkPolicyUnsubscribeAfterLastListener(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsNetworkPolicyUnsubscribeAfterLastListener)
+}
+
+func testEnvoyAdsNetworkPolicyUnsubscribeAfterLastListener(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
 	s.waitGroup = completion.NewWaitGroup(ctx)
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	logging.SetLogLevel(slog.LevelDebug)
 	flowdebug.Enable()
@@ -704,7 +730,7 @@ func TestEnvoyAdsNetworkPolicyUnsubscribeAfterLastListener(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		certificatemanager.NewMockSecretManagerInline(), nil)
 	require.NotNil(t, xdsServer)
@@ -733,7 +759,7 @@ func TestEnvoyAdsNetworkPolicyUnsubscribeAfterLastListener(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -1316,16 +1342,16 @@ func TestEnvoyNACK(t *testing.T) {
 }
 
 func TestEnvoyAdsNACKRevert(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsNACKRevert)
+}
+
+func testEnvoyAdsNACKRevert(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 
 	s.waitGroup = completion.NewWaitGroup(ctx)
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	logging.SetLogLevel(slog.LevelDebug)
 	flowdebug.Enable()
@@ -1343,20 +1369,18 @@ func TestEnvoyAdsNACKRevert(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		nil, nil)
 	require.NotNil(t, xdsServer)
 
 	go func() {
-		err = xdsServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, xdsServer.run(t.Context()))
 	}()
 	accessLogServer := newAccessLogServer(logger, &proxyAccessLoggerMock{}, testRunDir, 1337, localEndpointStore, 4096)
 	require.NotNil(t, accessLogServer)
 	go func() {
-		err = accessLogServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, accessLogServer.run(t.Context()))
 	}()
 
 	starter := &onDemandXdsStarter{logger: logger}
@@ -1371,7 +1395,7 @@ func TestEnvoyAdsNACKRevert(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -1390,13 +1414,17 @@ func TestEnvoyAdsNACKRevert(t *testing.T) {
 	listeners := cachedListeners(xdsServer.cache, localNodeID)
 	require.Contains(t, listeners, "good-listener")
 
-	// Step 2: Add a listener on port 22 which Envoy cannot bind (privileged port) — should NACK.
+	// Step 2: Reserve an unprivileged port so Envoy deterministically NACKs the listener.
+	blocked, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, blocked.Close()) })
+	blockedPort := uint16(blocked.Addr().(*net.TCPAddr).Port)
 	s.waitGroup = completion.NewWaitGroup(ctx)
-	t.Log("adding listener on port 22 (expect NACK)")
-	xdsServer.AddListener(ctx, "bad-listener", policy.ParserTypeHTTP, 22, true, false, s.waitGroup)
+	t.Logf("adding listener on occupied port %d (expect NACK)", blockedPort)
+	xdsServer.AddListener(ctx, "bad-listener", policy.ParserTypeHTTP, blockedPort, true, false, s.waitGroup)
 
 	err = s.waitForProxyCompletion()
-	require.Error(t, err)
+	require.ErrorContains(t, err, "NACK received from "+localNodeID+" for "+ListenerTypeURL)
 	t.Logf("NACK received as expected: %s", err)
 
 	// Step 3: Wait briefly for revert to complete (revert runs asynchronously via the callback).
@@ -1429,13 +1457,13 @@ func TestEnvoyAdsNACKRevert(t *testing.T) {
 }
 
 func TestEnvoyAdsMultipleVersionsSentBeforeAckReceived(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsMultipleVersionsSentBeforeAckReceived)
+}
+
+func testEnvoyAdsMultipleVersionsSentBeforeAckReceived(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	logging.SetLogLevel(slog.LevelDebug)
 	flowdebug.Enable()
@@ -1453,20 +1481,18 @@ func TestEnvoyAdsMultipleVersionsSentBeforeAckReceived(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		nil, nil)
 	require.NotNil(t, xdsServer)
 
 	go func() {
-		err = xdsServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, xdsServer.run(t.Context()))
 	}()
 	accessLogServer := newAccessLogServer(logger, &proxyAccessLoggerMock{}, testRunDir, 1337, localEndpointStore, 4096)
 	require.NotNil(t, accessLogServer)
 	go func() {
-		err = accessLogServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, accessLogServer.run(t.Context()))
 	}()
 
 	starter := &onDemandXdsStarter{logger: logger}
@@ -1481,7 +1507,7 @@ func TestEnvoyAdsMultipleVersionsSentBeforeAckReceived(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -1531,12 +1557,12 @@ func TestEnvoyAdsMultipleVersionsSentBeforeAckReceived(t *testing.T) {
 // Envoy can consume either one. The ACK for the snapshot Envoy actually sees
 // must also release the older completion.
 func TestEnvoyAdsUntrackedSnapshotCompletesEarlierTrackedUpdate(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsUntrackedSnapshotCompletesEarlierTrackedUpdate)
+}
+
+func testEnvoyAdsUntrackedSnapshotCompletesEarlierTrackedUpdate(t *testing.T, mode config.XDSMode) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	logging.SetLogLevel(slog.LevelDebug)
 	flowdebug.Enable()
@@ -1554,7 +1580,7 @@ func TestEnvoyAdsUntrackedSnapshotCompletesEarlierTrackedUpdate(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		nil, nil)
 	require.NotNil(t, xdsServer)
@@ -1594,7 +1620,7 @@ func TestEnvoyAdsUntrackedSnapshotCompletesEarlierTrackedUpdate(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -1609,13 +1635,13 @@ func TestEnvoyAdsUntrackedSnapshotCompletesEarlierTrackedUpdate(t *testing.T) {
 }
 
 func TestEnvoyAdsMultipleVersionsSentBeforeNackReceived(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsMultipleVersionsSentBeforeNackReceived)
+}
+
+func testEnvoyAdsMultipleVersionsSentBeforeNackReceived(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	logging.SetLogLevel(slog.LevelDebug)
 	flowdebug.Enable()
@@ -1633,20 +1659,18 @@ func TestEnvoyAdsMultipleVersionsSentBeforeNackReceived(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		nil, nil)
 	require.NotNil(t, xdsServer)
 
 	go func() {
-		err = xdsServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, xdsServer.run(t.Context()))
 	}()
 	accessLogServer := newAccessLogServer(logger, &proxyAccessLoggerMock{}, testRunDir, 1337, localEndpointStore, 4096)
 	require.NotNil(t, accessLogServer)
 	go func() {
-		err = accessLogServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, accessLogServer.run(t.Context()))
 	}()
 
 	starter := &onDemandXdsStarter{logger: logger}
@@ -1661,7 +1685,7 @@ func TestEnvoyAdsMultipleVersionsSentBeforeNackReceived(t *testing.T) {
 		maxRequests:                    100,
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -1677,18 +1701,22 @@ func TestEnvoyAdsMultipleVersionsSentBeforeNackReceived(t *testing.T) {
 	t.Log("baseline listener added")
 
 	// Step 2: Rapidly add multiple listeners where the last one will cause a NACK.
-	// Port 22 is privileged and Envoy cannot bind it, triggering a NACK.
-	// All completions (including earlier valid ones) should complete with error
-	// via completeUpTo, which completes the NACKed version and all earlier versions.
+	// Keep the last port occupied to force a NACK without privileged-port assumptions.
+	// Updates coalesced into the rejected response must fail; earlier ACKed
+	// updates may succeed, but no completion may remain pending.
+	blocked, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, blocked.Close()) })
+	blockedPort := uint16(blocked.Addr().(*net.TCPAddr).Port)
 	s.waitGroup = completion.NewWaitGroup(ctx)
-	t.Log("rapidly adding listeners: valid-1 (8090), valid-2 (8091), bad (22)")
+	t.Logf("rapidly adding listeners: valid-1 (8090), valid-2 (8091), bad (%d)", blockedPort)
 	xdsServer.AddListener(ctx, "valid-1", policy.ParserTypeHTTP, 8090, true, false, s.waitGroup)
 	xdsServer.AddListener(ctx, "valid-2", policy.ParserTypeHTTP, 8091, true, false, s.waitGroup)
-	xdsServer.AddListener(ctx, "bad", policy.ParserTypeHTTP, 22, true, false, s.waitGroup)
+	xdsServer.AddListener(ctx, "bad", policy.ParserTypeHTTP, blockedPort, true, false, s.waitGroup)
 
-	// All completions should resolve (with error) — none should be stuck.
+	// All completions must resolve, and the rejected listener must report a NACK.
 	err = s.waitForProxyCompletion()
-	require.Error(t, err, "expected NACK error from Envoy")
+	require.ErrorContains(t, err, "NACK received from "+localNodeID+" for "+ListenerTypeURL)
 	t.Logf("NACK received as expected: %s", err)
 
 	// Step 3: Wait for revert to complete.
@@ -1712,13 +1740,13 @@ func TestEnvoyAdsMultipleVersionsSentBeforeNackReceived(t *testing.T) {
 }
 
 func TestEnvoyAdsLocalityClusterEndpointsACK(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsLocalityClusterEndpointsACK)
+}
+
+func testEnvoyAdsLocalityClusterEndpointsACK(t *testing.T, mode config.XDSMode) {
 	s := setupEnvoySuite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-
-	if os.Getenv("CILIUM_ENABLE_ENVOY_UNIT_TEST") == "" {
-		t.Skip("skipping envoy unit test; CILIUM_ENABLE_ENVOY_UNIT_TEST not set")
-	}
 
 	logging.SetLogLevel(slog.LevelDebug)
 	flowdebug.Enable()
@@ -1736,21 +1764,19 @@ func TestEnvoyAdsLocalityClusterEndpointsACK(t *testing.T) {
 			proxyGID:          1337,
 			httpNormalizePath: true,
 			metrics:           xds.NewXDSMetric(),
-			envoyXDSMode:      config.EnvoyXDSModeADS,
+			envoyXDSMode:      mode,
 		},
 		nil, nil)
 	require.NotNil(t, xdsServer)
 
 	go func() {
-		err = xdsServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, xdsServer.run(t.Context()))
 	}()
 
 	accessLogServer := newAccessLogServer(logger, &proxyAccessLoggerMock{}, testRunDir, 1337, localEndpointStore, 4096)
 	require.NotNil(t, accessLogServer)
 	go func() {
-		err = accessLogServer.run(t.Context())
-		require.NoError(t, err)
+		require.NoError(t, accessLogServer.run(t.Context()))
 	}()
 
 	starter := &onDemandXdsStarter{
@@ -1775,7 +1801,7 @@ func TestEnvoyAdsLocalityClusterEndpointsACK(t *testing.T) {
 		maxConcurrentRetries:           10,
 		maxPendingRequests:             1024,
 		nodeLocalityEnabled:            true,
-		xdsMode:                        config.EnvoyXDSModeADS,
+		xdsMode:                        mode,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, envoyProxy)
@@ -2414,3 +2440,192 @@ func (p *proxyAccessLoggerMock) NewLogRecord(ctx context.Context, t accesslog.Fl
 }
 
 func (p *proxyAccessLoggerMock) Log(lr *accesslog.LogRecord) {}
+
+// TestEnvoyAdsNewClusterWhileEndpointUpdateInFlight changes the endpoints of an
+// existing cluster in the same transaction that adds a new EDS cluster. Envoy
+// can subscribe to the new cluster's endpoints before it ACKs the endpoint
+// update already in flight, so a Delta stream holds two outstanding EDS
+// responses. The ACK of the earlier response must still complete the update.
+func TestEnvoyAdsNewClusterWhileEndpointUpdateInFlight(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsNewClusterWhileEndpointUpdateInFlight)
+}
+
+func testEnvoyAdsNewClusterWhileEndpointUpdateInFlight(t *testing.T, mode config.XDSMode) {
+	h := startStandaloneADSHarness(t, mode)
+	require.NoError(t, h.apply(t, xds.Resources{
+		Clusters:  map[string]*envoy_config_cluster.Cluster{"a": standaloneEDSCluster(mode, "a")},
+		Endpoints: map[string]*envoy_config_endpoint.ClusterLoadAssignment{"a": standaloneEndpoint("a", 9000)},
+	}))
+	requireEnvoyActiveCluster(t, h.proxy.GetAdminClient(), "a", "")
+
+	// The response order of one transaction is not fixed, so repeat it to
+	// give the subscribe-before-ACK ordering a chance to occur.
+	for i := 1; i <= 5; i++ {
+		name := fmt.Sprintf("b%d", i)
+		baseline := h.traffic.mark()
+		err := h.apply(t, xds.Resources{
+			Clusters: map[string]*envoy_config_cluster.Cluster{name: standaloneEDSCluster(mode, name)},
+			Endpoints: map[string]*envoy_config_endpoint.ClusterLoadAssignment{
+				"a":  standaloneEndpoint("a", uint32(9000+i)),
+				name: standaloneEndpoint(name, 9000),
+			},
+		})
+		h.traffic.settle()
+		t.Logf("iteration %d xDS traffic: %s", i, h.traffic.since(baseline))
+		require.NoError(t, err, "iteration %d", i)
+		requireEnvoyActiveCluster(t, h.proxy.GetAdminClient(), name, "")
+	}
+	require.Zero(t, h.server.cache.GetCompletionCallbacks().PendingCompletionCount())
+}
+
+// TestEnvoyAdsReconnectWithUnchangedResources restarts the xDS gRPC server on
+// the same cache while Envoy keeps running. Closing the stream discards its
+// acceptance, and Envoy reconnects reporting the versions it holds. An
+// unchanged update must still complete afterwards.
+func TestEnvoyAdsReconnectWithUnchangedResources(t *testing.T) {
+	runStandaloneADSModes(t, testEnvoyAdsReconnectWithUnchangedResources)
+}
+
+func testEnvoyAdsReconnectWithUnchangedResources(t *testing.T, mode config.XDSMode) {
+	h := startStandaloneADSHarness(t, mode)
+	resources := func() xds.Resources {
+		return xds.Resources{
+			Clusters:  map[string]*envoy_config_cluster.Cluster{"reconnect": standaloneEDSCluster(mode, "reconnect")},
+			Endpoints: map[string]*envoy_config_endpoint.ClusterLoadAssignment{"reconnect": standaloneEndpoint("reconnect", 9000)},
+		}
+	}
+	require.NoError(t, h.apply(t, resources()))
+	requireEnvoyActiveCluster(t, h.proxy.GetAdminClient(), "reconnect", "")
+	h.traffic.settle()
+
+	baseline := h.traffic.mark()
+	h.restartServer(t)
+	require.Eventually(t, func() bool {
+		return h.traffic.seenSince(baseline, typeurl.Cluster.URL(), true) &&
+			h.traffic.seenSince(baseline, typeurl.Endpoint.URL(), true)
+	}, 15*time.Second, 50*time.Millisecond, "Envoy did not resubscribe after the xDS server restarted")
+	h.traffic.settle()
+	t.Logf("reconnect xDS traffic: %s", h.traffic.since(baseline))
+
+	unchangedBaseline := h.traffic.mark()
+	err := h.apply(t, resources())
+	h.traffic.settle()
+	t.Logf("unchanged update xDS traffic: %s", h.traffic.since(unchangedBaseline))
+	require.NoError(t, err, "unchanged update after reconnect did not complete")
+	requireEnvoyActiveCluster(t, h.proxy.GetAdminClient(), "reconnect", "")
+	require.Zero(t, h.server.cache.GetCompletionCallbacks().PendingCompletionCount())
+}
+
+// standaloneADSHarness runs an ADS server against a standalone Envoy. The gRPC
+// server can be restarted on the same cache while Envoy keeps running.
+type standaloneADSHarness struct {
+	server     *adsServer
+	traffic    *xdsTrafficRecorder
+	proxy      *StandaloneEnvoy
+	stopServer func()
+}
+
+func startStandaloneADSHarness(t *testing.T, mode config.XDSMode) *standaloneADSHarness {
+	t.Helper()
+	runDir := t.TempDir()
+	h := &standaloneADSHarness{traffic: &xdsTrafficRecorder{}}
+	logger := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
+	logger = slog.New(&xdsTrafficHandler{next: logger.Handler(), traffic: h.traffic})
+	h.server = newTestADSServer(t, logger, testipcache.NewMockIPCache(), newLocalEndpointStore(), xdsServerConfig{
+		envoySocketDir: util.GetSocketDir(runDir),
+		proxyGID:       1337,
+		metrics:        xds.NewXDSMetric(),
+		envoyXDSMode:   mode,
+	}, nil, nil)
+	h.startServer(t)
+	// Envoy's cleanup, registered below, runs first. Wait for the gRPC server
+	// to unlink its socket before t.TempDir removes the directory.
+	t.Cleanup(func() { h.stopServer() })
+
+	starter := &onDemandXdsStarter{logger: logger}
+	proxy, err := starter.startStandaloneEnvoyInternal(standaloneEnvoyConfig{
+		runDir:                         runDir,
+		logPath:                        filepath.Join(runDir, "cilium-envoy.log"),
+		baseID:                         15,
+		connectTimeout:                 1,
+		maxActiveDownstreamConnections: 100,
+		defaultLogLevel:                "debug",
+		maxConnections:                 10,
+		maxRequests:                    100,
+		maxConcurrentRetries:           10,
+		maxPendingRequests:             1024,
+		xdsMode:                        mode,
+	})
+	require.NoError(t, err)
+	cleanupStandaloneEnvoy(t, proxy)
+	h.proxy = proxy
+	return h
+}
+
+func (h *standaloneADSHarness) startServer(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- h.server.run(ctx) }()
+	var once sync.Once
+	h.stopServer = func() {
+		once.Do(func() {
+			cancel()
+			require.NoError(t, <-done)
+		})
+	}
+}
+
+func (h *standaloneADSHarness) restartServer(t *testing.T) {
+	h.stopServer()
+	// run returns once Serve does, which can be before the server's shutdown
+	// goroutine unlinks the socket. Let that happen before the new listener
+	// creates the socket again.
+	time.Sleep(500 * time.Millisecond)
+	h.startServer(t)
+}
+
+// apply upserts resources and waits for Envoy to ACK their clusters and
+// endpoints. UpsertEnvoyResources does not wait for endpoint ACKs.
+func (h *standaloneADSHarness) apply(t *testing.T, resources xds.Resources) error {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	wg := completion.NewWaitGroup(ctx)
+	h.server.mutex.Lock()
+	err := h.server.cache.ApplyResources(ctx, localNodeID, xdsnew.ResourceMutations{Upserted: resources}, wg,
+		typeurl.NewSet(typeurl.Cluster, typeurl.Endpoint))
+	h.server.mutex.Unlock()
+	if err != nil {
+		return err
+	}
+	return wg.Wait()
+}
+
+func standaloneEDSCluster(mode config.XDSMode, name string) *envoy_config_cluster.Cluster {
+	return &envoy_config_cluster.Cluster{
+		Name:                 name,
+		ClusterDiscoveryType: &envoy_config_cluster.Cluster_Type{Type: envoy_config_cluster.Cluster_EDS},
+		EdsClusterConfig: &envoy_config_cluster.Cluster_EdsClusterConfig{
+			EdsConfig: proto.Clone(CiliumConfigSource(mode)).(*envoy_config_core.ConfigSource),
+		},
+		ConnectTimeout: durationpb.New(time.Second),
+		LbPolicy:       envoy_config_cluster.Cluster_ROUND_ROBIN,
+	}
+}
+
+func standaloneEndpoint(cluster string, port uint32) *envoy_config_endpoint.ClusterLoadAssignment {
+	return &envoy_config_endpoint.ClusterLoadAssignment{
+		ClusterName: cluster,
+		Endpoints: []*envoy_config_endpoint.LocalityLbEndpoints{{
+			LbEndpoints: []*envoy_config_endpoint.LbEndpoint{{
+				HostIdentifier: &envoy_config_endpoint.LbEndpoint_Endpoint{Endpoint: &envoy_config_endpoint.Endpoint{
+					Address: &envoy_config_core.Address{Address: &envoy_config_core.Address_SocketAddress{
+						SocketAddress: &envoy_config_core.SocketAddress{
+							Address:       "127.0.0.1",
+							PortSpecifier: &envoy_config_core.SocketAddress_PortValue{PortValue: port},
+						},
+					}},
+				}},
+			}},
+		}},
+	}
+}
