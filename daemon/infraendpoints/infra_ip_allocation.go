@@ -707,30 +707,62 @@ func (r *infraIPAllocator) allocateServiceLoopbackIPs() error {
 }
 
 func (r *infraIPAllocator) allocateRouterIPs(ctx context.Context, restoredRouterIPv4FromK8s net.IP, restoredRouterIPv4FromFS net.IP, restoredRouterIPv6FromK8s net.IP, restoredRouterIPv6FromFS net.IP) error {
-	var v4 net.IP
-	var v6 net.IP
+	var v4, v6 net.IP
+	var err error
+
+	// With delegated IPAM the agent can't allocate the router addresses from
+	// its own pool: unless a static one is configured, lease them from the
+	// delegated IPAM plugin, so that each node gets its own.
+	delegated := r.daemonConfig.IPAM == ipamOption.IPAMDelegatedPlugin
+	leaseV4 := delegated && r.daemonConfig.EnableIPv4 && r.daemonConfig.LocalRouterIPv4 == ""
+	leaseV6 := delegated && r.daemonConfig.EnableIPv6 && r.daemonConfig.LocalRouterIPv6 == ""
+
+	if delegated && !leaseV4 && !leaseV6 && r.hasDelegatedIPAMLease(delegatedIPAMOwnerRouter) {
+		if err := r.deallocateDelegatedIPs(ctx, delegatedIPAMOwnerRouter); err != nil {
+			r.logger.Warn("Failed to release delegated router IP lease", logfields.Error, err)
+		}
+	}
+
+	if leaseV4 || leaseV6 {
+		leasedV4, leasedV6, err := r.allocateDelegatedIPs(ctx, delegatedIPAMOwnerRouter)
+		if err != nil {
+			return fmt.Errorf("failed to allocate router IPs via delegated IPAM: %w", err)
+		}
+
+		v4 = leasedV4.AsSlice()
+		v6 = leasedV6.AsSlice()
+
+		r.logger.Info("Allocated router addresses via delegated IPAM",
+			logfields.IPv4, v4,
+			logfields.IPv6, v6,
+		)
+	}
 
 	if r.daemonConfig.EnableIPv4 {
-		routerIP, err := r.allocateRouterIPv4(ctx, r.nodeAddressing.IPv4(), restoredRouterIPv4FromK8s, restoredRouterIPv4FromFS)
-		if err != nil {
-			return err
+		if !leaseV4 {
+			v4, err = r.allocateRouterIPv4(ctx, r.nodeAddressing.IPv4(), restoredRouterIPv4FromK8s, restoredRouterIPv4FromFS)
+			if err != nil {
+				return err
+			}
 		}
-		if routerIP != nil {
-			r.localNodeStore.Update(func(n *node.LocalNode) { n.SetCiliumInternalIP(iputil.AddrFromIP(routerIP)) })
-			r.logger.Debug("Allocated IPv4 Router address", logfields.IPAddr, routerIP)
-			v4 = routerIP
+
+		if v4 != nil {
+			r.localNodeStore.Update(func(n *node.LocalNode) { n.SetCiliumInternalIP(iputil.AddrFromIP(v4)) })
+			r.logger.Debug("Allocated IPv4 Router address", logfields.IPAddr, v4)
 		}
 	}
 
 	if r.daemonConfig.EnableIPv6 {
-		routerIP, err := r.allocateRouterIPv6(ctx, r.nodeAddressing.IPv6(), restoredRouterIPv6FromK8s, restoredRouterIPv6FromFS)
-		if err != nil {
-			return err
+		if !leaseV6 {
+			v6, err = r.allocateRouterIPv6(ctx, r.nodeAddressing.IPv6(), restoredRouterIPv6FromK8s, restoredRouterIPv6FromFS)
+			if err != nil {
+				return err
+			}
 		}
-		if routerIP != nil {
-			r.localNodeStore.Update(func(n *node.LocalNode) { n.SetCiliumInternalIP(iputil.AddrFromIP(routerIP)) })
-			r.logger.Debug("Allocated IPv6 Router address", logfields.IPAddr, routerIP)
-			v6 = routerIP
+
+		if v6 != nil {
+			r.localNodeStore.Update(func(n *node.LocalNode) { n.SetCiliumInternalIP(iputil.AddrFromIP(v6)) })
+			r.logger.Debug("Allocated IPv6 Router address", logfields.IPAddr, v6)
 		}
 	}
 
