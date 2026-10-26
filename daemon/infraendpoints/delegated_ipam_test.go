@@ -26,8 +26,11 @@ import (
 	iputil "github.com/cilium/cilium/pkg/ip"
 	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
 	"github.com/cilium/cilium/pkg/node"
+	nodefake "github.com/cilium/cilium/pkg/node/fake"
 	nodetypes "github.com/cilium/cilium/pkg/node/types"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/testutils"
+	"github.com/cilium/cilium/pkg/testutils/netns"
 	cnitypes "github.com/cilium/cilium/plugins/cilium-cni/types"
 )
 
@@ -677,5 +680,143 @@ func validDelegatedIPAMNetConf() *cnitypes.NetConf {
 		IPAM: cnitypes.IPAM{
 			IPAM: cnicoretypes.IPAM{Type: "host-local"},
 		},
+	}
+}
+
+func TestPrivilegedAllocateRouterIPsDelegatedIPAM(t *testing.T) {
+	testutils.PrivilegedTest(t)
+
+	staticV4 := netip.MustParseAddr("169.254.23.0")
+	staticV6 := netip.MustParseAddr("fe80::1")
+	leasedV4 := netip.MustParseAddr("10.0.0.1")
+	leasedV6 := netip.MustParseAddr("fd00::1")
+
+	tests := []struct {
+		name        string
+		enableIPv4  bool
+		enableIPv6  bool
+		staticIPv4  bool
+		staticIPv6  bool
+		cachedLease bool
+		// wantCommands are the CNI commands sent to the plugin.
+		wantCommands []string
+		wantV4       netip.Addr
+		wantV6       netip.Addr
+		// wantLease is whether a router lease is cached after the call.
+		wantLease bool
+	}{
+		{
+			name:         "IPv4 without static router IP leases it",
+			enableIPv4:   true,
+			wantCommands: []string{"ADD"},
+			wantV4:       leasedV4,
+			wantLease:    true,
+		},
+		{
+			name:         "IPv6 without static router IP leases it",
+			enableIPv6:   true,
+			wantCommands: []string{"ADD"},
+			wantV6:       leasedV6,
+			wantLease:    true,
+		},
+		{
+			name:         "IPv4 static router IP releases a previous lease",
+			enableIPv4:   true,
+			staticIPv4:   true,
+			cachedLease:  true,
+			wantCommands: []string{"DEL"},
+			wantV4:       staticV4,
+		},
+		{
+			name:         "IPv6 static router IP releases a previous lease",
+			enableIPv6:   true,
+			staticIPv6:   true,
+			cachedLease:  true,
+			wantCommands: []string{"DEL"},
+			wantV6:       staticV6,
+		},
+		{
+			name:         "dual stack static router IPs release a previous lease",
+			enableIPv4:   true,
+			enableIPv6:   true,
+			staticIPv4:   true,
+			staticIPv6:   true,
+			cachedLease:  true,
+			wantCommands: []string{"DEL"},
+			wantV4:       staticV4,
+			wantV6:       staticV6,
+		},
+		{
+			name:       "dual stack static router IPs without a lease don't call the plugin",
+			enableIPv4: true,
+			enableIPv6: true,
+			staticIPv4: true,
+			staticIPv6: true,
+			wantV4:     staticV4,
+			wantV6:     staticV6,
+		},
+		{
+			name:        "IPv4 static router IP keeps the lease for IPv6",
+			enableIPv4:  true,
+			enableIPv6:  true,
+			staticIPv4:  true,
+			cachedLease: true,
+			wantV4:      staticV4,
+			wantV6:      leasedV6,
+			wantLease:   true,
+		},
+		{
+			name:        "IPv6 static router IP keeps the lease for IPv4",
+			enableIPv4:  true,
+			enableIPv6:  true,
+			staticIPv6:  true,
+			cachedLease: true,
+			wantV4:      leasedV4,
+			wantV6:      staticV6,
+			wantLease:   true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exec := &mockCNIExec{execResult: makeCNIResult(t, "10.0.0.1/24", "fd00::1/128")}
+			alloc := newTestAllocator(t, validDelegatedIPAMNetConf(), "/opt/cni/bin", tt.enableIPv4, tt.enableIPv6)
+			alloc.cniExec = exec
+			alloc.daemonConfig.IPAM = ipamOption.IPAMDelegatedPlugin
+			alloc.nodeAddressing = nodefake.NewAddressing()
+			if tt.staticIPv4 {
+				alloc.daemonConfig.LocalRouterIPv4 = staticV4.String()
+			}
+			if tt.staticIPv6 {
+				alloc.daemonConfig.LocalRouterIPv6 = staticV6.String()
+			}
+			if tt.cachedLease {
+				var ips []netip.Addr
+				if tt.enableIPv4 {
+					ips = append(ips, leasedV4)
+				}
+				if tt.enableIPv6 {
+					ips = append(ips, leasedV6)
+				}
+				require.NoError(t, alloc.saveDelegatedIPAMLease(delegatedIPAMOwnerRouter, delegatedIPAMLease{
+					IPs:        ips,
+					ConfigHash: currentDelegatedIPAMConfigHash(t, alloc),
+				}))
+			}
+
+			// allocateRouterIPs also removes stale addresses from cilium_host: run it in a
+			// new network namespace so it can't touch the host's.
+			ns := netns.NewNetNS(t)
+			require.NoError(t, ns.Do(func() error {
+				return alloc.allocateRouterIPs(t.Context(), nil, nil, nil, nil)
+			}))
+
+			require.Equal(t, tt.wantCommands, exec.commands)
+			require.Equal(t, tt.wantLease, alloc.hasDelegatedIPAMLease(delegatedIPAMOwnerRouter))
+			localNode, err := alloc.localNodeStore.Get(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, tt.wantV4, localNode.GetCiliumInternalIPv4())
+			require.Equal(t, tt.wantV6, localNode.GetCiliumInternalIPv6())
+		})
 	}
 }
