@@ -96,7 +96,7 @@ jobs:
   installation-and-connectivity:
     name: "Installation and Connectivity Test"
     needs: [wait-for-images]
-    runs-on: ${{ vars.UBUNTU_2404_4CPU_16GB || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.UBUNTU_2404_AMD64_4CPU_16GB || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       job_name: "Installation and Connectivity Test"
