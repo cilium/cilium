@@ -162,7 +162,7 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'schedule'
     cache-mode: write
     needs: build-ginkgo-binary
-    runs-on: ${{ vars.UBUNTU_2404_4CPU_16GB || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.UBUNTU_2404_AMD64_NV_4CPU_16GB || 'ubuntu-24.04' }}
     name: "Runtime Test (${{matrix.focus}})"
     env: &setup-and-test-env
       # GitHub doesn't provide a way to retrieve the name of a job, so we have
@@ -497,7 +497,7 @@ jobs:
   setup-and-test-dispatch:
     if: github.event_name != 'push' && github.event_name != 'schedule'
     needs: build-ginkgo-binary
-    runs-on: ${{ vars.UBUNTU_2404_4CPU_16GB || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.UBUNTU_2404_AMD64_NV_4CPU_16GB || 'ubuntu-24.04' }}
     name: "Runtime Test (${{matrix.focus}})"
     env: *setup-and-test-env
     strategy: *setup-and-test-strategy
