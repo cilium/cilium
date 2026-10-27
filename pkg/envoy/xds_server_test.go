@@ -2734,6 +2734,111 @@ func TestUpdateNetworkPolicyRevertKeepsLocalEndpointStoreAfterStaleDuplicateRemo
 	require.Nil(t, stalePolicy)
 }
 
+func TestUpdateNetworkPolicyLegacyRollback(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		initial bool
+		later   string
+	}{
+		{name: "insert"},
+		{name: "update", initial: true},
+		{name: "superseded insert", later: "update"},
+		{name: "superseded update", initial: true, later: "update"},
+		{name: "deleted insert", later: "delete"},
+		{name: "deleted update", initial: true, later: "delete"},
+		{name: "recreated policy", initial: true, later: "recreate"},
+		{name: "unrelated endpoint", initial: true, later: "unrelated"},
+		{name: "unchanged update", initial: true, later: "unchanged"},
+		{name: "policy changed back", initial: true, later: "changed-back"},
+		{name: "reverted later update", initial: true, later: "reverted"},
+		{name: "protocol version bump", initial: true, later: "resync"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			server := newTestXDSServer(t)
+			lookupPolicy := func(endpointID uint64) proto.Message {
+				t.Helper()
+				resource, err := server.networkPolicyCache.Lookup(NetworkPolicyTypeURL, strconv.FormatUint(endpointID, 10))
+				require.NoError(t, err)
+				return resource
+			}
+			ep := &testableEndpointUpdater{id: 3639, ipv4: "10.240.46.99"}
+			if tt.initial {
+				err, _, finalize := server.UpdateNetworkPolicy(t.Context(), ep, policy.NewEndpointPolicyForTest(types.MockSelectorSnapshot()), nil)
+				require.NoError(t, err)
+				finalize()
+			}
+			previous := lookupPolicy(ep.GetID())
+			updated := policy.NewEndpointPolicyForTest(types.MockSelectorSnapshot())
+			updated.SelectorPolicy.IngressPolicyEnabled = true
+			err, rollback, _ := server.UpdateNetworkPolicy(t.Context(), ep, updated, nil)
+			require.NoError(t, err)
+			require.NotNil(t, rollback)
+			current := lookupPolicy(ep.GetID())
+			require.False(t, proto.Equal(previous, current))
+
+			expected := previous
+			var unrelatedPolicy proto.Message
+			switch tt.later {
+			case "update", "changed-back", "reverted":
+				newer := policy.NewEndpointPolicyForTest(types.MockSelectorSnapshot())
+				newer.SelectorPolicy.EgressPolicyEnabled = true
+				err, laterRollback, finalize := server.UpdateNetworkPolicy(t.Context(), ep, newer, nil)
+				require.NoError(t, err)
+				if tt.later == "reverted" {
+					require.NoError(t, laterRollback())
+					break
+				}
+				finalize()
+				if tt.later == "changed-back" {
+					err, _, finalize = server.UpdateNetworkPolicy(t.Context(), ep, updated, nil)
+					require.NoError(t, err)
+					finalize()
+				}
+				expected = lookupPolicy(ep.GetID())
+			case "delete", "recreate":
+				server.RemoveNetworkPolicy(t.Context(), ep)
+				expected = nil
+				if tt.later == "recreate" {
+					err, _, finalize := server.UpdateNetworkPolicy(t.Context(), ep, updated, nil)
+					require.NoError(t, err)
+					finalize()
+					expected = current
+				}
+			case "unrelated":
+				other := &testableEndpointUpdater{id: 1040, ipv4: "10.240.46.100"}
+				err, _, finalize := server.UpdateNetworkPolicy(t.Context(), other, updated, nil)
+				require.NoError(t, err)
+				finalize()
+				unrelatedPolicy = lookupPolicy(other.GetID())
+			case "unchanged":
+				err, _, finalize := server.UpdateNetworkPolicy(t.Context(), ep, updated, nil)
+				require.NoError(t, err)
+				finalize()
+			case "resync":
+				resources, err := server.networkPolicyCache.GetResources(NetworkPolicyTypeURL, 0, "", nil)
+				require.NoError(t, err)
+				server.networkPolicyCache.EnsureVersion(NetworkPolicyTypeURL, resources.Version+1)
+			}
+
+			require.NoError(t, rollback())
+			require.True(t, proto.Equal(expected, lookupPolicy(ep.GetID())))
+			if unrelatedPolicy != nil {
+				require.True(t, proto.Equal(unrelatedPolicy, lookupPolicy(1040)))
+			}
+			if tt.later == "delete" {
+				replacement := &testableEndpointUpdater{id: 1040, ipv4: ep.ipv4}
+				err, _, finalize := server.UpdateNetworkPolicy(t.Context(), replacement, updated, nil)
+				require.NoError(t, err)
+				finalize()
+				response, err := server.networkPolicyCache.GetResources(NetworkPolicyTypeURL, 0, "", nil)
+				require.NoError(t, err)
+				require.Len(t, response.Resources, 1)
+				require.Equal(t, replacement.GetID(), response.Resources[0].(*cilium.NetworkPolicy).EndpointId)
+			}
+		})
+	}
+}
+
 func TestUpdateNetworkPolicyLegacyACKUsesNodeIP(t *testing.T) {
 	currentEP := &listenerProxyUpdaterMock{ProxyUpdaterMock: &test.ProxyUpdaterMock{
 		Id:   2766,
