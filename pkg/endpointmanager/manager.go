@@ -238,11 +238,17 @@ func (mgr *endpointManager) UpdatePolicyMaps(ctx context.Context) error {
 
 	// no endpoint locks needed here, as ApplyPolicyMapChanges currently collects
 	// revert/finalize functions only from UpdateNetworkPolicy
-	if err != nil {
-		revertStack.Revert()
-		mgr.logger.Warn("Failed to apply L7 proxy policy changes. These will be re-applied in future updates.", logfields.Error, err)
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		if revertErr := revertStack.Revert(); revertErr != nil {
+			mgr.logger.Warn("Failed to revert L7 proxy policy changes", logfields.Error, revertErr)
+		}
 	} else {
+		// A timeout leaves Envoy acceptance unknown. Keep the proxy updates
+		// alongside the applied BPF changes.
 		finalizeList.Finalize()
+	}
+	if err != nil {
+		mgr.logger.Warn("Failed to apply L7 proxy policy changes. These will be re-applied in future updates.", logfields.Error, err)
 	}
 
 	// Perform policy update call if required.
