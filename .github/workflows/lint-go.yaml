@@ -69,6 +69,10 @@ jobs:
         with:
           comment_on_pr: false
 
+      - name: Configure Go temporary directory
+        # Keep Go package loading off /tmp when it is backed by tmpfs.
+        run: echo "GOTMPDIR=${RUNNER_TEMP}" >> "${GITHUB_ENV}"
+
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
