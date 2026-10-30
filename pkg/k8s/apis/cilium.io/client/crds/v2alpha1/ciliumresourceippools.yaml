@@ -76,7 +76,7 @@ spec:
                       format: cidr
                       maxLength: 43
                       type: string
-                    maxItems: 16384
+                    maxItems: 4096
                     minItems: 1
                     type: array
                     x-kubernetes-list-type: set
@@ -107,19 +107,35 @@ spec:
                             properties:
                               end:
                                 description: The last IP in the reserved range.
+                                maxLength: 39
                                 type: string
+                                x-kubernetes-validations:
+                                - message: end must be a valid IP address
+                                  rule: isIP(self)
                               start:
                                 description: The first IP in the reserved range.
+                                maxLength: 39
                                 type: string
+                                x-kubernetes-validations:
+                                - message: start must be a valid IP address
+                                  rule: isIP(self)
                             required:
                             - end
                             - start
                             type: object
+                            x-kubernetes-validations:
+                            - message: start and end must be of the same IP family
+                              rule: ip(self.start).family() == ip(self.end).family()
+                          maxItems: 16
                           type: array
                       required:
                       - cidr
                       type: object
-                    maxItems: 16384
+                      x-kubernetes-validations:
+                      - message: reserved ranges must be within cidr
+                        rule: '!has(self.reservedRanges) || self.reservedRanges.all(r,
+                          cidr(self.cidr).containsIP(r.start) && cidr(self.cidr).containsIP(r.end))'
+                    maxItems: 4096
                     type: array
                     x-kubernetes-list-map-keys:
                     - cidr
@@ -150,7 +166,7 @@ spec:
                       format: cidr
                       maxLength: 43
                       type: string
-                    maxItems: 16384
+                    maxItems: 4096
                     minItems: 1
                     type: array
                     x-kubernetes-list-type: set
@@ -181,19 +197,35 @@ spec:
                             properties:
                               end:
                                 description: The last IP in the reserved range.
+                                maxLength: 39
                                 type: string
+                                x-kubernetes-validations:
+                                - message: end must be a valid IP address
+                                  rule: isIP(self)
                               start:
                                 description: The first IP in the reserved range.
+                                maxLength: 39
                                 type: string
+                                x-kubernetes-validations:
+                                - message: start must be a valid IP address
+                                  rule: isIP(self)
                             required:
                             - end
                             - start
                             type: object
+                            x-kubernetes-validations:
+                            - message: start and end must be of the same IP family
+                              rule: ip(self.start).family() == ip(self.end).family()
+                          maxItems: 16
                           type: array
                       required:
                       - cidr
                       type: object
-                    maxItems: 16384
+                      x-kubernetes-validations:
+                      - message: reserved ranges must be within cidr
+                        rule: '!has(self.reservedRanges) || self.reservedRanges.all(r,
+                          cidr(self.cidr).containsIP(r.start) && cidr(self.cidr).containsIP(r.end))'
+                    maxItems: 4096
                     type: array
                     x-kubernetes-list-map-keys:
                     - cidr
