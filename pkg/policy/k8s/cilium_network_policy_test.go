@@ -4,6 +4,7 @@
 package k8s
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
@@ -106,4 +107,62 @@ func Test_GH33432(t *testing.T) {
 	assert.Len(t, rules[0].L4, 1)
 	assert.Len(t, rules[0].L4[0].Ports, 1)
 	assert.Equal(t, []api.PortProtocol{{Port: "80", Protocol: api.ProtoTCP}}, rules[0].L4[0].Ports)
+}
+
+func TestTrustBundleRequiresSDS(t *testing.T) {
+	cnp := &types.SlimCNP{
+		CiliumNetworkPolicy: &cilium_v2.CiliumNetworkPolicy{
+			TypeMeta: metav1.TypeMeta{
+				APIVersion: "cilium.io/v2",
+				Kind:       "CiliumNetworkPolicy",
+			},
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "cnp-trust-bundle",
+				Namespace: "test",
+			},
+			Spec: &api.Rule{
+				EndpointSelector: api.NewESFromLabels(),
+				Egress: []api.EgressRule{{
+					ToPorts: []api.PortRule{{
+						Ports: []api.PortProtocol{{Port: "443", Protocol: api.ProtoTCP}},
+						OriginatingTLS: &api.TLSContext{
+							Secret:      &api.Secret{Namespace: "test", Name: "identity"},
+							TrustBundle: &api.Secret{Namespace: "test", Name: "bundle"},
+						},
+					}},
+				}},
+			},
+		},
+	}
+	cnpKey := resource.NewKey(cnp)
+	cnpResourceID := resourceIDForCiliumNetworkPolicy(cnpKey, cnp)
+
+	for _, sync := range []bool{false, true} {
+		t.Run(fmt.Sprintf("sync=%t", sync), func(t *testing.T) {
+			imported := false
+			p := &policyWatcher{
+				log:               hivetest.Logger(t),
+				config:            &option.DaemonConfig{},
+				k8sResourceSynced: &k8sSynced.Resources{CacheStatus: make(k8sSynced.CacheStatus)},
+				k8sAPIGroups:      &k8sSynced.APIGroups{},
+				policyImporter: &fakePolicyImporter{
+					OnUpdatePolicy: func(*policytypes.PolicyUpdate) { imported = true },
+				},
+				policySecretsSyncEnabled: sync,
+				cnpCache:                 map[resource.Key]*types.SlimCNP{},
+				toServicesPolicies:       map[resource.Key]struct{}{},
+				cnpByServiceID:           map[loadbalancer.ServiceName]map[resource.Key]struct{}{},
+				metricsManager:           NewCNPMetricsNoop(),
+			}
+
+			err := p.onUpsert(cnp, cnpKey, k8sAPIGroupCiliumNetworkPolicyV2, cnpResourceID, nil)
+			if sync {
+				assert.NoError(t, err)
+				assert.True(t, imported)
+			} else {
+				assert.ErrorIs(t, err, errTrustBundleWithoutSDS)
+				assert.False(t, imported)
+			}
+		})
+	}
 }
