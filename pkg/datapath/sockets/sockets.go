@@ -129,11 +129,11 @@ type SocketFilter struct {
 	Family   uint8
 	Protocol uint8
 	States   uint32
-	// Optional callback function to determine whether a filtered socket needs to be destroyed
-	DestroyCB DestroySocketCB
+	// Optional callback function to determine whether a filtered socket matches all criteria to be destroyed
+	MatchCB MatchFilterCB
 }
 
-type DestroySocketCB func(id netlink.SocketID) bool
+type MatchFilterCB func(filter *SocketFilter, id netlink.SocketID) bool
 
 type netlinkSocketDestroyer struct {
 }
@@ -163,7 +163,13 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 				stats.Failed++
 				return
 			}
-			if filter.MatchSocket(sock) {
+
+			matchCB := filter.MatchCB
+			if matchCB == nil {
+				matchCB = MatchSocket
+			}
+
+			if matchCB(&filter, sock) {
 				logger.Info("", logfields.Socket, sock)
 				if err := destroySocket(logger, sock, family, filter.Protocol, filter.States, true); err != nil {
 					// Sockets that are already in the TCP_CLOSE state are expected to return ENOENT.
@@ -217,18 +223,12 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 	return nil, stats
 }
 
-func (f *SocketFilter) MatchSocket(socket netlink.SocketID) bool {
+func MatchSocket(f *SocketFilter, socket netlink.SocketID) bool {
 	socketAddr, ok := netip.AddrFromSlice(socket.Destination)
 	if !ok {
 		return false
 	}
-	if socketAddr.Unmap() == f.DestIp.Unmap() && socket.DestinationPort == f.DestPort {
-		if f.DestroyCB == nil || f.DestroyCB(socket) {
-			return true
-		}
-	}
-
-	return false
+	return socketAddr.Unmap() == f.DestIp.Unmap() && socket.DestinationPort == f.DestPort
 }
 
 func filterAndDestroySockets(family, protocol uint8, states uint32, socketCB func(socket netlink.SocketID, err error)) error {
