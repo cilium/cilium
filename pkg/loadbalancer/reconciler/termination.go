@@ -265,15 +265,19 @@ func terminateConnectionsToBackend(p socketTerminationParams, sd sockets.SocketD
 		return p.LBMaps.ExistsSockRevNat(cookie, iputil.AddrFromIP(id.Destination), id.DestinationPort)
 	}
 
+	match := func(f *sockets.SocketFilter, socket netlink.SocketID) bool {
+		return sockets.MatchSocket(f, socket) && checkSockInRevNat(socket)
+	}
+
 	destroy := func(nsName string, ns *netns.NetNS) error {
 		err := p.NetNSOps.do(ns, func() error {
 			e, stats := sd.Destroy(p.Log, sockets.SocketFilter{
-				Family:    family,
-				Protocol:  protocol,
-				States:    states,
-				DestIp:    l3n4Addr.Addr(),
-				DestPort:  l3n4Addr.Port(),
-				DestroyCB: checkSockInRevNat,
+				Family:   family,
+				Protocol: protocol,
+				States:   states,
+				DestIp:   l3n4Addr.Addr(),
+				DestPort: l3n4Addr.Port(),
+				MatchCB:  match,
 			})
 
 			destroyStats.Destroyed += stats.Destroyed

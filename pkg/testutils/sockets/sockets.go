@@ -30,7 +30,7 @@ func NewMockSockets(sockets []*MockSocket) *MockSockets {
 
 func (s *MockSockets) Destroy(filter sockets.SocketFilter) error {
 	for _, socket := range s.sockets {
-		if filter.MatchSocket(socket.SockID) && filter.Family == socket.Family &&
+		if sockets.MatchSocket(&filter, socket.SockID) && filter.Family == socket.Family &&
 			filter.Protocol == socket.Protocol {
 			socket.Destroyed = true
 		}
