@@ -15,8 +15,9 @@ cilium version [flags]
 ### Options
 
 ```
-      --client[=true|false]   If true, shows client version only (no server required)
-  -h, --help[=true|false]     help for version
+      --client[=true|false]              If true, shows client version only (no server or network access required)
+  -h, --help[=true|false]                help for version
+      --skip-update-check[=true|false]   If true, does not check GitHub for the latest stable Cilium release. Can also be set via CILIUM_SKIP_UPDATE_CHECK env var
 ```
 
 ### Options inherited from parent commands
