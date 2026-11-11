@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package gateway_api
 
 import (
@@ -53,6 +55,7 @@ type gatewayReconciler struct {
 	logger                              *slog.Logger
 	controllerName                      string
 	gatewayAPIInferenceExtensionEnabled bool
+	sessionTicketKeysEnabled            bool
 	resourceRegistry                    resource.Registry
 	translationExtensions               []TranslationExtension
 }
@@ -65,6 +68,7 @@ func newGatewayReconciler(
 	hostNetworkEnabled bool,
 	hostNetworkLabel metav1.LabelSelector,
 	gatewayAPIInferenceExtensionEnabled bool,
+	sessionTicketKeysEnabled bool,
 	translationExtensions []TranslationExtension,
 	additionalResources []resource.Resource,
 ) *gatewayReconciler {
@@ -105,6 +109,7 @@ func newGatewayReconciler(
 		logger:                              scopedLog,
 		controllerName:                      controllerName,
 		gatewayAPIInferenceExtensionEnabled: gatewayAPIInferenceExtensionEnabled,
+		sessionTicketKeysEnabled:            sessionTicketKeysEnabled,
 		resourceRegistry:                    resource.NewGatewayRegistry(resourceConfig, additionalResources...),
 		translationExtensions:               translationExtensions,
 	}

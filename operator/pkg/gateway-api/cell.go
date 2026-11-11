@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package gateway_api
 
 import (
@@ -18,6 +20,7 @@ import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 	ctrlRuntime "sigs.k8s.io/controller-runtime"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
@@ -41,7 +44,9 @@ import (
 
 // Cell manages the Gateway API related controllers.
 const (
-	defaultControllerName = "io.cilium/gateway-controller"
+	defaultControllerName            = "io.cilium/gateway-controller"
+	minSessionTicketRotationInterval = 5 * time.Minute
+	maxSessionTicketRotationInterval = 20 * 24 * time.Hour
 )
 
 var Cell = cell.Module(
@@ -200,13 +205,14 @@ func discoverCRDsWithRetry(ctx context.Context, client k8sClient.Clientset, logg
 }
 
 type gatewayApiConfig struct {
-	EnableGatewayAPISecretsSync            bool
-	EnableGatewayAPIProxyProtocol          bool
-	EnableGatewayAPIAppProtocol            bool
-	EnableGatewayAPIAlpn                   bool
-	GatewayAPIServiceExternalTrafficPolicy string
-	GatewayAPISecretsNamespace             string
-	GatewayAPIXffNumTrustedHops            uint32
+	EnableGatewayAPISecretsSync             bool
+	EnableGatewayAPIProxyProtocol           bool
+	EnableGatewayAPIAppProtocol             bool
+	EnableGatewayAPIAlpn                    bool
+	GatewayAPIServiceExternalTrafficPolicy  string
+	GatewayAPISecretsNamespace              string
+	GatewayAPIXffNumTrustedHops             uint32
+	GatewayAPISessionTicketRotationInterval time.Duration
 
 	GatewayAPIHostnetworkEnabled           bool
 	GatewayAPIHostnetworkNodelabelselector string
@@ -222,6 +228,7 @@ func (r gatewayApiConfig) Flags(flags *pflag.FlagSet) {
 	flags.Uint32("gateway-api-xff-num-trusted-hops", r.GatewayAPIXffNumTrustedHops, "The number of additional GatewayAPI proxy hops from the right side of the HTTP header to trust when determining the origin client's IP address.")
 	flags.String("gateway-api-service-externaltrafficpolicy", r.GatewayAPIServiceExternalTrafficPolicy, "Kubernetes LoadBalancer Service externalTrafficPolicy for all Gateway instances.")
 	flags.String("gateway-api-secrets-namespace", r.GatewayAPISecretsNamespace, "Namespace having tls secrets used by CEC for Gateway API")
+	flags.Duration("gateway-api-session-ticket-rotation-interval", r.GatewayAPISessionTicketRotationInterval, "Rotation interval for operator-managed Gateway API TLS session ticket keys; 0 disables shared keys")
 	flags.Bool("gateway-api-hostnetwork-enabled", r.GatewayAPIHostnetworkEnabled, "Exposes Gateway listeners on the host network.")
 	flags.Bool("gateway-api-use-remote-address", r.GatewayAPIUseRemoteAddress, "Use the immediate client's IP address as the origin client's IP address")
 	flags.String("gateway-api-hostnetwork-nodelabelselector", r.GatewayAPIHostnetworkNodelabelselector, "Label selector that matches the nodes where the gateway listeners should be exposed. It's a list of comma-separated key-value label pairs. e.g. 'kubernetes.io/os=linux,kubernetes.io/hostname=kind-worker'")
@@ -248,9 +255,26 @@ type gatewayAPIParams struct {
 	AdditionalResources   []resource.Resource    `group:"gateway-api-resources"`
 }
 
+func (cfg gatewayApiConfig) validateSessionTicketRotation() error {
+	interval := cfg.GatewayAPISessionTicketRotationInterval
+	if interval == 0 {
+		return nil
+	}
+	if interval < minSessionTicketRotationInterval || interval > maxSessionTicketRotationInterval {
+		return errors.New("gateway-api-session-ticket-rotation-interval must be zero or between 5m and 480h")
+	}
+	if len(validation.IsDNS1123Label(cfg.GatewayAPISecretsNamespace)) != 0 {
+		return errors.New("gateway-api-secrets-namespace must be a valid Kubernetes namespace for managed session ticket keys")
+	}
+	return nil
+}
+
 func initGatewayAPIController(params gatewayAPIParams) error {
 	if !params.Preconditions.Enabled {
 		return nil
+	}
+	if err := params.GatewayApiConfig.validateSessionTicketRotation(); err != nil {
+		return err
 	}
 
 	installedOptionalKinds := params.Preconditions.InstalledOptionalKinds
@@ -300,6 +324,17 @@ func initGatewayAPIController(params gatewayAPIParams) error {
 			UseRemoteAddress:  params.GatewayApiConfig.GatewayAPIUseRemoteAddress,
 		},
 	}
+	if interval := params.GatewayApiConfig.GatewayAPISessionTicketRotationInterval; interval != 0 {
+		cfg.ListenerConfig.SessionTicketKeysNamespace = params.GatewayApiConfig.GatewayAPISecretsNamespace
+		reconciler := &sessionTicketReconciler{
+			client: params.CtrlRuntimeManager.GetClient(), namespace: params.GatewayApiConfig.GatewayAPISecretsNamespace,
+			logger:           params.Logger,
+			rotationInterval: interval,
+		}
+		if err := reconciler.setupWithManager(params.CtrlRuntimeManager); err != nil {
+			return fmt.Errorf("failed to create session ticket controller: %w", err)
+		}
+	}
 	cecTranslator := translation.NewCECTranslator(cfg)
 
 	gatewayAPITranslator := gatewayApiTranslation.NewTranslator(cecTranslator, cfg)
@@ -317,6 +352,7 @@ func initGatewayAPIController(params gatewayAPIParams) error {
 		cfg.HostNetworkConfig.Enabled,
 		nodeLabelSelector,
 		params.GatewayApiConfig.GatewayAPIInferenceExtensionEnabled,
+		params.GatewayApiConfig.GatewayAPISessionTicketRotationInterval != 0,
 		params.TranslationExtensions,
 		params.AdditionalResources,
 	); err != nil {
@@ -461,6 +497,7 @@ func registerReconcilers(
 	hostNetworkEnabled bool,
 	hostNetworkLabel v1.LabelSelector,
 	inferenceExtensionEnabled bool,
+	sessionTicketKeysEnabled bool,
 	translationExtensions []TranslationExtension,
 	additionalResources []resource.Resource,
 ) error {
@@ -473,7 +510,7 @@ func registerReconcilers(
 		SetupWithManager(mgr ctrlRuntime.Manager) error
 	}{
 		newGatewayClassReconciler(mgr, logger, controllerName),
-		newGatewayReconciler(mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel, inferenceExtensionEnabled, translationExtensions, additionalResources),
+		newGatewayReconciler(mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel, inferenceExtensionEnabled, sessionTicketKeysEnabled, translationExtensions, additionalResources),
 		newGammaReconciler(mgr, translator, logger, controllerName),
 		newGatewayClassConfigReconciler(mgr, logger),
 		newEndpointSliceReconciler(mgr, logger),
