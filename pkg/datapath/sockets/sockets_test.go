@@ -590,7 +590,8 @@ func TestPrivilegedSocketDestroyers(t *testing.T) {
 					}))
 
 					require.NoError(t, ns.Do(func() error {
-						return sockDestroyer.Destroy(log, tc.filter)
+						err, _ = sockDestroyer.Destroy(log, tc.filter)
+						return err
 					}))
 
 					var udpClosed map[string]bool
@@ -631,12 +632,13 @@ func BenchmarkDestroyers(b *testing.B) {
 				}
 				defer conn.Close()
 
-				require.NoError(b, sockDestroyer.Destroy(log, SocketFilter{
+				err, _ = sockDestroyer.Destroy(log, SocketFilter{
 					DestIp:   netip.MustParseAddr("127.0.0.1"),
 					DestPort: 8888,
 					Family:   unix.AF_INET,
 					Protocol: unix.IPPROTO_UDP,
-				}))
+				})
+				require.NoError(b, err)
 			}
 		})
 	}
