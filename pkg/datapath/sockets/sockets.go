@@ -40,6 +40,14 @@ var (
 	networkOrder = binary.BigEndian
 )
 
+type SocketDestroyStats struct {
+	Destroyed int
+	// note: skipped counts sockets that were attempted to be
+	// destroyed but already appeared to be in TCP_CLOSE state.
+	Skipped int
+	Failed  int
+}
+
 func stateMask(ms ...int) uint32 {
 	var out uint32
 	for _, m := range ms {
@@ -112,7 +120,7 @@ func iterate(proto uint8, family uint8, stateFilter uint32, fn func(*Socket, err
 }
 
 type SocketDestroyer interface {
-	Destroy(logger *slog.Logger, filter SocketFilter) error
+	Destroy(logger *slog.Logger, filter SocketFilter) (error, SocketDestroyStats)
 }
 
 type SocketFilter struct {
@@ -135,13 +143,14 @@ type netlinkSocketDestroyer struct {
 //
 // Supported families in the filter: syscall.AF_INET, syscall.AF_INET6
 // Supported protocols in the filter: unix.IPPROTO_UDP, unix.IPPROTO_TCP
-func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilter) error {
+func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilter) (error, SocketDestroyStats) {
+	var stats SocketDestroyStats
+
 	family := filter.Family
 	if family != syscall.AF_INET && family != syscall.AF_INET6 {
-		return fmt.Errorf("unsupported family for socket destroy: %d", family)
+		return fmt.Errorf("unsupported family for socket destroy: %d", family), stats
 	}
 	var errs error
-	success, skipped, failed := 0, 0, 0
 
 	// Query sockets matching the passed filter, and then destroy the filtered
 	// sockets.
@@ -151,7 +160,7 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 		err := filterAndDestroySockets(family, filter.Protocol, filter.States, func(sock netlink.SocketID, err error) {
 			if err != nil {
 				errs = errors.Join(errs, fmt.Errorf("socket with filter [%v]: %w", filter, err))
-				failed++
+				stats.Failed++
 				return
 			}
 			if filter.MatchSocket(sock) {
@@ -161,20 +170,20 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 					// Treat this as benign error.
 					if errors.Is(err, unix.ENOENT) {
 						logger.Debug("socket targeted for destruction was already gone", logfields.Socket, sock)
-						skipped++
+						stats.Skipped++
 						return
 					}
 
 					errs = errors.Join(errs, fmt.Errorf("destroying socket with filter [%v]: %w", filter, err))
-					failed++
+					stats.Failed++
 					return
 				}
 				logger.Debug("Destroyed socket", logfields.Socket, sock)
-				success++
+				stats.Destroyed++
 			}
 		})
 		if err != nil {
-			return fmt.Errorf("failed to get sockets with filter %v: %w", filter, err)
+			return fmt.Errorf("failed to get sockets with filter %v: %w", filter, err), stats
 		}
 		// After we iterated all IPv4 sockets, we now need to do the same
 		// also for IPv6 client sockets given they can have IPv4-in-IPv6
@@ -192,20 +201,20 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 			goto redo
 		}
 	default:
-		return fmt.Errorf("unsupported protocol for socket destroy: %d", filter.Protocol)
+		return fmt.Errorf("unsupported protocol for socket destroy: %d", filter.Protocol), stats
 	}
-	if success > 0 || failed > 0 || skipped > 0 || errs != nil {
+	if stats.Destroyed > 0 || stats.Failed > 0 || stats.Skipped > 0 || errs != nil {
 		logger.Info(
 			"Forcefully terminated sockets",
 			logfields.Filter, filter,
-			logfields.Success, success,
-			logfields.Skipped, skipped,
-			logfields.Failed, failed,
+			logfields.Success, stats.Destroyed,
+			logfields.Skipped, stats.Skipped,
+			logfields.Failed, stats.Failed,
 			logfields.Errors, errs,
 		)
 	}
 
-	return nil
+	return nil, stats
 }
 
 func (f *SocketFilter) MatchSocket(socket netlink.SocketID) bool {
@@ -256,19 +265,21 @@ func newBPFSocketDestroyer(logger *slog.Logger, sockRevNat4, sockRevNat6 *bpf.Ma
 //
 // Supported families in the filter: syscall.AF_INET, syscall.AF_INET6
 // Supported protocols in the filter: unix.IPPROTO_UDP, unix.IPPROTO_TCP
-func (sd *bpfSocketDestroyer) Destroy(logger *slog.Logger, f SocketFilter) error {
+func (sd *bpfSocketDestroyer) Destroy(logger *slog.Logger, f SocketFilter) (error, SocketDestroyStats) {
+	var stats SocketDestroyStats
+
 	if f.Family != syscall.AF_INET && f.Family != syscall.AF_INET6 {
-		return fmt.Errorf("unsupported family for socket destroy: %d", f.Family)
+		return fmt.Errorf("unsupported family for socket destroy: %d", f.Family), stats
 	}
 	if f.Protocol != unix.IPPROTO_UDP && f.Protocol != unix.IPPROTO_TCP {
-		return fmt.Errorf("unsupported protocol for socket destroy: %d", f.Protocol)
+		return fmt.Errorf("unsupported protocol for socket destroy: %d", f.Protocol), stats
 	}
 
 	sd.destroyMu.Lock()
 	defer sd.destroyMu.Unlock()
 
 	if err := sd.filterSetter(f.Family, f.DestIp, f.DestPort); err != nil {
-		return fmt.Errorf("configuring filter: %w", err)
+		return fmt.Errorf("configuring filter: %w", err), stats
 	}
 
 	var prog *ebpf.Program
@@ -287,28 +298,28 @@ func (sd *bpfSocketDestroyer) Destroy(logger *slog.Logger, f SocketFilter) error
 	}
 
 	if prog == nil {
-		return fmt.Errorf("no socket deletion program available for address family %d", f.Family)
+		return fmt.Errorf("no socket deletion program available for address family %d", f.Family), stats
 	}
 
 	iter, err := link.AttachIter(link.IterOptions{
 		Program: prog,
 	})
 	if err != nil {
-		return fmt.Errorf("creating iterator: %w", err)
+		return fmt.Errorf("creating iterator: %w", err), stats
 	}
 
 	defer iter.Close()
 
 	rc, err := iter.Open()
 	if err != nil {
-		return fmt.Errorf("creating reader: %w", err)
+		return fmt.Errorf("creating reader: %w", err), stats
 	}
 
 	defer rc.Close()
 
 	var cookie [8]byte
 	var n int
-	count := 0
+
 	for err == nil {
 		n, err = rc.Read(cookie[:])
 		if err != nil || n == 0 {
@@ -324,21 +335,21 @@ func (sd *bpfSocketDestroyer) Destroy(logger *slog.Logger, f SocketFilter) error
 			logfields.Filter, f,
 			logfields.SocketCookie, native.Uint64(cookie[:]),
 		)
-		count++
+		stats.Destroyed++
 	}
 
 	if !errors.Is(err, io.EOF) {
-		return fmt.Errorf("reading: %w", err)
+		return fmt.Errorf("reading: %w", err), stats
 	}
 
-	if count > 0 {
+	if stats.Destroyed > 0 {
 		logger.Info("Forcefully terminated sockets",
 			logfields.Filter, f,
-			logfields.Success, count,
+			logfields.Success, stats.Destroyed,
 		)
 	}
 
-	return nil
+	return nil, stats
 }
 
 // NewSocketDestroyer creates an instance of a SocketDestroyer based on the

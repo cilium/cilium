@@ -425,9 +425,9 @@ type mockDestroyer struct {
 }
 
 // Destroy implements sockets.SocketDestroyer.
-func (m *mockDestroyer) Destroy(logger *slog.Logger, filter sockets.SocketFilter) error {
+func (m *mockDestroyer) Destroy(logger *slog.Logger, filter sockets.SocketFilter) (err error, stats sockets.SocketDestroyStats) {
 	m.requests <- filter
-	return nil
+	return nil, stats
 }
 
 var _ sockets.SocketDestroyer = &mockDestroyer{}
@@ -609,14 +609,16 @@ func TestPrivilegedSocketTermination_Datapath(t *testing.T) {
 	// 	* Real socket cookie.
 	// 	* BPFSocketLBHostnsOnly is disabled
 	// Therefore we expect a socket close.
-	terminateConnectionsToBackend(params, sd, l4a)
+	_, stats := terminateConnectionsToBackend(params, sd, l4a)
 
 	assertForceClose(true, conn1)
 	assertForceClose(false, conn2)
+	assert.Equal(t, 1, stats.Destroyed)
 
 	l4a = loadbalancer.NewL3n4Addr(loadbalancer.UDP, cmtypes.AddrClusterFrom(ip, 0), 30001, 0)
-	terminateConnectionsToBackend(params, sd, l4a)
+	_, stats = terminateConnectionsToBackend(params, sd, l4a)
 	assertForceClose(false, conn3)
+	assert.Equal(t, 0, stats.Destroyed)
 
 	// 2. Will otherwise close, but we have lb host ns only enabled so we expect
 	// 	connection to *not* close.
@@ -629,8 +631,9 @@ func TestPrivilegedSocketTermination_Datapath(t *testing.T) {
 	lbmap.UpdateSockRevNat(uint64(cookie3), netip.MustParseAddr("127.0.0.1"), 30001, 0)
 	l4a = loadbalancer.NewL3n4Addr(loadbalancer.UDP, cmtypes.AddrClusterFrom(ip, 0), 30001, 0)
 	params.ExtConfig.BPFSocketLBHostnsOnly = true
-	terminateConnectionsToBackend(params, sd, l4a)
+	_, stats = terminateConnectionsToBackend(params, sd, l4a)
 	assertForceClose(false, conn3)
+	assert.Equal(t, 0, stats.Destroyed)
 
 	// 3. Now we try a similar test, but with a connection in host ns
 	// 	so this one should close.
@@ -638,8 +641,9 @@ func TestPrivilegedSocketTermination_Datapath(t *testing.T) {
 	assert.NoError(t, err)
 	lbmap.UpdateSockRevNat(uint64(getCookie(nil, 30004)), netip.MustParseAddr("127.0.0.1"), 30004, 0)
 	l4a = loadbalancer.NewL3n4Addr(loadbalancer.UDP, cmtypes.AddrClusterFrom(ip, 0), 30004, 0)
-	terminateConnectionsToBackend(params, sd, l4a)
+	_, stats = terminateConnectionsToBackend(params, sd, l4a)
 	assertForceClose(true, conn3)
+	assert.Equal(t, 1, stats.Destroyed)
 
 	// 4. Now we try one in ns3 again, but we turn off lb host ns only so we expect a connection
 	// 	to be closed.
@@ -653,8 +657,9 @@ func TestPrivilegedSocketTermination_Datapath(t *testing.T) {
 	l4a = loadbalancer.NewL3n4Addr(loadbalancer.UDP, cmtypes.AddrClusterFrom(ip, 0), 30003, 0)
 
 	params.ExtConfig.BPFSocketLBHostnsOnly = false
-	terminateConnectionsToBackend(params, sd, l4a)
+	_, stats = terminateConnectionsToBackend(params, sd, l4a)
 	assertForceClose(true, conn3)
+	assert.Equal(t, 1, stats.Destroyed)
 }
 
 // BenchmarkChangeIteration_TCP validates the CPU cost of processing unrelevant backend changes

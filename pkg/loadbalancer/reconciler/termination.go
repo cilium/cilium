@@ -180,7 +180,7 @@ func socketTerminationLoop(p socketTerminationParams, sd sockets.SocketDestroyer
 					continue
 				}
 
-				opSupported := terminateConnectionsToBackend(p, sd, backend.Address)
+				opSupported, _ := terminateConnectionsToBackend(p, sd, backend.Address)
 				if !opSupported {
 					// The kernel doesn't support socket termination. We can stop processing.
 					p.Log.Error("Forcefully terminating sockets connected to deleted service backends " +
@@ -218,7 +218,7 @@ func hasAliveBackendReference(
 // terminateConnectionsToBackend closes UDP & TCP connection sockets that match
 // the destination l3/l4 tuple addr that also are tracked in the sock rev nat map
 // (including socket cookie).
-func terminateConnectionsToBackend(p socketTerminationParams, sd sockets.SocketDestroyer, l3n4Addr lb.L3n4Addr) (opSupported bool) {
+func terminateConnectionsToBackend(p socketTerminationParams, sd sockets.SocketDestroyer, l3n4Addr lb.L3n4Addr) (opSupported bool, destroyStats sockets.SocketDestroyStats) {
 	opSupported = true
 
 	var (
@@ -267,7 +267,7 @@ func terminateConnectionsToBackend(p socketTerminationParams, sd sockets.SocketD
 
 	destroy := func(nsName string, ns *netns.NetNS) error {
 		err := p.NetNSOps.do(ns, func() error {
-			return sd.Destroy(p.Log, sockets.SocketFilter{
+			e, stats := sd.Destroy(p.Log, sockets.SocketFilter{
 				Family:    family,
 				Protocol:  protocol,
 				States:    states,
@@ -275,6 +275,12 @@ func terminateConnectionsToBackend(p socketTerminationParams, sd sockets.SocketD
 				DestPort:  l3n4Addr.Port(),
 				DestroyCB: checkSockInRevNat,
 			})
+
+			destroyStats.Destroyed += stats.Destroyed
+			destroyStats.Skipped += stats.Skipped
+			destroyStats.Failed += stats.Failed
+
+			return e
 		})
 
 		if err != nil {
