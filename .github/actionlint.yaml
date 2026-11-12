@@ -14,6 +14,7 @@ paths:
     ignore:
     - 'unexpected key "cache-mode" for "(workflow|job)" section' # actionlint 1.7.12 does not support the cache-mode key
     - 'object filtering `.*`' # actionlint doesn't properly lint our usage of `${{ join(matrix.*, ', ') }}`
+    - 'specifying action "\$/[^"]+" in invalid format' # actionlint 1.7.12 doesn't know the `$/` form, cf. rhysd/actionlint#732
   .github/workflows/conformance-runtime.yaml:
     ignore:
     - 'property "cliskip" is not defined in object type' # cliskip is not set in that workflow, but can be in the future to skip ginkgo tests, let's allow it
