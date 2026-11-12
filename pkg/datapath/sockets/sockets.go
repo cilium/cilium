@@ -131,6 +131,8 @@ type SocketFilter struct {
 	States   uint32
 	// Optional callback function to determine whether a filtered socket matches all criteria to be destroyed
 	MatchCB MatchFilterCB
+	// When DisableAuto4in6 is set to false, v4-in-v6 handling is part of the AF_INET pass
+	DisableAuto4in6 bool
 }
 
 type MatchFilterCB func(filter *SocketFilter, id netlink.SocketID) bool
@@ -202,7 +204,7 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 		// address. So the filter must remain an IPv4 address even while
 		// matching IPv6 sockets. MatchSocket unmaps both sides so the
 		// v4-in-v6 form compares equal.
-		if family == syscall.AF_INET {
+		if !filter.DisableAuto4in6 && family == syscall.AF_INET {
 			family = syscall.AF_INET6
 			goto redo
 		}
