@@ -8,14 +8,14 @@ BPF = bpf_lxc.o bpf_overlay.o bpf_sock.o bpf_host.o bpf_wireguard.o bpf_xdp.o $(
 
 KERNEL ?= netnext
 
-BPF_SIMPLE_OPTIONS ?= -DENABLE_IPV6=1
+BPF_SIMPLE_OPTIONS ?=
 
 # The following option combinations are compile tested
-LB_OPTIONS = -DENABLE_IPV6
+LB_OPTIONS =
 
 # These options are intended to max out the BPF program complexity. it is load
 # tested as well.
-MAX_BASE_OPTIONS = -DENABLE_IPV6=1
+MAX_BASE_OPTIONS =
 
 ifndef MAX_LB_OPTIONS
 MAX_LB_OPTIONS = $(MAX_BASE_OPTIONS)
@@ -25,7 +25,7 @@ ifndef MAX_OVERLAY_OPTIONS
 MAX_OVERLAY_OPTIONS = $(MAX_BASE_OPTIONS)
 endif
 
-HOST_OPTIONS = $(LXC_OPTIONS) -DENABLE_IPV6
+HOST_OPTIONS = $(LXC_OPTIONS)
 
 ifndef MAX_HOST_OPTIONS
 MAX_HOST_OPTIONS = $(MAX_BASE_OPTIONS)
@@ -37,16 +37,14 @@ ifndef MAX_WIREGUARD_OPTIONS
 MAX_WIREGUARD_OPTIONS = $(MAX_BASE_OPTIONS)
 endif
 
-XDP_OPTIONS = $(LB_OPTIONS) \
-	-DENABLE_IPV6:-DFROM_HOST: \
-	-DENABLE_IPV6:
+XDP_OPTIONS = $(LB_OPTIONS) -DFROM_HOST:
 
 ifndef MAX_XDP_OPTIONS
 MAX_XDP_OPTIONS = $(MAX_BASE_OPTIONS)
 endif
 
 # The following option combinations are compile tested
-LXC_OPTIONS = -DENABLE_IPV6:
+LXC_OPTIONS =
 
 # These options are intended to max out the BPF program complexity. it is load
 # tested as well.
