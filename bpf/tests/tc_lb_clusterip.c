@@ -5,8 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6		1
-
 #define CLIENT_IP		v4_ext_one
 #define CLIENT_IPV6		v6_ext_node_one
 #define CLIENT_PORT		tcp_src_one

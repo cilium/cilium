@@ -14,9 +14,6 @@
 #include "pktgen.h"
 #include "scapy.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV6 1
-
 #include "lib/bpf_host.h"
 
 #define V6_ALEN 16

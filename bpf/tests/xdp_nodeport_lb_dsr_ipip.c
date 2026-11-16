@@ -6,9 +6,6 @@
 #include "pktgen.h"
 #include "lib/ipv6_core.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV6			1
-
 #define CLIENT_IP		v4_ext_one
 #define CLIENT_IPV6		{ .addr = { 0x1 } }
 #define CLIENT_PORT		__bpf_htons(111)

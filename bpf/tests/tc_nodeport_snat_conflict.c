@@ -11,8 +11,6 @@
  * conflicts
  */
 
-#define ENABLE_IPV6 1
-
 /* IPv4 test addresses */
 #define POD_IP				v4_pod_one
 #define NODE_IP				v4_node_one

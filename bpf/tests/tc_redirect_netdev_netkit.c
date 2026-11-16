@@ -4,8 +4,6 @@
 #define __CONFIG_ENABLE_NETKIT
 #undef __CONFIG_ENABLE_ENDPOINT_ROUTES
 
-#define ENABLE_IPV6 1
-
 #include "tc_redirect_netdev.h"
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)

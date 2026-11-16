@@ -16,9 +16,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV6			1
-
 #define NODE_IP_V6			v6_node_one_ll
 
 /* Set port ranges to have deterministic source port selection */
