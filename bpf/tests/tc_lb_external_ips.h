@@ -6,7 +6,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6		1
 
 #ifdef NORTH_SOUTH_TEST
 # define CLIENT_IP		v4_ext_one

@@ -3,8 +3,6 @@
 
 #define ATTACHMENT_XDP
 
-#define ENABLE_IPV6			1
-
 #include "kpr_dsr_lb.h"
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)

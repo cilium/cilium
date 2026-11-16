@@ -5,7 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6 1
 
 #include "lib/bpf_host.h"
 

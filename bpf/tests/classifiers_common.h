@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
 /* Copyright Authors of Cilium */
 
-#define ENABLE_IPV6 1
-
 /* For testing L2/L3 devices, we make use of ETH_HLEN:
  * IS_BPF_WIREGUARD -> 0
  * IS_BPF_HOST      -> 14 by default
