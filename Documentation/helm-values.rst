@@ -3531,7 +3531,7 @@
    * - :spelling:ignore:`operator.endpointGCInterval`
      - Interval for endpoint garbage collection.
      - string
-     - ``"5m0s"``\
+     - ``"30s"``\
    * - :spelling:ignore:`operator.extraArgs`
      - Additional cilium-operator container arguments.
      - list
