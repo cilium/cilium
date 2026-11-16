@@ -49,14 +49,13 @@ diff --git a/bpf/tests/tc_l2_announcement6.c b/bpf/tests/tc_l2_announcement6.c
 index 3f9303e46e..6193bf9200 100644
 --- a/bpf/tests/tc_l2_announcement6.c
 +++ b/bpf/tests/tc_l2_announcement6.c
-@@ -16,6 +16,7 @@
+@@ -16,5 +16,6 @@
  #undef QUIET_CT
 
  #include "pktgen.h"
 +#include "../lib/hexdump.h"
 
  /* Enable code paths under test */
- #define ENABLE_IPV6
 @@ -94,6 +95,7 @@ static __always_inline int build_packet(struct __ctx_buff *ctx)
                 return TEST_ERROR;
 

@@ -5,9 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV6			1
-
 #define PRIMARY_IFACE			21
 #define EGRESS_IFACE			22
 

@@ -5,9 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV6		1
-
 #define FRONTEND_IP		v4_node_one
 #define FRONTEND_IPV6		{ .addr = v6_node_one_addr }
 #define FRONTEND_PORT		__bpf_htons(80)
