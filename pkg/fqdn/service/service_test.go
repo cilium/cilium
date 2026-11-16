@@ -155,7 +155,7 @@ func TestFQDNDataServer(t *testing.T) {
 				cell.Config(DefaultConfig),
 				cell.Provide(
 					func(logger *slog.Logger) endpointmanager.EndpointsLookup {
-						return endpointmanager.New(logger, nil, &dummyEpSyncher{}, nil, nil, nil, endpointmanager.EndpointManagerConfig{})
+						return endpointmanager.New(logger, nil, nil, nil, nil, endpointmanager.EndpointManagerConfig{})
 					},
 
 					func(logger *slog.Logger) *ipcache.IPCache {
@@ -270,7 +270,7 @@ func setupServer(t *testing.T, port int, enableL7Proxy bool, enableStandaloneDNS
 			cell.Config(DefaultConfig),
 			cell.Provide(
 				func(logger *slog.Logger) endpointmanager.EndpointsLookup {
-					baseEM := endpointmanager.New(logger, nil, &dummyEpSyncher{}, nil, nil, nil, endpointmanager.EndpointManagerConfig{})
+					baseEM := endpointmanager.New(logger, nil, nil, nil, nil, endpointmanager.EndpointManagerConfig{})
 					return &mockEndpointManager{EndpointManager: baseEM}
 				},
 
@@ -541,14 +541,6 @@ func TestSuccessfullyStreamPolicyStateOnIdentityToIPsChange(t *testing.T) {
 		//Stop the client
 		conn.Close()
 	})
-}
-
-type dummyEpSyncher struct{}
-
-func (epSync *dummyEpSyncher) RunK8sCiliumEndpointSync(e *endpoint.Endpoint, epMgr endpointmanager.EndpointsLookup, h cell.Health) {
-}
-
-func (epSync *dummyEpSyncher) DeleteK8sCiliumEndpointSync(e *endpoint.Endpoint) {
 }
 
 func TestHandleIPUpsert(t *testing.T) {
