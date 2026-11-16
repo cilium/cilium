@@ -7,8 +7,6 @@
 
 #define TEST_BPF_SOCK 1
 
-#define ENABLE_IPV6 1
-
 #define BACKEND_PORT 7000
 #define NETNS_COOKIE 5000
 #define NETNS_COOKIE2 5001

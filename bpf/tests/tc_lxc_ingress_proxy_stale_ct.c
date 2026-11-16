@@ -5,8 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6		1
-
 /* A new connection reuses the tuple of an ingress CT entry that still has
  * proxy_redirect set from an earlier L7-proxied connection. Once the L7 rule
  * is gone, the SYN must be delivered without the proxy, the entry must drop

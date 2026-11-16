@@ -9,9 +9,6 @@
 
 #include "pktgen.h"
 
-/* Enable code paths under test*/
-#define ENABLE_IPV6 1
-
 #include "lib/bpf_lxc.h"
 
 ASSIGN_CONFIG(bool, enable_endpoint_routes, true)
