@@ -5,8 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV6			1
 #define SECONDARY_IFACE_IFINDEX	44
 
 #define ctx_redirect mock_ctx_redirect

@@ -19,11 +19,6 @@
 #define TUNNEL_IPV6 v6_node_two
 
 /*
- * Datapath configuration settings to setup tunneling with VXLan
- */
-#define ENABLE_IPV6 1
-
-/*
  * Include entrypoint into lxc egress stack
  */
 #include "lib/bpf_lxc.h"
