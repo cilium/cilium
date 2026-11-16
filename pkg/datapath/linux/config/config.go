@@ -149,12 +149,6 @@ func (h *HeaderfileWriter) writeNodeConfig(w io.Writer, cfg *config.Config, with
 
 	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
 
-	if option.Config.EnableIPv6 {
-		cDefinesMap["ENABLE_IPV6"] = "1"
-	}
-
-	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
-
 	// todo(ekoops): get rid of this once we are able to ship pre-compiled objects.
 	if !h.kprCfg.KubeProxyReplacement && !option.Config.EnableBPFMasquerade {
 		cDefinesMap["SKIP_NODEPORT_PROGS"] = "1"
