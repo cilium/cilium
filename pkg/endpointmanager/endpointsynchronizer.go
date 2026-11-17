@@ -9,606 +9,541 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 
-	"github.com/blang/semver/v4"
 	"github.com/cilium/hive/cell"
+	"github.com/cilium/hive/job"
+	"github.com/cilium/statedb"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	meta_v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8stypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/workqueue"
 
+	"github.com/cilium/cilium/pkg/backoff"
 	"github.com/cilium/cilium/pkg/controller"
 	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/k8s"
 	cilium_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
-	cilium_v2a1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/k8s/client"
-	v2 "github.com/cilium/cilium/pkg/k8s/client/clientset/versioned/typed/cilium.io/v2"
-	"github.com/cilium/cilium/pkg/k8s/resource"
-	k8sTypes "github.com/cilium/cilium/pkg/k8s/types"
-	k8sversion "github.com/cilium/cilium/pkg/k8s/version"
-	pkgLabels "github.com/cilium/cilium/pkg/labels"
+	"github.com/cilium/cilium/pkg/k8s/tables"
+	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/node"
-	"github.com/cilium/cilium/pkg/node/types"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/time"
 )
 
 const (
 	// subsysEndpointSync is the value for logfields.LogSubsys
-	subsysEndpointSync = "endpointsynchronizer"
+	subsysEndpointSync      = "endpointsynchronizer"
+	informerSyncGracePeriod = 10 * time.Second
+	minDeleteBackoff        = 1 * time.Second
+	maxDeleteBackoff        = 100 * time.Second
+	// Period to force
+	baseResyncInterval = 30 * time.Minute
 )
 
 var ciliumEndpointToK8sSyncControllerGroup = controller.NewGroup("sync-to-k8s-ciliumendpoint")
 
-// EndpointSynchronizer currently is an empty type, which wraps around syncing
-// of CiliumEndpoint resources.
-type EndpointSynchronizer struct {
-	Clientset           client.Clientset
-	CiliumEndpoint      resource.Resource[*k8sTypes.CiliumEndpoint]
-	CiliumEndpointSlice resource.Resource[*cilium_v2a1.CiliumEndpointSlice]
-	localNodeStore      *node.LocalNodeStore
+type endpointSynchronizerParams struct {
+	cell.In
+
+	JG              job.Group
+	Clientset       client.Clientset
+	LocalNodeStore  *node.LocalNodeStore
+	EndpointManager EndpointManager
+
+	DB        *statedb.DB
+	Endpoints statedb.Table[tables.CoreCiliumEndpoint]
+	// Just for determining backoff interval
+	Nodes statedb.Table[*node.Node]
 }
 
-// RunK8sCiliumEndpointSync starts a controller that synchronizes the endpoint
-// to the corresponding k8s CiliumEndpoint CRD. It is expected that each CEP
-// has 1 controller that updates it, and a local copy is retained and only
-// updates are pushed up.
-// CiliumEndpoint objects have the same name as the pod they represent.
-// epMgr is used to check whether the endpoint still owns its CEP name.
-func (epSync *EndpointSynchronizer) RunK8sCiliumEndpointSync(e *endpoint.Endpoint, epMgr EndpointsLookup, h cell.Health) {
-	var (
-		endpointID     = e.ID
-		controllerName = endpoint.EndpointSyncControllerName(endpointID)
-		scopedLog      = e.Logger(subsysEndpointSync).With(
-			logfields.Controller, controllerName,
-		)
-	)
-
-	if option.Config.DisableCiliumEndpointCRD {
-		h.Stopped("ciliumendpoint CRD disabled")
-		scopedLog.Debug("Not running controller. CEP CRD synchronization is disabled")
-		return
+func newEndpointSynchronizer(p endpointSynchronizerParams) *endpointSynchronizer {
+	if !p.Clientset.IsEnabled() || option.Config.DisableCiliumEndpointCRD {
+		return nil
 	}
 
-	if !epSync.Clientset.IsEnabled() {
-		h.Stopped("k8s client-set disabled")
-		scopedLog.Debug("Not starting controller because k8s is disabled")
-		return
+	epSync := &endpointSynchronizer{
+		clientset:      p.Clientset,
+		localNodeStore: p.LocalNodeStore,
+		epmgr:          p.EndpointManager,
+		db:             p.DB,
+		endpoints:      p.Endpoints,
+		nodes:          p.Nodes,
+
+		initialized: make(chan struct{}),
+		deleteQueue: workqueue.NewTypedRateLimitingQueueWithConfig(
+			workqueue.NewTypedItemExponentialFailureRateLimiter[*endpoint.Endpoint](minDeleteBackoff, maxDeleteBackoff),
+			workqueue.TypedRateLimitingQueueConfig[*endpoint.Endpoint]{
+				Name: "ciliumendpoint_deferred_delete",
+			}),
+		resyncInterval: backoff.ClusterSizeDependantInterval(baseResyncInterval, 10), // This may be updated in run, once the real number of nodes is known
+
+		lastWritten: make(map[*endpoint.Endpoint]*cilium_v2.CiliumEndpoint),
+		nextSyncDue: make(map[*endpoint.Endpoint]time.Time),
 	}
 
-	ciliumClient := epSync.Clientset.CiliumV2()
-
-	// The health endpoint doesn't really exist in k8s and updates to it caused
-	// arbitrary errors. Disable the controller for these endpoints.
-	if isHealthEP := e.HasLabels(pkgLabels.LabelHealth); isHealthEP {
-		h.Stopped("Cilium health endpoint has no CEP object for k8s sync")
-		scopedLog.Debug("Not starting unnecessary CEP controller for cilium-health endpoint")
-		return
+	if p.JG != nil {
+		p.JG.Add(
+			job.OneShot("process-cep-sync-queue", epSync.run))
 	}
 
-	// The CEP name is derived from the K8sPodName and K8sNamespace.
-	// They should always be available if an endpoint belongs to a pod.
-	cepName := e.GetK8sCEPName()
-	if cepName == "" {
-		h.Stopped("Endpoint synchronizer stopped due to missing CEP metadata")
-		scopedLog.Debug("Skipping CiliumEndpoint update because it has no k8s cep name")
-		return
+	if p.EndpointManager != nil {
+		p.EndpointManager.Subscribe(epSync)
 	}
 
-	var (
-		lastMdl          *cilium_v2.EndpointStatus
-		localCEP         *cilium_v2.CiliumEndpoint // the local copy of the CEP object. Reused.
-		needInit         = true                    // needInit indicates that we may need to create the CEP
-		firstTry         = true                    // Try to get CEP from k8s cache
-		lastSuccessfulOp time.Time                 // Time of last successful CEP create/update
-	)
+	return epSync
+}
 
-	const (
-		informerSyncGracePeriod = 10 * time.Second
-	)
+type epm interface {
+	LookupCEPName(name string) (ep *endpoint.Endpoint)
+}
 
-	// NOTE: The controller functions do NOT hold the endpoint locks
-	e.UpdateController(controllerName,
+// endpointSynchronizer currently is an empty type, which wraps around syncing
+// of CiliumEndpoint resources.
+type endpointSynchronizer struct {
+	clientset      client.Clientset
+	localNodeStore *node.LocalNodeStore
+	epmgr          epm
+	db             *statedb.DB
+	endpoints      statedb.Table[tables.CoreCiliumEndpoint]
+	nodes          statedb.Table[*node.Node] // just for backoff interval.
+
+	initialized chan struct{}
+
+	// Queue of endpoints that have been deleted
+	deleteQueue workqueue.TypedRateLimitingInterface[*endpoint.Endpoint]
+
+	nodeName       string
+	resyncInterval time.Duration
+
+	statusMU    lock.Mutex
+	lastWritten map[*endpoint.Endpoint]*cilium_v2.CiliumEndpoint
+	nextSyncDue map[*endpoint.Endpoint]time.Time
+}
+
+// run initializes some shared resources and
+// starts the defererred-deletion runner.
+func (epSync *endpointSynchronizer) run(ctx context.Context, _ cell.Health) error {
+	ln, err := epSync.localNodeStore.Get(ctx)
+	if err != nil {
+		return err
+	}
+	epSync.nodeName = ln.Name
+
+	// Ensure tables are populated.
+	if epSync.nodes != nil {
+		_, initWatch := epSync.nodes.Initialized(epSync.db.ReadTxn())
+		select {
+		case <-initWatch:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+
+		numNodes := epSync.nodes.NumObjects(epSync.db.ReadTxn())
+		epSync.resyncInterval = backoff.ClusterSizeDependantInterval(baseResyncInterval, numNodes)
+	}
+
+	if epSync.endpoints != nil {
+		_, initWatch := epSync.endpoints.Initialized(epSync.db.ReadTxn())
+		select {
+		case <-initWatch:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	close(epSync.initialized)
+	return epSync.processDeleteQueue(ctx)
+}
+
+// implementation of endpointmanager.Subscriber
+
+// When an endpoint is created, start the synchronization controller
+// on the Endpoint's controller-manager
+func (epSync *endpointSynchronizer) EndpointCreated(e *endpoint.Endpoint) {
+	e.UpdateController(endpoint.EndpointSyncControllerName(e.ID),
 		controller.ControllerParams{
 			Group:       ciliumEndpointToK8sSyncControllerGroup,
 			RunInterval: informerSyncGracePeriod,
-			Health:      h,
-			DoFunc: func(ctx context.Context) (err error) {
-				if epMgr.LookupCEPName(e.GetK8sNamespaceAndCEPName()) != e {
-					return controller.NewExitReason("Endpoint no longer owns the CEP name")
-				}
-
-				// Update logger as scopeLog might not have the podName when it
-				// was created.
-				scopedLog = e.Logger(subsysEndpointSync).With(logfields.Controller, controllerName)
-
-				if k8sversion.Version().Equals(semver.Version{}) {
-					return fmt.Errorf("Kubernetes apiserver is not available")
-				}
-
-				ln, err := epSync.localNodeStore.Get(ctx)
-				if err != nil {
-					return fmt.Errorf("failed to get local node: %w", err)
-				}
-
-				cepOwner := e.GetCEPOwner()
-				if cepOwner.IsNil() {
-					scopedLog.Debug("Skipping CiliumEndpoint update because it has no k8s namespace")
-					return nil
-				}
-
-				if !e.HaveK8sMetadata() {
-					scopedLog.Debug("Skipping CiliumEndpoint update because k8s metadata is not yet available")
-					return nil
-				}
-
-				identity, err := e.GetSecurityIdentity()
-				if err != nil {
-					return err
-				}
-				if identity == nil {
-					scopedLog.Debug("Skipping CiliumEndpoint update because security identity is not yet available")
-					return nil
-				}
-
-				// Serialize the endpoint into a model. It is compared with the one
-				// from before, only updating on changes.
-				mdl := e.GetCiliumEndpointStatus()
-				if !needInit && mdl.DeepEqual(lastMdl) {
-					// Even if the status hasn't changed, we should periodically verify
-					// that the CEP still exists. This prevents a false success loop where
-					// an external actor (e.g., another node's cleanup controller during
-					// pod migration) deletes the CEP, but this controller continues to
-					// report success without recreating it.
-					//
-					// We use the local CEP resource store (maintained by the informer)
-					// instead of making an API call, which is more efficient.
-					//
-					// However, we must wait for the informer to sync after we create or
-					// update the CEP. We allow at least one controller run interval (10s)
-					// for the changes to propagate to the local store.
-					// This prevents false positives where we think the CEP was deleted
-					// externally when it's just not yet in the informer cache.
-					if localCEP != nil && time.Since(lastSuccessfulOp) >= informerSyncGracePeriod {
-						cepExists := false
-
-						// Check if CiliumEndpointSlice is enabled
-						if option.Config.EnableCiliumEndpointSlice {
-							// Check in CiliumEndpointSlice store
-							if epSync.CiliumEndpointSlice != nil {
-								cesStore, err := epSync.CiliumEndpointSlice.Store(ctx)
-								if err != nil {
-									scopedLog.Debug("Error getting CES store", logfields.Error, err)
-								} else {
-									nodeIP := node.GetCiliumEndpointNodeIP(ln)
-									// Get all CES objects for this node
-									objs, err := cesStore.ByIndex("localNode", nodeIP)
-									if err != nil {
-										scopedLog.Debug("Error getting indexed CiliumEndpointSlice from store", logfields.Error, err)
-									} else {
-										// Check if our CEP exists in any CES
-										for _, ces := range objs {
-											if ces.Namespace == cepOwner.GetNamespace() {
-												for _, cep := range ces.Endpoints {
-													if cep.Name == cepName && cep.Networking.NodeIP == nodeIP {
-														cepExists = true
-														break
-													}
-												}
-											}
-											if cepExists {
-												break
-											}
-										}
-									}
-								}
-							}
-						} else {
-							// Check in CiliumEndpoint store. The endpoints are already filtered to only contain
-							// local endpoints via the "localNode" indexer, so no node IP check is needed.
-							if epSync.CiliumEndpoint != nil {
-								cepStore, err := epSync.CiliumEndpoint.Store(ctx)
-								if err != nil {
-									scopedLog.Debug("Error getting CEP store", logfields.Error, err)
-								} else {
-									nodeIP := node.GetCiliumEndpointNodeIP(ln)
-									objs, err := cepStore.ByIndex("localNode", nodeIP)
-									if err != nil {
-										scopedLog.Debug("Error getting indexed CiliumEndpoint from store", logfields.Error, err)
-									} else {
-										for _, cep := range objs {
-											if cep.Namespace == cepOwner.GetNamespace() && cep.Name == cepName {
-												cepExists = true
-												break
-											}
-										}
-									}
-								}
-							}
-						}
-
-						if !cepExists && ctx.Err() == nil {
-							scopedLog.Warn("CEP was deleted externally or there is a significant delay on the CEP informer, will recreate on next iteration")
-							needInit = true
-							localCEP = nil
-							return fmt.Errorf("CEP deleted externally or significant informer delay")
-						}
-					}
-					scopedLog.Debug("Skipping CiliumEndpoint update because it has not changed")
-					return nil
-				}
-
-				if needInit {
-					state := e.GetState()
-					// Don't bother to create if the
-					// endpoint is already disconnecting
-					if state == endpoint.StateDisconnecting ||
-						state == endpoint.StateDisconnected {
-						return nil
-					}
-
-					scopedLog.Debug("Getting CEP during an initialization")
-					if firstTry {
-						// First we try getting CEP from the API server cache, as it's cheaper.
-						// If it fails we get it from etcd to be sure to have fresh data.
-						localCEP, err = ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Get(ctx, cepName, meta_v1.GetOptions{ResourceVersion: "0"})
-						firstTry = false
-					} else {
-						localCEP, err = ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Get(ctx, cepName, meta_v1.GetOptions{})
-					}
-					// It's only an error if it exists but something else happened
-					switch {
-					case err == nil:
-						// Backfill the CEP UID as we need to do if the CEP was
-						// created on an agent version that did not yet store the
-						// UID at CEP create time.
-						if err := epSync.updateCEPUID(ctx, scopedLog, e, localCEP); err != nil {
-							scopedLog.Warn("could not take ownership of existing ciliumendpoint", logfields.Error, err)
-							return err
-						}
-					case k8serrors.IsNotFound(err):
-						// We can't create localCEP directly, it must come from the k8s
-						// server via an API call.
-						cep := &cilium_v2.CiliumEndpoint{
-							ObjectMeta: meta_v1.ObjectMeta{
-								Name: cepName,
-								OwnerReferences: []meta_v1.OwnerReference{
-									{
-										APIVersion: cepOwner.GetAPIVersion(),
-										Kind:       cepOwner.GetKind(),
-										Name:       cepOwner.GetName(),
-										UID:        cepOwner.GetUID(),
-									},
-								},
-							},
-							Status: *mdl,
-						}
-						localCEP, err = ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Create(ctx, cep, meta_v1.CreateOptions{})
-						if err != nil {
-							// Suppress logging an error if ep backing the pod was terminated
-							// before CEP could be created and shut down the controller.
-							if errors.Is(err, context.Canceled) {
-								return nil
-							}
-
-							scopedLog.Error("Cannot create CEP", logfields.Error, err)
-							return err
-						}
-
-						scopedLog.Debug("storing CEP UID after create", logfields.CEPUID, localCEP.UID)
-						e.SetCiliumEndpointUID(localCEP.UID)
-
-						// continue the execution so we update the endpoint
-						// status immediately upon endpoint creation
-
-					case errors.Is(err, context.Canceled):
-						// Do not log a warning in case of errors due to the
-						// endpoint being terminated.
-						return nil
-					default:
-						scopedLog.Warn("Error getting CEP", logfields.Error, err)
-						return err
-					}
-
-					// We return earlier for all error cases so we don't need
-					// to init the local endpoint in non-error cases.
-					needInit = false
-					lastMdl = &localCEP.Status
-					lastSuccessfulOp = time.Now()
-					// We still need to update the CEP if localCEP is out of sync with upstream.
-					// We only return if upstream is NOT out-of-sync here.
-					if mdl.DeepEqual(lastMdl) {
-						scopedLog.Debug("Skipping CiliumEndpoint update because it has not changed")
-						return nil
-					}
-				}
-				// We have no localCEP copy. We need to fetch it for updates, below.
-				// This is unexpected as there should be only 1 writer per CEP, this
-				// controller, and the localCEP created on startup will be used.
-				if localCEP == nil {
-					localCEP, err = ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Get(ctx, cepName, meta_v1.GetOptions{})
-					switch {
-					case err == nil:
-						// Backfill the CEP UID as we need to do if the CEP was
-						// created on an agent version that did not yet store the
-						// UID at CEP create time.
-						if err := epSync.updateCEPUID(ctx, scopedLog, e, localCEP); err != nil {
-							scopedLog.Warn("could not take ownership of existing ciliumendpoint", logfields.Error, err)
-							return err
-						}
-
-					// The CEP doesn't exist in k8s. This is unexpetected but may occur
-					// if the endpoint was removed from k8s but not yet within the agent.
-					// Mark the CEP for creation on the next controller iteration. This
-					// may never occur if the controller is stopped on Endpoint delete.
-					case k8serrors.IsNotFound(err):
-						needInit = true
-						return err
-
-					// We cannot read the upstream CEP. needInit will cause the next
-					// iteration to delete and create the CEP. This is an unexpected
-					// situation.
-					case k8serrors.IsInvalid(err):
-						scopedLog.Warn("Invalid CEP during update", logfields.Error, err)
-						needInit = true
-						return nil
-
-					// A real error
-					default:
-						scopedLog.Error("Cannot get CEP during update", logfields.Error, err)
-						return err
-					}
-				}
-
-				// Recheck after fetching the CEP: a replacement may have been
-				// registered while the API request was in flight.
-				if epMgr.LookupCEPName(e.GetK8sNamespaceAndCEPName()) != e {
-					return controller.NewExitReason("Endpoint no longer owns the CEP name")
-				}
-
-				// For json patch we don't need to perform a GET for endpoints
-
-				// Apply status only to the CEP version observed by this controller.
-				replaceCEPStatus := []k8s.JSONPatch{
-					// If the stored UID matches the one in the ciliumendpoint then
-					// this first patch is a no-op, otherwise the entire patch will
-					// not be applied as uid is immutable.
-					{
-						OP:    "test",
-						Path:  "/metadata/uid",
-						Value: e.GetCiliumEndpointUID(),
-					},
-					// Use replace so a concurrent update returns a conflict.
-					{
-						OP:    "replace",
-						Path:  "/metadata/resourceVersion",
-						Value: localCEP.ResourceVersion,
-					},
-					{
-						OP:    "replace",
-						Path:  "/status",
-						Value: mdl,
-					},
-				}
-				var createStatusPatch []byte
-				createStatusPatch, err = json.Marshal(replaceCEPStatus)
-				if err != nil {
-					return err
-				}
-
-				localCEP, err = ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Patch(
-					ctx, cepName,
-					k8stypes.JSONPatchType,
-					createStatusPatch,
-					meta_v1.PatchOptions{})
-
-				// Handle Update errors or return successfully
-				switch {
-				// Return no error when we see a conflict. We want to retry without a
-				// backoff and the Update* calls returned the current localCEP
-				case err != nil && k8serrors.IsConflict(err):
-					scopedLog.Warn("Cannot update CEP due to a revision conflict. The next controller execution will try again", logfields.Error, err)
-					needInit = true
-					return nil
-
-				// Ensure we re-init when we see a generic error. This will recrate the
-				// CEP.
-				case err != nil:
-					// Suppress logging an error if ep backing the pod was terminated
-					// before CEP could be updated and shut down the controller.
-					if errors.Is(err, context.Canceled) {
-						return nil
-					}
-					scopedLog.Error("Cannot update CEP", logfields.Error, err)
-
-					needInit = true
-					return err
-
-				// A successful update means no more updates unless the endpoint status, aka mdl, changes
-				default:
-					lastMdl = mdl
-					lastSuccessfulOp = time.Now()
-					return nil
-				}
-			},
-			StopFunc: func(ctx context.Context) error {
-				return deleteCEP(ctx, scopedLog, ciliumClient, e)
+			Health:      e.GetReporter("sync-to-k8s-ciliumendpoint"),
+			DoFunc: func(ctx context.Context) error {
+				return epSync.runK8sCiliumEndpointSync(ctx, e)
 			},
 		})
 }
 
-// updateCEPUID attempts to update the endpoints UID to be that of localCEP.
-// This in effect takes ownership of the referenced CEP, thus we can only
-// do this if it is safe to do so. Otherwise an error is returned.
-//
-// One caveat is that, although endpoints are now restored to reference their
-// previous CEP, this has to handle cases where agent was upgraded from a version
-// that did not store CEP UIDs in the restore state header.
-// It is only safe to do so if the CEP is local.
-//
-// In all cases where the endpoint cannot take ownership of a CEP, it is assumed
-// that this is a temporary state where either the local/remote agent managing the CEP
-// is shutting down and will delete the CEP, or the CEP is stale and needs to be cleaned
-// up by the operator.
-func (epSync *EndpointSynchronizer) updateCEPUID(ctx context.Context, scopedLog *slog.Logger, e *endpoint.Endpoint, localCEP *cilium_v2.CiliumEndpoint) error {
-	// It's possible we already own this CEP, as in the case of a restore after restart.
-	// If the Endpoint already owns the CEP (by holding the matching CEP UID reference) then we don't have to
-	// worry about other ownership checks.
-	//
-	// This will cover cases such as if the NodeIP changes (as with a reboot).
-	// In which case we can safely take ownership and overwrite the CEPs
-	// status. However if the cilium endpoints are lost on restart (eg the
-	// state files were previously checkpointed into tmpfs) this check will
-	// fail and we will rely on the next check to prevent us from hijacking
-	// CEPs.
-	cepUID := e.GetCiliumEndpointUID()
-	if cepUID == localCEP.UID {
+func (epSync *endpointSynchronizer) EndpointDeleted(e *endpoint.Endpoint, _ endpoint.DeleteConfig) {
+	// Enqueue with a delay of 10 seconds -- most of the time, the apiserver
+	// GC will do the job for us.
+	epSync.deleteQueue.AddAfter(e, informerSyncGracePeriod)
+}
+
+func (epSync *endpointSynchronizer) EndpointRestored(e *endpoint.Endpoint) {
+	epSync.EndpointCreated(e)
+}
+
+// runK8sCiliumEndpointSync is run by the Endpoint's controller manager. It ensures that all alive
+// endpoints have a valid CiliumEndpoint CR in the k8s apiserver.
+func (epSync *endpointSynchronizer) runK8sCiliumEndpointSync(ctx context.Context, e *endpoint.Endpoint) error {
+	select {
+	case <-epSync.initialized:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	var (
+		cepName   = e.GetK8sCEPName()
+		scopedLog = e.Logger(subsysEndpointSync)
+		ns        = e.GetK8sNamespace()
+		owner     = e.GetCEPOwner()
+	)
+
+	if cepName == "" {
+		scopedLog.Debug("Skipping CiliumEndpoint update because it has no k8s cep name")
 		return nil
 	}
 
-	// We do not want to take ownership of CEPs created on other Nodes.
-	// However we can't directly compare the CEP node ip with the node, because
-	// the node ip can change, orphaning the CEP. So we retrieve the pod for
-	// the CEP and compare its node IP with that of the node. The kubelet on
-	// this node will update the pod object appropriately, allowing this check
-	// to eventually go through.
+	// If the EP is going away, nothing to do.
+	// Deletions are processed asynchronously.
+	if !e.IsAlive() {
+		return nil
+	}
+
+	// Look to see if there are two Endpoints for the same Pod.
+	// This can happen if a CNI ADD has a partial success. The endpoint is eventually
+	// deleted, but there are briefly two endpoints for the same Pod + UID.
+	// See GH-49573
+	if epSync.epmgr.LookupCEPName(ns+"/"+cepName) != e {
+		scopedLog.Debug("BUG: two endpoints have the same CiliumEndpoint name")
+		return nil
+	}
+
+	if owner.IsNil() {
+		scopedLog.Debug("Skipping CiliumEndpoint update because it has no owner")
+		return nil
+	}
+
+	// See if the desired CEP matches the existing SlimCEP.
 	//
-	// The intent here is to check if a given pod is running on the same node
-	// this cilium is running on before taking over its CEP.
-	cepOwner := e.GetCEPOwner()
-	if cepOwner.IsNil() {
-		return fmt.Errorf("endpoint sync cannot take ownership of CEP: no pod")
+	// This is made more difficult by the fact that SlimCEP throws away some of the
+	// fields we set.
+	newCEP := makeCEP(e)
+	if newCEP == nil {
+		// not actually reachable, we retrieved the LocalNode previously.
+		scopedLog.Info("BUG: could not make CiliumEndpoint")
+		return nil
 	}
-	podHostIP := cepOwner.GetHostIP()
-	if podHostIP == "" {
-		return fmt.Errorf("endpoint sync cannot take ownership of CEP: no pod HostIP")
+	if newCEP.Status.Identity == nil {
+		scopedLog.Debug("Skipping CiliumEndpoint update because security identity is not yet available")
+		return nil
 	}
 
-	ln, err := epSync.localNodeStore.Get(ctx)
+	// Skip update if existing CEP is identical.
+	// Unfortunately, existingSlimCEP isn't a full copy, so we don't know
+	// if it might have diverged. So, force a sync on restart
+	// and approximately every 20 minutes.
+	cepExists, skip := epSync.canSkipWrite(scopedLog, e, newCEP)
+	if skip {
+		return nil
+	}
+
+	newCEP, err := epSync.ensureCEP(ctx, newCEP, !cepExists)
 	if err != nil {
-		return fmt.Errorf("failed to get local node: %w", err)
-	}
-
-	if nodeIP := ln.GetNodeIP(false).String(); podHostIP != nodeIP {
-		// Also checking node ipv6 for k8s dual stack with ipv6 preference where
-		// podHostIP is gonna be node ipv6
-		if nodeIPV6 := ln.GetNodeIP(true).String(); podHostIP != nodeIPV6 {
-			return fmt.Errorf("endpoint sync cannot take ownership of CEP that is not local: CEP's pod %q, pod's hostIP %q, cilium nodeIP %q)",
-				e.GetK8sPodName(), podHostIP, nodeIP)
+		if errors.Is(err, context.Canceled) { // no need to log on graceful shutdown
+			return nil
 		}
-	}
-
-	// If the endpoint has a CEP UID, which does not match the current CEP, we cannot take
-	// ownership.
-	if cepUID != "" && cepUID != localCEP.GetUID() {
-		return fmt.Errorf("endpoint sync could not take ownership of CEP %q, endpoint UID (%q) did not match CEP UID: %q",
-			localCEP.GetNamespace()+"/"+localCEP.GetName(), cepUID, localCEP.GetUID())
-	}
-
-	if cepUID := e.GetCiliumEndpointUID(); cepUID == "" {
-		scopedLog.Debug(
-			"updating CEP UID and syncing endpoint header file",
-			logfields.Node, types.GetName(),
-			logfields.CEPUIDOld, cepUID,
-			logfields.CEPUID, localCEP.UID,
-		)
-		e.SetCiliumEndpointUID(localCEP.UID)
-		e.SyncEndpointHeaderFile()
+		scopedLog.Warn("failed to ensure CiliumEndpoint", logfields.Error, err)
+		return err
+	} else {
+		scopedLog.Debug("Created / Updated CiliumEndpoint")
+		if e.SetCiliumEndpointUID(newCEP.UID) {
+			e.SyncEndpointHeaderFile()
+		}
+		epSync.statusMU.Lock()
+		defer epSync.statusMU.Unlock()
+		// jitter next resync +- 1 minute
+		jitter := time.Duration(rand.Int64N(int64(2*time.Minute))) - (1 * time.Minute)
+		epSync.nextSyncDue[e] = time.Now().Add(epSync.resyncInterval + jitter)
+		epSync.lastWritten[e] = newCEP
 	}
 	return nil
 }
 
-// DeleteK8sCiliumEndpointSync replaces the endpoint controller to remove the
-// CEP from Kubernetes once the endpoint is stopped / removed from the
-// Cilium agent.
-func (epSync *EndpointSynchronizer) DeleteK8sCiliumEndpointSync(e *endpoint.Endpoint) {
-	controllerName := endpoint.EndpointSyncControllerName(e.ID)
-
-	scopedLog := e.Logger(subsysEndpointSync).With(logfields.Controller, controllerName)
-
-	if !epSync.Clientset.IsEnabled() {
-		scopedLog.Debug("Not starting controller because k8s is disabled")
-		return
+func makeOwnerReference(cepOwner endpoint.CEPOwnerInterface) meta_v1.OwnerReference {
+	return meta_v1.OwnerReference{
+		APIVersion: cepOwner.GetAPIVersion(),
+		Kind:       cepOwner.GetKind(),
+		Name:       cepOwner.GetName(),
+		UID:        cepOwner.GetUID(),
 	}
-	ciliumClient := epSync.Clientset.CiliumV2()
+}
 
-	// The health endpoint doesn't really exist in k8s and updates to it caused
-	// arbitrary errors. Disable the controller for these endpoints.
-	if isHealthEP := e.HasLabels(pkgLabels.LabelHealth); isHealthEP {
-		scopedLog.Debug("Not starting unnecessary CEP controller for cilium-health endpoint")
-		return
+func makeCEP(e *endpoint.Endpoint) *cilium_v2.CiliumEndpoint {
+	status := e.GetCiliumEndpointStatus()
+	if status == nil {
+		// not reachable, can only fail if LocalNodeStore is not working
+		return nil
 	}
-
-	// NOTE: The controller functions do NOT hold the endpoint locks
-	e.UpdateController(controllerName,
-		controller.ControllerParams{
-			Group: ciliumEndpointToK8sSyncControllerGroup,
-			StopFunc: func(ctx context.Context) error {
-				return deleteCEP(ctx, scopedLog, ciliumClient, e)
-			},
+	cepOwner := e.GetCEPOwner()
+	cep := &cilium_v2.CiliumEndpoint{
+		ObjectMeta: meta_v1.ObjectMeta{
+			Namespace:       e.GetK8sNamespace(),
+			Name:            e.GetK8sCEPName(),
+			OwnerReferences: []meta_v1.OwnerReference{makeOwnerReference(cepOwner)},
 		},
+		Status: *status,
+	}
+
+	return cep
+}
+
+// canSkipWrite determines if a given endpoint update can be skipped.
+//
+// It returns whether or not the CEP exists at all, and whether or not
+// the proposed CEP is identical to the last CEP written.
+func (epSync *endpointSynchronizer) canSkipWrite(scopedLog *slog.Logger, e *endpoint.Endpoint, newCEP *cilium_v2.CiliumEndpoint) (exists, skip bool) {
+	// Determine if a CEP already exists.
+	// If not, we must definitively write.
+	row, _, exists := epSync.endpoints.Get(epSync.db.ReadTxn(), tables.EndpointByName(newCEP.Namespace, newCEP.Name))
+	if !exists {
+		if e.GetCiliumEndpointUID() != "" {
+			scopedLog.Info("CEP was deleted externally or there is a significant delay on the CEP informer, will recreate")
+		}
+		return
+	}
+
+	// Check if the existing CoreCiliumEndpoint has diverged.
+	want := k8s.ConvertCEPToCoreCEP(newCEP)
+	if !want.DeepEqual(row.CoreCiliumEndpoint) {
+		// This shouldn't really happen -- CEPs should mirror the lifecycle of the PodSandbox.
+		scopedLog.Info("CiliumEndpoint does not match existing state, updating")
+		return
+	}
+
+	epSync.statusMU.Lock()
+	defer epSync.statusMU.Unlock()
+
+	// Check to see if the last CEP we wrote is the same.
+	// If not, we should definitely write
+	lastCEP := epSync.lastWritten[e]
+	if lastCEP == nil || !lastCEP.Status.DeepEqual(&newCEP.Status) {
+		return
+	}
+
+	// At this point, the proposed CEP matches the last-written CEP
+	// However, we periodically force a re-sync regardless
+	nextForceSync, ok := epSync.nextSyncDue[e]
+	if ok && nextForceSync.After(time.Now()) {
+		scopedLog.Debug("Skipping CEP update (unchanged)")
+		skip = true
+	}
+	return
+}
+
+// ensureCEP will create or update the desired CiliumEndpoint. It handles
+// cases where the desired CEP does or does not exist unexpectedly.
+func (epSync *endpointSynchronizer) ensureCEP(ctx context.Context, newCEP *cilium_v2.CiliumEndpoint, tryCreate bool) (*cilium_v2.CiliumEndpoint, error) {
+	if tryCreate {
+		res, err := epSync.createCEP(ctx, newCEP)
+		if err == nil {
+			return res, nil
+		} else if k8serrors.IsAlreadyExists(err) {
+			return epSync.updateCEP(ctx, newCEP)
+		} else {
+			return nil, fmt.Errorf("failed to create CiliumEndpoint: %w", err)
+		}
+	} else {
+		res, err := epSync.updateCEP(ctx, newCEP)
+		if err == nil {
+			return res, nil
+		} else if k8serrors.IsNotFound(err) {
+			return epSync.createCEP(ctx, newCEP)
+		} else {
+			return nil, fmt.Errorf("failed to update CiliumEndpoint: %w", err)
+		}
+	}
+}
+
+// updateCEP updates the Status of a given CiliumEndpoint.
+//
+// This is done as a JSON patch with the condition that the owning resource matches
+// our understanding of the owner. This is to prevent us from editing the CEP
+// of a pod we don't own.
+// Note that we **do not** check the ResourceVersion, as that's not relevant. The
+// Status field is entirely owned by the agent.
+//
+// It is not possible for there to be a CEP with an owner reference pointing to a non-existent Pod.
+// The APIServer will delete it instantly. So, if the owner reference test fails, it means there
+// is a CEP already in the apiserver with this exact name owned by an extant pod (most likely a StatefulSet)
+// but with a different UID.
+func (epSync *endpointSynchronizer) updateCEP(ctx context.Context, newCEP *cilium_v2.CiliumEndpoint) (*cilium_v2.CiliumEndpoint, error) {
+	patch := []k8s.JSONPatch{
+		// Condition this update on us having the same owner as the existing CEP.
+		// NOTE: we do not include a UID or resourceVersion condition here -- it is possible we did not
+		// persist the correct UID due to an agent crash.
+		{
+			OP:    "test",
+			Path:  "/metadata/ownerReferences",
+			Value: newCEP.OwnerReferences,
+		},
+		{
+			OP:    "replace",
+			Path:  "/status",
+			Value: newCEP.Status,
+		},
+	}
+	patchBytes, err := json.Marshal(patch)
+	if err != nil {
+		// unreachable
+		return nil, err
+	}
+
+	return epSync.clientset.CiliumV2().CiliumEndpoints(newCEP.Namespace).Patch(
+		ctx,
+		newCEP.Name,
+		k8stypes.JSONPatchType,
+		patchBytes,
+		meta_v1.PatchOptions{},
 	)
 }
 
-func deleteCEP(ctx context.Context, scopedLog *slog.Logger, ciliumClient v2.CiliumV2Interface, e *endpoint.Endpoint) error {
-	cepName := e.GetK8sCEPName()
-	if cepName == "" {
-		scopedLog.Debug("Skipping CiliumEndpoint deletion because it has no k8s cep name")
-		return nil
-	}
+func (epSync *endpointSynchronizer) createCEP(ctx context.Context, newCEP *cilium_v2.CiliumEndpoint) (*cilium_v2.CiliumEndpoint, error) {
+	return epSync.clientset.CiliumV2().CiliumEndpoints(newCEP.Namespace).
+		Create(ctx, newCEP, meta_v1.CreateOptions{})
+}
 
-	cepOwner := e.GetCEPOwner()
-	if cepOwner.IsNil() {
-		scopedLog.Debug("Skipping CiliumEndpoint deletion because owner is nil")
-		return nil
-	}
+// processDeleteQueue handles all deferred CEP delete requests.
+func (epSync *endpointSynchronizer) processDeleteQueue(ctx context.Context) error {
+	go func() {
+		<-ctx.Done()
+		epSync.deleteQueue.ShutDown()
+	}()
 
-	// A CEP should be only be deleted by the agent that manages the
-	// corresponding pod. However, it is possible for a pod to restart and be
-	// scheduled onto a different node while the agent on the original node was
-	// down, which would cause the CEP to be deleted once the original agent came
-	// back up. (This holds for StatefulSets in particular that come with stable
-	// pod identifiers and thus do not guard against such accidental deletes
-	// through unique pod names.) Storing the CEP UID at CEP create/fetch time
-	// and using it as a precondition for deletion ensures that agents may only
-	// delete CEPs they own.
-	// It is possible for the CEP UID to not be populated when an agent tries to
-	// clean up a CEP. In that case, skip deletion and rely on cilium operator
-	// garbage collection to clean up eventually.
-	cepUID := e.GetCiliumEndpointUID()
-	if cepUID == "" {
-		scopedLog.Debug("Skipping CiliumEndpoint deletion because it has no UID")
-		return nil
+	for epSync.processNextWorkItem(ctx) {
 	}
+	return ctx.Err()
+}
 
-	cep, err := ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Get(ctx, cepName, meta_v1.GetOptions{})
+func (epSync *endpointSynchronizer) processNextWorkItem(ctx context.Context) bool {
+	e, quit := epSync.deleteQueue.Get()
+	if quit {
+		return false
+	}
+	defer epSync.deleteQueue.Done(e)
+
+	err := epSync.deleteCEP(ctx, e)
 	if err != nil {
-		if !k8serrors.IsNotFound(err) {
-			scopedLog.Warn("Unable to get CEP for deletion", logfields.Error, err)
-		}
-		return nil
+		epSync.deleteQueue.AddRateLimited(e)
+		return true
 	}
-	// A replacement endpoint can adopt the same CEP UID. Check the endpoint
-	// ID and, when available, the CNI attachment to account for local ID reuse.
-	identifiers := cep.Status.ExternalIdentifiers
-	if cep.UID != cepUID || cep.Status.ID != int64(e.ID) ||
-		(identifiers != nil && identifiers.CniAttachmentID != "" && identifiers.CniAttachmentID != e.GetCNIAttachmentID()) {
-		scopedLog.Debug("Skipping CiliumEndpoint deletion because it belongs to another endpoint")
+
+	epSync.deleteQueue.Forget(e)
+	return true
+}
+
+// deleteCEP deletes the CEP for the given endpoint, if it is safe to do so.
+// This runs about 10 seconds after the Endpoint is deleted. This is because
+// it is only for corner cases where the CEP is not automatically deleted
+// by the apiserver on Pod deletion.
+//
+// A CEP is safe to delete by this agent if:
+// - the nodename matches our nodename (or is empty due to upgrade)
+// - the CEP's owner reference is a pod with the UID we expect
+// - the CNI attachment ID matches that of the endpoint
+// - the endpoint ID matches
+//
+// Deleting CEPs via the agent is best-effort; it's OK if this fails. CEPs should also be
+// deleted automatically by the k8s apiserver's garbage collector (via the OwnerReference
+// mechanism). There is also a garbage collection routine in the operator for any CEPs
+// that fall through the cracks.
+func (epSync *endpointSynchronizer) deleteCEP(ctx context.Context, e *endpoint.Endpoint) error {
+	var (
+		cepName   = e.GetK8sCEPName()
+		scopedLog = e.Logger(subsysEndpointSync)
+		ns        = e.GetK8sNamespace()
+		owner     = e.GetCEPOwner()
+	)
+
+	epSync.statusMU.Lock()
+	delete(epSync.nextSyncDue, e)
+	delete(epSync.lastWritten, e)
+	epSync.statusMU.Unlock()
+
+	if owner.IsNil() || cepName == "" {
 		return nil
 	}
 
-	scopedLog.Debug("deleting CEP with UID", logfields.CEPUID, cepUID)
-	if err := ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Delete(ctx, cepName, meta_v1.DeleteOptions{
-		// Reject an update or takeover between GET and DELETE.
-		Preconditions: &meta_v1.Preconditions{
-			UID:             &cepUID,
-			ResourceVersion: &cep.ResourceVersion,
-		},
-	}); err != nil {
-		if !k8serrors.IsNotFound(err) && !k8serrors.IsConflict(err) {
-			scopedLog.Warn("Unable to delete CEP", logfields.Error, err)
-		}
+	// Check if the CEP exists in the informer's store. If not, we're done.
+	_, _, exists := epSync.endpoints.Get(epSync.db.ReadTxn(), tables.EndpointByName(ns, cepName))
+	if !exists {
+		scopedLog.Debug("CiliumEndpoint already deleted, nothing to do.")
+		return nil
 	}
+
+	api := epSync.clientset.CiliumV2().CiliumEndpoints(ns)
+
+	// The CEP was not deleted (unlikely). There are two main possibilities:
+	// 1: The CNI ADD failed after endpoint creation. This leaves us - temporarily - with two endpoints
+	//    for the same CEP. (see GH-49573)
+	// 2: The Pod was deleted with --cascade=orphan, which caused the CEP to have its owner references zeroed
+	//
+	// In both cases, we must account for running Endpoint with the same name, maybe even on this node. We can only
+	// delete the existing CEP if it is owned by this endpoint.
+
+	// Fetch the CEP directly from the API, then check that we still own the CEP.
+	existingCEP, err := api.Get(ctx, cepName, meta_v1.GetOptions{ResourceVersion: "0"})
+	if k8serrors.IsNotFound(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+
+	// Verify owner references
+	//
+	// We are allowed, however, to touch CEPs without an owner. This can happen if someone
+	// does `kubectl delete pod --cascade=orphan``, which removes OwnerReferences from
+	// any downstream resources directly in the apisever.
+	// Since we validate the node name below, this means it's still it's this agent's CEP.
+	//
+	// In the event that a pod with the same name was immediately re-created by a StatefulSet,
+	// then this condition will fail as the UID will mismatch.
+	wantOwnerRef := makeOwnerReference(owner)
+	if len(existingCEP.OwnerReferences) == 1 && existingCEP.OwnerReferences[0] != wantOwnerRef {
+		scopedLog.Info("Skipping CEP deletion as it has a different owner")
+		return nil
+	} else if len(existingCEP.OwnerReferences) == 0 {
+		scopedLog.Info("Found CEP with no owner references. Mostly likely the Pod was deleted with --cascade=orphan, which is not recommended")
+	}
+
+	// Check that node name matches.
+	if existingCEP.Status.NodeName != "" && existingCEP.Status.NodeName != epSync.nodeName {
+		scopedLog.Info("Skipping CEP deletion as it is owned by a different node")
+		return nil
+	}
+
+	// Skip deletion if CEP is owned by a different CNI attachment.
+	// This can happen when a CNI ADD is partially successful
+	extids := existingCEP.Status.ExternalIdentifiers
+	if extids != nil && extids.CniAttachmentID != "" && extids.CniAttachmentID != e.GetCNIAttachmentID() {
+		scopedLog.Info("Skipping CiliumEndpoint deletion because it belongs to another pod sandbox")
+		return nil
+	}
+
+	// Likewise, require the epID to match
+	if existingCEP.Status.ID != int64(e.ID) {
+		scopedLog.Info("Skipping CiliumEndpoint deletion because it belongs to another endpoint")
+		return nil
+	}
+
+	scopedLog.Info("Deleting CiliumEndpoint")
+	// Delete the CEP, with a ResourceVersion precondition to protect against the CEP being changed.
+	err = api.Delete(ctx, cepName, *meta_v1.NewRVDeletionPrecondition(existingCEP.ResourceVersion))
+	if err != nil && !k8serrors.IsNotFound(err) {
+		scopedLog.Warn("Failed to delete CiliumEndpoint (will retry)", logfields.Error, err)
+		return err
+	}
+
 	return nil
 }
