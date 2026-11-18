@@ -20,7 +20,7 @@ var (
 )
 
 func runFilterBenchmark(b *testing.B, ff *flowpb.FlowFilter, events []*v1.Event) {
-	filterFuncs, err := BuildFilter(b.Context(), ff, DefaultFilters(hivetest.Logger(b)))
+	filterFuncs, err := buildFilter(b.Context(), ff, DefaultFilters(hivetest.Logger(b)))
 	require.NoError(b, err)
 
 	for b.Loop() {
@@ -96,9 +96,9 @@ func BenchmarkCELL4ProtocolPortFlowFilterNonMatching100(b *testing.B) {
 
 func TestBenchmarkFiltersAreEquivalent(t *testing.T) {
 	log := hivetest.Logger(t)
-	basicFuncs, err := BuildFilter(t.Context(), basicL4Filter, DefaultFilters(log))
+	basicFuncs, err := buildFilter(t.Context(), basicL4Filter, DefaultFilters(log))
 	require.NoError(t, err)
-	celFuncs, err := BuildFilter(t.Context(), celL4Filter, DefaultFilters(log))
+	celFuncs, err := buildFilter(t.Context(), celL4Filter, DefaultFilters(log))
 	require.NoError(t, err)
 
 	gotBasic := basicFuncs.MatchOne(matchingEvent)

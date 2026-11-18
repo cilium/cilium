@@ -71,12 +71,12 @@ func (f OnBuildFilterFunc) OnBuildFilter(ctx context.Context, flow *flowpb.FlowF
 	return f(ctx, flow)
 }
 
-// BuildFilter builds a filter based on a FlowFilter. It returns:
+// buildFilter builds a filter based on a FlowFilter. It returns:
 //   - the FilterFunc to be used to filter packets based on the requested
 //     FlowFilter;
 //   - an error in case something went wrong.
-func BuildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
-	var fs []FilterFunc
+func buildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
+	var fs FilterFuncs
 
 	for _, f := range auxFilters {
 		fl, err := f.OnBuildFilter(ctx, ff)
@@ -91,17 +91,17 @@ func BuildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuil
 	return fs, nil
 }
 
-// BuildFilterList constructs a list of filter functions representing the list
+// buildFilterList constructs a list of filter functions representing the list
 // of FlowFilter. It returns:
 //   - the FilterFunc to be used to filter packets based on the requested
 //     FlowFilter;
 //   - an error in case something went wrong.
-func BuildFilterList(ctx context.Context, ff []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
-	filterList := make([]FilterFunc, 0, len(ff))
+func buildFilterList(ctx context.Context, ff []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
+	filterList := make(FilterFuncs, 0, len(ff))
 
 	for _, flowFilter := range ff {
 		// Build filter matching on all requirements of the FlowFilter
-		tf, err := BuildFilter(ctx, flowFilter, auxFilters)
+		tf, err := buildFilter(ctx, flowFilter, auxFilters)
 		if err != nil {
 			return nil, err
 		}
@@ -159,11 +159,11 @@ type BoundedFilters struct {
 // auxFilters to turn each FlowFilter into filter functions. It returns an
 // error if any FlowFilter fails to build.
 func FromProto(ctx context.Context, allow, deny []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (*BoundedFilters, error) {
-	allowList, err := BuildFilterList(ctx, allow, auxFilters)
+	allowList, err := buildFilterList(ctx, allow, auxFilters)
 	if err != nil {
 		return nil, err
 	}
-	denyList, err := BuildFilterList(ctx, deny, auxFilters)
+	denyList, err := buildFilterList(ctx, deny, auxFilters)
 	if err != nil {
 		return nil, err
 	}
