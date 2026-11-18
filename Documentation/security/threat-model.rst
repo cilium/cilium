@@ -591,6 +591,10 @@ Recommended Controls
 - `Kubernetes RBAC`_ should be configured to only grant necessary permissions
   to users and service accounts. Access to resources in the ``kube-system``
   and ``cilium`` namespaces in particular should be highly limited.
+- To isolate LB IPAM pools between tenants, restrict each pool to the intended
+  Service namespaces. See :ref:`LB IPAM security considerations
+  <lb_ipam_security_considerations>` for details on IP allocation and
+  cross-namespace sharing.
 - Review the :ref:`L7-aware traffic management
   <gs_l7_traffic_management>` documentation to understand the security
   implications and implementation details of ``CiliumEnvoyConfig`` (CEC) and
