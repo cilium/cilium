@@ -279,11 +279,7 @@ func (s *LocalObserverServer) GetFlows(
 
 	log := s.GetLogger()
 	filterList := append(filters.DefaultFilters(log), s.opts.OnBuildFilter...)
-	whitelist, err := filters.BuildFilterList(ctx, req.Whitelist, filterList)
-	if err != nil {
-		return err
-	}
-	blacklist, err := filters.BuildFilterList(ctx, req.Blacklist, filterList)
+	flowFilters, err := filters.FromProto(ctx, req.Whitelist, req.Blacklist, filterList)
 	if err != nil {
 		return err
 	}
@@ -291,7 +287,7 @@ func (s *LocalObserverServer) GetFlows(
 	start := time.Now()
 	ring := s.GetRingBuffer()
 
-	ringReader, err := newRingReader(ring, req, whitelist, blacklist)
+	ringReader, err := newRingReader(ring, req, flowFilters)
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil
@@ -299,7 +295,7 @@ func (s *LocalObserverServer) GetFlows(
 		return err
 	}
 
-	eventsReader, err := newEventsReader(ringReader, req, log, whitelist, blacklist)
+	eventsReader, err := newEventsReader(ringReader, req, log, flowFilters)
 	if err != nil {
 		return err
 	}
@@ -439,13 +435,14 @@ func (s *LocalObserverServer) GetAgentEvents(
 	ctx, cancel := context.WithCancel(server.Context())
 	defer cancel()
 
-	var whitelist, blacklist filters.FilterFuncs
+	// Agent and debug events are not filtered.
+	var noFilters *filters.BoundedFilters
 
 	start := time.Now()
 	log := s.GetLogger()
 	ring := s.GetRingBuffer()
 
-	ringReader, err := newRingReader(ring, req, whitelist, blacklist)
+	ringReader, err := newRingReader(ring, req, noFilters)
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil
@@ -453,7 +450,7 @@ func (s *LocalObserverServer) GetAgentEvents(
 		return err
 	}
 
-	eventsReader, err := newEventsReader(ringReader, req, log, whitelist, blacklist)
+	eventsReader, err := newEventsReader(ringReader, req, log, noFilters)
 	if err != nil {
 		return err
 	}
@@ -506,13 +503,14 @@ func (s *LocalObserverServer) GetDebugEvents(
 	ctx, cancel := context.WithCancel(server.Context())
 	defer cancel()
 
-	var whitelist, blacklist filters.FilterFuncs
+	// Agent and debug events are not filtered.
+	var noFilters *filters.BoundedFilters
 
 	start := time.Now()
 	log := s.GetLogger()
 	ring := s.GetRingBuffer()
 
-	ringReader, err := newRingReader(ring, req, whitelist, blacklist)
+	ringReader, err := newRingReader(ring, req, noFilters)
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil
@@ -520,7 +518,7 @@ func (s *LocalObserverServer) GetDebugEvents(
 		return err
 	}
 
-	eventsReader, err := newEventsReader(ringReader, req, log, whitelist, blacklist)
+	eventsReader, err := newEventsReader(ringReader, req, log, noFilters)
 	if err != nil {
 		return err
 	}
@@ -591,10 +589,10 @@ type eventsReader struct {
 	ringReader *container.RingReader
 
 	// request criteria
-	whitelist, blacklist filters.FilterFuncs
-	maxEvents            uint64
-	follow, timeRange    bool
-	since, until         *time.Time
+	filters           *filters.BoundedFilters
+	maxEvents         uint64
+	follow, timeRange bool
+	since, until      *time.Time
 
 	// eventCount is updated by the reader user to keep track of how many
 	// successful reads happened. This is because the reader does not know
@@ -607,19 +605,17 @@ type eventsReader struct {
 // newEventsReader creates a new eventsReader that uses the given RingReader to
 // read through the ring buffer. Only events that match the request criteria
 // are returned.
-func newEventsReader(r *container.RingReader, req genericRequest, log *slog.Logger, whitelist, blacklist filters.FilterFuncs) (*eventsReader, error) {
+func newEventsReader(r *container.RingReader, req genericRequest, log *slog.Logger, flowFilters *filters.BoundedFilters) (*eventsReader, error) {
 	log.Debug(
 		"creating a new eventsReader",
 		logfields.Request, req,
-		logfields.Whitelist, whitelist,
-		logfields.Blacklist, blacklist,
+		logfields.Filters, flowFilters,
 	)
 
 	since, until := req.GetSince(), req.GetUntil()
 	reader := &eventsReader{
 		ringReader: r,
-		whitelist:  whitelist,
-		blacklist:  blacklist,
+		filters:    flowFilters,
 		maxEvents:  req.GetNumber(),
 		follow:     req.GetFollow(),
 		timeRange:  since != nil || until != nil,
@@ -692,7 +688,7 @@ func (r *eventsReader) Next(ctx context.Context) (*v1.Event, error) {
 				}
 			}
 
-			if !filters.Apply(r.whitelist, r.blacklist, e) {
+			if !r.filters.Match(e) {
 				continue
 			}
 		}
@@ -726,7 +722,7 @@ func validateRequest(req genericRequest) error {
 
 // newRingReader creates a new RingReader that starts at the correct ring
 // offset to match the flow request.
-func newRingReader(ring *container.Ring, req genericRequest, whitelist, blacklist filters.FilterFuncs) (*container.RingReader, error) {
+func newRingReader(ring *container.Ring, req genericRequest, flowFilters *filters.BoundedFilters) (*container.RingReader, error) {
 	since := req.GetSince()
 
 	// since takes precedence over Number (--first and --last)
@@ -769,7 +765,7 @@ func newRingReader(ring *container.Ring, req genericRequest, whitelist, blacklis
 		// Note: LostEvent type is ignored here and this is expected as lost
 		// events will never be explicitly requested by the caller
 		_, isLostEvent := e.Event.(*flowpb.LostEvent)
-		if isLostEvent || !filters.Apply(whitelist, blacklist, e) {
+		if isLostEvent || !flowFilters.Match(e) {
 			continue
 		}
 		eventCount++
