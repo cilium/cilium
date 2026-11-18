@@ -73,12 +73,33 @@ jobs:
 
     - name: Get version
       id: get-version
+      env:
+        CHECKOUT_REF: ${{ inputs.checkout_ref }}
+        EVENT_NAME: ${{ github.event_name }}
       run: |
         set -o pipefail
         set -e
+        if [[ ! "${CHECKOUT_REF}" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::checkout_ref must be a full commit SHA"
+          exit 1
+        fi
+        if [[ -L VERSION || ! -f VERSION ]]; then
+          echo "::error::VERSION must be a regular file"
+          exit 1
+        fi
         # print-chart-version.sh expects the VERSION file in a specific location, so copy it there
         cp VERSION ../cilium-default-branch
-        echo "chart_version=$(../cilium-default-branch/contrib/scripts/print-chart-version.sh)" | tee -a $GITHUB_OUTPUT
+        chart_version="$(../cilium-default-branch/contrib/scripts/print-chart-version.sh)"
+        version_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?-dev\.[0-9]+-([0-9a-f]{12,40})$'
+        if [[ ! "${chart_version}" =~ ${version_re} || "${CHECKOUT_REF}" != "${BASH_REMATCH[2]}"* ]]; then
+          echo "::error::Unexpected chart version format"
+          exit 1
+        fi
+        # Pull request tags carry the full SHA so they never match a push or merge queue tag.
+        if [[ "${EVENT_NAME}" == pull_request_target ]]; then
+          chart_version="${chart_version%-*}-${CHECKOUT_REF}"
+        fi
+        printf 'chart_version=%s\n' "${chart_version}" | tee -a "${GITHUB_OUTPUT}"
 
   package-chart:
     name: Package Chart
