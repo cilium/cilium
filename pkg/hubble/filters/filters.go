@@ -153,3 +153,37 @@ func DefaultFilters(log *slog.Logger) []OnBuildFilter {
 		&IPTraceIDFilter{},
 	}
 }
+
+// BoundedFilters is a combination of allow and deny lists built from a flow
+// request or config.
+type BoundedFilters struct {
+	allow FilterFuncs
+	deny  FilterFuncs
+}
+
+// FromProto builds the allow and deny lists from the given FlowFilters, using
+// auxFilters to turn each FlowFilter into filter functions. It returns an
+// error if any FlowFilter fails to build.
+func FromProto(ctx context.Context, allow, deny []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (*BoundedFilters, error) {
+	allowList, err := BuildFilterList(ctx, allow, auxFilters)
+	if err != nil {
+		return nil, err
+	}
+	denyList, err := BuildFilterList(ctx, deny, auxFilters)
+	if err != nil {
+		return nil, err
+	}
+
+	filters := &BoundedFilters{
+		allow: allowList,
+		deny:  denyList,
+	}
+	return filters, nil
+}
+
+// Match returns true if the flow should be included in the result, false
+// otherwise.
+func (f *BoundedFilters) Match(ev *v1.Event) bool {
+	// A nil or zero-value BoundedFilters matches every flow.
+	return f == nil || (f.allow.MatchOne(ev) && f.deny.MatchNone(ev))
+}

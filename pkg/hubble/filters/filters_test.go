@@ -50,6 +50,51 @@ func TestApply(t *testing.T) {
 	}
 }
 
+func TestBoundedFiltersMatch(t *testing.T) {
+	ffyes := FilterFuncs{func(_ *v1.Event) bool {
+		return true
+	}}
+	ffno := FilterFuncs{func(_ *v1.Event) bool {
+		return false
+	}}
+
+	type args struct {
+		whitelist FilterFuncs
+		blacklist FilterFuncs
+		ev        *v1.Event
+	}
+	tests := []struct {
+		name string
+		args args
+		want bool
+	}{
+		{args: args{whitelist: ffyes}, want: true},
+		{args: args{whitelist: ffno}, want: false},
+		{args: args{blacklist: ffno}, want: true},
+		{args: args{blacklist: ffyes}, want: false},
+		{args: args{whitelist: ffyes, blacklist: ffyes}, want: false},
+		{args: args{whitelist: ffyes, blacklist: ffno}, want: true},
+		{args: args{whitelist: ffno, blacklist: ffyes}, want: false},
+		{args: args{whitelist: ffno, blacklist: ffno}, want: false},
+		{args: args{}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &BoundedFilters{allow: tt.args.whitelist, deny: tt.args.blacklist}
+			if got := f.Match(tt.args.ev); got != tt.want {
+				t.Errorf("Match() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("nil BoundedFilters matches every flow", func(t *testing.T) {
+		var f *BoundedFilters
+		if got := f.Match(&v1.Event{}); !got {
+			t.Errorf("Match() on nil = %v, want true", got)
+		}
+	})
+}
+
 func TestMatch(t *testing.T) {
 	fyes := func(_ *v1.Event) bool {
 		return true
