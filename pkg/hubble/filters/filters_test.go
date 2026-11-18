@@ -13,43 +13,6 @@ import (
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 )
 
-func TestApply(t *testing.T) {
-	ffyes := FilterFuncs{func(_ *v1.Event) bool {
-		return true
-	}}
-	ffno := FilterFuncs{func(_ *v1.Event) bool {
-		return false
-	}}
-
-	type args struct {
-		whitelist FilterFuncs
-		blacklist FilterFuncs
-		ev        *v1.Event
-	}
-	tests := []struct {
-		name string
-		args args
-		want bool
-	}{
-		{args: args{whitelist: ffyes}, want: true},
-		{args: args{whitelist: ffno}, want: false},
-		{args: args{blacklist: ffno}, want: true},
-		{args: args{blacklist: ffyes}, want: false},
-		{args: args{whitelist: ffyes, blacklist: ffyes}, want: false},
-		{args: args{whitelist: ffyes, blacklist: ffno}, want: true},
-		{args: args{whitelist: ffno, blacklist: ffyes}, want: false},
-		{args: args{whitelist: ffno, blacklist: ffno}, want: false},
-		{args: args{}, want: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := Apply(tt.args.whitelist, tt.args.blacklist, tt.args.ev); got != tt.want {
-				t.Errorf("Apply() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestBoundedFiltersMatch(t *testing.T) {
 	ffyes := FilterFuncs{func(_ *v1.Event) bool {
 		return true

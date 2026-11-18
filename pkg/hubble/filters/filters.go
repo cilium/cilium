@@ -18,12 +18,6 @@ type FilterFunc func(ev *v1.Event) bool
 // FilterFuncs is a combination of multiple filters, typically applied together.
 type FilterFuncs []FilterFunc
 
-// Apply filters the flow with the given white- and blacklist. Returns true
-// if the flow should be included in the result.
-func Apply(whitelist, blacklist FilterFuncs, ev *v1.Event) bool {
-	return whitelist.MatchOne(ev) && blacklist.MatchNone(ev)
-}
-
 // MatchAll returns true if all the filters match the provided data, i.e. AND.
 func (fs FilterFuncs) MatchAll(ev *v1.Event) bool {
 	for _, f := range fs {
