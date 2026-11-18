@@ -392,6 +392,7 @@ Makefile* @cilium/build
 /cilium-cli/connectivity/builder/egress_gateway_with_l7_policy.go @cilium/egress-gateway
 /cilium-cli/connectivity/builder/l7_lb.go @cilium/sig-servicemesh
 /cilium-cli/connectivity/builder/local_redirect_policy.go @cilium/sig-lb
+/cilium-cli/connectivity/builder/network_driver_dummy.go @cilium/network-driver
 /cilium-cli/connectivity/builder/no_ipsec_xfrm_errors.go @cilium/sig-encryption
 /cilium-cli/connectivity/builder/node_to_node_encryption.go @cilium/sig-encryption
 /cilium-cli/connectivity/builder/pod_to_ingress_service.go @cilium/sig-servicemesh
@@ -411,6 +412,7 @@ Makefile* @cilium/build
 /cilium-cli/connectivity/tests/host.go @cilium/sig-agent
 /cilium-cli/connectivity/tests/ipsec* @cilium/ipsec
 /cilium-cli/connectivity/tests/lrp.go @cilium/sig-lb
+/cilium-cli/connectivity/tests/network_driver.go @cilium/network-driver
 /cilium-cli/connectivity/tests/pod.go @cilium/sig-agent
 /cilium-cli/connectivity/tests/service.go @cilium/sig-lb
 /cilium-cli/connectivity/tests/to-cidr.go @cilium/sig-policy
