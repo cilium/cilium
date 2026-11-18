@@ -80,21 +80,12 @@ jobs:
         cp VERSION ../cilium-default-branch
         echo "chart_version=$(../cilium-default-branch/contrib/scripts/print-chart-version.sh)" | tee -a $GITHUB_OUTPUT
 
-  push-charts:
-    name: Push Charts
+  package-chart:
+    name: Package Chart
     runs-on: ubuntu-26.04
     needs: setup-charts
     permissions:
       contents: read
-      pull-requests: read
-      # Required by the Quay OIDC token exchange.
-      id-token: write
-    # Pins the OIDC token subject to
-    # repo:cilium/cilium:environment:publish-ci-charts, which is the identity
-    # federated with the Quay robot account.
-    environment:
-      name: publish-ci-charts
-      deployment: false
     steps:
     - name: Checkout GitHub Actions definitions
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,6 +107,14 @@ jobs:
         # Required by checkout v7+ to fetch fork PR code; see the NOT TRUSTED warning above.
         allow-unsafe-pr-checkout: true
         sparse-checkout: install/kubernetes/cilium
+        path: untrusted
+
+    - name: Reject symbolic links in the chart checkout
+      run: |
+        if [[ -n "$(find untrusted -type l -print -quit)" ]]; then
+          echo "::error::Symbolic links are not allowed in the chart checkout"
+          exit 1
+        fi
 
     - name: Merge chart value overrides
       id: values
@@ -158,6 +157,77 @@ jobs:
 
         echo "json=${merged_changes}" >> "${GITHUB_OUTPUT}"
 
+    - name: Package chart
+      env:
+        CHART_DIR: ${{ github.workspace }}/untrusted/install/kubernetes/cilium
+        VERSION: ${{ needs.setup-charts.outputs.chart-version }}
+        VALUES_FILE_CHANGES: ${{ steps.values.outputs.json }}
+      run: |
+        printf '%s\n' "${VALUES_FILE_CHANGES}" > "${RUNNER_TEMP}/values-file-changes.json"
+        # shellcheck disable=SC2016
+        (cd "${RUNNER_TEMP}" && yq -i '. as $input | load("values-file-changes.json") | to_entries | .[] as $item ireduce ($input; setpath(($item.key | split("."); $item.value)))' "${CHART_DIR}/values.yaml")
+        helm package "${CHART_DIR}" --version "${VERSION}" --app-version "${VERSION}" --destination "${RUNNER_TEMP}/chart"
+
+    - name: Upload chart
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dev-chart
+        path: ${{ runner.temp }}/chart
+        if-no-files-found: error
+        retention-days: 1
+        overwrite: true
+
+  push-charts:
+    name: Push Charts
+    runs-on: ubuntu-26.04
+    needs:
+      - setup-charts
+      - package-chart
+    permissions:
+      contents: read
+      pull-requests: read
+      # Required by the Quay OIDC token exchange.
+      id-token: write
+    # Pins the OIDC token subject to
+    # repo:cilium/cilium:environment:publish-ci-charts, which is the identity
+    # federated with the Quay robot account.
+    environment:
+      name: publish-ci-charts
+      deployment: false
+    steps:
+    - name: Checkout GitHub Actions definitions
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        ref: ${{ github.event.repository.default_branch }}
+        sparse-checkout: .github/actions
+
+    - name: Set Environment Variables
+      uses: ./.github/actions/set-env-variables
+
+    - name: Download chart
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-chart
+        path: ${{ runner.temp }}/chart
+
+    - name: Verify chart
+      id: chart
+      env:
+        VERSION: ${{ needs.setup-charts.outputs.chart-version }}
+      run: |
+        mapfile -t files < <(find "${RUNNER_TEMP}/chart" -mindepth 1 ! -type d)
+        if [[ -z "${VERSION}" || ${#files[@]} -ne 1 || -L "${files[0]}" || ! -f "${files[0]}" || "${files[0]##*/}" != "cilium-${VERSION}.tgz" ]]; then
+          echo "::error::Expected a single chart archive named cilium-${VERSION}.tgz"
+          exit 1
+        fi
+        metadata="$(helm show chart "${files[0]}")"
+        if [[ "$(yq '.name' <<< "${metadata}")" != cilium || "$(yq '.version' <<< "${metadata}")" != "${VERSION}" ]]; then
+          echo "::error::Expected chart cilium version ${VERSION} in the archive"
+          exit 1
+        fi
+        echo "path=${files[0]}" >> "${GITHUB_OUTPUT}"
+
     # Quay's registry endpoint only accepts credentials or a JWT signed by
     # Quay itself, so the GitHub OIDC token cannot be used as the registry
     # password directly. Trade it for a short lived robot token first.
@@ -189,16 +259,17 @@ jobs:
         echo "token=${robot_token}" >> "$GITHUB_OUTPUT"
 
     - name: Push charts
-      uses: cilium/reusable-workflows/.github/actions/push-helm-chart@ad5dbc4e2c7f7322efc87b0e20553d44e9de536e # v0.1.1
-      with:
-        name: cilium
-        path: install/kubernetes/cilium
-        version: ${{ needs.setup-charts.outputs.chart-version }}
-        values_file_changes: ${{ steps.values.outputs.json }}
-        registry: ${{ env.REGISTRY_DEV }}
-        registry_namespace: ${{ env.CHARTS_ORGANIZATION_DEV }}
-        registry_username: ${{ vars.QUAY_ROBOT_CHARTS_CI }}
-        registry_password: ${{ steps.registry-token.outputs.token }}
+      env:
+        CHART: ${{ steps.chart.outputs.path }}
+        REGISTRY: ${{ env.REGISTRY_DEV }}
+        REGISTRY_NAMESPACE: ${{ env.CHARTS_ORGANIZATION_DEV }}
+        ROBOT: ${{ vars.QUAY_ROBOT_CHARTS_CI }}
+        ROBOT_TOKEN: ${{ steps.registry-token.outputs.token }}
+        HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm-registry-config.json
+      run: |
+        printf '%s' "${ROBOT_TOKEN}" | helm registry login "${REGISTRY}" --username "${ROBOT}" --password-stdin
+        helm push "${CHART}" "oci://${REGISTRY}/${REGISTRY_NAMESPACE}"
+        helm registry logout "${REGISTRY}"
 
   post-push:
     name: Post-push steps
