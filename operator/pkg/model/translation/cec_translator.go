@@ -474,6 +474,9 @@ func (i *cecTranslator) getUniqueAuthFilters(m *model.Model) []*model.HTTPExtern
 			}
 		}
 	}
+	sort.Slice(result, func(i, j int) bool {
+		return extAuthzFilterKey(result[i]) < extAuthzFilterKey(result[j])
+	})
 	return result
 }
 

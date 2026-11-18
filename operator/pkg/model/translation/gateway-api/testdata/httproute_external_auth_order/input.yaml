@@ -1,0 +1,39 @@
+http:
+- hostname: '*'
+  name: web
+  port: 80
+  routes:
+  - backends:
+    - name: web
+      namespace: default
+      port:
+        port: 8080
+    external_auth:
+      backend:
+        name: auth
+        namespace: default
+        port:
+          port: 9001
+      protocol: GRPC
+    path_match:
+      prefix: /grpc
+  - backends:
+    - name: web
+      namespace: default
+      port:
+        port: 8080
+    external_auth:
+      backend:
+        name: auth
+        namespace: default
+        port:
+          port: 9001
+      protocol: HTTP
+    path_match:
+      prefix: /protected
+  sources:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: my-gateway
+    namespace: default
+    version: v1
