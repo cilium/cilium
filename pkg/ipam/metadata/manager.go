@@ -92,6 +92,16 @@ func determinePoolByAnnotations(annotations map[string]string, family ipam.Famil
 	return "", false
 }
 
+func validatePoolName(pool string) error {
+	errs := validation.IsDNS1123Subdomain(pool)
+	if len(errs) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("pool name %q is not a valid CiliumPodIPPool name: %s", pool, strings.Join(errs, "; "))
+
+}
+
 func (m *manager) GetIPPoolForPod(owner string, family ipam.Family) (pool string, err error) {
 	if family != ipam.IPv6 && family != ipam.IPv4 {
 		return "", fmt.Errorf("invalid IP family: %s", family)
@@ -113,6 +123,9 @@ func (m *manager) GetIPPoolForPod(owner string, family ipam.Family) (pool string
 	if !found {
 		return "", &ResourceNotFound{Resource: "Pod", Namespace: namespace, Name: name}
 	} else if ippool, ok := determinePoolByAnnotations(pod.Annotations, family); ok {
+		if err := validatePoolName(ippool); err != nil {
+			return "", fmt.Errorf("invalid IPAM pool annotation on pod %s: %w", owner, err)
+		}
 		return ippool, nil
 	}
 
@@ -121,6 +134,9 @@ func (m *manager) GetIPPoolForPod(owner string, family ipam.Family) (pool string
 	if !found {
 		return "", &ResourceNotFound{Resource: "Namespace", Name: namespace}
 	} else if ippool, ok := determinePoolByAnnotations(podNamespace.Annotations, family); ok {
+		if err := validatePoolName(ippool); err != nil {
+			return "", fmt.Errorf("invalid IPAM pool annotation on namespace %s: %w", namespace, err)
+		}
 		return ippool, nil
 	}
 
