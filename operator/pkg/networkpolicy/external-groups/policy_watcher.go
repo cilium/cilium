@@ -103,13 +103,13 @@ func (pc *policyExternalGroupController) handleCCNPEvent(ctx context.Context, ev
 }
 
 func (pc *policyExternalGroupController) setRules(gk schema.GroupKind, namespace, name string, rule *api.Rule, rules []*api.Rule) {
-	groups := extractGroups(rule)
+	groups := extractCIDRGroupMappedGroups(rule)
 	for _, r := range rules {
-		groups = append(groups, extractGroups(r)...)
+		groups = append(groups, extractCIDRGroupMappedGroups(r)...)
 	}
 
 	if len(groups) > 0 {
-		pc.params.Logger.Info("Found ToGroups / FromGroups rules in policy",
+		pc.params.Logger.Info("Found CIDRGroup-mapped groups in policy",
 			logfields.K8sAPIVersion, gk.Group,
 			logfields.Kind, gk.Kind,
 			logfields.K8sNamespace, namespace,
@@ -120,30 +120,31 @@ func (pc *policyExternalGroupController) setRules(gk schema.GroupKind, namespace
 	pc.params.GM.SetResourceGroups(gk, namespace, name, groups)
 }
 
-func extractGroups(rule *api.Rule) []*api.Groups {
+func extractCIDRGroupMappedGroups(rule *api.Rule) []*api.Groups {
 	if rule == nil {
 		return nil
 	}
 
-	out := []*api.Groups{}
+	var out []*api.Groups
 	for _, stanza := range rule.Egress {
-		for i := range stanza.ToGroups {
-			out = append(out, &stanza.ToGroups[i])
-		}
+		out = appendCIDRGroupMappedGroups(out, stanza.ToGroups)
 	}
 	for _, stanza := range rule.EgressDeny {
-		for i := range stanza.ToGroups {
-			out = append(out, &stanza.ToGroups[i])
-		}
+		out = appendCIDRGroupMappedGroups(out, stanza.ToGroups)
 	}
 	for _, stanza := range rule.Ingress {
-		for i := range stanza.FromGroups {
-			out = append(out, &stanza.FromGroups[i])
-		}
+		out = appendCIDRGroupMappedGroups(out, stanza.FromGroups)
 	}
 	for _, stanza := range rule.IngressDeny {
-		for i := range stanza.FromGroups {
-			out = append(out, &stanza.FromGroups[i])
+		out = appendCIDRGroupMappedGroups(out, stanza.FromGroups)
+	}
+	return out
+}
+
+func appendCIDRGroupMappedGroups(out []*api.Groups, groups []api.Groups) []*api.Groups {
+	for i := range groups {
+		if groups[i].IsCIDRGroupMappedGroup() {
+			out = append(out, &groups[i])
 		}
 	}
 	return out

@@ -22,6 +22,13 @@ type Groups struct {
 	AWS *AWSGroup `json:"aws,omitempty"`
 }
 
+// IsCIDRGroupMappedGroup reports whether the group is resolved into a
+// CiliumCIDRGroup. GroupRef is not CIDRGroup mapped it was intentionally made
+// out-of-scope as it was irrelevant for the initial use case.
+func (g Groups) IsCIDRGroupMappedGroup() bool {
+	return g.AWS != nil
+}
+
 // AWSGroup is an structure that can be used to whitelisting information from AWS integration
 type AWSGroup struct {
 	// Labels selects AWS ENIs by labels.
