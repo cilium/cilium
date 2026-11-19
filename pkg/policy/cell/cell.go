@@ -21,6 +21,7 @@ import (
 	"github.com/cilium/cilium/pkg/policy"
 	policyapi "github.com/cilium/cilium/pkg/policy/api"
 	"github.com/cilium/cilium/pkg/policy/compute"
+	"github.com/cilium/cilium/pkg/policy/testutils"
 	"github.com/cilium/cilium/pkg/policy/types"
 )
 
@@ -37,6 +38,9 @@ var Cell = cell.Module(
 	cell.Provide(newIPCacher),
 	cell.Config(defaultConfig),
 	metrics.Metric(newIdentityUpdaterMetrics),
+
+	// Conditionally register the test-only selector provider when explicitly enabled.
+	testutils.TestGroupRefProviderCell,
 )
 
 type Config struct {
