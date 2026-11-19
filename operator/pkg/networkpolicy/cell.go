@@ -9,6 +9,7 @@ import (
 
 	externalgroups "github.com/cilium/cilium/operator/pkg/networkpolicy/external-groups"
 	"github.com/cilium/cilium/operator/pkg/networkpolicy/secretsync"
+	"github.com/cilium/cilium/pkg/policy/testutils"
 )
 
 var Cell = cell.Module(
@@ -25,6 +26,9 @@ var Cell = cell.Module(
 	// Synchronizes Secrets referenced in CiliumNetworkPolicy to the configured secret
 	// namespace.
 	secretsync.Cell,
+
+	// Conditionally register the test-only selector provider when explicitly enabled.
+	testutils.TestGroupRefProviderCell,
 )
 
 type Config struct {
