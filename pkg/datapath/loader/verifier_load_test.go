@@ -22,14 +22,20 @@ func setDebugOptions(t *config.Node, v bool) {
 	t.Debug, t.DebugLB, t.DebugTagged = v, v, v
 }
 
-// disableIPv4 is meant to be the last permuted option, so that loads with IPv4 enabled come first.
+// disableIPv4 is meant to be permuted right before disableIPv6, so that, for each IPv6 setting,
+// loads with IPv4 enabled come first.
 func disableIPv4(t *config.Node, v bool) {
 	// Invert it so we get the IPv4-enabled permutations first.
 	t.EnableIPv4 = !v
 }
 
+// disableIPv6 is meant to be the last permuted option, so that loads with IPv6 enabled come first.
+func disableIPv6(t *config.Node, v bool) {
+	// Invert it so we get the IPv6-enabled permutations first.
+	t.EnableIPv6 = !v
+}
+
 func setBasePermutations(t *config.Node) {
-	t.EnableIPv6 = true
 	t.EnableBPFHostRouting = true
 	t.IPv4SNATExclusion.DstAddr.Addr = [4]byte{0xff, 0xff, 0x00, 0x00}
 	t.IPv4SNATExclusion.Bits = 16
@@ -117,6 +123,7 @@ func baseLXCPermutations() *loadPermutationBuilder {
 		IncrementOrPermute(func(t *config.BPFLXC, v bool) { t.EnableLRP = v }),
 		Increment(func(t *config.BPFLXC, v bool) { setDebugOptions(&t.Node, v) }),
 		Permute(func(t *config.BPFLXC, v bool) { disableIPv4(&t.Node, v) }),
+		Permute(func(t *config.BPFLXC, v bool) { disableIPv6(&t.Node, v) }),
 	)
 	return b
 }
@@ -173,6 +180,7 @@ func baseHostPermutations() *loadPermutationBuilder {
 		}),
 		IncrementOrPermute(func(t *config.BPFHost, v bool) { setDebugOptions(&t.Node, v) }),
 		Permute(func(t *config.BPFHost, v bool) { disableIPv4(&t.Node, v) }),
+		Permute(func(t *config.BPFHost, v bool) { disableIPv6(&t.Node, v) }),
 	)
 	return b
 }
@@ -203,6 +211,7 @@ func baseOverlayPermutations() *loadPermutationBuilder {
 			}
 		}),
 		Permute(func(t *config.BPFOverlay, v bool) { disableIPv4(&t.Node, v) }),
+		Permute(func(t *config.BPFOverlay, v bool) { disableIPv6(&t.Node, v) }),
 	)
 	return b
 }
@@ -231,6 +240,7 @@ func baseSockPermutations() *loadPermutationBuilder {
 		IncrementOrPermute(func(t *config.BPFSock, v bool) { t.EnableLRP = v }),
 		Increment(func(t *config.BPFSock, v bool) { setDebugOptions(&t.Node, v) }),
 		Permute(func(t *config.BPFSock, v bool) { disableIPv4(&t.Node, v) }),
+		Permute(func(t *config.BPFSock, v bool) { disableIPv6(&t.Node, v) }),
 	)
 	return b
 }
@@ -262,6 +272,7 @@ func baseWireguardPermutations() *loadPermutationBuilder {
 		}),
 		Increment(func(t *config.BPFWireguard, v bool) { setDebugOptions(&t.Node, v) }),
 		Permute(func(t *config.BPFWireguard, v bool) { disableIPv4(&t.Node, v) }),
+		Permute(func(t *config.BPFWireguard, v bool) { disableIPv6(&t.Node, v) }),
 	)
 	return b
 }
@@ -293,6 +304,7 @@ func baseXDPPermutations() *loadPermutationBuilder {
 			}
 		}),
 		Permute(func(t *config.BPFXDP, v bool) { disableIPv4(&t.Node, v) }),
+		Permute(func(t *config.BPFXDP, v bool) { disableIPv6(&t.Node, v) }),
 	)
 	return b
 }
