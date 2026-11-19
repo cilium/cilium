@@ -3,18 +3,20 @@
 
 #include "tc_nodeport_lb4_ipip_termination.h"
 
-ASSIGN_CONFIG(bool, ipip_use_outer_dst, false)
-
 /*
- * Test 4: outer dst is a node IP (--bpf-lb-ipip-use-outer-dst=false).
- * The forced-backend path should be skipped, dst should
- * stay the LB VIP so that nodeport_lb4() can select the appropriate backend.
+ * cil_from_netdev on the physical netdev's TC ingress (for ipip-use-outer-dst=false) is expected to:
+ * - skip the forced-backend DNAT, leaving the outer dst as the LB VIP, so that lb4_local()
+ *   can select the appropriate backend based on the inner dst.
  */
+
+/* ------------------------------------------------------------------------------------ */
+/* Test 4: post-decap inner dst is the svc backend IP, CB_FORCED_BACKEND_V4 is skipped. */
+/* ------------------------------------------------------------------------------------ */
 
 PKTGEN(PROG_TYPE, "tc_nodeport_ipip_term_v4_local_node")
 int ipip_term_v4_local_node_pktgen(struct __ctx_buff *ctx)
 {
-	/* the outer destination is a local node IP */
+	/* the outer destination is a node IP */
 	return pktgen_ipip_v4(ctx, L7_HOST_BACKEND_IP, FRONTEND_IP);
 }
 
@@ -29,7 +31,7 @@ int ipip_term_v4_local_node_setup(struct __ctx_buff *ctx)
 			      (__u8 *)backend_mac, (__u8 *)node_mac);
 
 	/* Host endpoint at the outer dst so lookup_ip4_endpoint() in the
-	 * strip block resolves and gets ANDed with the ipip_use_outer_dst flag.
+	 * strip block resolves and the ipip_use_outer_dst flag is actually asserted.
 	 */
 	endpoint_v4_add_entry(L7_HOST_BACKEND_IP, 0, 0, ENDPOINT_F_HOST,
 			      HOST_ID, 0, NULL, NULL);

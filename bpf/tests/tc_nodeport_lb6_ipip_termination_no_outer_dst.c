@@ -3,8 +3,6 @@
 
 #include "tc_nodeport_lb6_ipip_termination.h"
 
-ASSIGN_CONFIG(bool, ipip_use_outer_dst, false)
-
 PKTGEN(PROG_TYPE, "tc_nodeport_ipip_term_v6_local_node")
 int ipip_term_v6_local_node_pktgen(struct __ctx_buff *ctx)
 {
@@ -90,9 +88,6 @@ int ipip_term_v6_local_node_check(struct __ctx_buff *ctx)
 		test_fatal("post-decap dst port has changed");
 	if (!l4->syn)
 		test_fatal("post-decap TCP flags lost the SYN");
-
-	endpoint_v6_del_entry((const union v6addr *)v6_pod_two);
-	endpoint_v6_del_entry((const union v6addr *)v6_node_one);
 
 	test_finish();
 }
