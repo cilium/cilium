@@ -5,6 +5,7 @@ package networkpolicy
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
@@ -12,12 +13,15 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 
 	cilium_api_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	k8s_client "github.com/cilium/cilium/pkg/k8s/client/testutils"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/policy/api"
+	"github.com/cilium/cilium/pkg/policy/testutils"
 )
 
 func TestValidateCNPEndpointSelectorNamespace(t *testing.T) {
@@ -158,6 +162,126 @@ func runCNPValidation(t *testing.T, cnp *cilium_api_v2.CiliumNetworkPolicy) []ci
 	require.NoError(t, err)
 
 	return updated.Status.Conditions
+}
+
+// TestCNPGroupRefProviderValidationStatus ensures that validation errors from
+// api.Groups.Validate() and api.GroupRef.Validate() from
+// ingress(Deny)/egress(Deny) reach the CNP/CCNP status condition.
+func TestCNPGroupRefProviderValidationStatus(t *testing.T) {
+	require.NoError(t, testutils.RegisterTestGroupRefProviders())
+
+	errorGroups := api.Groups{
+		AWS: &api.AWSGroup{
+			SecurityGroupsIds: []string{"sg-foo"},
+		},
+		GroupRef: &api.GroupRef{
+			Group: ptr.To(testutils.TestGroupRefGroup),
+			Kind:  testutils.TestGroupRefKind,
+			Name:  "foo",
+		},
+	}
+
+	tests := []struct {
+		name         string
+		rule         api.Rule
+		wantStatus   corev1.ConditionStatus
+		wantMessages []string
+	}{
+		{
+			name: "Valid",
+			rule: api.Rule{
+				Ingress: []api.IngressRule{{
+					IngressCommonRule: api.IngressCommonRule{
+						FromGroups: []api.Groups{{
+							GroupRef: &api.GroupRef{
+								Group: ptr.To(testutils.TestGroupRefGroup),
+								Kind:  testutils.TestGroupRefKind,
+								Name:  "foo",
+							},
+						}},
+					},
+				}},
+			},
+			wantStatus:   corev1.ConditionTrue,
+			wantMessages: []string{"Policy validation succeeded"},
+		},
+		{
+			name: "Ingress api.Groups level error is propagated to the status",
+			rule: api.Rule{
+				Ingress: []api.IngressRule{{
+					IngressCommonRule: api.IngressCommonRule{
+						FromGroups: []api.Groups{errorGroups},
+					},
+				}},
+			},
+			wantStatus:   corev1.ConditionFalse,
+			wantMessages: []string{"aws and groupRef are mutually exclusive"},
+		},
+		{
+			name: "Egress api.Groups level error is propagated to the status",
+			rule: api.Rule{
+				Egress: []api.EgressRule{{
+					EgressCommonRule: api.EgressCommonRule{
+						ToGroups: []api.Groups{errorGroups},
+					},
+				}},
+			},
+			wantStatus:   corev1.ConditionFalse,
+			wantMessages: []string{"aws and groupRef are mutually exclusive"},
+		},
+		{
+			name: "Ingress api.GroupRef level error is propagated to the status",
+			rule: api.Rule{
+				Ingress: []api.IngressRule{{
+					IngressCommonRule: api.IngressCommonRule{
+						FromGroups: []api.Groups{{
+							GroupRef: &api.GroupRef{
+								Group: ptr.To(testutils.TestGroupRefGroup),
+								Kind:  "UnknownGroup",
+								Name:  "foo",
+							},
+						}},
+					},
+				}},
+			},
+			wantStatus: corev1.ConditionFalse,
+			wantMessages: []string{
+				`unsupported group "` + testutils.TestGroupRefGroup + `", kind "UnknownGroup"`,
+			},
+		},
+		{
+			name: "Egress api.GroupRef level error is propagated to the status",
+			rule: api.Rule{
+				Egress: []api.EgressRule{{
+					EgressCommonRule: api.EgressCommonRule{
+						ToGroups: []api.Groups{{
+							GroupRef: &api.GroupRef{
+								Group: ptr.To(testutils.TestGroupRefGroup),
+								Kind:  testutils.TestGroupRefErrorKind,
+								Name:  "wildcard",
+							},
+						}},
+					},
+				}},
+			},
+			wantStatus: corev1.ConditionFalse,
+			wantMessages: []string{
+				`invalid group reference: resolved to a wildcard selector`,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.rule.EndpointSelector = api.NewESFromLabels(labels.NewLabel("foo", "bar", ""))
+			conditions := runCNPValidation(t, &cilium_api_v2.CiliumNetworkPolicy{
+				ObjectMeta: metav1.ObjectMeta{Name: "group-policy", Namespace: "foo"},
+				Spec:       &tt.rule,
+			})
+			status, msg := validCondition(t, conditions)
+			require.Equal(t, tt.wantStatus, status)
+			require.ElementsMatch(t, tt.wantMessages, strings.Split(msg, "\n"))
+		})
+	}
 }
 
 func ingressRule() []api.IngressRule {
