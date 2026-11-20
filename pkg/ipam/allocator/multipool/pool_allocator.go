@@ -299,7 +299,7 @@ func (p *PoolAllocator) AllocateToNode(cn *v2.CiliumNode) error {
 			prefix, parseErr := netip.ParsePrefix(string(cidrStr))
 			if parseErr != nil {
 				err = errors.Join(err,
-					fmt.Errorf("failed to parse CIDR of pool %q: %w", allocatedPool.Pool, parseErr))
+					fmt.Errorf("failed to parse CIDR of pool %q: %w", ipam.TruncatePoolName(allocatedPool.Pool), parseErr))
 				continue
 			}
 
@@ -338,7 +338,7 @@ func (p *PoolAllocator) AllocateToNode(cn *v2.CiliumNode) error {
 			if allocErr != nil {
 				err = errors.Join(err,
 					fmt.Errorf("failed to allocate ipv4 address for node %q from pool %q: %w",
-						cn.Name, reqPool.Pool, allocErr))
+						cn.Name, ipam.TruncatePoolName(reqPool.Pool), allocErr))
 			}
 		}
 		if option.Config.EnableIPv6 {
@@ -349,7 +349,7 @@ func (p *PoolAllocator) AllocateToNode(cn *v2.CiliumNode) error {
 			if allocErr != nil {
 				err = errors.Join(err,
 					fmt.Errorf("failed to allocate ipv6 address for node %q from pool %q: %w",
-						cn.Name, reqPool.Pool, allocErr))
+						cn.Name, ipam.TruncatePoolName(reqPool.Pool), allocErr))
 			}
 		}
 	}
