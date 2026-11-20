@@ -228,5 +228,7 @@ func NodeConfig(lnc *Config) Node {
 
 	node.LBMaglevLUTSize = uint32(lnc.MaglevConfig.TableSize)
 
+	node.EncapIfIndex = uint32(lnc.EncapIfIndex)
+
 	return node
 }
