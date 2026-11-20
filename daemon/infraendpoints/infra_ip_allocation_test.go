@@ -405,7 +405,6 @@ func Test_getCiliumHostIPsFromFile(t *testing.T) {
 #define CILIUM_LB_MAP_MAX_ENTRIES 65536
 #define LPM_MAP_SIZE 16384
 #define TRACE_PAYLOAD_LEN 128ULL
-#define ENCAP_IFINDEX 358
 `)
 
 	type args struct {
