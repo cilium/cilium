@@ -356,7 +356,7 @@ func (p *PoolAllocator) AllocateToNode(cn *v2.CiliumNode) error {
 			prefix, parseErr := netip.ParsePrefix(string(cidrStr))
 			if parseErr != nil {
 				err = errors.Join(err,
-					fmt.Errorf("failed to parse CIDR of pool %q: %w", allocatedPool.Pool, parseErr))
+					fmt.Errorf("failed to parse CIDR of pool %q: %w", ipam.TruncatePoolName(allocatedPool.Pool), parseErr))
 				continue
 			}
 
@@ -370,7 +370,7 @@ func (p *PoolAllocator) AllocateToNode(cn *v2.CiliumNode) error {
 				p.markOrphan(cn.Name, allocatedPool.Pool, prefix)
 				err = errors.Join(err,
 					fmt.Errorf("unable to find pool %s, prefix %s is still allocated to the node but is marked as orphan",
-						allocatedPool.Pool, prefix))
+						ipam.TruncatePoolName(allocatedPool.Pool), prefix))
 			}
 
 			allocatedSet[allocatedPool.Pool][prefix] = struct{}{}
@@ -409,7 +409,7 @@ func (p *PoolAllocator) AllocateToNode(cn *v2.CiliumNode) error {
 			if allocErr := p.allocateCIDRs(cn.Name, reqPool.Pool, ipam.IPv4, toAllocate); allocErr != nil {
 				err = errors.Join(err,
 					fmt.Errorf("failed to allocate ipv4 address for node %q from pool %q: %w",
-						cn.Name, reqPool.Pool, allocErr))
+						cn.Name, ipam.TruncatePoolName(reqPool.Pool), allocErr))
 			}
 		}
 		if option.Config.EnableIPv6 {
@@ -419,7 +419,7 @@ func (p *PoolAllocator) AllocateToNode(cn *v2.CiliumNode) error {
 			if allocErr := p.allocateCIDRs(cn.Name, reqPool.Pool, ipam.IPv6, toAllocate); allocErr != nil {
 				err = errors.Join(err,
 					fmt.Errorf("failed to allocate ipv6 address for node %q from pool %q: %w",
-						cn.Name, reqPool.Pool, allocErr))
+						cn.Name, ipam.TruncatePoolName(reqPool.Pool), allocErr))
 			}
 		}
 	}
@@ -621,7 +621,7 @@ func (p *PoolAllocator) allocateCIDRs(targetNode, sourcePool string, family ipam
 
 	pool, ok := p.pools[sourcePool]
 	if !ok {
-		return fmt.Errorf("cannot allocate from non-existing pool: %s", sourcePool)
+		return fmt.Errorf("cannot allocate from non-existing pool: %s", ipam.TruncatePoolName(sourcePool))
 	}
 
 	p.logger.Debug(
@@ -660,12 +660,12 @@ func (p *PoolAllocator) occupyCIDR(targetNode, sourcePool string, cidr netip.Pre
 
 	pool, ok := p.pools[sourcePool]
 	if !ok {
-		return fmt.Errorf("cannot reuse from non-existing pool: %s", sourcePool)
+		return fmt.Errorf("cannot reuse from non-existing pool: %s", ipam.TruncatePoolName(sourcePool))
 	}
 
 	err := pool.occupyCIDR(cidr)
 	if err != nil {
-		return fmt.Errorf("unable to reuse from pool %s: %w", sourcePool, err)
+		return fmt.Errorf("unable to reuse from pool %s: %w", ipam.TruncatePoolName(sourcePool), err)
 	}
 
 	p.markAllocated(targetNode, sourcePool, cidr)
@@ -740,12 +740,12 @@ func (p *PoolAllocator) releaseCIDR(targetNode, sourcePool string, cidr netip.Pr
 
 	pool, ok := p.pools[sourcePool]
 	if !ok {
-		return fmt.Errorf("cannot release from non-existing pool: %s", sourcePool)
+		return fmt.Errorf("cannot release from non-existing pool: %s", ipam.TruncatePoolName(sourcePool))
 	}
 
 	err := pool.releaseCIDR(cidr)
 	if err != nil {
-		return fmt.Errorf("unable to release from pool %s: %w", sourcePool, err)
+		return fmt.Errorf("unable to release from pool %s: %w", ipam.TruncatePoolName(sourcePool), err)
 	}
 
 	p.markReleased(targetNode, sourcePool, cidr)
