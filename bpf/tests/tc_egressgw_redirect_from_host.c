@@ -7,7 +7,6 @@
 
 /* Enable code paths under test */
 #define ENABLE_IPV6			1
-#define ENCAP_IFINDEX 0
 
 #define PRIMARY_IFACE			21
 #define EGRESS_IFACE			22
@@ -36,6 +35,7 @@ ASSIGN_CONFIG(bool, enable_host_firewall, true)
 ASSIGN_CONFIG(__u32, interface_ifindex, PRIMARY_IFACE)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
 ASSIGN_CONFIG(bool, enable_egress_gateway, true)
+ASSIGN_CONFIG(__u32, encap_ifindex, 0)
 
 struct fib_lookup_settings {
 	__u32 tbid;
