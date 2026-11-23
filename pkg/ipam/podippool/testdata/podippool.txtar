@@ -25,6 +25,18 @@ cmp expected.yaml actual.yaml
 db/get --index=name --columns=Name --out=actual.table podippools pool1
 cmp pools_name.table actual.table
 
+# Remove the skip-masquerade annotation
+k8s/update pool-no-annotation.yaml
+db/cmp podippools pool-no-annotation.table
+
+# Add the skip-masquerade annotation back
+k8s/update pool.yaml
+db/cmp podippools pools.table
+
+# Delete the pool
+k8s/delete pool.yaml
+db/cmp podippools empty.table
+
 -- health.table --
 Module                  Component                                        Level      Message
 ipam-podippool-table    job-k8s-reflector-podippools-daemon-k8s          OK         1 upserted, 0 deleted, 1 total objects
@@ -109,6 +121,24 @@ metadata:
   name: pool1
   annotations:
     ipam.cilium.io/skip-masquerade: "true"
+  uid: "7945af14-84a1-4822-9986-a009ce90f178"
+spec:
+  ipv4:
+    cidrs:
+      - 10.0.0.0/24
+    maskSize: 28
+  ipv6:
+    cidrs:
+      - fd00::/112
+    maskSize: 120
+-- pool-no-annotation.table --
+Name   v4CIDRs      v4MaskSize   v6CIDRs    v6MaskSize   Flags
+pool1  10.0.0.0/24  28           fd00::/112 120
+-- pool-no-annotation.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumPodIPPool
+metadata:
+  name: pool1
   uid: "7945af14-84a1-4822-9986-a009ce90f178"
 spec:
   ipv4:
