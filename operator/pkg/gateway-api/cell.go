@@ -229,6 +229,8 @@ type gatewayAPIParams struct {
 
 	// Preconditions is injected from private provider
 	Preconditions *gatewayAPIPreconditions
+
+	TranslationExtensions []TranslationExtension `group:"gateway-api-translation-extensions"`
 }
 
 func initGatewayAPIController(params gatewayAPIParams) error {
@@ -298,6 +300,7 @@ func initGatewayAPIController(params gatewayAPIParams) error {
 		installedOptionalKinds,
 		cfg.HostNetworkConfig.Enabled,
 		nodeLabelSelector,
+		params.TranslationExtensions,
 	); err != nil {
 		return fmt.Errorf("failed to create gateway controller: %w", err)
 	}
@@ -453,12 +456,13 @@ func registerReconcilers(
 	installedOptionalCRDs []schema.GroupVersionKind,
 	hostNetworkEnabled bool,
 	hostNetworkLabel v1.LabelSelector,
+	translationExtensions []TranslationExtension,
 ) error {
 	requiredReconcilers := []interface {
 		SetupWithManager(mgr ctrlRuntime.Manager) error
 	}{
 		newGatewayClassReconciler(mgr, logger, controllerName),
-		newGatewayReconciler(mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel),
+		newGatewayReconciler(mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel, translationExtensions),
 		newGammaReconciler(mgr, translator, logger, controllerName),
 		newGatewayClassConfigReconciler(mgr, logger),
 		newEndpointSliceReconciler(mgr, logger),

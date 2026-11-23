@@ -53,9 +53,18 @@ type gatewayReconciler struct {
 	tcpUDPUnsupportedReason       string
 	hostNetworkEnabled            bool
 	hostNetworkLabel              metav1.LabelSelector
+	translationExtensions         []TranslationExtension
 }
 
-func newGatewayReconciler(mgr ctrl.Manager, translator translation.Translator, logger *slog.Logger, controllerName string, hostNetworkEnabled bool, hostNetworkLabel metav1.LabelSelector) *gatewayReconciler {
+func newGatewayReconciler(
+	mgr ctrl.Manager,
+	translator translation.Translator,
+	logger *slog.Logger,
+	controllerName string,
+	hostNetworkEnabled bool,
+	hostNetworkLabel metav1.LabelSelector,
+	translationExtensions []TranslationExtension,
+) *gatewayReconciler {
 	scopedLog := logger.With(logfields.Controller, gateway)
 	includeTCPRoutes := helpers.HasTCPRouteSupport(mgr.GetScheme())
 	includeUDPRoutes := helpers.HasUDPRouteSupport(mgr.GetScheme())
@@ -99,6 +108,7 @@ func newGatewayReconciler(mgr ctrl.Manager, translator translation.Translator, l
 		tcpUDPUnsupportedReason:       hostNetworkTCPUDPRouteUnsupportedReason,
 		hostNetworkEnabled:            hostNetworkEnabled,
 		hostNetworkLabel:              hostNetworkLabel,
+		translationExtensions:         translationExtensions,
 	}
 }
 
