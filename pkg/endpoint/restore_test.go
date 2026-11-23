@@ -15,14 +15,20 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
+	"github.com/cilium/cilium/pkg/endpoint/regeneration"
 	fqdnrestore "github.com/cilium/cilium/pkg/fqdn/restore"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/labels"
+	"github.com/cilium/cilium/pkg/labelsfilter"
 	"github.com/cilium/cilium/pkg/mac"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/policy"
+	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 	"github.com/cilium/cilium/pkg/u8proto"
 )
 
@@ -310,3 +316,70 @@ func (f *fakeParser) ParseEndpoint(epJSON []byte) (*Endpoint, error) {
 }
 
 var _ EndpointParser = &fakeParser{}
+
+// TestRestoreIdentityHostLabelsChangedDuringWait checks that restoreIdentity()
+// does not revert host endpoint labels that change while it waits for the
+// regeneration fence with the endpoint unlocked.
+func TestRestoreIdentityHostLabelsChangedDuringWait(t *testing.T) {
+	logger := hivetest.Logger(t)
+	require.NoError(t, labelsfilter.ParseLabelPrefixCfg(logger, nil, nil, ""))
+
+	restored := labels.NewFrom(labels.LabelHost)
+	restored.MergeLabels(labels.Map2Labels(map[string]string{"role": "worker"}, labels.LabelSourceK8s))
+	current := labels.NewFrom(labels.LabelHost)
+	current.MergeLabels(labels.Map2Labels(map[string]string{"role": "control-plane"}, labels.LabelSourceK8s))
+
+	for _, tt := range []struct {
+		name         string
+		changeLabels func(ctx context.Context, ep *Endpoint)
+	}{
+		{
+			// A newer identity resolution sets the identity during the wait,
+			// e.g. InitHostEndpointLabels() at agent start.
+			name: "resolved",
+			changeLabels: func(ctx context.Context, ep *Endpoint) {
+				ep.UpdateLabels(ctx, labels.LabelSourceAny, current, nil, true)
+			},
+		},
+		{
+			// The labels changed, but the newer resolution has not set the
+			// identity yet.
+			name: "in flight",
+			changeLabels: func(_ context.Context, ep *Endpoint) {
+				ep.unconditionalLock()
+				ep.replaceIdentityLabels(labels.LabelSourceAny, current)
+				ep.unlock()
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			do := &DummyOwner{repo: policy.NewPolicyRepository(logger, cmtypes.DefaultClusterInfo, nil, nil, nil, nil, testpolicy.NewPolicyMetricsNoop())}
+			p := createEndpointParams(t, nil, do.repo, do.fetcher)
+			model := newTestEndpointModel(1, StateRestoring)
+			ep, err := NewEndpointFromChangeModel(p, nil, nil, model, nil)
+			require.NoError(t, err)
+			ep.isHost = true
+			ep.replaceIdentityLabels(labels.LabelSourceAny, restored)
+			ep.SecurityIdentity = identity.NewIdentity(identity.ReservedIdentityHost, restored)
+			ep.Start(uint16(model.ID))
+			t.Cleanup(ep.Stop)
+
+			// The fence runs its wait functions inside restoreIdentity(), after
+			// it has read the restored labels and unlocked the endpoint.
+			lc := &cell.DefaultLifecycle{}
+			fence := regeneration.NewFence(lc, logger)
+			fence.Add("change-labels", func(ctx context.Context) error {
+				tt.changeLabels(ctx, ep)
+				return nil
+			})
+			require.NoError(t, lc.Start(logger, t.Context()))
+			t.Cleanup(func() { require.NoError(t, lc.Stop(logger, context.Background())) })
+
+			require.NoError(t, ep.restoreIdentity(&Regenerator{logger: logger, fence: fence}))
+			ep.unconditionalRLock()
+			defer ep.runlock()
+			require.True(t, ep.SecurityIdentity.Labels.Equals(current), "security identity labels: %s", ep.SecurityIdentity.Labels)
+			require.True(t, ep.labels.IdentityLabels().Equals(current), "identity labels: %s", ep.labels.IdentityLabels())
+		})
+	}
+}
