@@ -360,3 +360,11 @@ struct lb4_reverse_nat {
 #define TUNNEL_KEY_WITHOUT_SRC_IP offsetof(struct bpf_tunnel_key, local_ipv4)
 
 #include "overloadable.h"
+
+#ifndef ENABLE_CLUSTER_AWARE_ADDRESSING
+#define ENABLE_CLUSTER_AWARE_ADDRESSING 0
+#endif
+
+#ifndef ENABLE_INTER_CLUSTER_SNAT
+#define ENABLE_INTER_CLUSTER_SNAT 0
+#endif

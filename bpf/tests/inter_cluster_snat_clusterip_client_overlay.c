@@ -16,7 +16,7 @@
 #define ENABLE_CLUSTER_AWARE_ADDRESSING		1
 
 /* Inter-cluster SNAT is mandatory for overlapping PodCIDR support for now */
-#define ENABLE_INTER_CLUSTER_SNAT
+#define ENABLE_INTER_CLUSTER_SNAT 1
 
 /* Import map definitions and some default values and set port ranges
  * to have deterministic source port selection

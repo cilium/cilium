@@ -90,7 +90,7 @@ lxc_redirect_to_host(struct __ctx_buff *ctx, __u32 src_sec_identity,
     CONFIG(socket_lb).hostns_only          || \
     CONFIG(enable_l7_lb)                   || \
     CONFIG(enable_sctp)                    || \
-    is_defined(ENABLE_CLUSTER_AWARE_ADDRESSING))
+    ENABLE_CLUSTER_AWARE_ADDRESSING)
 
 struct nodeport_nat_info {
 	union v6addr nat_addr;
@@ -106,8 +106,7 @@ DEFINE_AUX(struct nodeport_nat_info, nodeport_nat_info);
  */
 static __always_inline void
 lb4_ctx_restore_state(struct __ctx_buff *ctx, struct ct_state *state,
-		      __u16 *proxy_port, __u32 *cluster_id __maybe_unused,
-		      bool clear)
+		      __u16 *proxy_port, __u32 *cluster_id, bool clear)
 {
 	__u32 meta = clear ? ctx_load_and_clear_meta(ctx, CB_CT_STATE) :
 			     ctx_load_meta(ctx, CB_CT_STATE);
@@ -120,10 +119,9 @@ lb4_ctx_restore_state(struct __ctx_buff *ctx, struct ct_state *state,
 	*proxy_port = clear ? (ctx_load_and_clear_meta(ctx, CB_PROXY_MAGIC) >> 16) :
 			      (ctx_load_meta(ctx, CB_PROXY_MAGIC) >> 16);
 
-#ifdef ENABLE_CLUSTER_AWARE_ADDRESSING
-	*cluster_id = clear ? ctx_load_and_clear_meta(ctx, CB_CLUSTER_ID_EGRESS) :
-			      ctx_load_meta(ctx, CB_CLUSTER_ID_EGRESS);
-#endif
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING)
+		*cluster_id = clear ? ctx_load_and_clear_meta(ctx, CB_CLUSTER_ID_EGRESS) :
+				      ctx_load_meta(ctx, CB_CLUSTER_ID_EGRESS);
 }
 
 /* lb4_ctx_store_state() stores per packet load balancing state to be picked
@@ -254,9 +252,8 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 			ct_state_new.loopback = 1;
 		}
 
-#ifdef ENABLE_CLUSTER_AWARE_ADDRESSING
-		cluster_id = backend->cluster_id;
-#endif
+		if (ENABLE_CLUSTER_AWARE_ADDRESSING)
+			cluster_id = backend->cluster_id;
 
 		ret = lb4_dnat_request(ctx, backend, ETH_HLEN, fraginfo,
 				       l4_off, &tuple, ct_state_new.loopback);
@@ -425,16 +422,15 @@ skip_service_lookup:
 }
 
 static __always_inline void *
-select_ct_map4(struct __ctx_buff *ctx __maybe_unused, int dir __maybe_unused,
-	       struct ipv4_ct_tuple *tuple)
+select_ct_map4(struct __ctx_buff *ctx, int dir, struct ipv4_ct_tuple *tuple)
 {
 	__u32 cluster_id = 0;
-#ifdef ENABLE_CLUSTER_AWARE_ADDRESSING
-	if (dir == CT_EGRESS)
-		cluster_id = ctx_load_meta(ctx, CB_CLUSTER_ID_EGRESS);
-	else if (dir == CT_INGRESS)
-		cluster_id = ctx_load_meta(ctx, CB_CLUSTER_ID_INGRESS);
-#endif
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING) {
+		if (dir == CT_EGRESS)
+			cluster_id = ctx_load_meta(ctx, CB_CLUSTER_ID_EGRESS);
+		else if (dir == CT_INGRESS)
+			cluster_id = ctx_load_meta(ctx, CB_CLUSTER_ID_INGRESS);
+	}
 	return get_cluster_ct_map4(tuple, cluster_id);
 }
 
@@ -1266,13 +1262,12 @@ ipv4_forward_to_destination(struct __ctx_buff *ctx, struct iphdr *ip4,
 		    identity_is_remote_node(dst_sec_identity))
 			goto pass_to_stack;
 
-#ifdef ENABLE_CLUSTER_AWARE_ADDRESSING
 		/*
 		 * The destination is remote node, but the connection is originated from tunnel.
 		 * Maybe the remote cluster performed SNAT for the inter-cluster communication
 		 * and this is the reply for that. In that case, we need to send it back to tunnel.
 		 */
-		if (ct_status == CT_REPLY) {
+		if (ENABLE_CLUSTER_AWARE_ADDRESSING && ct_status == CT_REPLY) {
 			if (identity_is_remote_node(dst_sec_identity) && ct_state->from_tunnel) {
 				/* Do not modify [info], as this will update IPcache */
 				fake_info.tunnel_endpoint.ip4.be32 = ip4->daddr;
@@ -1280,17 +1275,14 @@ ipv4_forward_to_destination(struct __ctx_buff *ctx, struct iphdr *ip4,
 				info = &fake_info;
 			}
 		}
-#endif
 
 		if (info && info->flag_has_tunnel_ep) {
 			ret = encap_and_redirect_lxc(ctx, info, SECLABEL_IPV4,
 						     dst_sec_identity, trace,
 						     bpf_htons(ETH_P_IP));
 
-#ifdef ENABLE_CLUSTER_AWARE_ADDRESSING
-			if (ret == CTX_ACT_REDIRECT)
+			if (ENABLE_CLUSTER_AWARE_ADDRESSING && ret == CTX_ACT_REDIRECT)
 				ctx_set_cluster_id_mark(ctx, cluster_id);
-#endif
 
 			return ret;
 		}

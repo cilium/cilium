@@ -15,8 +15,7 @@ LB_OPTIONS = -DENABLE_IPV6
 
 # These options are intended to max out the BPF program complexity. it is load
 # tested as well.
-MAX_BASE_OPTIONS = -DENABLE_IPV6=1 \
-	-DENABLE_CLUSTER_AWARE_ADDRESSING=1 -DENABLE_INTER_CLUSTER_SNAT=1 
+MAX_BASE_OPTIONS = -DENABLE_IPV6=1 
 
 ifndef MAX_LB_OPTIONS
 MAX_LB_OPTIONS = $(MAX_BASE_OPTIONS)
@@ -26,9 +25,7 @@ ifndef MAX_OVERLAY_OPTIONS
 MAX_OVERLAY_OPTIONS = $(MAX_BASE_OPTIONS)
 endif
 
-HOST_OPTIONS = $(LXC_OPTIONS) \
-	-DENABLE_IPV6: \
-	-DENABLE_IPV6:-DENABLE_CLUSTER_AWARE_ADDRESSING:-DENABLE_INTER_CLUSTER_SNAT: \
+HOST_OPTIONS = $(LXC_OPTIONS)
 
 ifndef MAX_HOST_OPTIONS
 MAX_HOST_OPTIONS = $(MAX_BASE_OPTIONS)
@@ -49,7 +46,7 @@ MAX_XDP_OPTIONS = $(MAX_BASE_OPTIONS)
 endif
 
 # The following option combinations are compile tested
-LXC_OPTIONS = -DENABLE_IPV6:
+LXC_OPTIONS = -DENABLE_IPV6
 
 # These options are intended to max out the BPF program complexity. it is load
 # tested as well.

@@ -2671,10 +2671,9 @@ int tail_nodeport_nat_egress_ipv4(struct __ctx_buff *ctx)
 			dst_sec_identity = info->sec_identity;
 
 			target.addr = CONFIG(router_ipv4).be32;
-#if defined(ENABLE_CLUSTER_AWARE_ADDRESSING) && defined(ENABLE_INTER_CLUSTER_SNAT)
-			if (cluster_id && cluster_id != CONFIG(cluster_id))
+			if (ENABLE_CLUSTER_AWARE_ADDRESSING && ENABLE_INTER_CLUSTER_SNAT &&
+			    cluster_id && cluster_id != CONFIG(cluster_id))
 				target.addr = CONFIG(ipv4_inter_cluster_snat).be32;
-#endif
 			/* skip over the source SNAT lookup if we know we'll be using
 			 * the GATEWAY as source
 			 */
@@ -2870,9 +2869,8 @@ static __always_inline int nodeport_svc_lb4(struct __ctx_buff *ctx,
 			return CTX_ACT_OK;
 		}
 
-#ifdef ENABLE_CLUSTER_AWARE_ADDRESSING
-		cluster_id = backend->cluster_id;
-#endif
+		if (ENABLE_CLUSTER_AWARE_ADDRESSING)
+			cluster_id = backend->cluster_id;
 
 		if (!nodeport_skip_xlate4(svc, backend_local))
 			ret = lb4_dnat_request(ctx, backend, l3_off, fraginfo,
@@ -2888,21 +2886,21 @@ static __always_inline int nodeport_svc_lb4(struct __ctx_buff *ctx,
 	if (backend_local || !nodeport_uses_dsr4(svc)) {
 		struct ct_state ct_state = {};
 
-#if (defined(ENABLE_CLUSTER_AWARE_ADDRESSING) && defined(ENABLE_INTER_CLUSTER_SNAT))
-		if (src_sec_identity == UNKNOWN_ID)
+		if (ENABLE_CLUSTER_AWARE_ADDRESSING && ENABLE_INTER_CLUSTER_SNAT) {
+			if (src_sec_identity == UNKNOWN_ID)
+				src_sec_identity = world_ipv4_id();
+
+			/* Before forwarding the identity, make sure it's not local,
+			 * as in that case the next hop would't understand it.
+			 */
+			if (identity_is_local(src_sec_identity))
+				return DROP_INVALID_IDENTITY;
+
+			if (identity_is_host(src_sec_identity))
+				return DROP_INVALID_IDENTITY;
+		} else {
 			src_sec_identity = world_ipv4_id();
-
-		 /* Before forwarding the identity, make sure it's not local,
-		  * as in that case the next hop would't understand it.
-		  */
-		if (identity_is_local(src_sec_identity))
-			return DROP_INVALID_IDENTITY;
-
-		if (identity_is_host(src_sec_identity))
-			return DROP_INVALID_IDENTITY;
-#else
-		src_sec_identity = world_ipv4_id();
-#endif
+		}
 
 		/* lookup with SCOPE_FORWARD: */
 		__ipv4_ct_tuple_reverse(tuple);
