@@ -174,9 +174,8 @@ int tail_handle_ipv6(struct __ctx_buff *ctx)
 	return ret;
 }
 
-#if defined(ENABLE_CLUSTER_AWARE_ADDRESSING) && defined(ENABLE_INTER_CLUSTER_SNAT)
-static __always_inline int handle_inter_cluster_revsnat(struct __ctx_buff *ctx,
-							__u32 src_sec_identity)
+static __always_inline __maybe_unused int handle_inter_cluster_revsnat(struct __ctx_buff *ctx,
+								       __u32 src_sec_identity)
 {
 	int ret;
 	struct iphdr *ip4;
@@ -245,7 +244,6 @@ int tail_handle_inter_cluster_revsnat(struct __ctx_buff *ctx)
 						  METRIC_INGRESS);
 	return ret;
 }
-#endif
 
 static __always_inline int handle_ipv4(struct __ctx_buff *ctx,
 				       __u32 *identity,
@@ -311,8 +309,7 @@ static __always_inline int handle_ipv4(struct __ctx_buff *ctx,
 		}
 	}
 
-#if defined(ENABLE_CLUSTER_AWARE_ADDRESSING) && defined(ENABLE_INTER_CLUSTER_SNAT)
-	{
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING && ENABLE_INTER_CLUSTER_SNAT) {
 		__u32 cluster_id_from_identity =
 			extract_cluster_id_from_identity(*identity);
 
@@ -331,7 +328,6 @@ static __always_inline int handle_ipv4(struct __ctx_buff *ctx,
 						  ext_err);
 		}
 	}
-#endif
 
 	/* See comment at equivalent code in handle_ipv6() */
 	if (identity_is_remote_node(*identity) ||
@@ -633,9 +629,8 @@ int cil_to_overlay(struct __ctx_buff *ctx)
 	 * is a super set of the MARK_MAGIC_SNAT_DONE. They will never be used together,
 	 * but SNAT check should always take presedence.
 	 */
-#ifdef ENABLE_CLUSTER_AWARE_ADDRESSING
-	cluster_id = ctx_get_cluster_id_mark(ctx);
-#endif
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING)
+		cluster_id = ctx_get_cluster_id_mark(ctx);
 
 	/* We might see some unexpected packets without tunnel_key (eg. IPv6 ND).
 	 * No need to worry, the geneve/vxlan kernel drivers will drop them.

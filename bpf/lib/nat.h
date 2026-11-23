@@ -224,12 +224,11 @@ struct {
 } cilium_ipmasq_v4 __section_maps_btf;
 
 static __always_inline void *
-get_cluster_snat_map_v4(__u32 cluster_id __maybe_unused)
+get_cluster_snat_map_v4(__u32 cluster_id)
 {
-#if defined(ENABLE_CLUSTER_AWARE_ADDRESSING) && defined(ENABLE_INTER_CLUSTER_SNAT)
-	if (cluster_id != 0 && cluster_id != CONFIG(cluster_id))
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING && ENABLE_INTER_CLUSTER_SNAT && cluster_id != 0 &&
+	    cluster_id != CONFIG(cluster_id))
 		return map_lookup_elem(&cilium_per_cluster_snat_v4_external, &cluster_id);
-#endif
 	return &cilium_snat_v4_external;
 }
 
@@ -992,8 +991,7 @@ snat_v4_nat(struct __ctx_buff *ctx, struct ipv4_ct_tuple *tuple,
 	case IPPROTO_ICMP: {
 		struct icmphdr icmphdr __align_stack_8;
 
-		if (!CONFIG(enable_masquerade_ipv4) &&
-		    !is_defined(ENABLE_INTER_CLUSTER_SNAT))
+		if (!CONFIG(enable_masquerade_ipv4) && !ENABLE_INTER_CLUSTER_SNAT)
 			return NAT_PUNT_TO_STACK;
 
 		/* Fragmented ECHO packets are not supported currently. Drop all
@@ -1214,8 +1212,7 @@ snat_v4_rev_nat(struct __ctx_buff *ctx, const struct ipv4_nat_target *target,
 		struct icmphdr icmphdr __align_stack_8;
 		__u64 inner_l3_off;
 
-		if (!CONFIG(enable_masquerade_ipv4) &&
-		    !is_defined(ENABLE_INTER_CLUSTER_SNAT))
+		if (!CONFIG(enable_masquerade_ipv4) && !ENABLE_INTER_CLUSTER_SNAT)
 			return NAT_PUNT_TO_STACK;
 
 		/* Fragmented ECHOREPLY packets are not supported currently.
@@ -1360,12 +1357,11 @@ struct {
 } cilium_ipmasq_v6 __section_maps_btf;
 
 static __always_inline void *
-get_cluster_snat_map_v6(__u32 cluster_id __maybe_unused)
+get_cluster_snat_map_v6(__u32 cluster_id)
 {
-#if defined(ENABLE_CLUSTER_AWARE_ADDRESSING) && defined(ENABLE_INTER_CLUSTER_SNAT)
-	if (cluster_id != 0 && cluster_id != CONFIG(cluster_id))
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING && ENABLE_INTER_CLUSTER_SNAT && cluster_id != 0 &&
+	    cluster_id != CONFIG(cluster_id))
 		return map_lookup_elem(&cilium_per_cluster_snat_v6_external, &cluster_id);
-#endif
 	return &cilium_snat_v6_external;
 }
 
