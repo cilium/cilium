@@ -2005,10 +2005,12 @@ func (m *manager) installRules(state desiredState) error {
 	for _, proto := range noTrackSupportedProtos {
 		if ports, ok := noTrackPorts[proto]; ok && len(ports) > 0 {
 			if err := m.installHostNoTrackRules(proto, ports); err != nil {
-				return err
+				m.logger.Error(
+					"failed to install NOTRACK rules for hostNetwork pods",
+					logfields.Error, err,
+				)
 			}
 		}
-
 	}
 
 	for _, c := range ciliumChains {
