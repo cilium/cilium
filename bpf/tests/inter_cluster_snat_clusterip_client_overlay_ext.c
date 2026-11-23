@@ -7,9 +7,8 @@
 #include "pktgen.h"
 
 #define ENCAP_IFINDEX 1
-#define ENABLE_CLUSTER_AWARE_ADDRESSING
-#define ENABLE_INTER_CLUSTER_SNAT
-
+#define ENABLE_CLUSTER_AWARE_ADDRESSING 1
+#define ENABLE_INTER_CLUSTER_SNAT 1
 #define NODEPORT_PORT_MAX_NAT 32768
 #include "nodeport_defaults.h"
 
