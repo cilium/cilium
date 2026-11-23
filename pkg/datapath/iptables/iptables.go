@@ -2339,6 +2339,7 @@ func allEgressMasqueradeCmds(allocRange string, snatDstExclusionCIDR string,
 // hostNoTrackMultiPorts installs or removes a notrack rule matching multiple ports.
 // the use case for this is to skip conntrack when a pod uses hostNetwork to improve performance (pps/rps)
 // since conntrack affects the performance under load - which can occur under DDoS or traffic spikes for instance.
+// chunks of 15 ports per rule (at most), in line with iptables command maximum ports for multiport rule.
 func (m *manager) hostNoTrackMultiPorts(prog iptablesInterface, cmd, proto string, ports []uint16) error {
 	// sort the slice containing the ports, and turn them into strings
 	slices.Sort(ports)
@@ -2347,31 +2348,36 @@ func (m *manager) hostNoTrackMultiPorts(prog iptablesInterface, cmd, proto strin
 		strPorts[i] = strconv.FormatUint(uint64(p), 10)
 	}
 
-	if err := prog.runProg([]string{
-		"-t", "raw",
-		cmd, ciliumPreRawChain,
-		"-p", strings.ToLower(proto),
-		"--match", "multiport",
-		"--dports", strings.Join(strPorts, ","),
-		"-m", "comment", "--comment", "cilium no-track-host-ports",
-		"-j", "CT",
-		"--notrack"}); err != nil {
-		return err
+	var errs error
+
+	for chunk := range slices.Chunk(strPorts, 15) {
+		if err := prog.runProg([]string{
+			"-t", "raw",
+			cmd, ciliumPreRawChain,
+			"-p", strings.ToLower(proto),
+			"--match", "multiport",
+			"--dports", strings.Join(chunk, ","),
+			"-m", "comment", "--comment", "cilium no-track-host-ports",
+			"-j", "CT",
+			"--notrack"}); err != nil {
+			errs = errors.Join(errs, err)
+			continue
+		}
+
+		if err := prog.runProg([]string{
+			"-t", "raw",
+			cmd, ciliumOutputRawChain,
+			"-p", strings.ToLower(proto),
+			"--match", "multiport",
+			"--sports", strings.Join(chunk, ","),
+			"-m", "comment", "--comment", "cilium no-track-host-ports return traffic",
+			"-j", "CT",
+			"--notrack"}); err != nil {
+			errs = errors.Join(errs, err)
+		}
 	}
 
-	if err := prog.runProg([]string{
-		"-t", "raw",
-		cmd, ciliumOutputRawChain,
-		"-p", strings.ToLower(proto),
-		"--match", "multiport",
-		"--sports", strings.Join(strPorts, ","),
-		"-m", "comment", "--comment", "cilium no-track-host-ports return traffic",
-		"-j", "CT",
-		"--notrack"}); err != nil {
-		return err
-	}
-
-	return nil
+	return errs
 }
 
 // groupL4AddrsByProto iterates over a slice of ports and returns a map with the port numbers
@@ -2512,7 +2518,6 @@ func (m *manager) setNoTrackHostPorts(currentState noTrackHostPortsByPod, podNam
 	newPorts := groupL4AddrsByProto(currentState.flatten().AsSlice())
 
 	return m.replaceNoTrackHostPortRules(oldPorts, newPorts)
-
 }
 
 func (m *manager) addCiliumAcceptWireguardRules() error {
