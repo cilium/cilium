@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
-	"strings"
 
 	"k8s.io/apimachinery/pkg/util/intstr"
 
@@ -613,11 +612,10 @@ func (pp *PortProtocol) sanitize(hasDNSRules bool) (isZero bool, err error) {
 		}
 	}
 
-	// Port names are formatted as IANA Service Names.  This means that
-	// some legal numeric literals are no longer considered numbers, e.g,
-	// 0x10 is now considered a name rather than number 16.
 	if iana.IsSvcName(pp.Port) {
-		pp.Port = strings.ToLower(pp.Port) // Normalize for case insensitive comparison
+		if pp.EndPort != 0 {
+			return isZero, errors.New("endPort cannot be used with a named port")
+		}
 	} else if pp.Port != "" {
 		// Extended IP protocols and tunnel/encapsulation protocols do not have
 		// transport-layer ports. Require port to be empty or 0 for these protocols.
@@ -629,6 +627,9 @@ func (pp *PortProtocol) sanitize(hasDNSRules bool) (isZero bool, err error) {
 			return isZero, fmt.Errorf("unable to parse port: %w", err)
 		}
 		isZero = p == 0
+		if pp.EndPort != 0 && pp.EndPort < int32(p) {
+			return isZero, errors.New("endPort must be greater than or equal to port")
+		}
 		if hasDNSRules && pp.EndPort > int32(p) {
 			return isZero, errors.New("DNS rules do not support port ranges")
 		}

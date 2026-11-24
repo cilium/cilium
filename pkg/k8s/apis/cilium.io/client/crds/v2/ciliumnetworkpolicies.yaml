@@ -710,7 +710,9 @@ spec:
                                 an optional transport protocol
                               properties:
                                 endPort:
-                                  description: EndPort can only be an L4 port number.
+                                  description: |-
+                                    A nonzero EndPort specifies the inclusive end of a range.
+                                    It requires a numeric Port and must be greater than or equal to Port.
                                   format: int32
                                   maximum: 65535
                                   minimum: 0
@@ -1561,7 +1563,9 @@ spec:
                                 an optional transport protocol
                               properties:
                                 endPort:
-                                  description: EndPort can only be an L4 port number.
+                                  description: |-
+                                    A nonzero EndPort specifies the inclusive end of a range.
+                                    It requires a numeric Port and must be greater than or equal to Port.
                                   format: int32
                                   maximum: 65535
                                   minimum: 0
@@ -2363,7 +2367,9 @@ spec:
                                 an optional transport protocol
                               properties:
                                 endPort:
-                                  description: EndPort can only be an L4 port number.
+                                  description: |-
+                                    A nonzero EndPort specifies the inclusive end of a range.
+                                    It requires a numeric Port and must be greater than or equal to Port.
                                   format: int32
                                   maximum: 65535
                                   minimum: 0
@@ -3128,7 +3134,9 @@ spec:
                                 an optional transport protocol
                               properties:
                                 endPort:
-                                  description: EndPort can only be an L4 port number.
+                                  description: |-
+                                    A nonzero EndPort specifies the inclusive end of a range.
+                                    It requires a numeric Port and must be greater than or equal to Port.
                                   format: int32
                                   maximum: 65535
                                   minimum: 0
@@ -3937,7 +3945,9 @@ spec:
                                   an optional transport protocol
                                 properties:
                                   endPort:
-                                    description: EndPort can only be an L4 port number.
+                                    description: |-
+                                      A nonzero EndPort specifies the inclusive end of a range.
+                                      It requires a numeric Port and must be greater than or equal to Port.
                                     format: int32
                                     maximum: 65535
                                     minimum: 0
@@ -4789,7 +4799,9 @@ spec:
                                   an optional transport protocol
                                 properties:
                                   endPort:
-                                    description: EndPort can only be an L4 port number.
+                                    description: |-
+                                      A nonzero EndPort specifies the inclusive end of a range.
+                                      It requires a numeric Port and must be greater than or equal to Port.
                                     format: int32
                                     maximum: 65535
                                     minimum: 0
@@ -5592,7 +5604,9 @@ spec:
                                   an optional transport protocol
                                 properties:
                                   endPort:
-                                    description: EndPort can only be an L4 port number.
+                                    description: |-
+                                      A nonzero EndPort specifies the inclusive end of a range.
+                                      It requires a numeric Port and must be greater than or equal to Port.
                                     format: int32
                                     maximum: 65535
                                     minimum: 0
@@ -6358,7 +6372,9 @@ spec:
                                   an optional transport protocol
                                 properties:
                                   endPort:
-                                    description: EndPort can only be an L4 port number.
+                                    description: |-
+                                      A nonzero EndPort specifies the inclusive end of a range.
+                                      It requires a numeric Port and must be greater than or equal to Port.
                                     format: int32
                                     maximum: 65535
                                     minimum: 0
