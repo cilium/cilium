@@ -458,6 +458,11 @@ func registerReconcilers(
 	hostNetworkLabel v1.LabelSelector,
 	translationExtensions []TranslationExtension,
 ) error {
+	translationExtensions, err := orderTranslationExtensions(translationExtensions)
+	if err != nil {
+		return fmt.Errorf("failed to configure Gateway translation extensions: %w", err)
+	}
+
 	requiredReconcilers := []interface {
 		SetupWithManager(mgr ctrlRuntime.Manager) error
 	}{
