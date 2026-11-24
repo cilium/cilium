@@ -11,6 +11,7 @@ import (
 	identitymodel "github.com/cilium/cilium/pkg/identity/model"
 	cilium_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/node"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 func getEndpointIdentity(mdlIdentity *models.Identity) (identity *cilium_v2.EndpointIdentity) {
@@ -81,6 +82,14 @@ func (e *Endpoint) GetCiliumEndpointStatus() *cilium_v2.EndpointStatus {
 		Encryption:          cilium_v2.EncryptionSpec{Key: int(node.GetEndpointEncryptKeyIndex(logger, e.wgConfig.Enabled(), e.ipsecConfig.Enabled()))},
 		NamedPorts:          e.getNamedPortsModel(),
 		ServiceAccount:      svcAccount,
+	}
+
+	if !e.proxyNACKSince.IsZero() {
+		status.Log = []models.EndpointStatusChange{{
+			Code:      models.EndpointStatusChangeCodeFailed,
+			Message:   "Envoy rejected an update required for endpoint policy. Regeneration will retry.",
+			Timestamp: e.proxyNACKSince.Format(time.RFC3339),
+		}}
 	}
 
 	return status

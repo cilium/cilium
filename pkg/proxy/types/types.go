@@ -3,6 +3,11 @@
 
 package types
 
+import "errors"
+
+// ErrNackReceived indicates that a proxy rejected a configuration update.
+var ErrNackReceived = errors.New("NACK received")
+
 const (
 	// ProxyTypeAny represents the case where no proxy type is provided.
 	ProxyTypeAny ProxyType = ""
