@@ -17,6 +17,7 @@ import (
 
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/container/set"
+	"github.com/cilium/cilium/pkg/envoy/xds"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
@@ -642,8 +643,8 @@ func (cb *CompletionCallbacks) OnStreamRequest(streamID int64, req *discovery.Di
 		if rejectedVersion == "" {
 			rejectedVersion = req.GetVersionInfo()
 		}
-		nackErr := fmt.Errorf("NACK from %s for %s version %s: %s",
-			nodeID, typeURL, rejectedVersion, req.GetErrorDetail().GetMessage())
+		nackErr := fmt.Errorf("%w from %s for %s version %s: %s",
+			xds.ErrNackReceived, nodeID, typeURL, rejectedVersion, req.GetErrorDetail().GetMessage())
 		state.pendingVersion = ""
 		state.pendingNonce = ""
 		state.pendingStreamID = 0
