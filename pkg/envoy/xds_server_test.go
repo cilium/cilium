@@ -27,6 +27,7 @@ import (
 	"github.com/cilium/cilium/pkg/policy/types"
 	syncnames "github.com/cilium/cilium/pkg/secretsync/names"
 	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
+	"github.com/cilium/cilium/pkg/u8proto"
 )
 
 var (
@@ -621,6 +622,65 @@ func TestGetDirectionNetworkPolicy(t *testing.T) {
 	// L4-only with SNI
 	obtained = xds.getDirectionNetworkPolicy(ep, selectors, L4PolicyMapSNI, true, false, false, "ingress", "")
 	require.Equal(t, ExpectedPerPortPoliciesSNI, obtained)
+}
+
+type namedPortProxyUpdater struct {
+	*test.ProxyUpdaterMock
+}
+
+func (m *namedPortProxyUpdater) GetNamedPort(bool, string, u8proto.U8proto) uint16 {
+	return 80
+}
+
+func TestGetDirectionNetworkPolicyPortRanges(t *testing.T) {
+	xds := testXdsServer(t)
+	selectors := testSelectorCache.GetSelectorSnapshot()
+	endpoint := &namedPortProxyUpdater{ProxyUpdaterMock: ep}
+
+	for _, tt := range []struct {
+		direction string
+		ingress   bool
+	}{
+		{direction: "ingress", ingress: true},
+		{direction: "egress"},
+	} {
+		t.Run(tt.direction, func(t *testing.T) {
+			l4Policy := policy.NewL4PolicyMapWithValues(map[string]*policy.L4Filter{
+				"http/TCP": {
+					PortName:            "http",
+					EndPort:             90,
+					Protocol:            api.ProtoTCP,
+					U8Proto:             u8proto.TCP,
+					Ingress:             tt.ingress,
+					PerSelectorPolicies: policy.L7DataMap{cachedSelector1: nil},
+				},
+				"81/TCP": {
+					Port:                81,
+					EndPort:             90,
+					Protocol:            api.ProtoTCP,
+					U8Proto:             u8proto.TCP,
+					Ingress:             tt.ingress,
+					PerSelectorPolicies: policy.L7DataMap{cachedSelector1: nil},
+				},
+				"92/TCP": {
+					Port:                92,
+					EndPort:             91,
+					Protocol:            api.ProtoTCP,
+					U8Proto:             u8proto.TCP,
+					Ingress:             tt.ingress,
+					PerSelectorPolicies: policy.L7DataMap{cachedSelector1: nil},
+				},
+			})
+			obtained := xds.getDirectionNetworkPolicy(endpoint, selectors, l4Policy, true, false, false, tt.direction, "")
+			require.Len(t, obtained, 3)
+			require.Equal(t, uint32(80), obtained[0].GetPort())
+			require.Zero(t, obtained[0].GetEndPort())
+			require.Equal(t, uint32(81), obtained[1].GetPort())
+			require.Equal(t, uint32(90), obtained[1].GetEndPort())
+			require.Equal(t, uint32(92), obtained[2].GetPort())
+			require.Zero(t, obtained[2].GetEndPort())
+		})
+	}
 }
 
 func TestGetNetworkPolicy(t *testing.T) {
