@@ -33,7 +33,7 @@ func filterByNodeNames(patterns nodeNamePatterns) FilterFunc {
 type NodeNameFilter struct{}
 
 // OnBuildFilter builds a node name filter.
-func (n *NodeNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (n *NodeNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if patterns := ff.GetNodeName(); patterns != nil {

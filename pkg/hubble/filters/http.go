@@ -156,7 +156,7 @@ func filterByHTTPPaths(pathRegexps []*regexp.Regexp) FilterFunc {
 type HTTPFilter struct{}
 
 // OnBuildFilter builds a HTTP filter
-func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ff.GetHttpStatusCode() != nil {

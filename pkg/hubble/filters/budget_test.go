@@ -10,6 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// unlimitedBudget returns a budget that accepts any cost, for tests that
+// build filters without checking their cost.
+func unlimitedBudget() *Budget {
+	return &Budget{limit: NoLimit}
+}
+
 func TestBudgetCharge(t *testing.T) {
 	tests := []struct {
 		name      string

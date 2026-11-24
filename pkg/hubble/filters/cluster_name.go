@@ -35,7 +35,7 @@ func filterByClusterName(names []string, getClusterName func(*v1.Event) string) 
 type ClusterNameFilter struct{}
 
 // OnBuildFilter builds a Hubble endpoint cluster name filter.
-func (_ *ClusterNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (_ *ClusterNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if names := ff.GetSourceClusterName(); names != nil {

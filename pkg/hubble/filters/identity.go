@@ -32,7 +32,7 @@ func filterByIdentity(identities []uint32, getEndpoint func(*v1.Event) *flowpb.E
 type IdentityFilter struct{}
 
 // OnBuildFilter builds a security identity filter
-func (i *IdentityFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (i *IdentityFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ff.GetSourceIdentity() != nil {

@@ -27,7 +27,7 @@ func filterByDropReasonDesc(dropReasons []flowpb.DropReason) FilterFunc {
 
 type DropReasonDescFilter struct{}
 
-func (f *DropReasonDescFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (f *DropReasonDescFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 	if ff.GetDropReasonDesc() != nil {
 		fs = append(fs, filterByDropReasonDesc(ff.GetDropReasonDesc()))

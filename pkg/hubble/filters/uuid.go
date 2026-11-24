@@ -25,7 +25,7 @@ func filterByUUID(uuids []string) FilterFunc {
 type UUIDFilter struct{}
 
 // OnBuildFilter builds a flow identifier filter.
-func (e *UUIDFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (e *UUIDFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ids := ff.GetUuid(); len(ids) > 0 {

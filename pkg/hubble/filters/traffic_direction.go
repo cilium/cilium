@@ -26,7 +26,7 @@ func filterByTrafficDirection(directions []flowpb.TrafficDirection) FilterFunc {
 type TrafficDirectionFilter struct{}
 
 // OnBuildFilter builds a flow traffic direction filter.
-func (e *TrafficDirectionFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (e *TrafficDirectionFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if directions := ff.GetTrafficDirection(); len(directions) > 0 {

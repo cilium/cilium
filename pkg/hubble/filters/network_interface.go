@@ -33,7 +33,7 @@ func filterByNetworkInterface(ifaces []*flowpb.NetworkInterface) FilterFunc {
 type NetworkInterfaceFilter struct{}
 
 // OnBuildFilter builds a flow network interface filter.
-func (e *NetworkInterfaceFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (e *NetworkInterfaceFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ifaces := ff.GetInterface(); len(ifaces) > 0 {

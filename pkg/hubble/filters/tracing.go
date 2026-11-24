@@ -21,7 +21,7 @@ func filterByTraceID(tids []string) FilterFunc {
 type TraceIDFilter struct{}
 
 // OnBuildFilter builds a trace ID filter.
-func (t *TraceIDFilter) OnBuildFilter(_ context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (t *TraceIDFilter) OnBuildFilter(_ context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 	if tids := ff.GetTraceId(); tids != nil {
 		fs = append(fs, filterByTraceID(tids))

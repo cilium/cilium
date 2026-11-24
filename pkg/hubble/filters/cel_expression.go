@@ -154,7 +154,7 @@ type CELExpressionFilter struct {
 }
 
 // OnBuildFilter builds a CEL expression filter.
-func (t *CELExpressionFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (t *CELExpressionFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	if exprs := ff.GetExperimental().GetCelExpression(); exprs != nil {
 		programs, err := compileCELFilters(exprs)
 		if err != nil {

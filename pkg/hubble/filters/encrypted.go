@@ -29,7 +29,7 @@ func filterByEncrypted(encryptedParams []bool) FilterFunc {
 type EncryptedFilter struct{}
 
 // OnBuildFilter builds an encrypted filter
-func (e *EncryptedFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (e *EncryptedFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ff.GetEncrypted() != nil {

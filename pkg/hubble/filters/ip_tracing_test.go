@@ -88,7 +88,7 @@ func TestIPTraceIDFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := buildFilterList(ctx, tt.f, []OnBuildFilter{&IPTraceIDFilter{}})
+			fl, err := buildFilterList(ctx, tt.f, unlimitedBudget(), []OnBuildFilter{&IPTraceIDFilter{}})
 			if err != nil {
 				t.Fatalf("Faile to build filter: %v", err)
 			}

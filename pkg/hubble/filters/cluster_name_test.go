@@ -175,7 +175,7 @@ func TestClusterNameFilter(t *testing.T) {
 	}
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			fl, err := buildFilterList(t.Context(), tc.f, []OnBuildFilter{&ClusterNameFilter{}})
+			fl, err := buildFilterList(t.Context(), tc.f, unlimitedBudget(), []OnBuildFilter{&ClusterNameFilter{}})
 			if (err != nil) != tc.wantErr {
 				t.Errorf("buildFilterList(t.Context(), ) error = %v, wantErr %v", err, tc.wantErr)
 				return
