@@ -195,6 +195,16 @@ jobs:
           sparse-checkout: |
             install/kubernetes/cilium
 
+      - name: Package pull request chart
+        if: ${{ steps.vars.outputs.version == '' }}
+        run: |
+          if [[ -n "$(find untrusted -type l -print -quit)" ]]; then
+            echo "::error::Symbolic links are not allowed in the chart checkout"
+            exit 1
+          fi
+          helm package untrusted/install/kubernetes/cilium --destination "${RUNNER_TEMP}/untrusted-chart"
+          rm -rf untrusted
+
       - name: Wait for images
         if: ${{ steps.vars.outputs.version == '' }} # We don't need to wait for images if it's released version
         uses: ./.github/actions/wait-for-images
@@ -311,7 +321,7 @@ jobs:
         run: |
           cilium_install_args="${{ steps.vars.outputs.cilium_install_defaults }}"
           if [[ -z "${{ steps.vars.outputs.version }}" ]]; then
-            helm install -n kube-system cilium ./untrusted/install/kubernetes/cilium $cilium_install_args
+            helm install -n kube-system cilium "${RUNNER_TEMP}"/untrusted-chart/cilium-*.tgz $cilium_install_args
           else
             helm repo add cilium https://helm.cilium.io/
             helm install -n kube-system cilium cilium/cilium --version ${{ steps.vars.outputs.version }} $cilium_install_args
