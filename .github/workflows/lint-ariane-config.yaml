@@ -36,8 +36,6 @@ permissions:
   pull-requests: read
   # To be able to set commit status
   statuses: write
-  # To be able to request the JWT from GitHub's OIDC provider
-  id-token: write
 
 cache-mode: none
 
