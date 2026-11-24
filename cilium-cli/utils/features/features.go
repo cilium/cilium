@@ -129,6 +129,8 @@ const (
 	DefaultGlobalNamespace Feature = "clustermesh-default-global-namespace"
 
 	SubnetTopology Feature = "subnet-topology"
+
+	DummyGroupRefProvider Feature = "register-dummy-group-ref-provider"
 )
 
 // Feature is the name of a Cilium Feature (e.g. l7-proxy, cni chaining mode etc)
@@ -359,6 +361,9 @@ func (fs Set) ExtractFromConfigMap(cm *v1.ConfigMap) {
 
 	fs[CIDRMatchNodes] = Status{
 		Enabled: strings.Contains(cm.Data["policy-cidr-match-mode"], "nodes"),
+	}
+	fs[DummyGroupRefProvider] = Status{
+		Enabled: cm.Data[string(DummyGroupRefProvider)] == "true",
 	}
 
 	fs[GatewayAPI] = Status{
