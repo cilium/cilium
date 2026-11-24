@@ -5,7 +5,10 @@ package endpoint
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
@@ -13,7 +16,11 @@ import (
 	"github.com/cilium/cilium/api/v1/models"
 	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/maps/ctmap"
+	"github.com/cilium/cilium/pkg/node"
+	"github.com/cilium/cilium/pkg/policy"
+	proxytypes "github.com/cilium/cilium/pkg/proxy/types"
 	testipcache "github.com/cilium/cilium/pkg/testutils/ipcache"
+	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 )
 
 func TestGetCiliumEndpointStatus(t *testing.T) {
@@ -56,4 +63,52 @@ func TestGetCiliumEndpointStatus(t *testing.T) {
 	require.Equal(t, &v2.EndpointNetworking{Addressing: []*v2.AddressPair{{IPV4: "192.168.1.100", IPV6: "f00d::a10:0:0:abcd"}}, NodeIP: "<nil>"}, status.Networking)
 	require.Equal(t, v2.EncryptionSpec{Key: 0}, status.Encryption)
 	require.Equal(t, models.NamedPorts{}, status.NamedPorts)
+}
+
+func TestCiliumEndpointStatusProxyNACK(t *testing.T) {
+	node.SetTestLocalNodeStore()
+	t.Cleanup(node.UnsetTestLocalNodeStore)
+	logger := hivetest.Logger(t)
+	repo := policy.NewPolicyRepository(logger, nil, nil, nil, nil, testpolicy.NewPolicyMetricsNoop())
+	e, err := NewEndpointFromChangeModel(t.Context(), logger, nil, &MockEndpointBuildQueue{}, nil, nil, nil, nil, nil, nil, nil, nil, repo, nil, &FakeEndpointProxy{}, nil, ctmap.NewFakeGCRunner(), nil, newTestEndpointModel(200, StateWaitingForIdentity))
+	require.NoError(t, err)
+
+	synctest.Test(t, func(t *testing.T) {
+		nack := fmt.Errorf("%w: private proxy response details", proxytypes.ErrNackReceived)
+		var firstFailure []*models.EndpointStatusChange
+
+		for _, step := range []struct {
+			name         string
+			err          error
+			wantLog      bool
+			advanceClock bool
+		}{
+			{name: "timeout", err: context.DeadlineExceeded},
+			{name: "cancellation", err: context.Canceled},
+			{name: "NACK", err: nack, wantLog: true},
+			{name: "NACK retry", err: nack, wantLog: true, advanceClock: true},
+			{name: "retry timeout", err: context.DeadlineExceeded, wantLog: true},
+			{name: "successful regeneration"},
+		} {
+			if step.advanceClock {
+				// Use Sleep to advance simulated synctest clock time by one second
+				// without a real-time delay so RFC3339 reveals a timestamp reset.
+				time.Sleep(time.Second)
+			}
+			e.updateRegenerationStatistics(&regenerationContext{}, step.err)
+			log := e.GetCiliumEndpointStatus().Log
+			if !step.wantLog {
+				require.Empty(t, log, step.name)
+				continue
+			}
+			if firstFailure == nil {
+				firstFailure = []*models.EndpointStatusChange{{
+					Code:      models.EndpointStatusChangeCodeFailed,
+					Message:   "Envoy rejected an update required for endpoint policy. Regeneration will retry.",
+					Timestamp: time.Now().UTC().Format(time.RFC3339),
+				}}
+			}
+			require.Equal(t, firstFailure, log, step.name)
+		}
+	})
 }

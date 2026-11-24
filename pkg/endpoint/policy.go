@@ -32,6 +32,7 @@ import (
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
 	policyTypes "github.com/cilium/cilium/pkg/policy/types"
+	proxytypes "github.com/cilium/cilium/pkg/proxy/types"
 	"github.com/cilium/cilium/pkg/revert"
 	"github.com/cilium/cilium/pkg/time"
 	"github.com/cilium/cilium/pkg/types"
@@ -624,12 +625,20 @@ func (e *Endpoint) updateRegenerationStatistics(ctx *regenerationContext, err er
 			logAttrs = append(logAttrs, logfields.Error, err)
 			scopedLog.Warn("Regeneration of endpoint failed", logAttrs...)
 		}
-		e.LogStatus(BPF, Failure, "Error regenerating endpoint: "+err.Error())
+		e.unconditionalLock()
+		if e.proxyNACKSince.IsZero() && !e.IsDisconnecting() && errors.Is(err, proxytypes.ErrNackReceived) {
+			e.proxyNACKSince = time.Now().UTC()
+		}
+		e.logStatusLocked(BPF, Failure, "Error regenerating endpoint: "+err.Error())
+		e.unlock()
 		return
 	}
 
 	scopedLog.Debug("Completed endpoint regeneration", logAttrs...)
-	e.LogStatusOK(BPF, "Successfully regenerated endpoint program (Reason: "+ctx.Reason+")")
+	e.unconditionalLock()
+	e.proxyNACKSince = time.Time{}
+	e.LogStatusOKLocked(BPF, "Successfully regenerated endpoint program (Reason: "+ctx.Reason+")")
+	e.unlock()
 }
 
 // SetRegenerateStateIfAlive tries to change the state of the endpoint for pending regeneration.
