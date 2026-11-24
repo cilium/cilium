@@ -1,0 +1,23 @@
+apiVersion: cilium.io/v2
+kind: CiliumCIDRGroup
+metadata:
+  name: "{{.TestNamespace}}"
+spec:
+  externalCIDRs:
+    - "{{.ExternalCIDRv4}}"
+    - "{{.ExternalCIDRv6}}"
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: groupref-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      kind: client
+  egress:
+    - toGroups:
+        - groupRef:
+            group: cilium.io
+            kind: CiliumCIDRGroup
+            name: "{{.TestNamespace}}"

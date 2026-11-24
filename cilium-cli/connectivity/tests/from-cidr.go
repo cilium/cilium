@@ -12,17 +12,33 @@ import (
 	"github.com/cilium/cilium/cilium-cli/utils/features"
 )
 
-// FromCIDRToPod generates HTTP request from each node without Cilium to the
-// echo pods within the Cilium / K8s cluster.
-func FromCIDRToPod() check.Scenario {
-	return &fromCIDRToPod{
-		ScenarioBase: check.NewScenarioBase(),
+// FromCIDRToPodOption configures the FromCIDRToPod scenario.
+type FromCIDRToPodOption func(*fromCIDRToPod)
+
+// FromCIDRToPodWithRetry sets the retry conditions for FromCIDRToPod.
+func FromCIDRToPodWithRetry(opts ...RetryOption) FromCIDRToPodOption {
+	return func(s *fromCIDRToPod) {
+		for _, opt := range opts {
+			opt(&s.retry)
+		}
 	}
+}
+
+// FromCIDRToPod sends HTTP requests from a node without Cilium to the
+// echo pods within the cluster.
+func FromCIDRToPod(opts ...FromCIDRToPodOption) check.Scenario {
+	scenario := &fromCIDRToPod{ScenarioBase: check.NewScenarioBase()}
+	for _, opt := range opts {
+		opt(scenario)
+	}
+	return scenario
 }
 
 // fromCIDRToPod implements a Scenario.
 type fromCIDRToPod struct {
 	check.ScenarioBase
+
+	retry retryCondition
 }
 
 func (f *fromCIDRToPod) Name() string {
@@ -42,7 +58,8 @@ func (f *fromCIDRToPod) Run(ctx context.Context, t *check.Test) {
 			)
 
 			t.NewAction(f, "host-netns-to-pod", &clientPod, pod, ipFam).Run(func(a *check.Action) {
-				a.ExecInPod(ctx, a.CurlCommand(ep))
+				opts := f.retry.CurlOptions(ep, ipFam, clientPod, t.Context().Params(), a.ExpectingSuccess())
+				a.ExecInPod(ctx, a.CurlCommand(ep, opts...))
 			})
 			i++
 		})
