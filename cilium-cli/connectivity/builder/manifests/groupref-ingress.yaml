@@ -1,0 +1,24 @@
+apiVersion: cilium.io/v2
+kind: CiliumCIDRGroup
+metadata:
+  name: "{{.TestNamespace}}"
+spec:
+  externalCIDRs:
+{{- range .NodesWithoutCiliumIPs }}
+    - "{{.IP}}/{{.Mask}}"
+{{- end }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: groupref-ingress
+spec:
+  endpointSelector:
+    matchLabels:
+      kind: echo
+  ingress:
+    - fromGroups:
+        - groupRef:
+            group: cilium.io
+            kind: CiliumCIDRGroup
+            name: "{{.TestNamespace}}"
