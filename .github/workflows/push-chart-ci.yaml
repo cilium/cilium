@@ -32,7 +32,7 @@ concurrency:
   # workflow_call, the value of it is the same as the calling workflow, which
   # could result in this job cancelling it's caller if the group names conflicted
   group: |
-    chart-ci-push-${{ github.event_name }}-${{ inputs.checkout_ref }}
+    chart-ci-push-${{ github.event_name }}-${{ github.event.pull_request.number }}-${{ inputs.checkout_ref }}
   cancel-in-progress: true
 
 jobs:
