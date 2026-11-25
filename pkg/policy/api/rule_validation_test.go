@@ -1147,6 +1147,95 @@ func TestWrongICMPFieldFamily(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestICMPCodeValid(t *testing.T) {
+	t.Parallel()
+	i := func(i int) *intstr.IntOrString {
+		v := intstr.FromInt(i)
+		return &v
+	}
+	s := func(s string) *intstr.IntOrString {
+		v := intstr.FromString(s)
+		return &v
+	}
+
+	for i, tc := range []struct {
+		d string
+		f ICMPField
+		e string
+	}{
+		{
+			d: "missing field",
+			f: ICMPField{
+				Family: IPv4Family,
+			},
+			e: "ICMP type required",
+		},
+		{
+			d: "invalid type v4",
+			f: ICMPField{
+				Family: IPv4Family,
+				Type:   s("ICMPNodeInformationQuery"),
+			},
+			e: "not valid for family",
+		},
+		{
+			d: "valid type v4",
+			f: ICMPField{
+				Family: IPv4Family,
+				Type:   s("EchoRequest"),
+			},
+		},
+		{
+			d: "invalid type v6",
+			f: ICMPField{
+				Family: IPv6Family,
+				Type:   s("Timestamp"),
+			},
+			e: "not valid for family",
+		},
+		{
+			d: "valid type v6",
+			f: ICMPField{
+				Family: IPv6Family,
+				Type:   s("EchoRequest"),
+			},
+		},
+		{
+			d: "invalid code <",
+			f: ICMPField{
+				Family: IPv4Family,
+				Type:   i(-1),
+			},
+			e: "type code -1 not valid",
+		},
+		{
+			d: "invalid code >",
+			f: ICMPField{
+				Family: IPv4Family,
+				Type:   i(256),
+			},
+			e: "type code 256 not valid",
+		},
+		{
+			d: "valid code",
+			f: ICMPField{
+				Family: IPv4Family,
+				Type:   i(255),
+			},
+		},
+	} {
+		t.Run(fmt.Sprintf("%d-%s", i, tc.d), func(t *testing.T) {
+			err := tc.f.Validate()
+			if tc.e != "" {
+				require.ErrorContains(t, err, tc.e)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+
+}
+
 func TestICMPRuleWithOtherRuleFailed(t *testing.T) {
 	icmpType := intstr.FromInt(8)
 

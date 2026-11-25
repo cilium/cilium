@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/util/intstr"
+
 	"github.com/cilium/cilium/pkg/iana"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/option"
@@ -768,11 +770,43 @@ func (ir *ICMPRule) Validate() error {
 	}
 
 	for _, f := range ir.Fields {
-		if f.Family != IPv4Family && f.Family != IPv6Family && f.Family != "" {
-			return fmt.Errorf("wrong family: %s", f.Family)
+		if err := f.Validate(); err != nil {
+			return err
 		}
 	}
 
+	return nil
+}
+
+func (f *ICMPField) Validate() error {
+	switch f.Family {
+	case IPv4Family, IPv6Family, "":
+	default:
+		return fmt.Errorf("wrong family: %s", f.Family)
+	}
+	if f.Type == nil || f.Type.String() == "" {
+		return fmt.Errorf("ICMP type required")
+	}
+
+	// If i.Type is ICMP type name, the value should be checked if it belongs to the map for the given family.
+	if f.Type.Type == intstr.String {
+		name := f.Type.String()
+		var nameToCode map[string]string
+		switch f.Family {
+		case IPv6Family:
+			nameToCode = icmpIpv6TypeNameToCode
+		default:
+			nameToCode = icmpIpv4TypeNameToCode
+		}
+
+		if _, ok := nameToCode[name]; !ok {
+			return fmt.Errorf("ICMP type name %s not valid for family %s", name, f.Family)
+		}
+	}
+
+	if code := f.Type.IntValue(); code < 0 || code > 255 {
+		return fmt.Errorf("ICMP type code %d not valid", code)
+	}
 	return nil
 }
 
