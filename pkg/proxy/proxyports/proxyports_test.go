@@ -6,6 +6,8 @@ package proxyports
 import (
 	"context"
 	"fmt"
+	"iter"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -18,6 +20,7 @@ import (
 
 	iptables "github.com/cilium/cilium/pkg/datapath/iptables/fake"
 	util "github.com/cilium/cilium/pkg/envoy/util"
+	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/proxy/types"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -36,11 +39,43 @@ func proxyPortsForTest(t *testing.T) *ProxyPorts {
 	return p
 }
 
+func TestProxyPortRange(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		minPort uint16
+		maxPort uint16
+		wantErr bool
+	}{
+		{name: "valid range", minPort: 10000, maxPort: 20000},
+		{name: "single port", minPort: 1, maxPort: 1},
+		{name: "zero minimum", minPort: 0, maxPort: 20000, wantErr: true},
+		{name: "zero maximum", minPort: 10000, maxPort: 0, wantErr: true},
+		{name: "reversed range", minPort: 20000, maxPort: 10000, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config := ProxyPortsConfig{
+				ProxyPortrangeMin: tt.minPort,
+				ProxyPortrangeMax: tt.maxPort,
+			}
+			err := config.Validate()
+			if tt.wantErr {
+				require.ErrorContains(t, err, "1 <= min <= max")
+				return
+			}
+			require.NoError(t, err)
+			ports := NewProxyPorts(hivetest.Logger(t), config, iptables.NewManager())
+			minPort, maxPort, _ := ports.GetStatusInfo()
+			require.Equal(t, tt.minPort, minPort)
+			require.Equal(t, tt.maxPort, maxPort)
+		})
+	}
+}
+
 func (p *ProxyPorts) released(pp *ProxyPort) bool {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 
-	return pp.proxyPort == 0 && !pp.configured && !pp.acknowledged
+	return pp.proxyPort == 0 && pp.state < stateConfigured
 }
 
 func (p *ProxyPorts) zeroProxyPort(pp *ProxyPort) bool {
@@ -95,8 +130,8 @@ func TestPortAllocator(t *testing.T) {
 	require.Equal(t, types.ProxyTypeCRD, pp.ProxyType)
 	require.Equal(t, port, pp.proxyPort)
 	require.False(t, pp.Ingress)
-	require.True(t, pp.configured)
-	require.True(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured)
+	require.GreaterOrEqual(t, pp.state, stateAcknowledged)
 	require.False(t, pp.isStatic)
 	require.Equal(t, 1, pp.nRedirects)
 	require.Equal(t, port, pp.rulesPort)
@@ -137,8 +172,8 @@ func TestPortAllocator(t *testing.T) {
 	require.ErrorIs(t, err, ErrProxyNotConfigured)
 	require.Zero(t, port1b)
 	require.Equal(t, port, pp.proxyPort)
-	require.False(t, pp.configured)
-	require.False(t, pp.acknowledged)
+	require.Less(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
 	require.Equal(t, 1, pp.nRedirects)
 	// the port was acked, so rulesPort is still the same as the originally allocated port.
 	require.Equal(t, port, pp.rulesPort)
@@ -164,8 +199,8 @@ func TestPortAllocator(t *testing.T) {
 	require.Equal(t, types.ProxyTypeCRD, pp.ProxyType)
 	require.False(t, pp.Ingress)
 	require.Equal(t, port2, pp2.proxyPort)
-	require.True(t, pp2.configured)
-	require.True(t, pp2.acknowledged)
+	require.GreaterOrEqual(t, pp2.state, stateConfigured)
+	require.GreaterOrEqual(t, pp2.state, stateAcknowledged)
 	require.False(t, pp2.isStatic)
 	require.Equal(t, 2, pp2.nRedirects)
 	require.Equal(t, port2, pp2.rulesPort)
@@ -174,8 +209,8 @@ func TestPortAllocator(t *testing.T) {
 	err = p.ReleaseProxyPort("listener1")
 	require.NoError(t, err)
 	require.Equal(t, 1, pp.nRedirects)
-	require.True(t, pp.configured)
-	require.True(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured)
+	require.GreaterOrEqual(t, pp.state, stateAcknowledged)
 	require.Equal(t, port2, pp.proxyPort)
 
 	// 2nd release decreases the count to zero
@@ -183,8 +218,8 @@ func TestPortAllocator(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Zero(t, pp.nRedirects)
-	require.True(t, pp.configured)
-	require.True(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured)
+	require.GreaterOrEqual(t, pp.state, stateAcknowledged)
 	require.Equal(t, port2, pp.proxyPort)
 	require.Equal(t, port2, pp.rulesPort)
 
@@ -209,7 +244,7 @@ func TestPortAllocator(t *testing.T) {
 	// Ack makes the port findable and configures it to the datapath
 	err = p.AckCRDProxyPort(context.Background(), "listener1", port3)
 	require.NoError(t, err)
-	require.True(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateAcknowledged)
 	require.Equal(t, port3, pp.rulesPort)
 
 	name2, pp2 = p.FindByTypeWithReference(types.ProxyTypeCRD, "listener1", false)
@@ -218,8 +253,8 @@ func TestPortAllocator(t *testing.T) {
 	require.Equal(t, types.ProxyTypeCRD, pp.ProxyType)
 	require.False(t, pp.Ingress)
 	require.Equal(t, port3, pp2.proxyPort)
-	require.True(t, pp2.configured)
-	require.True(t, pp2.acknowledged)
+	require.GreaterOrEqual(t, pp2.state, stateConfigured)
+	require.GreaterOrEqual(t, pp2.state, stateAcknowledged)
 	require.False(t, pp2.isStatic)
 	require.Equal(t, 1, pp2.nRedirects)
 	require.Equal(t, port3, pp2.rulesPort)
@@ -229,8 +264,8 @@ func TestPortAllocator(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, p.released(pp))
 	require.Equal(t, 1, pp.nRedirects)
-	require.False(t, pp.configured)
-	require.False(t, pp.acknowledged)
+	require.Less(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
 	require.Equal(t, port3, pp.proxyPort)
 	require.Equal(t, port3, pp.rulesPort)
 
@@ -245,8 +280,8 @@ func TestPortAllocator(t *testing.T) {
 	require.Equal(t, types.ProxyTypeCRD, pp.ProxyType)
 	require.False(t, pp.Ingress)
 	require.Equal(t, port4, pp.proxyPort)
-	require.True(t, pp.configured)
-	require.False(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
 	require.False(t, pp.isStatic)
 	require.Equal(t, 1, pp.nRedirects)
 	require.Equal(t, port3, pp.rulesPort)
@@ -349,37 +384,39 @@ func TestRestoredPort(t *testing.T) {
 	const ppName = string("cilium-http-egress")
 	const restoredPort = uint16(14321)
 	pp := p.proxyPorts[ppName]
-	pp.proxyPort = restoredPort
+	pp.rulesPort = restoredPort
+	pp.state = stateReserved
+	p.allocatedPorts[restoredPort] = false
 	_, referenced := p.FindByTypeWithReference(types.ProxyTypeHTTP, "", false)
 	require.Same(t, pp, referenced)
 
-	require.False(t, pp.configured)
-	require.False(t, pp.acknowledged)
-	require.Zero(t, pp.rulesPort)
+	require.Less(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
+	require.Equal(t, restoredPort, pp.rulesPort)
 
 	// Test that first allocation returns the restored port and marks it as configured
 	port, err := p.AllocatePort(pp, false)
 	require.NoError(t, err)
 	require.Equal(t, pp.proxyPort, port)
 	require.Equal(t, restoredPort, pp.proxyPort)
-	require.True(t, pp.configured, "restored proxy port not marked as configured")
-	require.False(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured, "restored proxy port not marked as configured")
+	require.Less(t, pp.state, stateAcknowledged)
 
 	// Simulate releasing the failed redirect after a NACK.
 	err = p.ReleaseProxyPort(ppName)
 	require.NoError(t, err)
 	require.Zero(t, pp.proxyPort)
-	require.False(t, pp.configured)
-	require.False(t, pp.acknowledged)
+	require.Less(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
 
-	// Allocate again, check that a new port is allocated
-	port, err = p.AllocatePort(pp, false)
+	// Retry after a failed bind without preferring the same port.
+	port, err = p.AllocatePort(pp, true)
 	require.NoError(t, err)
 	require.Equal(t, pp.proxyPort, port)
 	require.NotZero(t, pp.proxyPort)
 	require.NotEqual(t, restoredPort, pp.proxyPort)
-	require.True(t, pp.configured)
-	require.False(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
 
 	newPort := pp.proxyPort
 
@@ -387,9 +424,21 @@ func TestRestoredPort(t *testing.T) {
 	err = p.AckProxyPortWithReference(context.TODO(), ppName)
 	require.NoError(t, err)
 	require.Equal(t, newPort, pp.proxyPort)
-	require.True(t, pp.configured)
-	require.True(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured)
+	require.GreaterOrEqual(t, pp.state, stateAcknowledged)
 	require.Equal(t, 1, pp.nRedirects)
+
+	// Reuse the acknowledged allocation, then release a failed redirect attempt.
+	// The port remains reserved during the reuse delay.
+	port, err = p.AllocatePort(pp, false)
+	require.NoError(t, err)
+	require.Equal(t, newPort, port)
+	require.NoError(t, p.ReleaseProxyPort(ppName))
+	port, _, err = p.GetProxyPort(ppName)
+	require.NoError(t, err)
+	require.Equal(t, newPort, port)
+	_, referenced = p.FindByTypeWithReference(types.ProxyTypeHTTP, "", false)
+	require.Same(t, pp, referenced)
 
 	// Release
 	require.Nil(t, pp.releaseCancel)
@@ -402,20 +451,19 @@ func TestRestoredPort(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return p.zeroProxyPort(pp)
 	}, time.Second, time.Millisecond)
-	require.False(t, pp.configured)
-	require.False(t, pp.acknowledged)
+	require.Less(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
 
 	// datapath port number is left as is
 	require.Equal(t, newPort, pp.rulesPort)
 
 	// Reallocation returns the previous datapath port and marks it as configured
-	p.Restore(pp)
 	port, err = p.AllocatePort(pp, false)
 	require.NoError(t, err)
 	require.Equal(t, pp.proxyPort, port)
 	require.Equal(t, newPort, pp.proxyPort)
-	require.True(t, pp.configured)
-	require.False(t, pp.acknowledged)
+	require.GreaterOrEqual(t, pp.state, stateConfigured)
+	require.Less(t, pp.state, stateAcknowledged)
 }
 
 func TestReallocateCRDProxyPort(t *testing.T) {
@@ -458,8 +506,8 @@ func TestReallocateCRDProxyPort(t *testing.T) {
 	require.Equal(t, "listener1", name2)
 	require.Equal(t, port2, pp2.proxyPort)
 	require.Equal(t, port2, pp2.rulesPort)
-	require.True(t, pp2.configured)
-	require.True(t, pp2.acknowledged)
+	require.GreaterOrEqual(t, pp2.state, stateConfigured)
+	require.GreaterOrEqual(t, pp2.state, stateAcknowledged)
 
 	// Verify old port is marked as available for reuse
 	inuse, exists := p.allocatedPorts[port1]
@@ -471,9 +519,8 @@ func TestReallocateCRDProxyPort(t *testing.T) {
 	require.True(t, exists2)
 	require.True(t, inuse2, "new port should be marked as in use")
 
-	// CRD restoration retains the previous port as a candidate, without activating it.
+	// Withdrawal retains the previous port as a candidate without activating it.
 	require.NoError(t, p.ReleaseCRDProxyPort("listener1"))
-	p.Restore(pp2)
 	_, _, err = p.GetProxyPort("listener1")
 	require.ErrorIs(t, err, ErrProxyNotConfigured)
 	_, unavailable := p.FindByTypeWithReference(types.ProxyTypeCRD, "listener1", false)
@@ -487,16 +534,37 @@ func TestReallocateCRDProxyPort(t *testing.T) {
 	require.Equal(t, port2, current)
 }
 
+type preservedProxyRules struct {
+	*iptables.Manager
+	ports map[string]uint16
+}
+
+func (p *preservedProxyRules) RestoredProxyPorts() iter.Seq2[string, uint16] {
+	return maps.All(p.ports)
+}
+
+func (p *preservedProxyRules) RestoredProxyPort(name string) uint16 {
+	return p.ports[name]
+}
+
 func TestProxyPortsPersistence(t *testing.T) {
 	for _, tt := range []struct {
-		name       string
-		proxyType  types.ProxyType
-		concurrent bool
+		name            string
+		proxyType       types.ProxyType
+		preservedRule   string
+		installIptRules bool
+		bpfTProxy       bool
+		wantRedirect    bool
+		concurrent      bool
 	}{
 		{name: "cilium-http-egress", proxyType: types.ProxyTypeHTTP},
 		{name: "cilium-dns-egress", proxyType: types.ProxyTypeDNS},
-		{name: "ns/cec/listener", proxyType: types.ProxyTypeCRD},
-		{name: "ns/cec/concurrent", proxyType: types.ProxyTypeCRD, concurrent: true},
+		{name: "ns/cec/listener", proxyType: types.ProxyTypeCRD, preservedRule: "match", installIptRules: true, wantRedirect: true},
+		{name: "ns/cec/checkpoint-only", proxyType: types.ProxyTypeCRD, preservedRule: "missing", installIptRules: true},
+		{name: "ns/cec/checkpoint-only-bpf-tproxy", proxyType: types.ProxyTypeCRD, preservedRule: "missing", installIptRules: true, bpfTProxy: true, wantRedirect: true},
+		{name: "ns/cec/checkpoint-only-iptables-disabled", proxyType: types.ProxyTypeCRD, preservedRule: "missing", wantRedirect: true},
+		{name: "ns/cec/stale-checkpoint", proxyType: types.ProxyTypeCRD, preservedRule: "different port", installIptRules: true},
+		{name: "ns/cec/concurrent", proxyType: types.ProxyTypeCRD, preservedRule: "match", installIptRules: true, wantRedirect: true, concurrent: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := proxyPortsForTest(t)
@@ -552,17 +620,63 @@ func TestProxyPortsPersistence(t *testing.T) {
 			require.NoError(t, err)
 			require.JSONEq(t, fmt.Sprintf("{%q:{\"type\":%q,\"ingress\":false,\"port\":%d}}", tt.name, tt.proxyType, port), string(data))
 
+			installIptRules, bpfTProxy := option.Config.InstallIptRules, option.Config.EnableBPFTProxy
+			t.Cleanup(func() {
+				option.Config.InstallIptRules, option.Config.EnableBPFTProxy = installIptRules, bpfTProxy
+			})
+			option.Config.InstallIptRules, option.Config.EnableBPFTProxy = tt.installIptRules, tt.bpfTProxy
+
 			restored := proxyPortsForTest(t)
 			restored.proxyPortsPath = p.proxyPortsPath
 			restored.restoredProxyPortsStaleLimit = 15
+			if tt.preservedRule != "" {
+				dp := &preservedProxyRules{Manager: iptables.NewManager()}
+				switch tt.preservedRule {
+				case "match":
+					dp.ports = map[string]uint16{tt.name: port}
+				case "different port":
+					dp.ports = map[string]uint16{tt.name: port ^ 1}
+				}
+				restored.datapathUpdater = dp
+			}
 			health, _ := cell.NewSimpleHealth()
 			require.NoError(t, restored.RestoreProxyPorts(t.Context(), health))
 			if tt.proxyType == types.ProxyTypeCRD {
+				// Bulk seeding may activate only ports already reserved by the controller.
+				restored.RestoreCRDProxyPort(tt.name, port)
+				unclaimed, acknowledged := restored.AllocatedCRDProxyPort(tt.name)
+				require.Zero(t, unclaimed)
+				require.False(t, acknowledged)
 				_, pp := restored.FindByTypeWithReference(tt.proxyType, tt.name, false)
-				require.Nil(t, pp, "restored CRD ports require a new CEC ACK")
+				require.Nil(t, pp, "initial CEC selection is required for restored redirects")
 				actual, err := restored.AllocateCRDProxyPort(tt.name)
 				require.NoError(t, err)
 				require.Equal(t, port, actual)
+				reserved, acknowledged := restored.AllocatedCRDProxyPort(tt.name)
+				require.Equal(t, actual, reserved)
+				require.False(t, acknowledged)
+
+				restored.RestoreCRDProxyPort(tt.name, actual^1)
+				_, err = restored.GetRedirectPort(tt.name)
+				require.ErrorIs(t, err, ErrProxyNotConfigured)
+				restored.RestoreCRDProxyPort(tt.name, actual)
+				redirectPort, err := restored.GetRedirectPort(tt.name)
+				wantCheckpoint := string(data)
+				if tt.wantRedirect {
+					require.NoError(t, err)
+					require.Equal(t, port, redirectPort)
+				} else {
+					require.ErrorIs(t, err, ErrProxyNotConfigured)
+					wantCheckpoint = "{}"
+				}
+				_, _, err = restored.GetProxyPort(tt.name)
+				require.ErrorIs(t, err, ErrProxyNotConfigured, "port confirmation still requires an ACK")
+
+				require.NoError(t, restored.StoreProxyPorts(t.Context()))
+				afterRestart, err := os.ReadFile(restored.proxyPortsPath)
+				require.NoError(t, err)
+				require.JSONEq(t, wantCheckpoint, string(afterRestart))
+
 				require.NoError(t, restored.AckCRDProxyPort(t.Context(), tt.name, actual))
 			} else if tt.proxyType == types.ProxyTypeDNS {
 				actual, isStatic, err := restored.GetProxyPort(tt.name)
@@ -571,6 +685,12 @@ func TestProxyPortsPersistence(t *testing.T) {
 				require.Equal(t, port, actual)
 				require.NoError(t, restored.SetProxyPort(tt.name, tt.proxyType, actual, false))
 				require.NoError(t, restored.AckProxyPortWithReference(t.Context(), tt.name))
+			} else {
+				_, pp := restored.FindByTypeWithReference(tt.proxyType, "", false)
+				require.NotNil(t, pp)
+				actual, err := restored.AllocatePort(pp, false)
+				require.NoError(t, err)
+				require.Equal(t, port, actual)
 			}
 			actual, isStatic, err := restored.GetProxyPort(tt.name)
 			require.NoError(t, err)
