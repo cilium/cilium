@@ -20,12 +20,18 @@ struct egress_gw_policy_key {
 	__be32 daddr;
 };
 
+#define EGRESS_GW_FLAG_IPV6_GATEWAY (1 << 0)
+
+union egress_gw_addr {
+	union v4addr ip4;
+	union v6addr ip6;
+};
+
 struct egress_gw_policy_entry_v2 {
 	__be32 egress_ip;
-	__be32 gateway_ip;
-	__u32 reserved[3]; /* reserved for future extension, e.g. v6 gateway_ip */
+	union egress_gw_addr gateway_ip;
 	__u32 egress_ifindex;
-	__u32 reserved2; /* for even more future extension */
+	__u32 flags;
 };
 
 struct egress_gw_policy_key6 {
@@ -36,10 +42,9 @@ struct egress_gw_policy_key6 {
 
 struct egress_gw_policy_entry6 {
 	union v6addr egress_ip;
-	__be32 gateway_ip;
-	__u32 reserved[3]; /* reserved for future extension, e.g. v6 gateway_ip */
+	union egress_gw_addr gateway_ip;
 	__u32 egress_ifindex;
-	__u32 reserved2; /* for even more future extension */
+	__u32 flags;
 };
 
 struct {
@@ -74,13 +79,27 @@ struct {
  * case for in the egress gateway policies handling.
  */
 
-/* Special values in the policy_entry->gateway_ip: */
+/* Special values in the policy_entry->gateway_ip.ip4: */
 #define EGRESS_GATEWAY_NO_GATEWAY (0)
 #define EGRESS_GATEWAY_EXCLUDED_CIDR bpf_htonl(1)
 
 /* Special values in the policy_entry->egress_ip: */
 #define EGRESS_GATEWAY_NO_EGRESS_IP (0)
 #define EGRESS_GATEWAY_NO_EGRESS_IP_V6 ((union v6addr){{0, 0, 0, 0}})
+
+static __always_inline bool
+egress_gw_has_no_gateway(const union egress_gw_addr *gateway_ip, __u32 flags)
+{
+	return !(flags & EGRESS_GW_FLAG_IPV6_GATEWAY) &&
+	       gateway_ip->ip4.be32 == EGRESS_GATEWAY_NO_GATEWAY;
+}
+
+static __always_inline bool
+egress_gw_is_excluded_cidr(const union egress_gw_addr *gateway_ip, __u32 flags)
+{
+	return !(flags & EGRESS_GW_FLAG_IPV6_GATEWAY) &&
+	       gateway_ip->ip4.be32 == EGRESS_GATEWAY_EXCLUDED_CIDR;
+}
 
 static __always_inline
 int egress_gw_fib_lookup_and_redirect(struct __ctx_buff *ctx, __be32 egress_ip, __be32 daddr,
@@ -153,15 +172,13 @@ egress_gw_request_needs_redirect(struct ipv4_ct_tuple *tuple __maybe_unused,
 	if (!egress_gw_policy)
 		return CTX_ACT_OK;
 
-	switch (egress_gw_policy->gateway_ip) {
-	case EGRESS_GATEWAY_NO_GATEWAY:
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		/* If no gateway is found, drop the packet. */
 		return DROP_NO_EGRESS_GATEWAY;
-	case EGRESS_GATEWAY_EXCLUDED_CIDR:
+	if (egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return CTX_ACT_OK;
-	}
 
-	*gateway_ip = egress_gw_policy->gateway_ip;
+	*gateway_ip = egress_gw_policy->gateway_ip.ip4.be32;
 	return CTX_ACT_REDIRECT;
 }
 
@@ -185,8 +202,8 @@ bool egress_gw_snat_needed(const struct __ctx_buff *ctx __maybe_unused,
 	if (!egress_gw_policy)
 		return false;
 
-	if (egress_gw_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_gw_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return false;
 
 	*egress_ifindex = egress_gw_policy->egress_ifindex;
@@ -208,8 +225,8 @@ bool egress_gw_reply_matches_policy(struct iphdr *ip4 __maybe_unused)
 	if (!egress_policy)
 		return false;
 
-	if (egress_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_policy->gateway_ip, egress_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_policy->gateway_ip, egress_policy->flags))
 		return false;
 
 	return true;
@@ -310,15 +327,13 @@ egress_gw_request_needs_redirect_v6(struct ipv6_ct_tuple *tuple __maybe_unused,
 	if (!egress_gw_policy)
 		return CTX_ACT_OK;
 
-	switch (egress_gw_policy->gateway_ip) {
-	case EGRESS_GATEWAY_NO_GATEWAY:
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		/* If no gateway is found, drop the packet. */
 		return DROP_NO_EGRESS_GATEWAY;
-	case EGRESS_GATEWAY_EXCLUDED_CIDR:
+	if (egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return CTX_ACT_OK;
-	}
 
-	*gateway_ip = egress_gw_policy->gateway_ip;
+	*gateway_ip = egress_gw_policy->gateway_ip.ip4.be32;
 	return CTX_ACT_REDIRECT;
 }
 
@@ -337,8 +352,8 @@ bool egress_gw_snat_needed_v6(union v6addr *saddr __maybe_unused,
 	if (!egress_gw_policy)
 		return false;
 
-	if (egress_gw_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_gw_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return false;
 
 	*snat_addr = egress_gw_policy->egress_ip;
@@ -360,8 +375,8 @@ bool egress_gw_reply_matches_policy_v6(struct ipv6hdr *ip6 __maybe_unused)
 	if (!egress_policy)
 		return false;
 
-	if (egress_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_policy->gateway_ip, egress_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_policy->gateway_ip, egress_policy->flags))
 		return false;
 
 	return true;
