@@ -39,12 +39,20 @@ type EgressPolicyKey4 struct {
 	DestCIDR types.IPv4 `align:"daddr"`
 }
 
+// EgressPolicyFlags represents flags attached to an egress policy map entry.
+type EgressPolicyFlags uint32
+
+const (
+	// FlagIPv6Gateway is set when GatewayIP holds an IPv6 address.
+	FlagIPv6Gateway EgressPolicyFlags = 1 << iota
+)
+
 type EgressPolicyVal4V2 struct {
-	EgressIP      types.IPv4 `align:"egress_ip"`
-	GatewayIP     types.IPv4 `align:"gateway_ip"`
-	Reserved      [3]uint32  `align:"reserved"`
-	EgressIfindex uint32     `align:"egress_ifindex"`
-	Reserved2     uint32     `align:"reserved2"`
+	EgressIP types.IPv4 `align:"egress_ip"`
+	// Represents both IPv6 and IPv4 (in the first four bytes)
+	GatewayIP     types.IPv6        `align:"gateway_ip"`
+	EgressIfindex uint32            `align:"egress_ifindex"`
+	Flags         EgressPolicyFlags `align:"flags"`
 }
 
 // EgressPolicyKey6 is the key of an egress policy map.
@@ -58,11 +66,11 @@ type EgressPolicyKey6 struct {
 
 // EgressPolicyVal6 is the value of an egress policy map.
 type EgressPolicyVal6 struct {
-	EgressIP      types.IPv6 `align:"egress_ip"`
-	GatewayIP     types.IPv4 `align:"gateway_ip"`
-	Reserved      [3]uint32  `align:"reserved"`
-	EgressIfindex uint32     `align:"egress_ifindex"`
-	Reserved2     uint32     `align:"reserved2"`
+	EgressIP types.IPv6 `align:"egress_ip"`
+	// Represents both IPv6 and IPv4 (in the first four bytes)
+	GatewayIP     types.IPv6        `align:"gateway_ip"`
+	EgressIfindex uint32            `align:"egress_ifindex"`
+	Flags         EgressPolicyFlags `align:"flags"`
 }
 
 type PolicyKey interface {
@@ -281,13 +289,31 @@ func NewEgressPolicyKey4(sourceIP netip.Addr, destPrefix netip.Prefix) EgressPol
 	return key
 }
 
+func setGatewayAddr(dst *types.IPv6, flags *EgressPolicyFlags, gatewayIP netip.Addr) {
+	gatewayIP = gatewayIP.Unmap()
+	if !gatewayIP.IsValid() {
+		return
+	}
+	copy(dst[:], gatewayIP.AsSlice())
+	if gatewayIP.Is6() {
+		*flags |= FlagIPv6Gateway
+	}
+}
+
+func getGatewayAddr(src types.IPv6, flags EgressPolicyFlags) netip.Addr {
+	if flags&FlagIPv6Gateway == 0 {
+		return netip.AddrFrom4([4]byte(src[:4]))
+	}
+	return netip.AddrFrom16(src)
+}
+
 // NewEgressPolicyVal4V2 returns a new EgressPolicyVal4 object representing for the given egress IP
 // and gateway IPs
 func NewEgressPolicyVal4V2(egressIP, gatewayIP netip.Addr, egressIfindex uint32) EgressPolicyVal4V2 {
 	val := EgressPolicyVal4V2{}
 
 	val.EgressIP.FromAddr(egressIP)
-	val.GatewayIP.FromAddr(gatewayIP)
+	setGatewayAddr(&val.GatewayIP, &val.Flags, gatewayIP)
 	val.EgressIfindex = egressIfindex
 
 	return val
@@ -336,7 +362,7 @@ func (v *EgressPolicyVal4V2) GetEgressAddr() netip.Addr {
 
 // GetGatewayAddr returns the egress policy value's gateway IP.
 func (v *EgressPolicyVal4V2) GetGatewayAddr() netip.Addr {
-	return v.GatewayIP.Addr()
+	return getGatewayAddr(v.GatewayIP, v.Flags)
 }
 
 // String returns the string representation of an egress policy value.
@@ -407,7 +433,7 @@ func NewEgressPolicyVal6(egressIP, gatewayIP netip.Addr, egressIfindex uint32) E
 	val := EgressPolicyVal6{}
 
 	val.EgressIP.FromAddr(egressIP)
-	val.GatewayIP.FromAddr(gatewayIP)
+	setGatewayAddr(&val.GatewayIP, &val.Flags, gatewayIP)
 	val.EgressIfindex = egressIfindex
 
 	return val
@@ -456,7 +482,7 @@ func (v *EgressPolicyVal6) GetEgressAddr() netip.Addr {
 
 // GetGatewayAddr returns the egress policy value's gateway IP.
 func (v *EgressPolicyVal6) GetGatewayAddr() netip.Addr {
-	return v.GatewayIP.Addr()
+	return getGatewayAddr(v.GatewayIP, v.Flags)
 }
 
 // String returns the string representation of an egress policy value.
