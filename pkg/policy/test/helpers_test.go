@@ -6,7 +6,9 @@ package test
 import (
 	"context"
 	"fmt"
+	"iter"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"sync"
 	"testing"
@@ -78,6 +80,7 @@ type testFixture struct {
 	importer   policycell.PolicyImporter
 	ipcache    *ipcache.IPCache
 	templateEP *endpoint.Endpoint
+	proxy      *testProxy
 
 	// computeGate and buildGate hold policy computations and endpoint builds.
 	computeGate *computeGate
@@ -94,6 +97,7 @@ func newTestFixture(t testing.TB, log *slog.Logger, certMgr certificatemanager.C
 	}
 
 	f := &testFixture{
+		proxy:       newTestProxy(t, log),
 		computeGate: &computeGate{},
 		buildGate:   &buildGate{EndpointBuildQueue: endpoint.NewEndpointBuildQueue()},
 	}
@@ -149,7 +153,7 @@ func newTestFixture(t testing.TB, log *slog.Logger, certMgr certificatemanager.C
 						LxcMap:              &fakeLXCMap{},
 					},
 					&fakeDNSAPI{},
-					newTestProxy(t, log),
+					f.proxy,
 					&apiv1.EndpointChangeRequest{
 						ContainerID:            "foo",
 						ContainerInterfaceName: "bar",
@@ -233,7 +237,11 @@ var staticProxyPorts = []struct {
 // ProxyPorts allocator, the way the agent does once a proxy has registered
 // the port it bound.
 func newTestProxy(t testing.TB, log *slog.Logger) *testProxy {
-	ports := proxyports.NewProxyPorts(log, proxyports.ProxyPortsConfig{}, fakeiptables.NewManager())
+	rules := &testProxyRules{Manager: fakeiptables.NewManager()}
+	ports := proxyports.NewProxyPorts(log, proxyports.ProxyPortsConfig{
+		ProxyPortrangeMin: 10000,
+		ProxyPortrangeMax: 20000,
+	}, rules)
 	// ackProxyPort fires this trigger. Nothing consumes it, so the ports file
 	// is never written.
 	ports.Trigger = job.NewTrigger()
@@ -242,14 +250,26 @@ func newTestProxy(t testing.TB, log *slog.Logger) *testProxy {
 		require.NoError(t, ports.SetProxyPort(pp.name, pp.proxyType, pp.port, pp.ingress))
 	}
 
-	return &testProxy{ports: ports}
+	return &testProxy{ports: ports, rules: rules}
 }
+
+type testProxyRules struct {
+	*fakeiptables.Manager
+	restored map[string]uint16
+}
+
+func (r *testProxyRules) RestoredProxyPorts() iter.Seq2[string, uint16] {
+	return maps.All(r.restored)
+}
+
+func (r *testProxyRules) RestoredProxyPort(name string) uint16 { return r.restored[name] }
 
 // testProxy implements endpoint.EndpointProxy far enough to realize redirects.
 type testProxy struct {
 	endpoint.FakeEndpointProxy
 
 	ports *proxyports.ProxyPorts
+	rules *testProxyRules
 }
 
 // CreateOrUpdateRedirect fails for a parser with no port configured, the way
@@ -269,7 +289,7 @@ func (p *testProxy) CreateOrUpdateRedirect(l4 policy.ProxyPolicy, id string, epI
 	}
 	// FindByTypeWithReference took a reference. The real proxy releases it from
 	// the revert func, so do the same or the refcount grows every regeneration.
-	proxyPort, _, err := p.ports.GetProxyPort(name)
+	proxyPort, err := p.ports.GetRedirectPort(name)
 	if err != nil {
 		p.ports.ReleaseProxyPort(name)
 		return 0, err, nil

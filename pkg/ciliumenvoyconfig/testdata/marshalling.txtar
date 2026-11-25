@@ -119,47 +119,17 @@ spec:
     "foo": "bar"
   },
   "SelectsLocalNode": true,
-  "Listeners": [
-    {
-      "k": "test/envoy-lb-listener/envoy-lb-listener",
-      "v": 1000
-    }
-  ],
   "Resources": {
     "Listeners": {
       "test/envoy-lb-listener/envoy-lb-listener": {
         "name": "test/envoy-lb-listener/envoy-lb-listener",
-        "address": {
-          "Address": {
-            "SocketAddress": {
-              "address": "127.0.0.1",
-              "PortSpecifier": {
-                "PortValue": 1000
-              }
-            }
-          }
-        },
-        "additional_addresses": [
-          {
-            "address": {
-              "Address": {
-                "SocketAddress": {
-                  "address": "::1",
-                  "PortSpecifier": {
-                    "PortValue": 1000
-                  }
-                }
-              }
-            }
-          }
-        ],
         "listener_filters": [
           {
             "name": "cilium.bpf_metadata",
             "ConfigType": {
               "TypedConfig": {
                 "type_url": "type.googleapis.com/cilium.BpfMetadata",
-                "value": "Cgsvc3lzL2ZzL2JwZhgBIAFA6AdiEWNpbGl1bV9pcGNhY2hlX3Yy"
+                "value": "Cgsvc3lzL2ZzL2JwZhgBIAFiEWNpbGl1bV9pcGNhY2hlX3Yy"
               }
             }
           }

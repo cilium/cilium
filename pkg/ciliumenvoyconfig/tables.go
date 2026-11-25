@@ -36,16 +36,12 @@ type CEC struct {
 	Labels           map[string]string
 	Selector         labels.Selector `json:"-" yaml:"-"`
 	SelectsLocalNode bool
-	Listeners        part.Map[string, uint16]
 
 	ServicePorts map[loadbalancer.ServiceName]sets.Set[string] `json:"-" yaml:"-"`
 
-	// Resources is the parsed xds.Resources with the endpoints filled in.
+	// Resources holds the parsed xDS resources. The controller assigns dynamic
+	// listener ports on copies stored in the EnvoyResources table.
 	Resources xds.Resources
-
-	// AllocatedListeners identifies listeners whose primary ports are managed by
-	// the port allocator. The reconciler confirms ownership after an xDS update.
-	AllocatedListeners set.Set[string] `json:"-" yaml:"-"`
 }
 
 func (cec *CEC) Clone() *CEC {
@@ -73,9 +69,14 @@ func (cec *CEC) TableRow() []string {
 	for _, svcl := range cec.Spec.BackendServices {
 		beServices = append(beServices, svcl.Namespace+"/"+svcl.Name)
 	}
-	for name, port := range cec.Listeners.All() {
-		listeners = append(listeners, fmt.Sprintf("%s:%d", name, port))
+	for name, listener := range cec.Resources.Listeners {
+		if socket := listener.GetAddress().GetSocketAddress(); socket != nil {
+			listeners = append(listeners, fmt.Sprintf("%s:%d", name, socket.GetPortValue()))
+		} else if listener.GetAddress() == nil && listener.GetInternalListener() == nil {
+			listeners = append(listeners, name)
+		}
 	}
+	slices.Sort(listeners)
 	for k, v := range cec.Labels {
 		labels = append(labels, k+"="+v)
 	}
@@ -184,7 +185,7 @@ type EnvoyResource struct {
 	// Resources to reconcile with Envoy
 	Resources xds.Resources
 
-	// AllocatedListeners is copied from the parsed CEC and remains immutable.
+	// AllocatedListeners are the listeners with a port reserved by the controller.
 	AllocatedListeners set.Set[string] `json:"-" yaml:"-"`
 
 	// ReconciledResources are the last resources submitted to xDS. This

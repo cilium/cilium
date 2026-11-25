@@ -40,6 +40,7 @@ import (
 	daemonk8s "github.com/cilium/cilium/daemon/k8s"
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/completion"
+	"github.com/cilium/cilium/pkg/container/set"
 	iptables "github.com/cilium/cilium/pkg/datapath/iptables/fake"
 	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/endpoint/regeneration"
@@ -82,6 +83,7 @@ func TestScript(t *testing.T) {
 		}
 		var lns *node.LocalNodeStore
 		var ports *proxyports.ProxyPorts
+		var allocator *staticPortAllocator
 		var datapath *recordedProxyRules
 		var redirectHistory *recordedServiceRedirect
 		type listenerUpdate struct {
@@ -236,7 +238,8 @@ func TestScript(t *testing.T) {
 							return NewMockPortAllocator()
 						}
 						if !restoreRedirects {
-							return staticPortAllocator{log}
+							allocator = &staticPortAllocator{log: log}
+							return allocator
 						}
 						datapath = &recordedProxyRules{
 							Manager:        iptables.NewManager(),
@@ -455,6 +458,20 @@ func TestScript(t *testing.T) {
 				},
 			)
 		}
+		cmds["envoy/ports"] = script.Command(
+			script.CmdUsage{Summary: "Check which listener ports are reserved", Args: "listener..."},
+			func(_ *script.State, args ...string) (script.WaitFunc, error) {
+				if allocator == nil {
+					return nil, errors.New("envoy/ports requires the static test allocator")
+				}
+				allocator.mu.Lock()
+				defer allocator.mu.Unlock()
+				if got := set.NewSet(args...); !allocator.allocated.Equal(got) {
+					return nil, fmt.Errorf("reserved listeners %v, want %v", slices.Sorted(allocator.allocated.Members()), args)
+				}
+				return nil, nil
+			},
+		)
 		cmds["set-node-labels"] = script.Command(
 			script.CmdUsage{Summary: "Set local node labels", Args: "key=value..."},
 			func(s *script.State, args ...string) (script.WaitFunc, error) {
@@ -792,47 +809,66 @@ func (r *recordedProxyRules) installedPort(name string) uint16 {
 }
 
 type staticPortAllocator struct {
-	log *slog.Logger
+	log       *slog.Logger
+	mu        lock.Mutex
+	allocated set.Set[string]
 }
 
+func (*staticPortAllocator) RestoreCRDProxyPort(string, uint16) {}
+
 // RestoreComplete implements PortAllocator
-func (s staticPortAllocator) RestoreComplete() <-chan struct{} {
+func (s *staticPortAllocator) RestoreComplete() <-chan struct{} {
 	ch := make(chan struct{})
 	close(ch)
 	return ch
 }
 
-func (s staticPortAllocator) RestoreCRDProxyPort(string, uint16) {}
+func (s *staticPortAllocator) GetRedirectPort(name string) (uint16, error) {
+	port, acked := s.AllocatedCRDProxyPort(name)
+	if !acked {
+		return 0, proxyports.ErrProxyNotConfigured
+	}
+	return port, nil
+}
 
-func (s staticPortAllocator) GetRedirectPort(string) (uint16, error) { return 1000, nil }
-
-func (s staticPortAllocator) GetProxyPort(name string) (uint16, bool, error) {
-	return 1000, false, nil
+func (s *staticPortAllocator) AllocatedCRDProxyPort(name string) (uint16, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.allocated.Has(name) {
+		return 1000, true
+	}
+	return 0, false
 }
 
 // AckCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) AckCRDProxyPort(ctx context.Context, name string, expectedPort uint16) error {
+func (s *staticPortAllocator) AckCRDProxyPort(ctx context.Context, name string, expectedPort uint16) error {
 	s.log.Info("AckCRDProxyPort", logfields.Listener, name)
 	return nil
 }
 
 // AllocateCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) AllocateCRDProxyPort(name string) (uint16, error) {
+func (s *staticPortAllocator) AllocateCRDProxyPort(name string) (uint16, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.allocated.Insert(name)
 	return 1000, nil
 }
 
 // ReallocateCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) ReallocateCRDProxyPort(name string, expectedPort uint16) (uint16, error) {
+func (s *staticPortAllocator) ReallocateCRDProxyPort(name string, expectedPort uint16) (uint16, error) {
 	return 1001, nil
 }
 
 // ReleaseCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) ReleaseCRDProxyPort(name string) error {
+func (s *staticPortAllocator) ReleaseCRDProxyPort(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.allocated.Remove(name)
 	s.log.Info("ReleaseCRDProxyPort", logfields.Listener, name)
 	return nil
 }
 
-var _ PortAllocator = staticPortAllocator{}
+var _ PortAllocator = (*staticPortAllocator)(nil)
 
 type mockFeatureMetrics struct{}
 

@@ -57,27 +57,29 @@ func NewMockPortAllocator() *MockPortAllocator {
 	}
 }
 
+func (*MockPortAllocator) RestoreCRDProxyPort(string, uint16) {}
+
 func (m *MockPortAllocator) RestoreComplete() <-chan struct{} {
 	ch := make(chan struct{})
 	close(ch)
 	return ch
 }
 
-func (m *MockPortAllocator) RestoreCRDProxyPort(string, uint16) {}
-
 func (m *MockPortAllocator) GetRedirectPort(name string) (uint16, error) {
-	port, _, err := m.GetProxyPort(name)
-	return port, err
+	port, acked := m.AllocatedCRDProxyPort(name)
+	if !acked {
+		return 0, proxyports.ErrProxyNotConfigured
+	}
+	return port, nil
 }
 
-func (m *MockPortAllocator) GetProxyPort(name string) (uint16, bool, error) {
+func (m *MockPortAllocator) AllocatedCRDProxyPort(name string) (uint16, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	mp := m.ports[name]
-	if mp == nil || mp.port == 0 || !mp.acked {
-		return 0, false, proxyports.ErrProxyNotConfigured
+	if mp := m.ports[name]; mp != nil {
+		return mp.port, mp.acked
 	}
-	return mp.port, false, nil
+	return 0, false
 }
 
 func (m *MockPortAllocator) AllocateCRDProxyPort(name string) (uint16, error) {
@@ -332,9 +334,8 @@ spec:
 
 func TestCiliumEnvoyConfig(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
-		xdsMode:       envoyconfig.EnvoyXDSModeSplit,
+		logger:  hivetest.Logger(t),
+		xdsMode: envoyconfig.EnvoyXDSModeSplit,
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfig))
@@ -347,9 +348,9 @@ func TestCiliumEnvoyConfig(t *testing.T) {
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 	assert.Equal(t, "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.Secret", cec.Spec.Resources[1].TypeUrl)
 
-	resources, allocatedListeners, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	require.NoError(t, err)
-	require.True(t, allocatedListeners.Empty(), "explicit listener ports need no allocation")
+
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["namespace/name/envoy-prometheus-metrics-listener"]
 	assert.Equal(t, "namespace/name/envoy-prometheus-metrics-listener", listener.Name)
@@ -440,9 +441,8 @@ spec:
 
 func TestCiliumEnvoyConfigValidation(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
-		xdsMode:       envoyconfig.EnvoyXDSModeSplit,
+		logger:  hivetest.Logger(t),
+		xdsMode: envoyconfig.EnvoyXDSModeSplit,
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigInvalid))
@@ -454,7 +454,7 @@ func TestCiliumEnvoyConfigValidation(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 1)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, false)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, false)
 	require.NoError(t, err)
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["namespace/name/envoy-prometheus-metrics-listener"]
@@ -488,7 +488,7 @@ func TestCiliumEnvoyConfigValidation(t *testing.T) {
 	//
 	// Same with validation fails
 	//
-	resources, _, err = parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	resources, err = parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	assert.Error(t, err)
 }
 
@@ -526,8 +526,7 @@ spec:
 
 func TestCiliumEnvoyConfigNoAddress(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigNoAddress))
@@ -539,16 +538,13 @@ func TestCiliumEnvoyConfigNoAddress(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 1)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, allocatedListeners, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	require.NoError(t, err)
-	require.Equal(t, 1, allocatedListeners.Len())
-	require.True(t, allocatedListeners.Has("namespace/name/envoy-prometheus-metrics-listener"))
+
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["namespace/name/envoy-prometheus-metrics-listener"]
 	assert.Equal(t, "namespace/name/envoy-prometheus-metrics-listener", listener.Name)
-	assert.NotNil(t, listener.Address)
-	assert.NotNil(t, listener.Address.GetSocketAddress())
-	assert.NotEqual(t, 0, listener.Address.GetSocketAddress().GetPortValue())
+	assert.Nil(t, listener.GetAddress(), "dynamic addresses are assigned after node selection")
 	assert.Len(t, listener.FilterChains, 1)
 	chain := listener.FilterChains[0]
 	assert.Len(t, chain.Filters, 2)
@@ -653,7 +649,6 @@ spec:
 func TestCiliumEnvoyConfigMulti(t *testing.T) {
 	parser := CECResourceParser{
 		logger:                      hivetest.Logger(t),
-		portAllocator:               NewMockPortAllocator(),
 		defaultMaxConcurrentRetries: 128,
 		defaultMaxConnections:       2048,
 		defaultMaxRequests:          4096,
@@ -668,7 +663,7 @@ func TestCiliumEnvoyConfigMulti(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 5)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	require.NoError(t, err)
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["namespace/name/multi-resource-listener"]
@@ -854,8 +849,7 @@ spec:
 
 func TestCiliumEnvoyConfigInternalListener(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigInternalListener))
@@ -867,7 +861,7 @@ func TestCiliumEnvoyConfigInternalListener(t *testing.T) {
 	assert.Equal(t, "type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment", cec.Spec.Resources[0].TypeUrl)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[1].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	require.NoError(t, err)
 
 	//
@@ -911,8 +905,7 @@ spec:
 
 func TestCiliumEnvoyConfigMissingInternalListener(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigMissingInternalListener))
@@ -923,7 +916,7 @@ func TestCiliumEnvoyConfigMissingInternalListener(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 1)
 	assert.Equal(t, "type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment", cec.Spec.Resources[0].TypeUrl)
 
-	_, _, err = parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	_, err = parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	assert.ErrorContains(t, err, "missing internal listener: internal-listener")
 }
 
@@ -966,7 +959,6 @@ func TestCiliumEnvoyConfigReusePortWithInternalListener(t *testing.T) {
 
 		parser := CECResourceParser{
 			logger:          hivetest.Logger(t),
-			portAllocator:   NewMockPortAllocator(),
 			enableBPFTProxy: enableBPFTProxy,
 		}
 
@@ -977,7 +969,7 @@ func TestCiliumEnvoyConfigReusePortWithInternalListener(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, cec.Spec.Resources, 2)
 
-		resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+		resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 		require.NoError(t, err)
 		require.Len(t, resources.Listeners, 2)
 
@@ -1021,8 +1013,7 @@ func TestCiliumEnvoyConfigReusePortWithInternalListener(t *testing.T) {
 
 func TestCiliumEnvoyConfigTCPProxy(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigTCPProxy))
@@ -1035,13 +1026,11 @@ func TestCiliumEnvoyConfigTCPProxy(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 2)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, true, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, true, true)
 	require.NoError(t, err)
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["namespace/name/tcp_proxy_test-2"]
-	assert.NotNil(t, listener.Address)
-	assert.NotNil(t, listener.Address.GetSocketAddress())
-	assert.NotEqual(t, 0, listener.Address.GetSocketAddress().GetPortValue())
+	assert.Nil(t, listener.GetAddress(), "dynamic addresses are assigned after node selection")
 	//
 	// Check injected listener filter config
 	//
@@ -1166,8 +1155,7 @@ spec:
 
 func TestCiliumEnvoyConfigTCPProxyTermination(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigTCPProxyTermination))
@@ -1180,13 +1168,11 @@ func TestCiliumEnvoyConfigTCPProxyTermination(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 2)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, true, true, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, true, true, false, true)
 	require.NoError(t, err)
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["namespace/name/envoy-ingress-listener"]
-	assert.NotNil(t, listener.Address)
-	assert.NotNil(t, listener.Address.GetSocketAddress())
-	assert.NotEqual(t, 0, listener.Address.GetSocketAddress().GetPortValue())
+	assert.Nil(t, listener.GetAddress(), "dynamic addresses are assigned after node selection")
 	//
 	// Check injected listener filter config
 	//
@@ -1318,8 +1304,7 @@ spec:
 
 func TestCiliumEnvoyConfigtHTTPHealthCheckFilter(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigWithHealthFilter))
@@ -1328,7 +1313,7 @@ func TestCiliumEnvoyConfigtHTTPHealthCheckFilter(t *testing.T) {
 	err = json.Unmarshal(jsonBytes, cec)
 	require.NoError(t, err)
 
-	resources, _, err := parser.ParseResources(cec.Namespace, cec.Name, cec.Spec.Resources, false, false, false, false)
+	resources, err := parser.ParseResources(cec.Namespace, cec.Name, cec.Spec.Resources, false, false, false, false)
 	require.NoError(t, err)
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["test-namespace/test-name/listener"]
@@ -1449,9 +1434,8 @@ spec:
 
 func TestCiliumEnvoyConfigCombinedValidationContext(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
-		xdsMode:       envoyconfig.EnvoyXDSModeSplit,
+		logger:  hivetest.Logger(t),
+		xdsMode: envoyconfig.EnvoyXDSModeSplit,
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigCombinedValidationContext))
@@ -1462,7 +1446,7 @@ func TestCiliumEnvoyConfigCombinedValidationContext(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 1)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	require.NoError(t, err)
 
 	require.Len(t, resources.Listeners, 1)
@@ -1537,9 +1521,8 @@ spec:
 
 func TestCiliumEnvoyConfigTlsSessionTicketKeys(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
-		xdsMode:       envoyconfig.EnvoyXDSModeSplit,
+		logger:  hivetest.Logger(t),
+		xdsMode: envoyconfig.EnvoyXDSModeSplit,
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigTlsSessionTicketKeys))
@@ -1550,7 +1533,7 @@ func TestCiliumEnvoyConfigTlsSessionTicketKeys(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 1)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, false, false, false, true)
 	require.NoError(t, err)
 
 	require.Len(t, resources.Listeners, 1)
@@ -1614,8 +1597,7 @@ spec:
 
 func TestCiliumEnvoyConfigInjectCiliumFilters(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON([]byte(ciliumEnvoyConfigInjectCiliumFilters))
@@ -1626,7 +1608,7 @@ func TestCiliumEnvoyConfigInjectCiliumFilters(t *testing.T) {
 	assert.Len(t, cec.Spec.Resources, 1)
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 
-	resources, _, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, true, false, false, true)
+	resources, err := parser.ParseResources("namespace", "name", cec.Spec.Resources, true, false, false, true)
 	require.NoError(t, err)
 
 	require.Len(t, resources.Listeners, 1)
@@ -1692,8 +1674,7 @@ spec:
 
 func TestParseEnvoySpec(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON(envoySpec)
@@ -1705,7 +1686,7 @@ func TestParseEnvoySpec(t *testing.T) {
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 	assert.True(t, UseOriginalSourceAddress(&cec.ObjectMeta))
 
-	resources, _, err := parser.ParseResources("", "name", cec.Spec.Resources, len(cec.Spec.Services) > 0, InjectCiliumEnvoyFilters(&cec.ObjectMeta, &cec.Spec), UseOriginalSourceAddress(&cec.ObjectMeta), true)
+	resources, err := parser.ParseResources("", "name", cec.Spec.Resources, len(cec.Spec.Services) > 0, InjectCiliumEnvoyFilters(&cec.ObjectMeta, &cec.Spec), UseOriginalSourceAddress(&cec.ObjectMeta), true)
 	assert.NoError(t, err)
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["/name/envoy-prometheus-metrics-listener"]
@@ -1765,8 +1746,7 @@ spec:
 
 func TestParseEnvoySpecWithService(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	jsonBytes, err := yaml.YAMLToJSON(envoySpecWithService)
@@ -1785,12 +1765,12 @@ func TestParseEnvoySpecWithService(t *testing.T) {
 	assert.Equal(t, "type.googleapis.com/envoy.config.listener.v3.Listener", cec.Spec.Resources[0].TypeUrl)
 	assert.True(t, UseOriginalSourceAddress(&cec.ObjectMeta))
 
-	resources, _, err := parser.ParseResources("", "name", cec.Spec.Resources, len(cec.Spec.Services) > 0, InjectCiliumEnvoyFilters(&cec.ObjectMeta, &cec.Spec), UseOriginalSourceAddress(&cec.ObjectMeta), true)
+	resources, err := parser.ParseResources("", "name", cec.Spec.Resources, len(cec.Spec.Services) > 0, InjectCiliumEnvoyFilters(&cec.ObjectMeta, &cec.Spec), UseOriginalSourceAddress(&cec.ObjectMeta), true)
 	assert.NoError(t, err)
 	assert.Len(t, resources.Listeners, 1)
 	listener := resources.Listeners["/name/l7-lb"]
 	require.NotNil(t, listener)
-	assert.Equal(t, uint32(1025), listener.Address.GetSocketAddress().GetPortValue())
+	assert.Nil(t, listener.GetAddress(), "dynamic addresses are assigned after node selection")
 	assert.Len(t, listener.FilterChains, 1)
 	assert.Equal(t, "/name/l7-lb", listener.Name)
 	chain := listener.FilterChains[0]
@@ -2064,8 +2044,7 @@ func Test_isL7LB(t *testing.T) {
 
 func TestParseResourcesNormalizesExistingEDSConfigSourceInADSMode(t *testing.T) {
 	parser := CECResourceParser{
-		logger:        hivetest.Logger(t),
-		portAllocator: NewMockPortAllocator(),
+		logger: hivetest.Logger(t),
 	}
 
 	parse := func(t *testing.T, mode envoyconfig.XDSMode) *envoy_config_core.ConfigSource {
@@ -2084,7 +2063,7 @@ func TestParseResourcesNormalizesExistingEDSConfigSourceInADSMode(t *testing.T) 
 			},
 		}
 
-		resources, _, err := parser.ParseResources(
+		resources, err := parser.ParseResources(
 			"namespace",
 			"name",
 			[]cilium_v2.XDSResource{{Any: toAny(cluster)}},
@@ -2111,7 +2090,6 @@ func TestParseResourcesNormalizesExistingEDSConfigSourceInADSMode(t *testing.T) 
 func TestGetBPFMetadataListenerFilterADSMode(t *testing.T) {
 	parser := CECResourceParser{
 		logger:           hivetest.Logger(t),
-		portAllocator:    NewMockPortAllocator(),
 		httpLingerConfig: -1,
 	}
 

@@ -59,7 +59,7 @@ test/echo2  ProxyRedirects=1000
 
 -- cec.table --
 Name                  Selected  Services    Listeners
-/envoy-lb-listener-2  true      test/echo2  /envoy-lb-listener-2/envoy-lb-listener-2:1000
+/envoy-lb-listener-2  true      test/echo2  /envoy-lb-listener-2/envoy-lb-listener-2
 
 -- envoy-resources.table --
 Name                       Listeners                                  Endpoints                                          References             Status   Error

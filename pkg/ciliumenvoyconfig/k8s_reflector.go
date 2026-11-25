@@ -11,7 +11,6 @@ import (
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
 	"github.com/cilium/statedb"
-	"github.com/cilium/statedb/part"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8sTypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
@@ -93,6 +92,7 @@ func registerCECK8sReflector(
 	dcfg *option.DaemonConfig,
 	ecfg loadbalancer.Config,
 	p *CECResourceParser,
+	portAllocator PortAllocator,
 	crdSync promise.Promise[synced.CRDSync],
 	apiGroups *synced.APIGroups,
 	log *slog.Logger,
@@ -150,7 +150,7 @@ func registerCECK8sReflector(
 			selectsLocalNode = selector.Matches(labels.Set(localNodeLabels))
 		}
 
-		resources, allocatedListeners, err := p.ParseResources(
+		resources, err := p.ParseResources(
 			objMeta.GetNamespace(),
 			objMeta.GetName(),
 			spec.Resources,
@@ -165,17 +165,6 @@ func registerCECK8sReflector(
 				logfields.Name, objMeta.GetName(),
 				logfields.Error, err)
 			return nil, false
-		}
-
-		var listeners part.Map[string, uint16]
-		for _, l := range resources.Listeners {
-			var proxyPort uint16
-			if addr := l.GetAddress(); addr != nil {
-				if sa := addr.GetSocketAddress(); sa != nil {
-					proxyPort = uint16(sa.GetPortValue())
-					listeners = listeners.Set(l.Name, proxyPort)
-				}
-			}
 		}
 
 		servicePorts := map[loadbalancer.ServiceName]sets.Set[string]{}
@@ -205,20 +194,18 @@ func registerCECK8sReflector(
 				Name:      objMeta.GetName(),
 				Namespace: objMeta.GetNamespace(),
 			},
-			Labels:             objMeta.Labels,
-			Selector:           selector,
-			SelectsLocalNode:   selectsLocalNode,
-			ServicePorts:       servicePorts,
-			Spec:               spec,
-			Resources:          resources,
-			AllocatedListeners: allocatedListeners,
-			Listeners:          listeners,
+			Labels:           objMeta.Labels,
+			Selector:         selector,
+			SelectsLocalNode: selectsLocalNode,
+			ServicePorts:     servicePorts,
+			Spec:             spec,
+			Resources:        resources,
 		}
 		return cec, true
 	}
 
 	// Waits for port allocator state to be restored before processing CEC resources.
-	portAllocatorRestoreWait := p.portAllocator.RestoreComplete()
+	portAllocatorRestoreWait := portAllocator.RestoreComplete()
 
 	// CiliumEnvoyConfig reflection
 	err := k8s.RegisterReflector(

@@ -14,6 +14,7 @@ db/cmp envoy-resources envoy-resources-a.table
 
 # Envoy should be updated
 * envoy/cmp envoy_a.expected
+envoy/ports test/envoy-a/envoy-lb-listener
 
 # Update the node labels to flip the selected CECs
 set-node-labels foo=b
@@ -24,6 +25,7 @@ db/cmp envoy-resources envoy-resources-b.table
 
 # Envoy should be updated
 * envoy/cmp envoy_b.expected
+envoy/ports test/envoy-b/envoy-lb-listener
 
 # ---------------------------------------------
 

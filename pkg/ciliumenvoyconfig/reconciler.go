@@ -16,7 +16,6 @@ import (
 	"github.com/cilium/hive/job"
 	cilium "github.com/cilium/proxy/go/cilium/api"
 	"github.com/cilium/statedb"
-	"github.com/cilium/statedb/part"
 	"github.com/cilium/statedb/reconciler"
 	envoy_config_listener "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	"google.golang.org/protobuf/proto"
@@ -390,16 +389,16 @@ func (ops *envoyOps) Update(ctx context.Context, _ statedb.ReadTxn, _ statedb.Re
 		if listener == nil {
 			continue
 		}
-		// The parsed address may predate a bind retry, including a failed retry.
-		port, err := ops.portAllocator.AllocateCRDProxyPort(name)
-		if err != nil || port == 0 {
-			return fmt.Errorf("listener port allocation for %q failed: %w", name, err)
+		// The controller owns port reservation. A bind retry may have changed
+		// the port since the controller prepared this listener.
+		port, acknowledged := ops.portAllocator.AllocatedCRDProxyPort(name)
+		if port == 0 {
+			return fmt.Errorf("proxy port for listener %q was released", name)
 		}
 		previous := prevResources.Listeners[name].GetAddress().GetSocketAddress()
 		// Reconciliation history can survive a concurrent withdrawal. Readiness
 		// belongs to the current allocation, even when its numeric port is unchanged.
-		readyPort, _, readyErr := ops.portAllocator.GetProxyPort(name)
-		if readyErr != nil || readyPort != port || !res.ReconciledAllocatedListeners.Has(name) || previous == nil || previous.GetPortValue() != uint32(port) {
+		if !acknowledged || !res.ReconciledAllocatedListeners.Has(name) || previous == nil || previous.GetPortValue() != uint32(port) {
 			if allocationsToAck == nil {
 				allocationsToAck = make(map[string]uint16)
 			}
@@ -451,16 +450,80 @@ func (ops *envoyOps) Update(ctx context.Context, _ statedb.ReadTxn, _ statedb.Re
 			}
 			return err
 		}
+		// Serialize port release with the controller so an older ACK cannot
+		// withdraw a listener whose allocation a newer update still needs.
+		var wtxn writer.WriteTxn
+		var current *EnvoyResource
 		for name := range res.ReconciledAllocatedListeners.Members() {
-			if !res.AllocatedListeners.Has(name) {
-				if err := ops.portAllocator.ReleaseCRDProxyPort(name); err != nil {
-					ops.log.Warn("Failed to release proxy port",
-						logfields.Listener, name,
-						logfields.Error, err)
-				} else {
-					portsChanged = true
+			if res.AllocatedListeners.Has(name) {
+				continue
+			}
+			if wtxn.WriteTxn == nil {
+				wtxn = ops.writer.WriteTxn(ops.resourceTable)
+				current, _, _ = ops.resourceTable.Get(wtxn, EnvoyResourceByName(res.Name))
+			}
+			if current != nil && current.AllocatedListeners.Has(name) {
+				continue
+			}
+			if err := ops.portAllocator.ReleaseCRDProxyPort(name); err != nil {
+				ops.log.Warn("Failed to release proxy port", logfields.Listener, name, logfields.Error, err)
+			} else {
+				portsChanged = true
+			}
+		}
+
+		if res.Redirects.Len() > 0 || res.ReconciledRedirects.Len() > 0 {
+			services := ops.writer.Services()
+			// Service refreshes preserve redirects, so use a read
+			// snapshot until a Service needs a change.
+			var snapshot statedb.ReadTxn
+			if wtxn.WriteTxn == nil {
+				snapshot = ops.writer.ReadTxn()
+			}
+
+			applyRedirects := func(name loadbalancer.ServiceName, redirects loadbalancer.ProxyRedirects) {
+				txn := snapshot
+				if wtxn.WriteTxn != nil {
+					txn = wtxn.WriteTxn
+				}
+				query := loadbalancer.ServiceByName(name)
+				svc, _, found := services.Get(txn, query)
+				if !found || svc.ProxyRedirects.Equal(redirects) {
+					return
+				}
+				if wtxn.WriteTxn == nil {
+					wtxn = ops.writer.WriteTxn()
+					// Re-read before modifying the Service. The reflector
+					// may have updated it since the read snapshot.
+					svc, _, found = services.Get(wtxn.WriteTxn, query)
+					if !found || svc.ProxyRedirects.Equal(redirects) {
+						return
+					}
+				}
+				svc = svc.Clone()
+				svc.ProxyRedirects = redirects
+				ops.writer.UpsertService(wtxn, svc)
+			}
+
+			applied := res.ReconciledRedirects
+			for name, targets := range res.Redirects.All() {
+				applyRedirects(name, targets.resolve(&resources))
+				if !applied.Has(name) {
+					applied = applied.Set(name)
 				}
 			}
+			for name := range res.ReconciledRedirects.All() {
+				if _, targeted := res.Redirects.Get(name); !targeted {
+					applyRedirects(name, nil)
+					applied = applied.Delete(name)
+				}
+			}
+			if wtxn.WriteTxn != nil {
+				wtxn.Commit()
+			}
+			res.ReconciledRedirects = applied
+		} else if wtxn.WriteTxn != nil {
+			wtxn.Abort()
 		}
 
 		if portsChanged || prevResources.ListenersAddedOrDeleted(&resources) {
@@ -469,36 +532,6 @@ func (ops *envoyOps) Update(ctx context.Context, _ statedb.ReadTxn, _ statedb.Re
 
 		res.ReconciledResources = &resources
 		res.ReconciledAllocatedListeners = res.AllocatedListeners
-
-		// With the envoy resources successfully pushed to Envoy, set the proxy redirections
-		// for the associated services.
-		if res.Redirects.Len() > 0 || res.ReconciledRedirects.Len() > 0 {
-			wtxn := ops.writer.WriteTxn()
-			var applied part.Set[loadbalancer.ServiceName]
-			for name, targets := range res.Redirects.All() {
-				redirects := targets.resolve(&resources)
-				svc, _, found := ops.writer.Services().Get(wtxn, loadbalancer.ServiceByName(name))
-				if found && !svc.ProxyRedirects.Equal(redirects) {
-					svc = svc.Clone()
-					svc.ProxyRedirects = redirects
-					ops.writer.UpsertService(wtxn, svc)
-				}
-				applied = applied.Set(name)
-			}
-			for name := range res.ReconciledRedirects.All() {
-				if applied.Has(name) {
-					continue
-				}
-				svc, _, found := ops.writer.Services().Get(wtxn, loadbalancer.ServiceByName(name))
-				if found {
-					svc = svc.Clone()
-					svc.ProxyRedirects = nil
-					ops.writer.UpsertService(wtxn, svc)
-				}
-			}
-			wtxn.Commit()
-			res.ReconciledRedirects = applied
-		}
 	}
 	return err
 }

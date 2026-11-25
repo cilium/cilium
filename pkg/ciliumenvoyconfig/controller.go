@@ -5,6 +5,7 @@ package ciliumenvoyconfig
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"log/slog"
@@ -20,11 +21,13 @@ import (
 	"github.com/cilium/statedb/reconciler"
 	envoy_config_core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_config_endpoint "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
+	envoy_config_listener "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	"google.golang.org/protobuf/proto"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 
 	"github.com/cilium/cilium/pkg/container/set"
+	"github.com/cilium/cilium/pkg/envoy/xds"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	"github.com/cilium/cilium/pkg/loadbalancer/writer"
@@ -39,6 +42,17 @@ import (
 // CEC processing to the initial endpoint generation.
 const maxSyncWaitTime = time.Minute
 
+type PortAllocator interface {
+	RestoreComplete() <-chan struct{}
+	RestoreCRDProxyPort(name string, expectedPort uint16)
+	GetRedirectPort(name string) (uint16, error)
+	AllocatedCRDProxyPort(name string) (port uint16, acknowledged bool)
+	AllocateCRDProxyPort(name string) (uint16, error)
+	ReallocateCRDProxyPort(name string, expectedPort uint16) (uint16, error)
+	AckCRDProxyPort(ctx context.Context, name string, expectedPort uint16) error
+	ReleaseCRDProxyPort(name string) error
+}
+
 type cecControllerParams struct {
 	cell.In
 
@@ -46,6 +60,7 @@ type cecControllerParams struct {
 	Logger         *slog.Logger
 	JobGroup       job.Group
 	ExpConfig      loadbalancer.Config
+	CECConfig      CECConfig
 	DaemonConfig   *option.DaemonConfig
 	Metrics        Metrics
 	CECs           statedb.Table[*CEC]
@@ -99,19 +114,21 @@ func registerCECController(params cecControllerParams) {
 // getServiceRedirect returns a serviceRedirect with the qualified listener name.
 // For allocator-managed listeners, per-resource reconciliation resolves the
 // name to the proxy port acknowledged by Envoy.
-func getServiceRedirect(cec *CEC, svcl *ciliumv2.ServiceListener) *serviceRedirect {
+func getServiceRedirect(name CECName, listeners map[string]*envoy_config_listener.Listener, svcl *ciliumv2.ServiceListener) *serviceRedirect {
 	var listener string
 	if svcl.Listener != "" {
 		// Listener names are qualified during parsing.
 		listener, _ = api.ResourceQualifiedName(
-			cec.Name.Namespace, cec.Name.Name, svcl.Listener, api.ForceNamespace)
+			name.Namespace, name.Name, svcl.Listener, api.ForceNamespace)
 	} else {
-		for name := range cec.Listeners.All() {
-			listener = name
-			break
+		// Preserve the lexicographic default for socket listeners.
+		for name, resource := range listeners {
+			if resource.GetAddress().GetSocketAddress() != nil && (listener == "" || name < listener) {
+				listener = name
+			}
 		}
 	}
-	if port, _ := cec.Listeners.Get(listener); port == 0 {
+	if port := listeners[listener].GetAddress().GetSocketAddress().GetPortValue(); uint16(port) == 0 {
 		return nil
 	}
 	return &serviceRedirect{Listener: listener, Ports: svcl.Ports}
@@ -174,7 +191,7 @@ func (c *cecController) processLoop(ctx context.Context, health cell.Health) err
 		//       Origin: "backendsync",
 		//       ClusterReferences: ClusterReferences + cec.Name
 		//     }
-		portsReleased := cecProcessor.process(wtxn, closedWatches, allWatches)
+		portsReleased, retry := cecProcessor.process(wtxn, closedWatches, allWatches)
 
 		// Compute the "backendsync" EnvoyResources.
 		//
@@ -204,11 +221,17 @@ func (c *cecController) processLoop(ctx context.Context, health cell.Health) err
 
 		c.Metrics.ControllerDuration.Observe(float64(time.Since(t0)) / float64(time.Second))
 
-		// Wait for any of the queries we made to invalidate before
-		// recomputing again. [allWatches] is cleared by Wait().
+		// The settle time starts after the first watch closes. A socket closure
+		// or the last redirect release can free a port without invalidating a
+		// StateDB watch, so retry failed allocations on a separate deadline.
+		waitCtx, cancel := ctx, func() {}
+		if retry && c.CECConfig.EnvoyConfigRetryInterval > 0 {
+			waitCtx, cancel = context.WithTimeout(ctx, c.CECConfig.EnvoyConfigRetryInterval)
+		}
 		var err error
-		closedWatches, err = allWatches.Wait(ctx, 100*time.Millisecond)
-		if err != nil {
+		closedWatches, err = allWatches.Wait(waitCtx, 100*time.Millisecond)
+		cancel()
+		if err != nil && (!errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil) {
 			return err
 		}
 	}
@@ -233,7 +256,7 @@ type cecProcessor struct {
 
 // process releases allocations discarded by CEC updates or removals. The caller must commit wtxn
 // and trigger policy updates afterwards if any CRD ports were released.
-func (c *cecProcessor) process(wtxn statedb.WriteTxn, closedWatches []<-chan struct{}, allWatches *statedb.WatchSet) (portsReleased bool) {
+func (c *cecProcessor) process(wtxn statedb.WriteTxn, closedWatches []<-chan struct{}, allWatches *statedb.WatchSet) (portsReleased, retry bool) {
 	cecs, watch := c.cecs.AllWatch(wtxn)
 	allWatches.Add(watch)
 	existing := sets.New[CECName]()
@@ -252,43 +275,31 @@ func (c *cecProcessor) process(wtxn statedb.WriteTxn, closedWatches []<-chan str
 				continue
 			}
 		}
-		// Unreconciled allocations have no owner once the desired listener is
-		// removed or becomes explicit. Confirmed allocations survive failed updates.
-		if old, _, found := c.envoyResources.Get(wtxn, EnvoyResourceByName(EnvoyResourceName{
-			Origin: EnvoyResourceOriginCEC, Namespace: cec.Name.Namespace, Name: cec.Name.Name,
-		})); found {
-			for name := range old.AllocatedListeners.Members() {
-				if cec.AllocatedListeners.Has(name) || old.ReconciledAllocatedListeners.Has(name) {
-					continue
-				}
-				if err := c.portAllocator.ReleaseCRDProxyPort(name); err != nil {
-					c.log.Warn("Failed to release proxy port",
-						logfields.Listener, name,
-						logfields.Error, err)
-				} else {
-					portsReleased = true
-				}
-			}
+		watchSet, released, err := c.processCEC(wtxn, cec)
+		portsReleased = portsReleased || released
+		if err != nil {
+			c.log.Warn("Failed to prepare CEC listener ports", logfields.CiliumEnvoyConfigName, cec.Name, logfields.Error, err)
+			// Retry failures on the next controller pass even if this CEC is unchanged.
+			delete(c.watchSets, cec.Name)
+			retry = true
+			continue
 		}
-		watchSet := c.processCEC(wtxn, cec.Name)
-		if watchSet != nil {
-			allWatches.Merge(watchSet)
-			c.watchSets[cec.Name] = watchSet
-		}
+		allWatches.Merge(watchSet)
+		c.watchSets[cec.Name] = watchSet
 	}
 
 	// Remove orphaned envoy resources.
 	for orphan := range c.orphans {
-		if orphan.Namespace == "" {
-			c.featureMetrics.DelCCEC()
-		} else {
-			c.featureMetrics.DelCEC()
-		}
-
 		old, found, _ := c.envoyResources.Delete(wtxn, &EnvoyResource{
 			Name: EnvoyResourceName{Origin: EnvoyResourceOriginCEC, Namespace: orphan.Namespace, Name: orphan.Name},
 		})
 		if found {
+			if orphan.Namespace == "" {
+				c.featureMetrics.DelCCEC()
+			} else {
+				c.featureMetrics.DelCEC()
+			}
+
 			var allocated set.Set[string]
 			allocated.Merge(old.AllocatedListeners, old.ReconciledAllocatedListeners)
 			for name := range allocated.Members() {
@@ -312,25 +323,85 @@ func (c *cecProcessor) process(wtxn statedb.WriteTxn, closedWatches []<-chan str
 	return
 }
 
-func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cecName CECName) *statedb.WatchSet {
-	cec, _, watch, found := c.cecs.GetWatch(wtxn, CECByName(cecName))
-	if !found {
-		return nil
+func (c *cecProcessor) allocateDynamicListenerPorts(cec *CEC) (resources xds.Resources, allocated set.Set[string], err error) {
+	resources = cec.Resources
+	var newAllocations set.Set[string]
+	defer func() {
+		if err != nil {
+			for name := range newAllocations.Members() {
+				err = errors.Join(err, c.portAllocator.ReleaseCRDProxyPort(name))
+			}
+		}
+	}()
+	for name, listener := range cec.Resources.Listeners {
+		if listener.GetAddress() != nil || listener.GetInternalListener() != nil {
+			continue
+		}
+		port, _ := c.portAllocator.AllocatedCRDProxyPort(name)
+		if port == 0 {
+			port, err = c.portAllocator.AllocateCRDProxyPort(name)
+			if err != nil {
+				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("allocating port for listener %q: %w", name, err)
+			}
+			if port == 0 {
+				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("no port allocated for listener %q", name)
+			}
+			newAllocations.Insert(name)
+		}
+		listener = proto.Clone(listener).(*envoy_config_listener.Listener)
+		if err := setListenerPort(listener, port); err != nil {
+			return xds.Resources{}, set.Set[string]{}, err
+		}
+		// Copy the shared listener map on the first write so the parsed CEC resources stay
+		// unchanged.
+		if allocated.Empty() {
+			resources.Listeners = maps.Clone(resources.Listeners)
+		}
+		resources.Listeners[name] = listener
+		allocated.Insert(name)
 	}
+	return resources, allocated, nil
+}
+
+func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cec *CEC) (*statedb.WatchSet, bool, error) {
+	resName := EnvoyResourceName{Origin: EnvoyResourceOriginCEC, Namespace: cec.Name.Namespace, Name: cec.Name.Name}
+	old, _, found := c.envoyResources.Get(wtxn, EnvoyResourceByName(resName))
+	resources, allocated, err := c.allocateDynamicListenerPorts(cec)
+	if err != nil {
+		return nil, false, err
+	}
+
+	// Release unused allocations once the replacement resources are ready.
+	// Confirmed allocations remain in use until the replacement is accepted.
+	portsReleased := false
+	if found {
+		for name := range old.AllocatedListeners.Members() {
+			if allocated.Has(name) || old.ReconciledAllocatedListeners.Has(name) {
+				continue
+			}
+			if err := c.portAllocator.ReleaseCRDProxyPort(name); err != nil {
+				c.log.Warn("Failed to release proxy port", logfields.Listener, name, logfields.Error, err)
+			} else {
+				portsReleased = true
+			}
+		}
+	}
+
+	_, _, watch, _ := c.cecs.GetWatch(wtxn, CECByName(cec.Name))
 	ws := statedb.NewWatchSet()
 	ws.Add(watch)
 
 	var redirects part.Map[loadbalancer.ServiceName, serviceRedirects]
 	for _, l := range cec.Spec.Services {
-		redirect := getServiceRedirect(cec, l)
-		if redirect != nil {
-			existing, _ := redirects.Get(l.ServiceName())
-			redirects = redirects.Set(l.ServiceName(), append(existing, *redirect))
+		serviceName := l.ServiceName()
+		if redirect := getServiceRedirect(cec.Name, resources.Listeners, l); redirect != nil {
+			existing, _ := redirects.Get(serviceName)
+			redirects = redirects.Set(serviceName, append(existing, *redirect))
 		}
 
 		// Watch changes for each of the referenced services to make sure we reprocess the CEC
 		// and set the ProxyRedirects in cases where CEC was created before the Service.
-		_, _, watchSvc, _ := c.writer.Services().GetWatch(wtxn, loadbalancer.ServiceByName(l.ServiceName()))
+		_, _, watchSvc, _ := c.writer.Services().GetWatch(wtxn, loadbalancer.ServiceByName(serviceName))
 		ws.Add(watchSvc)
 	}
 
@@ -356,16 +427,15 @@ func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cecName CECName) *state
 	}
 
 	// Create or update the "listener" resource.
-	resName := EnvoyResourceName{Origin: EnvoyResourceOriginCEC, Namespace: cec.Name.Namespace, Name: cec.Name.Name}
 	new := &EnvoyResource{
 		Name:               resName,
-		Resources:          cec.Resources,
-		AllocatedListeners: cec.AllocatedListeners,
+		Resources:          resources,
+		AllocatedListeners: allocated,
 		Redirects:          redirects,
 		ReferencedServices: part.NewSet(slices.Collect(maps.Keys(cec.ServicePorts))...),
 		Status:             reconciler.StatusPending(),
 	}
-	if old, _, found := c.envoyResources.Get(wtxn, EnvoyResourceByName(resName)); found {
+	if old != nil {
 		new.ReconciledResources = old.ReconciledResources
 		new.ReconciledAllocatedListeners = old.ReconciledAllocatedListeners
 		new.ReconciledRedirects = old.ReconciledRedirects
@@ -377,7 +447,7 @@ func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cecName CECName) *state
 		}
 	} else {
 		// First time we're processing this CEC, increment the feature metrics.
-		if cecName.Namespace == "" {
+		if cec.Name.Namespace == "" {
 			c.featureMetrics.AddCCEC()
 		} else {
 			c.featureMetrics.AddCEC()
@@ -387,7 +457,7 @@ func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cecName CECName) *state
 
 	// Return the watch set. When any of the channels in the set closes we will
 	// reprocess this CEC.
-	return ws
+	return ws, portsReleased, nil
 }
 
 func (c *cecProcessor) removeClusterReference(wtxn statedb.WriteTxn, cecName CECName, svcName loadbalancer.ServiceName) {
