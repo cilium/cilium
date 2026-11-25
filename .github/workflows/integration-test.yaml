@@ -188,8 +188,8 @@ jobs:
           GOMODCACHE: "${{ runner.temp }}/.cache/go/pkg"
         shell: bash
         run: |
-          # renovate: datasource=github-releases depName=mfridman/tparse
-          go install github.com/mfridman/tparse@baf229e8494613f134bc0e1f4cb9dc9b12f66442 # v0.14.0
+          # Branches that predate the vendored tool fall back to @version.
+          go install github.com/mfridman/tparse || go install github.com/mfridman/tparse@ba2512e7be150bfcbd6f6220d517d3741f8f2f75 # v0.18.0
           # renovate: datasource=github-releases depName=cilium/go-junit-report/v2/cmd/go-junit-report
           go install github.com/cilium/go-junit-report/v2/cmd/go-junit-report@cc2d3acf69eeefab6f9a23ad61b175cd1d570623 # v2.3.0
 

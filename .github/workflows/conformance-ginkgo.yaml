@@ -177,10 +177,23 @@ jobs:
           # renovate: datasource=golang-version depName=go
           go-version: 1.27.4
 
+      - name: Checkout context ref for the Ginkgo CLI (trusted)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.context-ref || github.sha }}
+          persist-credentials: false
+          path: trusted
+          sparse-checkout: vendor
+
       - name: Build Ginkgo
         shell: bash
+        env:
+          # A go.work in the untrusted checkout above trusted/ must not select the modules.
+          GOWORK: "off"
+          GOFLAGS: -mod=vendor
         run: |
-          go install github.com/onsi/ginkgo/ginkgo@v1.16.5
+          cd trusted
+          go install github.com/onsi/ginkgo/ginkgo
 
       - name: Build Test
         shell: bash
