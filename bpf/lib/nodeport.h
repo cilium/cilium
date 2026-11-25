@@ -2415,9 +2415,10 @@ nodeport_rev_dnat_ipv4(struct __ctx_buff *ctx, struct trace_ctx *trace,
 		if (CONFIG(enable_tunnel_mode)) {
 			info = lookup_ip4_remote_endpoint(ip4->daddr, 0);
 			if (info && info->flag_has_tunnel_ep && !info->flag_skip_tunnel) {
-				tunnel_endpoint = info->tunnel_endpoint.ip4.be32;
 				src_sec_identity = REMOTE_NODE_ID;
-				dst_sec_identity = info->sec_identity;
+			} else {
+				/* Clear info so redirect skips tunnel encapsulation. */
+				info = NULL;
 			}
 		}
 
@@ -2431,7 +2432,7 @@ skip_revdnat:
 	 */
 	if (ENABLE_EGRESS_GATEWAY_COMMON &&
 	    (is_defined(IS_BPF_XDP) || is_defined(IS_BPF_HOST)) &&
-	    egress_gw_reply_needs_redirect_hook(ip4, &tunnel_endpoint, &dst_sec_identity)) {
+	    egress_gw_reply_needs_redirect_hook(ip4, &info)) {
 		trace->reason = TRACE_REASON_CT_REPLY;
 		src_sec_identity = WORLD_ID;
 		goto redirect;
@@ -2466,14 +2467,18 @@ redirect:
 
 	if (((ENABLE_EGRESS_GATEWAY_COMMON &&
 	      (is_defined(IS_BPF_XDP) || is_defined(IS_BPF_HOST))) ||
-	     CONFIG(enable_tunnel_mode)) && tunnel_endpoint) {
+	     CONFIG(enable_tunnel_mode)) && (info || tunnel_endpoint)) {
 		__be16 src_port = tunnel_gen_src_port_v4(&tuple);
 		struct remote_endpoint_info fake_info = {0};
 
-		/* Needed because info might be null while tunnel_endpoint isn't. */
-		fake_info.tunnel_endpoint.ip4.be32 = tunnel_endpoint;
-		fake_info.flag_has_tunnel_ep = true;
-		fake_info.sec_identity = dst_sec_identity;
+		if (info) {
+			fake_info = *info;
+		} else {
+			/* Needed because info might be null while tunnel_endpoint isn't. */
+			fake_info.tunnel_endpoint.ip4.be32 = tunnel_endpoint;
+			fake_info.flag_has_tunnel_ep = true;
+			fake_info.sec_identity = dst_sec_identity;
+		}
 		ret = nodeport_add_tunnel_encap(ctx, CONFIG(ipv4_direct_routing).be32,
 						src_port, &fake_info, src_sec_identity,
 						trace->reason, trace->monitor, &ifindex,
@@ -2485,7 +2490,7 @@ redirect:
 			return ctx_redirect(ctx, ifindex, 0);
 
 		fib_params->l.ipv4_src = CONFIG(ipv4_direct_routing).be32;
-		fib_params->l.ipv4_dst = tunnel_endpoint;
+		fib_params->l.ipv4_dst = fake_info.tunnel_endpoint.ip4.be32;
 
 		/* neigh map doesn't contain DMACs for other nodes */
 		allow_neigh_map = false;

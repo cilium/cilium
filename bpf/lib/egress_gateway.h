@@ -273,19 +273,17 @@ bool egress_gw_snat_needed_hook(struct __ctx_buff *ctx, __be32 saddr,
 }
 
 static __always_inline
-bool egress_gw_reply_needs_redirect_hook(struct iphdr *ip4, __u32 *tunnel_endpoint,
-					 __u32 *dst_sec_identity)
+bool egress_gw_reply_needs_redirect_hook(struct iphdr *ip4,
+					 const struct remote_endpoint_info **info)
 {
 	if (egress_gw_reply_matches_policy(ip4)) {
-		const struct remote_endpoint_info *info;
+		const struct remote_endpoint_info *egw_info;
 
-		info = lookup_ip4_remote_endpoint(ip4->daddr, 0);
-		if (!info || !info->flag_has_tunnel_ep)
+		egw_info = lookup_ip4_remote_endpoint(ip4->daddr, 0);
+		if (!egw_info || !egw_info->flag_has_tunnel_ep)
 			return false;
 
-		*tunnel_endpoint = info->tunnel_endpoint.ip4.be32;
-		*dst_sec_identity = info->sec_identity;
-
+		*info = egw_info;
 		return true;
 	}
 
@@ -472,7 +470,7 @@ bool egress_gw_reply_needs_redirect_hook_v6(struct ipv6hdr *ip6,
 		const struct remote_endpoint_info *egw_info;
 
 		egw_info = lookup_ip6_remote_endpoint((union v6addr *)&ip6->daddr, 0);
-		if (!egw_info || egw_info->tunnel_endpoint.ip4.be32 == 0)
+		if (!egw_info || !egw_info->flag_has_tunnel_ep)
 			return false;
 
 		*info = egw_info;
