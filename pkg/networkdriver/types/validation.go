@@ -36,9 +36,24 @@ func (d *DeviceConfig) Validate() error {
 		return fmt.Errorf("invalid address allocation: %w", err)
 	}
 
-	// empty pool name is allowed, otherwise validate as DNS1123 subdomain
-	if errs := validation.IsDNS1123Subdomain(d.IPPool); d.IPPool != "" && len(errs) > 0 {
-		return fmt.Errorf("invalid pool name: %v", strings.Join(errs, "; "))
+	// An RX queue is leased to an interface that already exists in the pod, so there is no address
+	// or route to configure for it.
+	if d.RXQueue != nil && d.HasNetworkConfig() {
+		return fmt.Errorf("networkConfig is not allowed with rxQueue")
+	}
+
+	// Empty pool name is allowed, otherwise validate as DNS1123 subdomain.
+	if d.HasPool() {
+		if errs := validation.IsDNS1123Subdomain(d.IPPool); len(errs) > 0 {
+			return fmt.Errorf("invalid pool name: %v", strings.Join(errs, "; "))
+		}
+	}
+
+	// Empty network config is allowed, otherwise validate as DNS1123 subdomain.
+	if d.HasNetworkConfig() {
+		if errs := validation.IsDNS1123Subdomain(d.NetworkConfig); len(errs) > 0 {
+			return fmt.Errorf("invalid network config name: %v", strings.Join(errs, "; "))
+		}
 	}
 
 	return nil
