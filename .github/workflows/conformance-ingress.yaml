@@ -210,6 +210,15 @@ jobs:
             install/kubernetes/cilium
             examples
 
+      - name: Reject symbolic links in the chart and examples checkout
+        run: |
+          for d in untrusted/install/kubernetes/cilium untrusted/examples/kubernetes/servicemesh; do
+            if [[ "$(realpath -e "$d")" != "$(pwd -P)/$d" || -n "$(find "$d" -type l -print -quit)" ]]; then
+              echo "::error::$d contains or is reached through a symbolic link"
+              exit 1
+            fi
+          done
+
       - name: Create kind cluster
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
