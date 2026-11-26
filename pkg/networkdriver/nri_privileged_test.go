@@ -4,14 +4,20 @@
 package networkdriver
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/containerd/nri/pkg/api"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
@@ -268,6 +274,209 @@ func TestPrivilegedRunPodSandboxFindsRenamedHostLink(t *testing.T) {
 	}))
 	require.Equal(t, []string{"mydevice"}, linkNames(t, env.podNs))
 	require.Empty(t, linkNames(t, hostNs))
+}
+
+func TestPrivilegedRunStopPodSandbox(t *testing.T) {
+	testutils.PrivilegedTest(t)
+
+	t.Run("configures and removes addresses and static routes", func(t *testing.T) {
+		env := setupPrivNRIRoutesEnv(t)
+
+		env.run(t)
+		env.requireConfigured(t)
+
+		env.stop(t)
+		env.requireBackInHostNetns(t)
+		assert.NotContains(t, env.logs.String(), "Failed to")
+	})
+
+	t.Run("warns when the device is not in the pod netns", func(t *testing.T) {
+		env := setupPrivNRIRoutesEnv(t)
+
+		env.run(t)
+		env.stop(t)
+
+		env.logs.Reset()
+		env.stop(t)
+		assert.Contains(t, env.logs.String(), "Failed to find device in the pod namespace")
+	})
+
+	t.Run("goes on with the cleanup when a static route is already gone", func(t *testing.T) {
+		env := setupPrivNRIRoutesEnv(t)
+
+		env.run(t)
+		env.requireConfigured(t)
+		env.deleteRoute(t, "10.40.0.0/16")
+
+		env.logs.Reset()
+		env.stop(t)
+		env.requireBackInHostNetns(t)
+		assert.Contains(t, env.logs.String(), "Failed to delete static routes")
+		for _, msg := range []string{
+			"Failed to deallocate addresses",
+			"Failed to set device down",
+			"Failed to move device",
+		} {
+			assert.NotContains(t, env.logs.String(), msg)
+		}
+	})
+}
+
+// privNRIRoutesEnv is a privNRIEnv whose allocation also has addresses and static routes, like the
+// ones a network config provides. The cleanup failures are only logged by StopPodSandbox, so the
+// logs are captured.
+type privNRIRoutesEnv struct {
+	*privNRIEnv
+	hostNs *netns.NetNS
+	logs   *bytes.Buffer
+
+	// wantAddrs and wantRoutes (destination and gateway, by address family) are what RunPodSandbox
+	// configures in the pod netns.
+	wantAddrs  []string
+	wantRoutes map[int][][2]string
+}
+
+func setupPrivNRIRoutesEnv(t *testing.T) *privNRIRoutesEnv {
+	t.Helper()
+	env := setupPrivNRIEnv(t)
+
+	hostNs, err := netns.OpenPinned(rootNetNSPath)
+	require.NoError(t, err)
+	t.Cleanup(func() { hostNs.Close() })
+
+	ipv6 := false
+	require.NoError(t, env.podNs.Do(func() error {
+		b, err := os.ReadFile("/proc/sys/net/ipv6/conf/all/disable_ipv6")
+		ipv6 = err == nil && strings.TrimSpace(string(b)) == "0"
+		return nil
+	}))
+
+	rows := allocatedRowsForClaim(t, env.driver, prepTestClaimUID)
+	require.Len(t, rows, 1)
+	row := rows[0].Clone()
+
+	row.Config.IPv4Addr = netip.MustParsePrefix("10.20.0.5/20")
+	row.StaticRoutes = []types.StaticRoute{newRoute("10.40.0.0/16", "10.20.0.1"), newRoute("10.60.0.0/16", "")}
+	wantAddrs := []string{"10.20.0.5/20"}
+	wantRoutes := map[int][][2]string{
+		netlink.FAMILY_V4: {{"10.40.0.0/16", "10.20.0.1"}, {"10.60.0.0/16", ""}},
+	}
+	if ipv6 {
+		row.Config.IPv6Addr = netip.MustParsePrefix("fd00:20::5/56")
+		row.StaticRoutes = append(row.StaticRoutes, newRoute("fd00:30::/48", "fd00:20::1"))
+		wantAddrs = append(wantAddrs, "fd00:20::5/56")
+		wantRoutes[netlink.FAMILY_V6] = [][2]string{{"fd00:30::/48", "fd00:20::1"}}
+	}
+
+	wtxn := env.driver.db.WriteTxn(env.driver.allocationTable)
+	_, _, err = env.driver.allocationTable.Insert(wtxn, row)
+	require.NoError(t, err)
+	wtxn.Commit()
+
+	var logs bytes.Buffer
+	env.driver.logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
+	return &privNRIRoutesEnv{
+		privNRIEnv: env,
+		hostNs:     hostNs,
+		logs:       &logs,
+		wantAddrs:  wantAddrs,
+		wantRoutes: wantRoutes,
+	}
+}
+
+func (e *privNRIRoutesEnv) run(t *testing.T) {
+	t.Helper()
+	require.NoError(t, e.hostNs.Do(func() error {
+		return e.driver.RunPodSandbox(t.Context(), e.sandbox)
+	}))
+}
+
+func (e *privNRIRoutesEnv) stop(t *testing.T) {
+	t.Helper()
+	require.NoError(t, e.hostNs.Do(func() error {
+		return e.driver.StopPodSandbox(t.Context(), e.sandbox)
+	}))
+}
+
+// requireConfigured checks that the device is up in the pod netns, with the addresses and the
+// static routes.
+func (e *privNRIRoutesEnv) requireConfigured(t *testing.T) {
+	t.Helper()
+	assert.NoError(t, e.podNs.Do(func() error {
+		l, err := safenetlink.LinkByName("mydevice")
+		if err != nil {
+			return err
+		}
+		assert.NotZero(t, l.Attrs().Flags&net.FlagUp, "device should be up")
+
+		addrs, err := safenetlink.AddrList(l, netlink.FAMILY_ALL)
+		if err != nil {
+			return err
+		}
+		var gotAddrs []string
+		for _, addr := range addrs {
+			if !addr.IP.IsLinkLocalUnicast() {
+				gotAddrs = append(gotAddrs, addr.IPNet.String())
+			}
+		}
+		assert.ElementsMatch(t, e.wantAddrs, gotAddrs)
+
+		for family, wantRoutes := range e.wantRoutes {
+			routes, err := safenetlink.RouteList(l, family)
+			if err != nil {
+				return err
+			}
+			for _, want := range wantRoutes {
+				assert.True(t, hasStaticRoute(routes, want[0], want[1]), "missing route %v", want)
+			}
+		}
+		return nil
+	}))
+}
+
+// requireBackInHostNetns checks that the device was renamed back and moved to the host netns
+// without addresses.
+func (e *privNRIRoutesEnv) requireBackInHostNetns(t *testing.T) {
+	t.Helper()
+	require.Empty(t, linkNames(t, e.podNs))
+	require.Equal(t, []string{"vf0"}, linkNames(t, e.hostNs), "renamed back")
+	assert.NoError(t, e.hostNs.Do(func() error {
+		l, err := safenetlink.LinkByName("vf0")
+		if err != nil {
+			return err
+		}
+		addrs, err := safenetlink.AddrList(l, netlink.FAMILY_ALL)
+		assert.Empty(t, addrs)
+		return err
+	}))
+}
+
+func (e *privNRIRoutesEnv) deleteRoute(t *testing.T, destination string) {
+	t.Helper()
+	require.NoError(t, e.podNs.Do(func() error {
+		l, err := safenetlink.LinkByName("mydevice")
+		if err != nil {
+			return err
+		}
+		_, dst, err := net.ParseCIDR(destination)
+		if err != nil {
+			return err
+		}
+		return netlink.RouteDel(&netlink.Route{LinkIndex: l.Attrs().Index, Dst: dst, Protocol: unix.RTPROT_STATIC})
+	}))
+}
+
+func hasStaticRoute(routes []netlink.Route, dst, gw string) bool {
+	for _, r := range routes {
+		if r.Dst == nil || r.Dst.String() != dst || int(r.Protocol) != unix.RTPROT_STATIC {
+			continue
+		}
+		if gw == "" && len(r.Gw) == 0 || gw != "" && r.Gw.Equal(net.ParseIP(gw)) {
+			return true
+		}
+	}
+	return false
 }
 
 var (

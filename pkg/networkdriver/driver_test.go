@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"slices"
 	"testing"
 	"time"
@@ -892,39 +893,48 @@ func TestBuildPoolsFromTable(t *testing.T) {
 	})
 }
 
-func buildClaimWithDeviceStatus(t *testing.T, podUID, claimUID kubetypes.UID, devName string) *resourceapi.ResourceClaim {
-	t.Helper()
-	return buildClaimWithDeviceStatusAndPool(t, podUID, claimUID, devName, "")
+// claimDeviceStatusParams defines the values buildClaimWithDeviceStatus uses while building the
+// claim and the status of its allocated device.
+type claimDeviceStatusParams struct {
+	podUID       kubetypes.UID
+	claimUID     kubetypes.UID
+	deviceName   string
+	logicalPool  string
+	staticRoutes []types.StaticRoute
 }
 
-func buildClaimWithDeviceStatusAndPool(t *testing.T, podUID, claimUID kubetypes.UID, devName, logicalPool string) *resourceapi.ResourceClaim {
+func buildClaimWithDeviceStatus(
+	t *testing.T,
+	p claimDeviceStatusParams,
+) *resourceapi.ResourceClaim {
 	t.Helper()
 
-	dev := &trackedDevice{name: devName}
+	dev := &trackedDevice{name: p.deviceName}
 	devData, err := dev.MarshalBinary()
 	require.NoError(t, err)
 
 	serialized, err := json.Marshal(types.SerializedDevice{
-		Manager:     types.DeviceManagerTypeMock,
-		Dev:         devData,
-		Config:      types.DeviceConfig{PodIfName: "eth-pod"},
-		LogicalPool: logicalPool,
+		Manager:      types.DeviceManagerTypeMock,
+		Dev:          devData,
+		Config:       types.DeviceConfig{PodIfName: "eth-pod"},
+		LogicalPool:  p.logicalPool,
+		StaticRoutes: p.staticRoutes,
 	})
 	require.NoError(t, err)
 
 	return &resourceapi.ResourceClaim{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-claim", Namespace: "default", UID: claimUID,
+			Name: "test-claim", Namespace: "default", UID: p.claimUID,
 		},
 		Status: resourceapi.ResourceClaimStatus{
 			ReservedFor: []resourceapi.ResourceClaimConsumerReference{
-				{Resource: "pods", UID: podUID},
+				{Resource: "pods", UID: p.podUID},
 			},
 			Devices: []resourceapi.AllocatedDeviceStatus{
 				{
 					Driver: networkDriverName,
 					Pool:   "test-pool",
-					Device: devName,
+					Device: p.deviceName,
 					Data:   &runtime.RawExtension{Raw: serialized},
 				},
 			},
@@ -1016,7 +1026,11 @@ func TestRestoreDevicesFromClaim(t *testing.T) {
 
 	t.Run("success restores allocation", func(t *testing.T) {
 		driver := buildDriver(t)
-		claim := buildClaimWithDeviceStatus(t, prepTestPodUID, prepTestClaimUID, prepTestDev0)
+		claim := buildClaimWithDeviceStatus(t, claimDeviceStatusParams{
+			podUID:     prepTestPodUID,
+			claimUID:   prepTestClaimUID,
+			deviceName: prepTestDev0,
+		})
 
 		wtxn := driver.db.WriteTxn(driver.allocationTable)
 		err := driver.restoreDevicesFromClaim(claim, wtxn)
@@ -1038,7 +1052,11 @@ func TestRestoreDevicesFromClaim(t *testing.T) {
 
 	t.Run("restored allocation resolves its logical pool from the device, not devStatus.Pool", func(t *testing.T) {
 		driver := buildDriver(t)
-		claim := buildClaimWithDeviceStatus(t, prepTestPodUID, prepTestClaimUID, prepTestDev0)
+		claim := buildClaimWithDeviceStatus(t, claimDeviceStatusParams{
+			podUID:     prepTestPodUID,
+			claimUID:   prepTestClaimUID,
+			deviceName: prepTestDev0,
+		})
 		// devStatus.Pool is a DRA ResourceSlice pool name (unrelated to the
 		// logical pool); it deliberately does not name either configured
 		// logical pool, to prove restore never copies it in as LogicalPool.
@@ -1063,7 +1081,12 @@ func TestRestoreDevicesFromClaim(t *testing.T) {
 	t.Run("restore logical pool in the claim", func(t *testing.T) {
 		driver := buildDriver(t)
 		const logicalPoolName = "pool-example"
-		claim := buildClaimWithDeviceStatusAndPool(t, prepTestPodUID, prepTestClaimUID, prepTestDev0, logicalPoolName)
+		claim := buildClaimWithDeviceStatus(t, claimDeviceStatusParams{
+			podUID:      prepTestPodUID,
+			claimUID:    prepTestClaimUID,
+			deviceName:  prepTestDev0,
+			logicalPool: logicalPoolName,
+		})
 
 		wtxn := driver.db.WriteTxn(driver.allocationTable)
 		require.NoError(t, driver.restoreDevicesFromClaim(claim, wtxn))
@@ -1078,9 +1101,36 @@ func TestRestoreDevicesFromClaim(t *testing.T) {
 		require.Equal(t, logicalPoolName, rows[0].LogicalPool)
 	})
 
+	t.Run("restore static routes in the claim", func(t *testing.T) {
+		driver := buildDriver(t)
+		gateway := netip.MustParseAddr("10.20.0.1")
+		routes := []types.StaticRoute{
+			{Destination: netip.MustParsePrefix("10.40.0.0/16"), Gateway: &gateway},
+			{Destination: netip.MustParsePrefix("fd00:30::/48")},
+		}
+		claim := buildClaimWithDeviceStatus(t, claimDeviceStatusParams{
+			podUID:       prepTestPodUID,
+			claimUID:     prepTestClaimUID,
+			deviceName:   prepTestDev0,
+			staticRoutes: routes,
+		})
+
+		wtxn := driver.db.WriteTxn(driver.allocationTable)
+		require.NoError(t, driver.restoreDevicesFromClaim(claim, wtxn))
+		wtxn.Commit()
+
+		rows := allocatedRowsForClaim(t, driver, prepTestClaimUID)
+		require.Len(t, rows, 1)
+		require.Equal(t, routes, rows[0].StaticRoutes)
+	})
+
 	t.Run("shared allocation restores its identity and capacity", func(t *testing.T) {
 		driver := buildDriver(t)
-		claim := buildClaimWithDeviceStatus(t, prepTestPodUID, prepTestClaimUID, prepTestDev0)
+		claim := buildClaimWithDeviceStatus(t, claimDeviceStatusParams{
+			podUID:     prepTestPodUID,
+			claimUID:   prepTestClaimUID,
+			deviceName: prepTestDev0,
+		})
 		claim.Status.Devices[0].ShareID = ptr.To(string(prepTestShareID0))
 
 		var serialized types.SerializedDevice
@@ -1109,7 +1159,11 @@ func TestRestoreDevicesFromClaim(t *testing.T) {
 
 	t.Run("wrong driver is skipped without error", func(t *testing.T) {
 		driver := buildDriver(t)
-		claim := buildClaimWithDeviceStatus(t, prepTestPodUID, prepTestClaimUID, prepTestDev0)
+		claim := buildClaimWithDeviceStatus(t, claimDeviceStatusParams{
+			podUID:     prepTestPodUID,
+			claimUID:   prepTestClaimUID,
+			deviceName: prepTestDev0,
+		})
 		claim.Status.Devices[0].Driver = "other.driver.io"
 
 		wtxn := driver.db.WriteTxn(driver.allocationTable)
@@ -1130,7 +1184,11 @@ func TestRestoreDevicesFromClaim(t *testing.T) {
 		driver := buildPrepDriver(t, cs)
 		driver.deviceManagers = map[types.DeviceManagerType]types.DeviceManager{} // empty
 
-		claim := buildClaimWithDeviceStatus(t, prepTestPodUID, prepTestClaimUID, prepTestDev0)
+		claim := buildClaimWithDeviceStatus(t, claimDeviceStatusParams{
+			podUID:     prepTestPodUID,
+			claimUID:   prepTestClaimUID,
+			deviceName: prepTestDev0,
+		})
 
 		wtxn := driver.db.WriteTxn(driver.allocationTable)
 		err := driver.restoreDevicesFromClaim(claim, wtxn)

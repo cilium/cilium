@@ -160,6 +160,7 @@ func TestScript(t *testing.T) {
 						db:              db,
 						deviceTable:     deviceTable,
 						allocationTable: allocationTable,
+						localNetConfs:   newNetworkConfigTable(t, db),
 						multiPoolMgr:    mgr,
 						ipv4Enabled:     tc.ipv4,
 						ipv6Enabled:     tc.ipv6,
