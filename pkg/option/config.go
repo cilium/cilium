@@ -2571,6 +2571,8 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 		c.EnableEncryptionStrictModeEgress = encryptionStrictModeEnabled
 	}
 
+	c.EnableIdentityMark = vp.GetBool(EnableIdentityMark)
+
 	encryptionStrictModeEgressEnabled := vp.GetBool(EnableEncryptionStrictModeEgress)
 	if encryptionStrictModeEgressEnabled {
 		if c.EnableIPv6 {
@@ -2592,6 +2594,9 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	}
 
 	c.EnableEncryptionStrictModeIngress = vp.GetBool(EnableEncryptionStrictModeIngress)
+	if c.EnableEncryptionStrictModeIngress && !c.EnableIdentityMark {
+		logging.Fatal(logger, fmt.Sprintf("Encryption strict mode requires --%s", EnableIdentityMark))
+	}
 
 	ipv4NativeRoutingCIDR := vp.GetString(IPv4NativeRoutingCIDR)
 
@@ -2628,7 +2633,6 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	}
 
 	c.ClockSource = ClockSourceKtime
-	c.EnableIdentityMark = vp.GetBool(EnableIdentityMark)
 
 	// toFQDNs options
 	c.DNSPolicyUnloadOnShutdown = vp.GetBool(DNSPolicyUnloadOnShutdown)
