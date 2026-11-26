@@ -25,7 +25,7 @@ func runFilterBenchmark(b *testing.B, ff *flowpb.FlowFilter, events []*v1.Event)
 
 	for b.Loop() {
 		for _, ev := range events {
-			filterFuncs.MatchOne(ev)
+			filterFuncs.MatchAll(ev)
 		}
 	}
 }
@@ -33,7 +33,7 @@ func runFilterBenchmark(b *testing.B, ff *flowpb.FlowFilter, events []*v1.Event)
 func duplicateEvent(ev *v1.Event, n int) []*v1.Event {
 	evs := make([]*v1.Event, n)
 	for i := range n {
-		evs[i] = matchingEvent
+		evs[i] = ev
 	}
 	return evs
 }
@@ -62,7 +62,7 @@ func BenchmarkBasicL4ProtocolPortFlowFilterMatching100(b *testing.B) {
 }
 
 func BenchmarkBasicL4ProtocolPortFlowFilterNonMatching1(b *testing.B) {
-	runFilterBenchmark(b, basicL4Filter, []*v1.Event{matchingEvent})
+	runFilterBenchmark(b, basicL4Filter, []*v1.Event{nonMatchingEvent})
 }
 
 func BenchmarkBasicL4ProtocolPortFlowFilterNonMatching100(b *testing.B) {
@@ -86,7 +86,7 @@ func BenchmarkCELL4ProtocolPortFlowFilterMatching100(b *testing.B) {
 }
 
 func BenchmarkCELL4ProtocolPortFlowFilterNonMatching1(b *testing.B) {
-	runFilterBenchmark(b, celL4Filter, []*v1.Event{matchingEvent})
+	runFilterBenchmark(b, celL4Filter, []*v1.Event{nonMatchingEvent})
 }
 
 func BenchmarkCELL4ProtocolPortFlowFilterNonMatching100(b *testing.B) {
@@ -101,11 +101,11 @@ func TestBenchmarkFiltersAreEquivalent(t *testing.T) {
 	celFuncs, err := buildFilter(t.Context(), celL4Filter, DefaultFilters(log))
 	require.NoError(t, err)
 
-	gotBasic := basicFuncs.MatchOne(matchingEvent)
-	gotCel := celFuncs.MatchOne(matchingEvent)
+	gotBasic := basicFuncs.MatchAll(matchingEvent)
+	gotCel := celFuncs.MatchAll(matchingEvent)
 	assert.Equal(t, gotBasic, gotCel, "expected basic L4 filter and CEL L4 filter to be the same")
 
-	gotBasic = basicFuncs.MatchOne(nonMatchingEvent)
-	gotCel = celFuncs.MatchOne(nonMatchingEvent)
+	gotBasic = basicFuncs.MatchAll(nonMatchingEvent)
+	gotCel = celFuncs.MatchAll(nonMatchingEvent)
 	assert.Equal(t, gotBasic, gotCel, "expected basic L4 filter and CEL L4 filter to be the same")
 }
