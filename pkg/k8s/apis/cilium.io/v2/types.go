@@ -144,10 +144,9 @@ type EndpointIdentity struct {
 	// +kubebuilder:validation:Optional
 	ID int64 `json:"id,omitempty"`
 
-	// Labels is the list of labels associated with the identity
-	//
+	// Labels is unused
 	// +kubebuilder:validation:Optional
-	Labels []string `json:"labels,omitempty"`
+	Labels []UnusedString `json:"labels,omitempty"`
 }
 
 // +genclient
