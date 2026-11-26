@@ -1,0 +1,88 @@
+hive start
+
+db/insert k8s-cilium-resource-netconfigs netconfig.yaml
+k8s/add ippool.yaml node.yaml claim.yaml
+driver/ipam/restore-finished
+
+# The prefix length of the network config entry is not valid for IPv4: the claim preparation fails
+# and nothing is allocated.
+! driver/prepare-resource-claims default/test-claim
+db/empty networkdriver-dra-allocations
+
+# The addresses allocated from the pool before the failure are released.
+k8s/get cilium.io.v2.ciliumnodes test-local-node -o node.actual.yaml
+* cmp node.actual.yaml node-released.expected.yaml
+
+hive stop
+
+-- netconfig.yaml --
+name: test-network-config
+spec:
+  ipv4:
+  - cidr: 10.10.0.0/16
+    prefixLength: 40
+
+-- ippool.yaml --
+apiVersion: cilium.io/v2alpha1
+kind: CiliumResourceIPPool
+metadata:
+  name: test-ip-pool
+spec:
+  ipv4:
+    cidrs:
+    - 10.10.0.0/16
+    maskSize: 24
+  ipv6:
+    cidrs:
+    - fd00:200:1::/48
+    maskSize: 64
+
+-- node.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumNode
+metadata:
+  name: test-local-node
+  labels:
+    kubernetes.io/hostname: test-local-node
+spec: {}
+
+-- claim.yaml --
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: test-claim
+  namespace: default
+  uid: ba3c7922-9a56-44eb-a96f-84ee8b74dd23
+spec: {}
+status:
+  allocation:
+    devices:
+      config:
+      - source: FromClaim
+        requests:
+        - test-request
+        opaque:
+          driver: networkdriver.cilium.io
+          parameters:
+            ipPool: test-ip-pool
+            networkConfig: test-network-config
+      results:
+      - device: test-device
+        driver: networkdriver.cilium.io
+        pool: test-device-pool
+        request: test-request
+  reservedFor:
+  - resource: pods
+    name: test-pod
+    uid: bec9dd67-13f9-4d4b-a3c1-76fc3e485e68
+
+-- node-released.expected.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumNode
+metadata:
+  labels:
+    kubernetes.io/hostname: test-local-node
+  name: test-local-node
+spec:
+  ipam:
+    resourcePools: {}
