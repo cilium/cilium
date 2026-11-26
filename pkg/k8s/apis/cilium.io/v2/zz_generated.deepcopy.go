@@ -2385,7 +2385,7 @@ func (in *EndpointIdentity) DeepCopyInto(out *EndpointIdentity) {
 	*out = *in
 	if in.Labels != nil {
 		in, out := &in.Labels, &out.Labels
-		*out = make([]string, len(*in))
+		*out = make([]UnusedString, len(*in))
 		copy(*out, *in)
 	}
 	return
