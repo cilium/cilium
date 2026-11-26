@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -257,9 +258,11 @@ func (m *Manager) removeCiliumRules(table string, prog runnable, match string) e
 // Manager manages the iptables-related configuration for Cilium.
 type Manager struct {
 	logger *slog.Logger
-	// This lock ensures there are no concurrent executions of the doInstallRules() and
-	// GetProxyPort() methods.
+	// Serialize reads of existing proxy rules with full rule updates.
 	lock lock.Mutex
+
+	// This snapshot is set during startup before the proxy and reconciler use it.
+	restoredProxyPorts map[string]uint16
 
 	sysctl sysctl.Sysctl
 
@@ -327,7 +330,7 @@ func newIptablesManager(p params) datapath.IptablesManager {
 		cniConfigManager: p.CNIConfigManager,
 	}
 
-	// init iptables/ip6tables wait arguments before using them in the reconciler or in the manager (e.g: GetProxyPorts)
+	// Initialize the iptables arguments before reading the startup proxy ports.
 	initDone := iptMgr.argsInit.Add()
 	p.Lifecycle.Append(cell.Hook{
 		OnStart: func(ctx cell.HookContext) error {
@@ -339,6 +342,9 @@ func newIptablesManager(p params) datapath.IptablesManager {
 			if p.SharedCfg.EnableIPv6 {
 				ip6tables.initArgs(ctx, int(p.Cfg.IPTablesLockTimeout/time.Second))
 			}
+			if p.SharedCfg.EnableL7Proxy {
+				iptMgr.restoredProxyPorts = iptMgr.readPreviousProxyPorts(ip4tables, ip6tables)
+			}
 			return nil
 		},
 	})
@@ -348,17 +354,21 @@ func newIptablesManager(p params) datapath.IptablesManager {
 
 	p.JobGroup.Add(
 		job.OneShot("iptables-reconciliation-loop", func(ctx context.Context, health cell.Health) error {
-			// each job runs in an independent goroutine, so we need to explicitly wait for both
-			// ip{4,6}tables and haveIp6tables initialization before starting the reconciler.
+			// Wait for the command arguments, restored proxy ports, and capability probes.
 			iptMgr.argsInit.Stop()
 			select {
 			case <-ctx.Done():
 				return nil
 			case <-iptMgr.argsInit.WaitChannel():
 			}
+			restoredProxyPorts := iptMgr.restoredProxyPorts
+			if !iptMgr.sharedCfg.InstallIptRules || iptMgr.haveBPFSocketAssign {
+				restoredProxyPorts = nil
+			}
 			return reconciliationLoop(
 				ctx, p.Logger, health,
 				iptMgr.sharedCfg.InstallIptRules, &iptMgr.reconcilerParams,
+				restoredProxyPorts,
 				iptMgr.doInstallRules,
 				iptMgr.doInstallProxyRules,
 				iptMgr.installNoTrackRules,
@@ -816,59 +826,6 @@ func (m *Manager) installStaticProxyRules(ifName, localDeliveryInterface string)
 	return nil
 }
 
-func (m *Manager) doCopyProxyRules(prog iptablesInterface, table string, re *regexp.Regexp, match, oldChain, newChain string) error {
-	rules, err := prog.runProgOutput([]string{"-t", table, "-S"})
-	if err != nil {
-		return err
-	}
-
-	scanner := bufio.NewScanner(strings.NewReader(rules))
-	for scanner.Scan() {
-		rule := scanner.Text()
-		if !re.MatchString(rule) || !strings.Contains(rule, match) {
-			continue
-		}
-
-		args, err := shellwords.Parse(strings.Replace(rule, oldChain, newChain, 1))
-		if err != nil {
-			m.logger.Warn(
-				"Unable to parse TPROXY rule, disruption to traffic selected by L7 policy possible",
-				logfields.Error, err,
-				logfields.Object, rule,
-				logfields.Table, table,
-				logfields.Prog, prog.getProg(),
-			)
-			continue
-		}
-
-		copyRule := append([]string{"-t", table}, args...)
-		if err := prog.runProg(copyRule); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-var tproxyMatch = regexp.MustCompile("CILIUM_PRE_mangle .*cilium: TPROXY")
-
-// copies old proxy rules
-func (m *Manager) copyProxyRules(oldChain string, match string) error {
-	if m.sharedCfg.EnableIPv4 {
-		if err := m.doCopyProxyRules(ip4tables, "mangle", tproxyMatch, match, oldChain, ciliumPreMangleChain); err != nil {
-			return err
-		}
-	}
-
-	if m.sharedCfg.EnableIPv6 {
-		if err := m.doCopyProxyRules(ip6tables, "mangle", tproxyMatch, match, oldChain, ciliumPreMangleChain); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 // Redirect packets to the host proxy via TPROXY, as directed by the Cilium
 // datapath bpf programs via skb marks.
 func (m *Manager) addProxyRules(prog runnable, ip string, proxyPort uint16, name string) error {
@@ -1097,15 +1054,26 @@ func (m *Manager) doInstallProxyRules(proxyPort uint16, name string) error {
 	return nil
 }
 
-// GetProxyPorts enumerates all existing TPROXY rules in the datapath installed earlier with
-// InstallProxyRules and returns all proxy ports found.
+// GetProxyPorts returns a copy of the ports found before the rules were rebuilt.
 func (m *Manager) GetProxyPorts() map[string]uint16 {
-	prog := ip4tables
+	return maps.Clone(m.restoredProxyPorts)
+}
+
+func (m *Manager) readPreviousProxyPorts(ip4, ip6 iptablesInterface) map[string]uint16 {
 	if !m.sharedCfg.EnableIPv4 {
-		prog = ip6tables
+		return m.doGetProxyPorts(ip6)
 	}
 
-	return m.doGetProxyPorts(prog)
+	ports := m.doGetProxyPorts(ip4)
+	if m.sharedCfg.EnableIPv6 {
+		for name, port := range m.doGetProxyPorts(ip6) {
+			// Preserve IPv6-only entries. Prefer the IPv4 port if both exist.
+			if _, found := ports[name]; !found {
+				ports[name] = port
+			}
+		}
+	}
+	return ports
 }
 
 func (m *Manager) doGetProxyPorts(prog iptablesInterface) map[string]uint16 {
@@ -1507,7 +1475,7 @@ func (m *Manager) installHostTrafficMarkRule(prog runnable) error {
 		"-j", "MARK", "--set-xmark", markAsFromHost})
 }
 
-func (m *Manager) doInstallRules(state desiredState, firstInit bool) error {
+func (m *Manager) doInstallRules(state desiredState, _ bool) error {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 
@@ -1530,14 +1498,7 @@ func (m *Manager) doInstallRules(state desiredState, firstInit bool) error {
 			return fmt.Errorf("failed to install rules: %w", err)
 		}
 
-		// copy old proxy rules over at initialization
-		if firstInit {
-			if err := m.copyProxyRules(oldCiliumPrefix+ciliumPreMangleChain, "cilium-dns-egress"); err != nil {
-				return fmt.Errorf("cannot copy old proxy rules, disruption to traffic selected by L7 policy possible: %w", err)
-			}
-		}
-
-		for _, proxy := range state.proxies {
+		for proxy := range state.proxyRules {
 			if err := m.doInstallProxyRules(proxy.port, proxy.name); err != nil {
 				return fmt.Errorf("cannot install proxy rules for %s: %w", proxy.name, err)
 			}
