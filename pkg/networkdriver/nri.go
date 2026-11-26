@@ -339,24 +339,32 @@ func (driver *Driver) StopPodSandbox(ctx context.Context, podSandbox *api.PodSan
 
 				l, err := podLink(a)
 				if err != nil {
-					return fmt.Errorf("failed to retrieve device: %w", err)
+					log.WarnContext(ctx, "Failed to find device in the pod namespace, skipping its cleanup",
+						logfields.Device, a.Device.IfName(),
+						logfields.Error, err)
+					continue
 				}
 
 				ifName := l.Attrs().Name
 				if err := driver.configureIPs(l, addrDel, a.Config.IPv4Addr, a.Config.IPv6Addr); err != nil {
-					return fmt.Errorf("failed to delete device %s IPs: %w", ifName, err)
+					log.WarnContext(ctx, "Failed to deallocate addresses",
+						logfields.Device, ifName,
+						logfields.Error, err)
 				}
 
 				if err := netlink.LinkSetDown(l); err != nil {
-					return fmt.Errorf("failed to set device %s down: %w", ifName, err)
+					log.WarnContext(ctx, "Failed to set device down",
+						logfields.Device, ifName,
+						logfields.Error, err)
 				}
 
 				// Rename back to original kernel name before moving to root
 				// namespace. Move it back even if this fails: the device is
 				// found by other means than its name.
 				if renamed, err := configureIfName(l, a.Device.KernelIfName()); err != nil {
-					driver.logger.ErrorContext(
-						ctx, "failed to restore device name",
+					driver.logger.WarnContext(ctx, "failed to restore device name",
+						logfields.Device, ifName,
+						logfields.Name, a.Device.KernelIfName(),
 						logfields.Error, err,
 					)
 				} else {
