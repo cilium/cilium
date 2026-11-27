@@ -22,7 +22,7 @@ var Cell = cell.Module(
 
 		// Enable tunnel configuration when it is the primary routing mode.
 		func(dcfg *option.DaemonConfig) EnablerOut {
-			return NewEnabler(dcfg.TunnelingEnabled())
+			return NewEnabler(dcfg.TunnelingEnabled(), WithRouting())
 		},
 	),
 )

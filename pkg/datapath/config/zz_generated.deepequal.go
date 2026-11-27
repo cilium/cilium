@@ -121,6 +121,9 @@ func (in *Config) deepEqual(other *Config) bool {
 	if in.EnableEncapsulation != other.EnableEncapsulation {
 		return false
 	}
+	if in.EnableTunnelMode != other.EnableTunnelMode {
+		return false
+	}
 	if in.EncapIfIndex != other.EncapIfIndex {
 		return false
 	}

@@ -39,6 +39,7 @@ func TestConfig(t *testing.T) {
 		port           uint16
 		deviceName     string
 		shouldAdaptMTU bool
+		routing        bool
 	}{
 		{
 			name:      "invalid protocol",
@@ -164,6 +165,26 @@ func TestConfig(t *testing.T) {
 			shouldAdaptMTU: false,
 		},
 		{
+			name:           "tunnel enabled, routing requested",
+			ucfg:           defaultTestConfig,
+			dcfg:           daemonCfgIPv46,
+			enablers:       []any{enabler(true, WithRouting()), enabler(true)},
+			underlay:       IPv4,
+			proto:          Geneve,
+			port:           defaults.TunnelPortGeneve,
+			deviceName:     defaults.GeneveDevice,
+			shouldAdaptMTU: true,
+			routing:        true,
+		},
+		{
+			name:     "tunnel not enabled, routing requested by disabled enabler",
+			ucfg:     defaultTestConfig,
+			dcfg:     daemonCfgIPv46,
+			enablers: []any{enabler(false, WithRouting())},
+			underlay: IPv4,
+			proto:    Disabled,
+		},
+		{
 			name:           "tunnel enabled, vxlan, auto underlay",
 			ucfg:           userCfg{UnderlayProtocol: string(Auto), TunnelProtocol: string(VXLAN), TunnelPort: 0, TunnelSourcePortRange: defaults.TunnelSourcePortRange},
 			dcfg:           daemonCfgIPv46,
@@ -199,6 +220,7 @@ func TestConfig(t *testing.T) {
 			assert.Equal(t, tt.port, out.Port())
 			assert.Equal(t, tt.deviceName, out.DeviceName())
 			assert.Equal(t, tt.shouldAdaptMTU, out.ShouldAdaptMTU())
+			assert.Equal(t, tt.routing, out.RoutingEnabled())
 		})
 	}
 }

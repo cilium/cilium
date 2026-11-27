@@ -169,6 +169,12 @@ type Config struct {
 	// subsequent calls to NodeConfigurationChanged().
 	EnableEncapsulation bool
 
+	// EnableTunnelMode enables routing pod traffic towards remote nodes
+	// through the tunnel. Differently from EnableEncapsulation, it can also
+	// be set when tunneling is not the primary routing mode, but a feature
+	// requires tunnel routing.
+	EnableTunnelMode bool
+
 	// Interface index of the VXLAN/GENEVE encapsulation device.
 	EncapIfIndex uint32
 
