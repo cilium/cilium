@@ -180,6 +180,13 @@ jobs:
           sparse-checkout: |
             install/kubernetes/cilium
 
+      - name: Reject symbolic links in the chart checkout
+        run: |
+          if [[ -n "$(find untrusted -type l -print -quit)" ]]; then
+            echo "::error::Symbolic links are not allowed in the chart checkout"
+            exit 1
+          fi
+
       - name: Generate Kind configuration files
         run: |
           PODCIDR=10.242.0.0/16 \
