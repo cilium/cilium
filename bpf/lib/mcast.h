@@ -58,14 +58,14 @@ struct {
 	__type(value, __u32);
 	__uint(pinning, LIBBPF_PIN_BY_NAME);
 	__uint(max_entries, MCAST_MAX_GROUP);
-	__uint(map_flags, CONDITIONAL_PREALLOC);
+	__uint(map_flags, 0);
 	/* Multicast group subscribers inner map definition */
 	__array(values, struct {
 		__uint(type, BPF_MAP_TYPE_HASH);
 		__uint(key_size, sizeof(__be32));
 		__uint(value_size, sizeof(struct mcast_subscriber_v4));
 		__uint(max_entries, MCAST_MAX_SUBSCRIBERS);
-		__uint(map_flags, CONDITIONAL_PREALLOC);
+		__uint(map_flags, 0);
 	});
 } cilium_mcast_group_outer_v4_map __section_maps_btf;
 
