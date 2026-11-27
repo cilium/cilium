@@ -1,0 +1,110 @@
+#! --restore-cec-redirects
+# Preserve only the matching redirect from the old BPF maps before Envoy starts serving.
+k8s/add service.yaml cec.yaml
+hive start
+
+db/cmp frontends frontends.table
+db/cmp services restored.table
+* envoy/cmp initial.expected
+lb/maps-dump before-serve.out
+grep '10.96.50.104:80/TCP.*L7Proxy=1000' before-serve.out
+! grep '10.96.50.104:443/TCP.*L7Proxy=' before-serve.out
+
+# The restored port is usable by endpoint policy before Envoy's first ACK.
+envoy/proxy-state
+stdout '^redirect=1000 tproxy=1000$'
+
+# A bind NACK causes a retry on a new port. Preserve the old service redirect
+# and TPROXY rule while the replacement waits for ACK. Policy cannot acquire
+# a redirect to the replacement port yet.
+envoy/serve
+envoy/await-restored-port
+envoy/nack-bind
+envoy/proxy-state
+stdout '^redirect=0 tproxy=1000$'
+db/cmp services restored.table
+lb/maps-dump before-ack.out
+grep '10.96.50.104:80/TCP.*L7Proxy=1000' before-ack.out
+! grep '10.96.50.104:443/TCP.*L7Proxy=' before-ack.out
+
+# Wait for listener reconciliation and verify that policy and TPROXY use the
+# replacement. The service redirect must also follow it after the bind retry.
+envoy/ack
+db/cmp --grep '^cec:test/gateway-cec' envoy-resources reconciled.table
+envoy/proxy-state
+stdout '^redirect=1001 tproxy=1001$'
+db/cmp services accepted.table
+db/cmp frontends frontends.table
+lb/maps-dump after-ack.out
+grep '10.96.50.104:80/TCP.*L7Proxy=1001' after-ack.out
+grep '10.96.50.104:443/TCP.*L7Proxy=1001' after-ack.out
+! grep 'L7Proxy=1000' after-ack.out
+
+# Check every write to the matching BPF entry, including between map dumps.
+# Duplicate writes are fine, but the switch to 1001 must follow the ACK.
+lb/redirect-history
+stdout '^1000( 1000)* ack( 1000)* 1001( 1001)*$'
+
+-- frontends.table --
+Address               Type       ServiceName   PortName   Status
+10.96.50.104:80/TCP   ClusterIP  test/gateway  http       Done
+10.96.50.104:443/TCP  ClusterIP  test/gateway  https      Done
+
+-- restored.table --
+Name          Flags
+test/gateway  ProxyRedirects=1000 (ports: [80])
+
+-- reconciled.table --
+Name                  Status
+cec:test/gateway-cec  Done
+
+-- accepted.table --
+Name          Flags
+test/gateway  ProxyRedirects=1001
+
+-- initial.expected --
+policy-trigger-count:
+  0
+listener:test/gateway-cec/listener:
+  name: "test/gateway-cec/listener"
+  address: { socket_address: { address: "127.0.0.1" port_value: 1000 } }
+  additional_addresses: { address: { socket_address: { address: "::1" port_value: 1000 } } }
+  listener_filters: {
+    name: "cilium.bpf_metadata"
+    typed_config: {
+      [type.googleapis.com/cilium.BpfMetadata]: {
+        bpf_root: "/sys/fs/bpf"
+        use_original_source_address: true
+        is_l7lb: true
+        proxy_id: 1000
+        ipcache_name: "cilium_ipcache_v2"
+      }
+    }
+  }
+
+-- service.yaml --
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: test
+spec:
+  type: ClusterIP
+  clusterIP: 10.96.50.104
+  ports:
+  - { name: http, port: 80, protocol: TCP, targetPort: 8080 }
+  - { name: https, port: 443, protocol: TCP, targetPort: 8443 }
+
+-- cec.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEnvoyConfig
+metadata:
+  name: gateway-cec
+  namespace: test
+spec:
+  services:
+  - name: gateway
+    namespace: test
+  resources:
+  - "@type": type.googleapis.com/envoy.config.listener.v3.Listener
+    name: listener

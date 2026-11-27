@@ -63,6 +63,13 @@ func (m *MockPortAllocator) RestoreComplete() <-chan struct{} {
 	return ch
 }
 
+func (m *MockPortAllocator) RestoreCRDProxyPort(string, uint16) {}
+
+func (m *MockPortAllocator) GetRedirectPort(name string) (uint16, error) {
+	port, _, err := m.GetProxyPort(name)
+	return port, err
+}
+
 func (m *MockPortAllocator) GetProxyPort(name string) (uint16, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

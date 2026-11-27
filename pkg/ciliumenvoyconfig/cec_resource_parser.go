@@ -147,6 +147,8 @@ func newCECResourceParser(params parserParams) *CECResourceParser {
 
 type PortAllocator interface {
 	RestoreComplete() <-chan struct{}
+	RestoreCRDProxyPort(name string, expectedPort uint16)
+	GetRedirectPort(name string) (uint16, error)
 	GetProxyPort(name string) (port uint16, isStatic bool, err error)
 	AllocateCRDProxyPort(name string) (uint16, error)
 	ReallocateCRDProxyPort(name string, expectedPort uint16) (uint16, error)
