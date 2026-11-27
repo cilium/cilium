@@ -543,6 +543,16 @@ jobs:
             install/kubernetes/cilium
             examples
 
+      - name: Reject symbolic links in the chart and examples checkout
+        if: ${{ steps.vars.outputs.downgrade_version != '' }}
+        run: |
+          for d in untrusted/cilium-newest/install/kubernetes/cilium untrusted/cilium-newest/examples/kubernetes-local-redirect; do
+            if [[ "$(realpath -e "$d")" != "$(pwd -P)/$d" || -n "$(find "$d" -type l -print -quit)" ]]; then
+              echo "::error::$d contains or is reached through a symbolic link"
+              exit 1
+            fi
+          done
+
       - name: Checkout ${{ steps.vars.outputs.downgrade_version }} branch to get the Helm chart
         if: ${{ steps.vars.outputs.downgrade_version != '' && steps.vars.outputs.skip_upgrade != 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
