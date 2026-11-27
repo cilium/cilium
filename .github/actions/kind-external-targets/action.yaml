@@ -25,6 +25,10 @@ inputs:
     required: false
     description: "Whether to SSH into LVH"
     default: 'false'
+  host-dir:
+    required: false
+    description: "Host directory that LVH mounts in the VM, where the target files are written"
+    default: ''
 outputs:
   external_target_name:
     description: "Domain name of the first external target"
@@ -39,8 +43,12 @@ runs:
       shell: bash
       env:
         KUBE_CONTEXTS: ${{ inputs.kube_contexts }}
+        HOST_DIR: ${{ inputs.host-dir }}
       run: |
-        bash ./.github/actions/kind-external-targets/action.sh \
+        if [[ -n "${HOST_DIR}" ]]; then
+          cd "${HOST_DIR}"
+        fi
+        bash "${GITHUB_ACTION_PATH}/action.sh" \
           ${{ inputs.lvh }} \
           ${{ inputs.kind_network }} \
           ${{ inputs.ipv4_external_target }} \

@@ -180,6 +180,15 @@ jobs:
           persist-credentials: false
           # Required by checkout v7+ to fetch fork PR code; see the NOT TRUSTED warning above.
           allow-unsafe-pr-checkout: true
+          path: untrusted
+
+      - name: Copy pull request tree for the LVH VM
+        run: |
+          mkdir "${RUNNER_TEMP}/lvh-host"
+          tar -C untrusted --exclude=./.git -cf - . | tar -C "${RUNNER_TEMP}/lvh-host" -xf -
+          # The runner writes these names into the copy later, so a pull request entry must not redirect them.
+          rm -rf -- "${RUNNER_TEMP}/lvh-host/go-build-cache.tar.zst" "${RUNNER_TEMP}/lvh-host/go-mod-cache.tar.zst" \
+            "${RUNNER_TEMP}/lvh-host/cilium-toolchain-image.tar"
 
       - name: Provision LVH VMs
         uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
@@ -187,7 +196,7 @@ jobs:
           test-name: runtime-tests
           install-dependencies: true
           image-version: "${{ matrix.lvhImage }}"
-          host-mount: ./
+          host-mount: ${{ runner.temp }}/lvh-host
           images-folder-parent: "/var/tmp"
           cpu: 4
           # renovate: datasource=github-tags depName=cilium/little-vm-helper
@@ -201,7 +210,7 @@ jobs:
         id: go-cache
         with:
           path: ${{ runner.temp }}/.cache/go
-          key: ${{ runner.os }}-go-unit-tests-cache-${{ hashFiles('**/go.sum') }}
+          key: ${{ runner.os }}-go-unit-tests-cache-${{ hashFiles('untrusted/**/go.sum') }}
           restore-keys: |
             ${{ runner.os }}-go-unit-tests-cache-
 
@@ -218,8 +227,8 @@ jobs:
           GOCACHE: "${{ runner.temp }}/.cache/go/.cache/go-build"
           GOMODCACHE: "${{ runner.temp }}/.cache/go/pkg"
         run: |
-          mv "${GOCACHE}/go-build-cache.tar.zst" ./go-build-cache.tar.zst || true
-          mv "${GOMODCACHE}/go-mod-cache.tar.zst" ./go-mod-cache.tar.zst || true
+          mv -T -- "${GOCACHE}/go-build-cache.tar.zst" "${RUNNER_TEMP}/lvh-host/go-build-cache.tar.zst" || true
+          mv -T -- "${GOMODCACHE}/go-mod-cache.tar.zst" "${RUNNER_TEMP}/lvh-host/go-mod-cache.tar.zst" || true
 
       - name: Login to docker registry for CI image pull
         if: ${{ vars.DOCKER_AUTH_REQUIRED == 'true' }}
@@ -233,7 +242,7 @@ jobs:
         shell: bash
         run: |
           docker pull ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci:${{ steps.vars.outputs.sha }}
-          docker save ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci:${{ steps.vars.outputs.sha }} -o ./cilium-toolchain-image.tar
+          docker save ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci:${{ steps.vars.outputs.sha }} -o "${RUNNER_TEMP}/lvh-host/cilium-toolchain-image.tar"
 
       - name: Setup runtime
         timeout-minutes: 10
@@ -317,10 +326,10 @@ jobs:
           GOCACHE: "${{ runner.temp }}/.cache/go/.cache/go-build"
           GOMODCACHE: "${{ runner.temp }}/.cache/go/pkg"
         run: |
-          ls -lah "./go-build-cache.tar.zst" || true
-          ls -lah "./go-mod-cache.tar.zst" || true
-          mv ./go-build-cache.tar.zst "${GOCACHE}" || true
-          mv ./go-mod-cache.tar.zst "${GOMODCACHE}" || true
+          ls -lah "${RUNNER_TEMP}/lvh-host/go-build-cache.tar.zst" || true
+          ls -lah "${RUNNER_TEMP}/lvh-host/go-mod-cache.tar.zst" || true
+          mv "${RUNNER_TEMP}/lvh-host/go-build-cache.tar.zst" "${GOCACHE}" || true
+          mv "${RUNNER_TEMP}/lvh-host/go-mod-cache.tar.zst" "${GOMODCACHE}" || true
           ls -lah "${GOCACHE}" || true
           ls -lah "${GOMODCACHE}" || true
 
@@ -330,13 +339,20 @@ jobs:
         shell: bash
         run: |
           mkdir -p cilium-junits
-          cd test/
           # junit_filename needs to be the same as the Job Name presented on the
           # GH web UI - In the Summary page of a workflow run, left column
           # "Jobs" - so that we can map the junit file to the right job - step
           # pair on datastudio.
           junit_filename="${{ env.job_name }}.xml"
-          for filename in *.xml; do cp "${filename}" "../cilium-junits/${junit_filename}"; done;
+          dest="${PWD}/cilium-junits/${junit_filename}"
+          # The VM is still up and cannot change a directory that left its mount.
+          reports="${RUNNER_TEMP}/lvh-junits"
+          if sudo mv -T -- "${RUNNER_TEMP}/lvh-host/test" "${reports}" && [[ -d "${reports}" && ! -L "${reports}" ]]; then
+            find "${reports}" -maxdepth 1 -type f -name '*.xml' \
+              -exec cp --no-dereference --remove-destination -- {} "${dest}" \;
+          fi
+          # A report swapped for a link between find and cp arrives as a link.
+          find "${GITHUB_WORKSPACE}/cilium-junits" ! -type f ! -type d -delete
 
       - name: Upload JUnits [junit]
         if: ${{ always() && steps.run-tests.outcome != 'skipped' }}

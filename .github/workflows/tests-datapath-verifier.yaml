@@ -166,13 +166,24 @@ jobs:
           esac
           echo "full=${FULL_KERNEL}" >> $GITHUB_OUTPUT
 
+      - name: Copy checkouts for the LVH VM
+        run: |
+          mkdir "${RUNNER_TEMP}/lvh-host"
+          for tree in base pull; do
+            if [[ -d "${tree}" ]]; then
+              mkdir "${RUNNER_TEMP}/lvh-host/${tree}"
+              tar -C "${tree}" --exclude=./.git -cf - . | tar -C "${RUNNER_TEMP}/lvh-host/${tree}" -xf -
+            fi
+          done
+
       - name: Provision LVH VMs
+        id: provision-lvh-vms
         uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
         with:
           test-name: datapath-bpf-complexity
           image: 'complexity-test'
           image-version: ${{ steps.kernel-version.outputs.full }}
-          host-mount: ./
+          host-mount: ${{ runner.temp }}/lvh-host
           images-folder-parent: "/var/tmp"
           cpu: 4
           # renovate: datasource=github-tags depName=cilium/little-vm-helper
@@ -181,8 +192,6 @@ jobs:
           cmd: |
             for i in {1..5}; do curl "https://golang.org" > /dev/null 2>&1 && break || sleep 5; echo "Waiting for systemd-resolved to be ready..."; done
 
-            git config --global --add safe.directory /host/pull
-            git config --global --add safe.directory /host/base
             uname -a
 
             # Use /var/tmp for Go build temporary files to avoid running out
@@ -232,12 +241,42 @@ jobs:
             CGO_ENABLED=0 PRIVILEGED_TESTS=true go${{ env.go-version }} test -v -timeout=25m ./pkg/datapath/loader -run "TestPrivilegedVerifier" --cilium-base-path /host/base --kernel-version ${{ matrix.ci-kernel }} --kernel-name ${{ matrix.kernel-name }} --result-dir /host/datapath-verifier
             mv /host/datapath-verifier/verifier-complexity.json /host/datapath-verifier/verifier-complexity-base.json
 
+      - name: Stop the LVH VM
+        if: ${{ always() && steps.provision-lvh-vms.outcome == 'success' }}
+        shell: bash
+        run: |
+          # Nothing in the VM may write to the results while the runner collects them.
+          sudo pkill -f qemu-system || true
+          for _ in $(seq 30); do
+            pgrep -f qemu-system > /dev/null || exit 0
+            sleep 1
+          done
+          echo "::error::The LVH VM is still running"
+          exit 1
+
+      - name: Move verifier results out of the LVH mount
+        if: ${{ always() && steps.provision-lvh-vms.outcome == 'success' }}
+        run: |
+          mkdir "${RUNNER_TEMP}/lvh-results"
+          cd "${RUNNER_TEMP}/lvh-results"
+          sudo mv -T -- "${RUNNER_TEMP}/lvh-host/datapath-verifier" moved
+          if [[ ! -d moved || -L moved ]]; then
+            sudo rm -f -- moved
+            echo "::error::datapath-verifier is not a directory"
+            exit 1
+          fi
+          sudo cp -r --no-dereference -- moved datapath-verifier
+          sudo rm -rf -- moved
+          # The upload reads this tree, so keep only directories and regular files.
+          sudo find ./datapath-verifier ! -type d ! -type f -delete
+          sudo chown -R "$USER:$USER" ./datapath-verifier
+
       - name: Upload artifacts
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: datapath-verifier_${{ matrix.kernel }}
-          path: datapath-verifier
+          path: ${{ runner.temp }}/lvh-results/datapath-verifier
           retention-days: 5
 
   merge-and-diff:
