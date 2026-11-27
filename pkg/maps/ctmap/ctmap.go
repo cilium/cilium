@@ -111,6 +111,8 @@ type CtMap interface {
 type CtMapRecord struct {
 	Key   CtKey
 	Value CtEntry
+	// Stats holds the per-direction counters of the entry, if accounted.
+	Stats *CtStats `json:",omitempty"`
 }
 
 // InitMapInfo builds the information about different CT maps for the
@@ -273,7 +275,11 @@ func DumpEntriesWithTimeDiff(m CtMap, clockSource *models.ClockSource) (string, 
 		}
 	}
 
-	var sb strings.Builder
+	var (
+		sb    strings.Builder
+		stats CtStats
+	)
+	sm := m.StatsMap()
 	cb := func(k bpf.MapKey, v bpf.MapValue) {
 		// No need to deep copy as the values are used to create new strings
 		key := k.(CtKey)
@@ -281,7 +287,11 @@ func DumpEntriesWithTimeDiff(m CtMap, clockSource *models.ClockSource) (string, 
 			return
 		}
 		value := v.(*CtEntry)
-		sb.WriteString(value.StringWithTimeDiff(toRemSecs))
+		line := value.StringWithTimeDiff(toRemSecs)
+		if sm != nil && sm.LookupInto(key, &stats) == nil {
+			line = strings.TrimSuffix(line, "\n") + stats.String() + "\n"
+		}
+		sb.WriteString(line)
 	}
 	// DumpWithCallback() must be called before sb.String().
 	err := m.DumpWithCallback(cb)

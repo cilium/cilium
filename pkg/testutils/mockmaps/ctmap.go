@@ -5,6 +5,9 @@ package mockmaps
 
 import (
 	"context"
+	"reflect"
+
+	"github.com/cilium/ebpf"
 
 	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/pkg/bpf"
@@ -33,9 +36,10 @@ func (m *CtMockMap) Close() error {
 	return nil
 }
 
-// StatsMap does nothing, mock stats map associated.
+// StatsMap returns a mock stats map serving the Stats of the records, if any
+// of them has some.
 func (m *CtMockMap) StatsMap() ctmap.StatsMap {
-	return nil
+	return &ctStatsMockMap{m}
 }
 
 // Path returns a mock path for the mock map.
@@ -67,4 +71,28 @@ func (m *CtMockMap) Count(_ context.Context) (int, error) {
 
 func (m *CtMockMap) Update(key bpf.MapKey, value bpf.MapValue) error {
 	return nil
+}
+
+// ctStatsMockMap implements the StatsMap interface on top of a CtMockMap.
+type ctStatsMockMap struct {
+	m *CtMockMap
+}
+
+func (sm *ctStatsMockMap) Name() string { return "mock_ct_stats" }
+
+func (sm *ctStatsMockMap) DumpWithCallback(cb bpf.DumpCallback) error {
+	for _, e := range sm.m.Entries {
+		cb(e.Key, e.Stats)
+	}
+	return nil
+}
+
+func (sm *ctStatsMockMap) LookupInto(key bpf.MapKey, value bpf.MapValue) error {
+	for _, e := range sm.m.Entries {
+		if e.Stats != nil && reflect.DeepEqual(e.Key, key) {
+			*value.(*ctmap.CtStats) = *e.Stats
+			return nil
+		}
+	}
+	return ebpf.ErrKeyNotExist
 }
