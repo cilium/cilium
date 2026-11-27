@@ -49,14 +49,6 @@ type ratelimitMap struct {
 	*bpf.Map
 }
 
-const (
-	// MetricsMapName for ratelimit metrics map.
-	MetricsMapName = "cilium_ratelimit_metrics"
-	// MetricsMaxEntries is the maximum number of keys that can be present in
-	// the Ratelimit Metrics Map.
-	MaxMetricsEntries = 64
-)
-
 // usageType represents source of ratelimiter usage in datapath code.
 type usageType uint32
 
@@ -203,14 +195,21 @@ func (rc *ratelimitMetricsMapCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- rc.droppedDesc
 }
 
-func RegisterCollector(logger *slog.Logger, ratelimitMetricsMap *ratelimitMetricsMap) {
-	if err := metrics.Register(newRatelimitMetricsMapCollector(logger, ratelimitMetricsMap)); err != nil {
-		logger.Error(
-			"Failed to register ratelimit metrics map collector to Prometheus registry. "+
-				"BPF ratelimit metrics will not be collected",
-			logfields.Error, err,
-		)
-	}
+func RegisterCollector(
+	lifecycle cell.Lifecycle,
+	logger *slog.Logger,
+	ratelimitMetricsMap *ratelimitMetricsMap,
+) {
+	lifecycle.Append(cell.Hook{OnStart: func(cell.HookContext) error {
+		if err := metrics.Register(newRatelimitMetricsMapCollector(logger, ratelimitMetricsMap)); err != nil {
+			logger.Error(
+				"Failed to register ratelimit metrics map collector to Prometheus registry. "+
+					"BPF ratelimit metrics will not be collected",
+				logfields.Error, err,
+			)
+		}
+		return nil
+	}})
 }
 
 func newRatelimitMap(
@@ -243,19 +242,20 @@ func newRatelimitMap(
 	return bpf.NewMapOut(ratelimitMap)
 }
 
-func newRatelimitMetricsMap(lifecycle cell.Lifecycle) bpf.MapOut[*ratelimitMetricsMap] {
+func newRatelimitMetricsMap(
+	lifecycle cell.Lifecycle,
+	reg *registry.MapRegistry,
+) bpf.MapOut[*ratelimitMetricsMap] {
 	// ratelimitMetrics is the bpf ratelimit metrics map.
-	ratelimitMetricsMap := &ratelimitMetricsMap{bpf.NewMap(
-		MetricsMapName,
-		ebpf.Hash,
-		&MetricsKey{},
-		&MetricsValue{},
-		MaxMetricsEntries,
-		0,
-	)}
-
+	ratelimitMetricsMap := &ratelimitMetricsMap{}
 	lifecycle.Append(cell.Hook{
 		OnStart: func(context cell.HookContext) error {
+			m, err := bpf.NewMapFromRegistry(reg, datapathmaps.CiliumRatelimitMetrics, &MetricsKey{}, &MetricsValue{})
+			if err != nil {
+				return fmt.Errorf("create ratelimit metrics BPF map: %w", err)
+			}
+			ratelimitMetricsMap.Map = m
+
 			if err := ratelimitMetricsMap.OpenOrCreate(); err != nil {
 				return fmt.Errorf("failed to init ratelimit metrics bpf map: %w", err)
 			}
@@ -278,5 +278,12 @@ func configure(reg *registry.MapRegistry) error {
 	}); err != nil {
 		return fmt.Errorf("configure map %s: %w", datapathmaps.CiliumRatelimit, err)
 	}
+
+	if err := reg.Modify(datapathmaps.CiliumRatelimitMetrics, func(m *registry.MapSpecPatch) {
+		m.Flags = bpf.GetMapMemoryFlags(ebpf.Hash)
+	}); err != nil {
+		return fmt.Errorf("configure map %s: %w", datapathmaps.CiliumRatelimitMetrics, err)
+	}
+
 	return nil
 }
