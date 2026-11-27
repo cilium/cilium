@@ -20,9 +20,13 @@ runs:
         # So a two-nodes IPv4-only cluster will have four keys.
         exp_nb_keys=$(cilium encrypt status -o json | jq -r '."ipsec-expected-key-count"')
         echo "Expected IPsec key count: $exp_nb_keys"
+        if [[ ! "$exp_nb_keys" =~ ^[0-9]+$ ]]; then
+          echo "::error::Unexpected IPsec key count"
+          exit 1
+        fi
 
         # During the key rotation, the number of keys doubles.
-        ((exp_nb_keys*=2))
+        exp_nb_keys=$((10#$exp_nb_keys * 2))
 
         # Wait until key rotation starts
         # We expect the amount of keys in use to grow during rotation.
@@ -37,7 +41,7 @@ runs:
 
         # After the key rotation is finished and old keys are cleaned up, the number of keys is
         # halved.
-        ((exp_nb_keys/=2))
+        exp_nb_keys=$((exp_nb_keys / 2))
 
         # Wait until key rotation completes
         # By default the key rotation cleanup delay is 5min, let's sleep 4min before actively polling
