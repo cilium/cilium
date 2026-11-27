@@ -411,6 +411,13 @@ jobs:
           sparse-checkout: |
             install/kubernetes/cilium
 
+      - name: Reject symbolic links in the chart checkout
+        run: |
+          if [[ -n "$(find untrusted/cilium-newest -type l -print -quit)" ]]; then
+            echo "::error::Symbolic links are not allowed in the chart checkout"
+            exit 1
+          fi
+
       - name: Checkout ${{ steps.vars.outputs.downgrade_version }} branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
