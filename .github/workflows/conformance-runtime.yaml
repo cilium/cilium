@@ -241,19 +241,19 @@ jobs:
           persist-credentials: false
           # Required by checkout v7+ to fetch fork PR code; see the NOT TRUSTED warning above.
           allow-unsafe-pr-checkout: true
+          path: untrusted
 
-      - name: Provision LVH VMs
-        uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
-        with:
-          test-name: runtime-tests
-          install-dependencies: true
-          image-version: "${{ matrix.lvhImage }}"
-          host-mount: ./
-          images-folder-parent: "/tmp"
-          cpu: 4
-          # renovate: datasource=github-tags depName=cilium/little-vm-helper
-          lvh-version: "v0.0.35"
-          mem: 14G
+      - name: Copy pull request tree for the LVH VM
+        run: |
+          mkdir "${RUNNER_TEMP}/lvh-host"
+          tar -C untrusted -cf - . | tar -C "${RUNNER_TEMP}/lvh-host" -xf -
+          cd "${RUNNER_TEMP}/lvh-host"
+          if [[ ! -d test || -L test ]]; then
+            echo "::error::test is not a directory"
+            exit 1
+          fi
+          # The runner writes these names into the copy later, so a pull request entry must not redirect them.
+          rm -rf -- go-build-cache.tar.zst go-mod-cache.tar.zst test/test.test
 
       - name: Download Ginkgo Runtime binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -264,8 +264,22 @@ jobs:
       - name: Copy Ginkgo binary
         shell: bash
         run: |
-          cd test/
+          cd "${RUNNER_TEMP}/lvh-host/test/"
           tar -xf /tmp/.ginkgo-build/test.tgz
+
+      - name: Provision LVH VMs
+        id: provision-lvh-vms
+        uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
+        with:
+          test-name: runtime-tests
+          install-dependencies: true
+          image-version: "${{ matrix.lvhImage }}"
+          host-mount: ${{ runner.temp }}/lvh-host
+          images-folder-parent: "/tmp"
+          cpu: 4
+          # renovate: datasource=github-tags depName=cilium/little-vm-helper
+          lvh-version: "v0.0.35"
+          mem: 14G
 
       # Load Golang cache build from GitHub
       - name: Load Golang cache build from GitHub
@@ -274,7 +288,7 @@ jobs:
         id: go-cache
         with:
           path: ${{ runner.temp }}/.cache/go
-          key: ${{ runner.os }}-go-unit-tests-cache-${{ hashFiles('**/go.sum') }}
+          key: ${{ runner.os }}-go-unit-tests-cache-${{ hashFiles('untrusted/**/go.sum') }}
           restore-keys: |
             ${{ runner.os }}-go-unit-tests-cache-
 
@@ -291,8 +305,8 @@ jobs:
           GOCACHE: "${{ runner.temp }}/.cache/go/.cache/go-build"
           GOMODCACHE: "${{ runner.temp }}/.cache/go/pkg"
         run: |
-          mv "${GOCACHE}/go-build-cache.tar.zst" ./go-build-cache.tar.zst || true
-          mv "${GOMODCACHE}/go-mod-cache.tar.zst" ./go-mod-cache.tar.zst || true
+          mv -T -- "${GOCACHE}/go-build-cache.tar.zst" "${RUNNER_TEMP}/lvh-host/go-build-cache.tar.zst" || true
+          mv -T -- "${GOMODCACHE}/go-mod-cache.tar.zst" "${RUNNER_TEMP}/lvh-host/go-mod-cache.tar.zst" || true
 
       - name: Setup runtime
         timeout-minutes: 10
@@ -320,7 +334,7 @@ jobs:
         timeout-minutes: 20
         shell: bash
         run: |
-          cat > test/cilium-ssh-config.txt << EOF
+          cat > "${RUNNER_TEMP}/cilium-ssh-config.txt" << EOF
           Host runtime
             HostName 127.0.0.1
             User root
@@ -330,7 +344,7 @@ jobs:
             PasswordAuthentication no
             LogLevel FATAL
           EOF
-          cd test
+          cd "${RUNNER_TEMP}/lvh-host/test"
           export INTEGRATION_TESTS=true
           ./test.test \
           --ginkgo.focus="${{ matrix.cliFocus }}" \
@@ -344,7 +358,7 @@ jobs:
           -cilium.hubble-relay-image=${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/hubble-relay-ci \
           -cilium.hubble-relay-tag=${{ steps.vars.outputs.sha }} \
           -cilium.operator-suffix=-ci \
-          -cilium.SSHConfig="cat ./cilium-ssh-config.txt" \
+          -cilium.SSHConfig="cat ${RUNNER_TEMP}/cilium-ssh-config.txt" \
           -cilium.extra-opts="${{ env.CILIUM_RUNTIME_EXTRA_ARGS }}"
 
       - name: Prepare privileged tests
@@ -401,10 +415,10 @@ jobs:
           GOCACHE: "${{ runner.temp }}/.cache/go/.cache/go-build"
           GOMODCACHE: "${{ runner.temp }}/.cache/go/pkg"
         run: |
-          ls -lah "./go-build-cache.tar.zst" || true
-          ls -lah "./go-mod-cache.tar.zst" || true
-          mv ./go-build-cache.tar.zst "${GOCACHE}" || true
-          mv ./go-mod-cache.tar.zst "${GOMODCACHE}" || true
+          ls -lah "${RUNNER_TEMP}/lvh-host/go-build-cache.tar.zst" || true
+          ls -lah "${RUNNER_TEMP}/lvh-host/go-mod-cache.tar.zst" || true
+          mv "${RUNNER_TEMP}/lvh-host/go-build-cache.tar.zst" "${GOCACHE}" || true
+          mv "${RUNNER_TEMP}/lvh-host/go-mod-cache.tar.zst" "${GOMODCACHE}" || true
           ls -lah "${GOCACHE}" || true
           ls -lah "${GOMODCACHE}" || true
 
@@ -417,7 +431,7 @@ jobs:
             docker create --name cilium-dbg ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci:${{ steps.vars.outputs.sha }}
             docker cp cilium-dbg:/usr/bin/cilium-dbg /usr/local/bin/cilium-dbg
             docker rm cilium-dbg
-            cilium-dbg metrics list -p cilium_feature -o json > '/host/features-tested-${{ env.job_name }} (${{ matrix.focus }}).json'
+            cilium-dbg metrics list -p cilium_feature -o json > '/host/test/features-tested-${{ env.job_name }} (${{ matrix.focus }}).json'
 
       - name: Debug failure on VM
         # Only debug the failure on the LVH that have Cilium running as a service,
@@ -431,12 +445,31 @@ jobs:
             journalctl --no-pager -xeu cilium.service
             systemctl status cilium.service
 
+      - name: Move test results out of the LVH mount
+        if: ${{ always() && steps.provision-lvh-vms.outcome == 'success' }}
+        shell: bash
+        run: |
+          # The VM is still up and cannot change a directory that left its mount.
+          mkdir "${RUNNER_TEMP}/lvh-results"
+          cd "${RUNNER_TEMP}/lvh-results"
+          sudo mv -T -- "${RUNNER_TEMP}/lvh-host/test" moved
+          if [[ ! -d moved || -L moved ]]; then
+            sudo rm -f -- moved
+            echo "::error::test is not a directory"
+            exit 1
+          fi
+          # A VM process can still hold the moved directory open, so later steps read a fresh copy.
+          sudo cp -r --no-dereference -- moved test
+          # Later steps and uploads read this tree, so keep only directories and regular files.
+          sudo find ./test ! -type d ! -type f -delete
+          sudo chown $USER:$USER -R ./test
+
       - name: Fetch artifacts
         if: ${{ !success() && matrix.focus == 'datapath' }}
         shell: bash
         run: |
-          if [ -e ./test/test_results ];then
-            tar -zcf 'test_results-${{ matrix.focus }}.tar.gz' ./test/test_results
+          if [ -e "${RUNNER_TEMP}/lvh-results/test/test_results" ];then
+            tar -C "${RUNNER_TEMP}/lvh-results" -zcf 'test_results-${{ matrix.focus }}.tar.gz' ./test/test_results
           else
             echo "::warning::test results directory is not exist!"
           fi
@@ -454,13 +487,13 @@ jobs:
         shell: bash
         run: |
           mkdir -p cilium-junits
-          cd test/
+          cd "${RUNNER_TEMP}/lvh-results/test/"
           # junit_filename needs to be the same as the Job Name presented on the
           # GH web UI - In the Summary page of a workflow run, left column
           # "Jobs" - so that we can map the junit file to the right job - step
           # pair on datastudio.
           junit_filename="${{ env.job_name }}.xml"
-          for filename in *.xml; do cp "${filename}" "../cilium-junits/${junit_filename}"; done;
+          for filename in *.xml; do cp --remove-destination -- "${filename}" "${GITHUB_WORKSPACE}/cilium-junits/${junit_filename}"; done;
 
       - name: Upload JUnits [junit]
         if: ${{ always() && steps.run-tests.outcome != 'skipped' }}
@@ -478,7 +511,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: features-tested-${{ matrix.focus }}
-          path: features-tested-${{ env.job_name }}*.json
+          path: ${{ runner.temp }}/lvh-results/test/features-tested-${{ env.job_name }}*.json
 
       - name: Publish Test Results As GitHub Summary
         if: ${{ always() && runner.arch != 'ARM64' }}
