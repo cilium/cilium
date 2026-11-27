@@ -4,8 +4,15 @@
 package multicast
 
 import (
+	"fmt"
+
 	"github.com/cilium/hive/cell"
 	"github.com/spf13/pflag"
+
+	"github.com/cilium/cilium/pkg/bpf"
+	datapathmaps "github.com/cilium/cilium/pkg/datapath/maps"
+	"github.com/cilium/cilium/pkg/ebpf"
+	"github.com/cilium/cilium/pkg/maps/registry"
 )
 
 const (
@@ -18,6 +25,7 @@ var Cell = cell.Module(
 	"Multicast Maps provides interfaces to the multicast data-path maps",
 	cell.Provide(NewGroupV4Map),
 	cell.Config(defaultConfig),
+	cell.Invoke(configure),
 )
 
 type Config struct {
@@ -31,4 +39,14 @@ func (cfg Config) Flags(flags *pflag.FlagSet) {
 
 var defaultConfig = Config{
 	MulticastEnabled: false,
+}
+
+func configure(reg *registry.MapRegistry) error {
+	if err := reg.Modify(datapathmaps.CiliumMcastGroupOuterV4Map, func(m *registry.MapSpecPatch) {
+		m.Flags = bpf.GetMapMemoryFlags(ebpf.HashOfMaps)
+		m.InnerMap.Flags = bpf.GetMapMemoryFlags(ebpf.Hash)
+	}); err != nil {
+		return fmt.Errorf("configure map %s: %w", datapathmaps.CiliumMcastGroupOuterV4Map, err)
+	}
+	return nil
 }

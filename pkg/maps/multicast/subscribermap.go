@@ -16,7 +16,9 @@ import (
 
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/linux/probes"
+	datapathmaps "github.com/cilium/cilium/pkg/datapath/maps"
 	"github.com/cilium/cilium/pkg/ebpf"
+	"github.com/cilium/cilium/pkg/maps/registry"
 )
 
 // compile time checks
@@ -24,9 +26,6 @@ var _ GroupV4Map = (*GroupV4OuterMap)(nil)
 var _ SubscriberV4Map = (*SubscriberV4InnerMap)(nil)
 
 const (
-	// Pinned outer map name which signals the existence of a multicast group
-	// in the control plane.
-	GroupOuter4MapName = "cilium_mcast_group_outer_v4_map"
 	// Defines total number of multicast groups on a single node.
 	MaxGroups = 1024
 	// Defines total number of subscribers per multicast group on a single node.
@@ -72,8 +71,9 @@ func NewGroupV4OuterMap(logger *slog.Logger, name string) *GroupV4OuterMap {
 // NewGroupV4Map constructor
 type ParamsIn struct {
 	cell.In
-	Lifecycle cell.Lifecycle
-	Logger    *slog.Logger
+	Lifecycle   cell.Lifecycle
+	Logger      *slog.Logger
+	MapRegistry *registry.MapRegistry
 	Config
 }
 
@@ -104,13 +104,19 @@ func NewGroupV4Map(in ParamsIn) ParamsOut {
 		return out
 	}
 
-	groupMap := NewGroupV4OuterMap(in.Logger, GroupOuter4MapName)
+	groupMap := &GroupV4OuterMap{logger: in.Logger}
 
 	out.MapOut = bpf.NewMapOut((GroupV4Map(groupMap)))
 
 	in.Lifecycle.Append(cell.Hook{
 		OnStart: func(cell.HookContext) error {
-			err := groupMap.OpenOrCreate()
+			spec, err := in.MapRegistry.Get(datapathmaps.CiliumMcastGroupOuterV4Map)
+			if err != nil {
+				return fmt.Errorf("get multicast group map from registry: %w", err)
+			}
+			groupMap.Map = ebpf.NewMap(in.Logger, spec)
+
+			err = groupMap.OpenOrCreate()
 			if err != nil {
 				return err
 			}
