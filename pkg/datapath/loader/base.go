@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/google/renameio/v2"
 	"github.com/vishvananda/netlink"
@@ -270,6 +271,45 @@ func reinitializeXDPLocked(ctx context.Context, logger *slog.Logger, reg *regist
 	return nil
 }
 
+// cpuSysfsDir is the sysfs directory with the CPU masks of the kernel.
+const cpuSysfsDir = "/sys/devices/system/cpu"
+
+// hasIsolatedCPUs reports if the kernel isolates CPUs with the isolcpus or
+// nohz_full boot parameters. dir is the sysfs CPU directory.
+func hasIsolatedCPUs(dir string) bool {
+	for _, name := range []string{"isolated", "nohz_full"} {
+		mask, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		// An empty mask is "" in isolated and "(null)" in nohz_full.
+		if m := strings.TrimSpace(string(mask)); m != "" && m != "(null)" {
+			return true
+		}
+	}
+	return false
+}
+
+// baseSysctls returns the sysctl settings that Reinitialize applies.
+func baseSysctls(isolatedCPUs bool) []tables.Sysctl {
+	sysSettings := []tables.Sysctl{
+		{Name: []string{"net", "core", "bpf_jit_enable"}, Val: "1", IgnoreErr: true, Warn: "Unable to ensure that BPF JIT compilation is enabled. This can be ignored when Cilium is running inside non-host network namespace (e.g. with kind or minikube)"},
+		{Name: []string{"net", "ipv4", "conf", "all", "rp_filter"}, Val: "0", IgnoreErr: false},
+		{Name: []string{"net", "ipv4", "fib_multipath_use_neigh"}, Val: "1", IgnoreErr: true},
+		{Name: []string{"kernel", "unprivileged_bpf_disabled"}, Val: "1", IgnoreErr: true},
+	}
+
+	// Timer migration causes spinlock contention on TCP retransmit timer
+	// resets on large servers. On nodes with isolated CPUs, timer_migration=0
+	// keeps unpinned timers on the isolated CPUs, so leave it unchanged there.
+	if !isolatedCPUs {
+		sysSettings = append(sysSettings,
+			tables.Sysctl{Name: []string{"kernel", "timer_migration"}, Val: "0", IgnoreErr: true})
+	}
+
+	return sysSettings
+}
+
 func (l *loader) ReinitializeHostDev(ctx context.Context, mtu int) error {
 	_, _, err := setupBaseDevice(l.logger, l.sysctl, mtu)
 	if err != nil {
@@ -284,13 +324,11 @@ func (l *loader) ReinitializeHostDev(ctx context.Context, mtu int) error {
 // locally detected prefixes. It may be run upon initial Cilium startup, after
 // restore from a previous Cilium run, or during regular Cilium operation.
 func (l *loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelConfig tunnel.Config, iptMgr iptables.Manager, p proxy.Proxy, bigtcp bigtcp.Config) error {
-	sysSettings := []tables.Sysctl{
-		{Name: []string{"net", "core", "bpf_jit_enable"}, Val: "1", IgnoreErr: true, Warn: "Unable to ensure that BPF JIT compilation is enabled. This can be ignored when Cilium is running inside non-host network namespace (e.g. with kind or minikube)"},
-		{Name: []string{"net", "ipv4", "conf", "all", "rp_filter"}, Val: "0", IgnoreErr: false},
-		{Name: []string{"net", "ipv4", "fib_multipath_use_neigh"}, Val: "1", IgnoreErr: true},
-		{Name: []string{"kernel", "unprivileged_bpf_disabled"}, Val: "1", IgnoreErr: true},
-		{Name: []string{"kernel", "timer_migration"}, Val: "0", IgnoreErr: true},
+	isolatedCPUs := hasIsolatedCPUs(cpuSysfsDir)
+	if isolatedCPUs {
+		l.logger.Info("Node has isolated CPUs, leaving kernel.timer_migration unchanged")
 	}
+	sysSettings := baseSysctls(isolatedCPUs)
 
 	// Lock so that endpoints cannot be built while we are compile base programs.
 	l.compilationLock.Lock()
