@@ -27,4 +27,4 @@ runs:
     - id: add_targets
       shell: bash
       run: |
-        bash .github/actions/generic-external-targets/action.sh
+        bash "${GITHUB_ACTION_PATH}/action.sh"

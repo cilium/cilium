@@ -490,7 +490,8 @@ jobs:
           echo "time_end=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
 
           cilium status
-          cilium sysdump --output-filename ${REPORT_DIR}/cilium-sysdump
+          cilium sysdump --output-filename cilium-sysdump-baseline
+          mv cilium-sysdump-baseline.zip "${REPORT_DIR}/cilium-sysdump.zip"
 
           sudo chmod --recursive +r "${REPORT_DIR}"
 
@@ -585,7 +586,8 @@ jobs:
           echo "time_end=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
 
           cilium status
-          cilium sysdump --output-filename ${REPORT_DIR}/cilium-sysdump
+          cilium sysdump --output-filename cilium-sysdump-test
+          mv cilium-sysdump-test.zip "${REPORT_DIR}/cilium-sysdump.zip"
 
           sudo chmod --recursive +r "${REPORT_DIR}"
 

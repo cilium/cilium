@@ -367,8 +367,15 @@ jobs:
         id: run-perf
         run: |
           mkdir output
-          cilium connectivity perf --duration=120s --host-net=true --pod-net=true --crr=true --report-dir=./output --unsafe-capture-kernel-profiles
+          [[ -z "${CILIUM_CLI_WORKDIR:-}" ]] || mkdir -p "${CILIUM_CLI_WORKDIR}/output"
+          rc=0
+          cilium connectivity perf --duration=120s --host-net=true --pod-net=true --crr=true --report-dir=./output --unsafe-capture-kernel-profiles || rc=$?
+          if [[ -n "${CILIUM_CLI_WORKDIR:-}" && -d "${CILIUM_CLI_WORKDIR}/output" && ! -L "${CILIUM_CLI_WORKDIR}/output" ]]; then
+            cp -R --no-dereference "${CILIUM_CLI_WORKDIR}/output/." ./output/
+          fi
+          find ./output ! -type f ! -type d -delete
           sudo chmod -R +r ./output
+          exit "${rc}"
 
       - name: Run common post steps
         if: ${{ always() && matrix.mode != 'baseline' && steps.install-cilium.outcome != 'skipped' }}
