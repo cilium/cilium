@@ -63,6 +63,13 @@ notes carefully below to understand what to do during upgrade.
   a Secret whose invalid TLS material it cannot publish to Envoy. Correct the
   source Secret to complete the rotation. See :ref:`tls_secret_rotation` for
   monitoring and verification steps.
+* Cilium now installs ``NOTRACK`` iptables rules for the Geneve tunnel port when
+  DSR with Geneve dispatch (``loadBalancer.dsrDispatch=geneve``) is used in
+  native routing mode. Cilium therefore no longer tracks the tunnel underlay
+  traffic in conntrack. If your nodes rely on connection tracking to allow
+  tunnel traffic (for example, a host firewall with a ``DROP`` policy in the
+  ``filter`` table), explicitly allow the configured Geneve port (6081 by
+  default) as described in :ref:`host_firewall_requirements`.
 
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~
