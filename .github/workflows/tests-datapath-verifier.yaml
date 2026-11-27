@@ -135,6 +135,12 @@ jobs:
           # Required by checkout v7+ to fetch fork PR code; see the NOT TRUSTED warning above.
           allow-unsafe-pr-checkout: true
 
+      - name: Copy pull request tree for the LVH VM
+        shell: bash
+        run: |
+          mkdir "${RUNNER_TEMP}/lvh-host"
+          tar -C "${GITHUB_WORKSPACE}" --exclude=./.git -cf - . | tar -C "${RUNNER_TEMP}/lvh-host" -xf -
+
       - name: Resolve full kernel version
         id: kernel-version
         run: |
@@ -157,12 +163,13 @@ jobs:
           echo "full=${FULL_KERNEL}" >> $GITHUB_OUTPUT
 
       - name: Provision LVH VMs
+        id: provision-vh-vms
         uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
         with:
           test-name: datapath-bpf-complexity
           image: 'complexity-test'
           image-version: ${{ steps.kernel-version.outputs.full }}
-          host-mount: ./
+          host-mount: ${{ runner.temp }}/lvh-host
           images-folder-parent: "/tmp"
           cpu: 4
           # renovate: datasource=github-tags depName=cilium/little-vm-helper
@@ -218,12 +225,48 @@ jobs:
             mkdir -p /host/datapath-verifier /host/gocache
             find test/verifier \( -name "*.log" -o -name "*.o" \) -exec cp -v {} /host/datapath-verifier/ \;
 
+      - name: Stop the LVH VM
+        if: ${{ !success() && steps.provision-vh-vms.outcome == 'success' }}
+        shell: bash
+        run: |
+          # Nothing in the VM may write to the results while the runner collects them.
+          sudo pkill -f qemu-system || true
+          for _ in $(seq 30); do
+            pgrep -f qemu-system > /dev/null || exit 0
+            sleep 1
+          done
+          echo "::error::The LVH VM is still running"
+          exit 1
+
+      - name: Move artifacts out of the LVH mount
+        if: ${{ !success() && steps.provision-vh-vms.outcome == 'success' }}
+        shell: bash
+        run: |
+          src="${RUNNER_TEMP}/lvh-host/datapath-verifier"
+          if [[ ! -e "$src" && ! -L "$src" ]]; then
+            echo "No datapath-verifier directory in the LVH mount"
+            exit 0
+          fi
+          mkdir "${RUNNER_TEMP}/lvh-results"
+          cd "${RUNNER_TEMP}/lvh-results"
+          sudo mv -T -- "$src" moved
+          if [[ ! -d moved || -L moved ]]; then
+            sudo rm -f -- moved
+            echo "::error::datapath-verifier is not a directory"
+            exit 1
+          fi
+          sudo cp -r --no-dereference -- moved datapath-verifier
+          sudo rm -rf -- moved
+          # The upload reads this tree, so keep only directories and regular files.
+          sudo find ./datapath-verifier ! -type d ! -type f -delete
+          sudo chown $USER:$USER -R ./datapath-verifier
+
       - name: Upload artifacts
         if: ${{ !success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: datapath-verifier_${{ matrix.kernel }}
-          path: datapath-verifier
+          path: ${{ runner.temp }}/lvh-results/datapath-verifier
           retention-days: 5
 
   commit-status-final:

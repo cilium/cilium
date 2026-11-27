@@ -76,6 +76,13 @@ runs:
         login-password: ${{ inputs.login-password }}
         auth-required: ${{ inputs.auth-required }}
 
+    - name: Copy trusted tree for the LVH VM
+      shell: bash
+      run: |
+        mkdir "${RUNNER_TEMP}/lvh-host"
+        tar -C "${GITHUB_WORKSPACE}" --exclude=./.git --exclude=./untrusted -cf - . |
+          tar -C "${RUNNER_TEMP}/lvh-host" -xf -
+
     - name: Provision LVH VMs
       uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
       with:
@@ -83,7 +90,7 @@ runs:
         image-version: ${{ inputs.kernel }}
         arch: ${{ inputs.arch }}
         images-folder-parent: "/tmp"
-        host-mount: ./
+        host-mount: ${{ runner.temp }}/lvh-host
         cpu: 4
         mem: 12G
         # renovate: datasource=github-tags depName=cilium/little-vm-helper

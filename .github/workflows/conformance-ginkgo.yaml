@@ -289,6 +289,20 @@ jobs:
           persist-credentials: false
           # Required by checkout v7+ to fetch fork PR code; see the NOT TRUSTED warning above.
           allow-unsafe-pr-checkout: true
+          path: untrusted
+
+      - name: Copy pull request tree for the LVH VM
+        shell: bash
+        run: |
+          mkdir "${RUNNER_TEMP}/lvh-host"
+          tar -C untrusted -cf - . | tar -C "${RUNNER_TEMP}/lvh-host" -xf -
+          cd "${RUNNER_TEMP}/lvh-host"
+          if [[ ! -d test || -L test ]]; then
+            echo "::error::test is not a directory"
+            exit 1
+          fi
+          # The runner writes these names into the copy later, so a pull request entry must not redirect them.
+          rm -rf -- cilium-cli-bin helm test/test.test
 
       - name: Install cilium-cli
         uses: cilium/cilium-cli@506c6d8cd165e56a36ce97ed31f67c92d4ae72e1 # v0.20.3
@@ -304,14 +318,14 @@ jobs:
         shell: bash
         run: |
           cid=$(docker create ${{ env.CILIUM_CLI_IMAGE_REPO }}:${{ needs.setup-vars.outputs.SHA }} ls)
-          docker cp $cid:/usr/local/bin/cilium "$PWD/cilium-cli-bin"
+          docker cp $cid:/usr/local/bin/cilium "${RUNNER_TEMP}/lvh-host/cilium-cli-bin"
           docker rm $cid
 
       - name: Copy cilium-cli from released binary
         if: ${{ env.CILIUM_CLI_VERSION != '' }}
         shell: bash
         run: |
-          cp /usr/local/bin/cilium "$PWD/cilium-cli-bin"
+          cp /usr/local/bin/cilium "${RUNNER_TEMP}/lvh-host/cilium-cli-bin"
 
       - name: Install helm
         shell: bash
@@ -320,7 +334,19 @@ jobs:
           HELM_VERSION=v3.13.1
           wget "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
           tar -xf "helm-${HELM_VERSION}-linux-amd64.tar.gz"
-          mv ./linux-amd64/helm ./helm
+          mv ./linux-amd64/helm "${RUNNER_TEMP}/lvh-host/helm"
+
+      - name: Download Ginkgo E2E binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ginkgo-e2e-test-binary
+          path: /tmp/.ginkgo-build/
+
+      - name: Copy Ginkgo binary
+        shell: bash
+        run: |
+          cd "${RUNNER_TEMP}/lvh-host/test/"
+          tar -xf /tmp/.ginkgo-build/test.tgz
 
       - name: Provision LVH VMs
         id: provision-vh-vms
@@ -331,7 +357,7 @@ jobs:
           dependency-list-sha: ${{ needs.lvh-cache-key.outputs.dependency-list-sha }}
           image-version: ${{ matrix.kernel }}
           images-folder-parent: "/tmp"
-          host-mount: ./
+          host-mount: ${{ runner.temp }}/lvh-host
           cpu: 4
           mem: 12G
           # renovate: datasource=github-tags depName=cilium/little-vm-helper
@@ -357,18 +383,6 @@ jobs:
               ./contrib/scripts/kind.sh "" 1 "" "${{ matrix.kube-image }}" "iptables" "${{ matrix.ip-family }}"
             fi
             git config --add safe.directory /cilium
-
-      - name: Download Ginkgo E2E binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ginkgo-e2e-test-binary
-          path: /tmp/.ginkgo-build/
-
-      - name: Copy Ginkgo binary
-        shell: bash
-        run: |
-          cd test/
-          tar -xf /tmp/.ginkgo-build/test.tgz
 
       - name: Run tests
         id: run-tests
@@ -433,14 +447,45 @@ jobs:
           cmd: |
             cd /host
             kubectl get pods --all-namespaces -o wide
-            tar -zcf "test_results-${{ env.job_name }}.tar.gz" /host/test/test_results
+            tar -zcf "test/test_results-${{ env.job_name }}.tar.gz" /host/test/test_results
+
+      - name: Stop the LVH VM
+        if: ${{ always() && steps.provision-vh-vms.outcome == 'success' }}
+        shell: bash
+        run: |
+          # Nothing in the VM may write to the results while the runner collects them.
+          sudo pkill -f qemu-system || true
+          for _ in $(seq 30); do
+            pgrep -f qemu-system > /dev/null || exit 0
+            sleep 1
+          done
+          echo "::error::The LVH VM is still running"
+          exit 1
+
+      - name: Move test results out of the LVH mount
+        if: ${{ always() && steps.provision-vh-vms.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir "${RUNNER_TEMP}/lvh-results"
+          cd "${RUNNER_TEMP}/lvh-results"
+          sudo mv -T -- "${RUNNER_TEMP}/lvh-host/test" moved
+          if [[ ! -d moved || -L moved ]]; then
+            sudo rm -f -- moved
+            echo "::error::test is not a directory"
+            exit 1
+          fi
+          sudo cp -r --no-dereference -- moved test
+          sudo rm -rf -- moved
+          # Later steps and uploads read this tree, so keep only directories and regular files.
+          sudo find ./test ! -type d ! -type f -delete
+          sudo chown $USER:$USER -R ./test
 
       - name: Fetch tested features
         if: ${{ always() && steps.run-tests.outcome != 'skipped' }}
         shell: bash
         run: |
-          sudo chown $USER:$USER -R ./test
-          find . -type f -iname 'feature-status-*.json' | while IFS= read -r file; do
+          cd "${RUNNER_TEMP}/lvh-results"
+          find ./test -type f -iname 'feature-status-*.json' -print0 | while IFS= read -r -d '' file; do
             basename_file=$(basename "$file")
             suffix="${basename_file#feature-status-}"
             new_filename="features-tested-${{ env.job_name }}-${suffix}"
@@ -449,11 +494,11 @@ jobs:
               new_filename="${new_filename:0:250}"
             fi
             # Check if file already exists and fail if it does
-            if [ -f "./${new_filename}" ]; then
-              echo "Error: File ./${new_filename} already exists. Aborting to prevent overwrite."
+            if [ -f "${GITHUB_WORKSPACE}/${new_filename}" ]; then
+              echo "Error: File ${GITHUB_WORKSPACE}/${new_filename} already exists. Aborting to prevent overwrite."
               exit 1
             fi
-            mv "$file" "./${new_filename}"
+            mv "$file" "${GITHUB_WORKSPACE}/${new_filename}"
           done
           # Collect any feature-status collection error logs so a failure that
           # would otherwise only appear on the (ephemeral) VM console survives,
@@ -466,7 +511,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: feature-status-errors-${{ env.job_name }}
-          path: feature-status-errors/*.log
+          path: ${{ runner.temp }}/lvh-results/feature-status-errors/*.log
           if-no-files-found: ignore
 
       - name: Fetch JUnits
@@ -474,18 +519,16 @@ jobs:
         shell: bash
         run: |
           mkdir -p cilium-junits
-          cd test/
+          cd "${RUNNER_TEMP}/lvh-results/test/"
           junit_filename="${{ env.job_name }}.xml"
-          for filename in *.xml; do cp "${filename}" "../cilium-junits/${junit_filename}"; done;
+          for filename in *.xml; do cp --remove-destination -- "${filename}" "${GITHUB_WORKSPACE}/cilium-junits/${junit_filename}"; done;
 
       - name: Upload artifacts
         if: ${{ !success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cilium-sysdumps-bugtool-${{ matrix.k8s-version }}-${{matrix.focus}}
-          path: |
-            bugtool-*.tar.gz
-            test_results-*.tar.gz
+          path: ${{ runner.temp }}/lvh-results/test/test_results-*.tar.gz
 
       - name: Run common post steps
         if: ${{ always() }}
