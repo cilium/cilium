@@ -68,6 +68,7 @@ type Config struct {
 	srcPortHigh    uint16
 	deviceName     string
 	shouldAdaptMTU bool
+	routing        bool
 }
 
 type newConfigIn struct {
@@ -142,6 +143,7 @@ func newConfig(in newConfigIn) (Config, error) {
 		if e.enable {
 			enabled = true
 			cfg.shouldAdaptMTU = cfg.shouldAdaptMTU || e.needsMTUAdaptation
+			cfg.routing = cfg.routing || e.routing
 
 			for _, validator := range e.validators {
 				if err := validator(cfg.protocol); err != nil {
@@ -178,7 +180,7 @@ func newConfig(in newConfigIn) (Config, error) {
 
 // NewTestConfig returns a new TunnelConfig for testing purposes.
 func NewTestConfig(proto EncapProtocol) Config {
-	cfg := Config{protocol: proto}
+	cfg := Config{protocol: proto, routing: proto != Disabled}
 
 	switch proto {
 	case VXLAN:
@@ -230,6 +232,12 @@ func (cfg Config) DeviceBufferMargins() (uint16, uint16, error) {
 // account for encapsulation.
 func (cfg Config) ShouldAdaptMTU() bool { return cfg.shouldAdaptMTU }
 
+// RoutingEnabled returns whether pod traffic towards remote nodes may be
+// routed through the tunnel, either because tunneling is the primary routing
+// mode, or because a feature requested it. It is false when tunneling is enabled
+// only for auxiliary features (e.g., egress gateway).
+func (cfg Config) RoutingEnabled() bool { return cfg.routing }
+
 // EnablerOut allows requesting to enable tunneling functionalities.
 type EnablerOut struct {
 	cell.Out
@@ -266,9 +274,18 @@ func WithoutMTUAdaptation() enablerOpt {
 	}
 }
 
+// WithRouting conveys that the given feature requests to route pod traffic
+// towards remote nodes through the tunnel, enabling the datapath tunnel mode.
+func WithRouting() enablerOpt {
+	return func(te *enabler) {
+		te.routing = true
+	}
+}
+
 type enabler struct {
 	enable             bool
 	needsMTUAdaptation bool
+	routing            bool
 	validators         []func(EncapProtocol) error
 }
 

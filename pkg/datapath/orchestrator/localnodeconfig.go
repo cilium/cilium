@@ -238,6 +238,7 @@ func newLocalNodeConfig(
 		EnableIPv4:                     daemon.EnableIPv4,
 		EnableIPv6:                     daemon.EnableIPv6,
 		EnableEncapsulation:            daemon.TunnelingEnabled(),
+		EnableTunnelMode:               tunnelCfg.RoutingEnabled(),
 		EncapIfIndex:                   encapIfIndex,
 		Encap4IfIndex:                  encap4IfIndex,
 		Encap6IfIndex:                  encap6IfIndex,
