@@ -4,7 +4,9 @@
 package trigger
 
 import (
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -90,6 +92,50 @@ func TestLongTrigger(t *testing.T) {
 	require.Equal(t, 1, triggeredCopy)
 
 	tr.Shutdown()
+}
+
+// TestTriggerDuringMinInterval checks that triggers arriving while the waiter
+// sleeps to respect MinInterval are folded into the delayed run, and do not
+// schedule another run once it completes.
+func TestTriggerDuringMinInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const minInterval = time.Second
+
+		var (
+			mutex lock.Mutex
+			runs  [][]string
+		)
+		tr, err := NewTrigger(Parameters{
+			TriggerFunc: func(reasons []string) {
+				slices.Sort(reasons)
+				mutex.Lock()
+				runs = append(runs, reasons)
+				mutex.Unlock()
+			},
+			MinInterval: minInterval,
+		})
+		require.NoError(t, err)
+		defer tr.Shutdown()
+
+		// The first trigger runs right away.
+		tr.TriggerWithReason("a")
+		synctest.Wait()
+
+		// The second one makes the waiter sleep for MinInterval, and the
+		// third one arrives during that sleep.
+		tr.TriggerWithReason("b")
+		synctest.Wait()
+		tr.TriggerWithReason("c")
+
+		// Leave enough time for the delayed run, and for another one after
+		// a further MinInterval if the third trigger scheduled it.
+		time.Sleep(3 * minInterval)
+		synctest.Wait()
+
+		mutex.Lock()
+		defer mutex.Unlock()
+		require.Equal(t, [][]string{{"a"}, {"b", "c"}}, runs)
+	})
 }
 
 func TestShutdownFunc(t *testing.T) {
