@@ -66,9 +66,9 @@ func (r reasonStack) slice() []string {
 // Trigger represents an active trigger logic. Use NewTrigger() to create a
 // trigger
 type Trigger struct {
-	// protect mutual access of 'trigger' between Trigger() and waiter()
-	mutex   lock.Mutex
-	trigger bool
+	// mutex protects the pending trigger state (numFolds, foldedReasons,
+	// waitStart) between TriggerWithReason() and waiter()
+	mutex lock.Mutex
 
 	// params are the user specified parameters
 	params Parameters
@@ -83,7 +83,7 @@ type Trigger struct {
 	closeChan chan struct{}
 
 	// numFolds is the current count of folds that happened into the
-	// currently scheduled trigger
+	// currently scheduled trigger. A run is pending if it is non-zero.
 	numFolds int
 
 	// foldedReasons is the sum of all unique reasons folded together.
@@ -132,7 +132,6 @@ func (t *Trigger) needsDelay() (bool, time.Duration) {
 // immediately before TriggerFunc is potentially triggered and has completed.
 func (t *Trigger) TriggerWithReason(reason string) {
 	t.mutex.Lock()
-	t.trigger = true
 	if t.numFolds == 0 {
 		t.waitStart = time.Now()
 	}
@@ -144,9 +143,9 @@ func (t *Trigger) TriggerWithReason(reason string) {
 		t.params.MetricsObserver.QueueEvent(reason)
 	}
 
-	// Wake the waiter up. This must come after setting t.trigger, as
+	// Wake the waiter up. This must come after incrementing t.numFolds, as
 	// nothing else wakes the waiter up. A dropped send is fine: a token is
-	// already buffered and the waiter reads the flag after receiving it.
+	// already buffered and the waiter checks t.numFolds after receiving it.
 	select {
 	case t.wakeupChan <- struct{}{}:
 	default:
@@ -166,19 +165,19 @@ func (t *Trigger) Shutdown() {
 	close(t.closeChan)
 }
 
-// waiter runs TriggerFunc whenever the trigger flag is set. It only wakes up
-// on a token from wakeupChan or on shutdown, and reads the flag after every
-// wakeup. See TriggerWithReason for why no trigger can be missed.
+// waiter runs TriggerFunc whenever a run is pending. It only wakes up on a
+// token from wakeupChan or on shutdown, and checks for a pending run after
+// every wakeup. See TriggerWithReason for why no trigger can be missed.
 func (t *Trigger) waiter() {
 	for {
-		// keep critical section as small as possible
 		t.mutex.Lock()
-		triggerEnabled := t.trigger
-		t.trigger = false
+		pending := t.numFolds > 0
 		t.mutex.Unlock()
 
-		// run the trigger function
-		if triggerEnabled {
+		if pending {
+			// The pending state is only taken after the delay, so that
+			// triggers arriving during the delay are folded into this
+			// run instead of scheduling another one.
 			if delayNeeded, delay := t.needsDelay(); delayNeeded {
 				time.Sleep(delay)
 			}
