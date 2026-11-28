@@ -162,3 +162,48 @@ func TestShutdownFunc(t *testing.T) {
 		t.Errorf("timed out while waiting for shutdown func")
 	}
 }
+
+// TestShutdownDuringMinInterval checks that a shutdown while the waiter sleeps
+// to respect MinInterval completes right away, without running TriggerFunc for
+// the pending trigger.
+func TestShutdownDuringMinInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			mutex      lock.Mutex
+			runs       [][]string
+			shutdownAt time.Time
+		)
+		tr, err := NewTrigger(Parameters{
+			TriggerFunc: func(reasons []string) {
+				mutex.Lock()
+				runs = append(runs, reasons)
+				mutex.Unlock()
+			},
+			ShutdownFunc: func() {
+				mutex.Lock()
+				shutdownAt = time.Now()
+				mutex.Unlock()
+			},
+			MinInterval: time.Minute,
+		})
+		require.NoError(t, err)
+
+		// The first trigger runs right away.
+		tr.TriggerWithReason("a")
+		synctest.Wait()
+
+		// The second one makes the waiter sleep for MinInterval.
+		tr.TriggerWithReason("b")
+		synctest.Wait()
+
+		start := time.Now()
+		tr.Shutdown()
+		synctest.Wait()
+
+		mutex.Lock()
+		defer mutex.Unlock()
+		require.Equal(t, [][]string{{"a"}}, runs)
+		require.False(t, shutdownAt.IsZero(), "shutdown func not called")
+		require.Equal(t, start, shutdownAt, "shutdown waited for MinInterval")
+	})
+}

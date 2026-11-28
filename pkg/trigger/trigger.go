@@ -169,6 +169,9 @@ func (t *Trigger) Shutdown() {
 // token from wakeupChan or on shutdown, and checks for a pending run after
 // every wakeup. See TriggerWithReason for why no trigger can be missed.
 func (t *Trigger) waiter() {
+	// timer implements the MinInterval delay. It is only allocated on the
+	// first delay and reused afterwards, as delays may happen on every run.
+	var timer *time.Timer
 	for {
 		t.mutex.Lock()
 		pending := t.numFolds > 0
@@ -179,7 +182,20 @@ func (t *Trigger) waiter() {
 			// triggers arriving during the delay are folded into this
 			// run instead of scheduling another one.
 			if delayNeeded, delay := t.needsDelay(); delayNeeded {
-				time.Sleep(delay)
+				if timer == nil {
+					timer = time.NewTimer(delay)
+				} else {
+					timer.Reset(delay)
+				}
+				select {
+				case <-timer.C:
+				case <-t.closeChan:
+					// Do not hold up the shutdown for the rest of
+					// the delay only to run TriggerFunc once more.
+					timer.Stop()
+					t.shutdown()
+					return
+				}
 			}
 
 			t.mutex.Lock()
@@ -203,11 +219,16 @@ func (t *Trigger) waiter() {
 		select {
 		case <-t.wakeupChan:
 		case <-t.closeChan:
-			shutdownFunc := t.params.ShutdownFunc
-			if shutdownFunc != nil {
-				shutdownFunc()
-			}
+			t.shutdown()
 			return
 		}
+	}
+}
+
+// shutdown runs ShutdownFunc, if any. It is called by waiter right before it
+// returns.
+func (t *Trigger) shutdown() {
+	if t.params.ShutdownFunc != nil {
+		t.params.ShutdownFunc()
 	}
 }
