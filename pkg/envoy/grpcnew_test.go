@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"testing"
+	"testing/synctest"
 
 	"github.com/cilium/hive/hivetest"
 	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -226,6 +227,222 @@ func TestADSEmptyNamedSubscriptionStillProcessesACK(t *testing.T) {
 			require.True(t, proto.Equal(test.updated, resource), "resubscribing must return the latest resource")
 		})
 	}
+}
+
+type adsNACKStream = discovery.AggregatedDiscoveryService_StreamAggregatedResourcesClient
+
+// adsNACKScenario exercises ADS ACK/NACK timing through an in-memory gRPC server.
+// It seeds a listener and provides helpers to open streams, receive xDS
+// responses, and send ACK/NACK requests before checking waiter outcomes.
+type adsNACKScenario struct {
+	t         *testing.T
+	ctx       context.Context
+	server    *adsServer
+	client    discovery.AggregatedDiscoveryServiceClient
+	resources xds.Resources
+	names     []string
+}
+
+func newADSNACKScenario(t *testing.T, names []string) *adsNACKScenario {
+	t.Helper()
+	server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{}, nil, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	t.Cleanup(cancel)
+	resources := xds.Resources{Listeners: map[string]*listener.Listener{"example": {Name: "example"}}}
+	require.NoError(t, server.UpdateEnvoyResources(ctx, xds.Resources{}, resources, nil))
+	return &adsNACKScenario{
+		t: t, ctx: ctx, server: server, client: newTestADSClient(t, server),
+		resources: resources, names: names,
+	}
+}
+
+func (s *adsNACKScenario) receive(stream adsNACKStream, typeURL string) *discovery.DiscoveryResponse {
+	s.t.Helper()
+	response, err := stream.Recv()
+	require.NoError(s.t, err)
+	require.Equal(s.t, typeURL, response.GetTypeUrl())
+	return response
+}
+
+func (s *adsNACKScenario) open() (adsNACKStream, context.CancelFunc, *discovery.DiscoveryResponse) {
+	s.t.Helper()
+	streamCtx, closeStream := context.WithCancel(s.ctx)
+	s.t.Cleanup(closeStream)
+	stream, err := s.client.StreamAggregatedResources(streamCtx)
+	require.NoError(s.t, err)
+	require.NoError(s.t, stream.Send(&discovery.DiscoveryRequest{
+		Node: &core.Node{Id: localNodeID}, TypeUrl: ListenerTypeURL, ResourceNames: s.names,
+	}))
+	response := s.receive(stream, ListenerTypeURL)
+	require.NotEmpty(s.t, response.GetResources())
+	return stream, closeStream, response
+}
+
+func (s *adsNACKScenario) reply(stream adsNACKStream, response *discovery.DiscoveryResponse, rejection *status.Status, names ...string) {
+	s.t.Helper()
+	if len(names) == 0 {
+		names = s.names
+	}
+	request := &discovery.DiscoveryRequest{
+		TypeUrl: ListenerTypeURL, ResponseNonce: response.GetNonce(), ResourceNames: names,
+	}
+	if rejection != nil {
+		request.ErrorDetail = rejection.Proto()
+	} else {
+		request.VersionInfo = response.GetVersionInfo()
+	}
+	require.NoError(s.t, stream.Send(request))
+	// advance simulated synctest clock
+	synctest.Wait()
+}
+
+func (s *adsNACKScenario) reopenAfterACK() (adsNACKStream, context.CancelFunc, *discovery.DiscoveryResponse) {
+	s.t.Helper()
+	stream, closeStream, accepted := s.open()
+	// Settle the initial update's rollback before rejecting its replay.
+	s.reply(stream, accepted, nil)
+	closeStream()
+	stream, closeStream, response := s.open()
+	require.Equal(s.t, accepted.GetVersionInfo(), response.GetVersionInfo())
+	return stream, closeStream, response
+}
+
+// Check that ADS reverts resources initialized via UpdateEnvoyResources based
+// on received NACK on the initial response.
+func TestADSInitialNACKRollback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// initialize the cache with the "example" listener
+		scenario := newADSNACKScenario(t, nil)
+		// open stream and receive the first ADS response
+		stream, _, rejected := scenario.open()
+		// reply with a NACK
+		scenario.reply(stream, rejected, status.New(codes.InvalidArgument, "rejected listener"))
+		// receive the new response with the NACKed resources removed
+		corrective := scenario.receive(stream, ListenerTypeURL)
+
+		require.NotEqual(t, rejected.GetVersionInfo(), corrective.GetVersionInfo())
+		require.Empty(t, corrective.GetResources())
+		// ack the empty response
+		scenario.reply(stream, corrective, nil)
+		requireNoCachedResource(t, scenario.server.cache, localNodeID, ListenerTypeURL, "example")
+
+		wg := completion.NewWaitGroup(scenario.ctx)
+		// republish the same listener
+		require.NoError(t, scenario.server.UpdateEnvoyResources(scenario.ctx, scenario.resources, scenario.resources, wg))
+		done := waitForADSCompletion(t, wg)
+		// advance simulated synctest clock
+		synctest.Wait()
+		// validate that the completion is still pending when the ACK has not been received yet
+		requireADSCompletionPending(t, done)
+
+		// receive retry ADS response
+		retry := scenario.receive(stream, ListenerTypeURL)
+		require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+		// ack the retry ADS response
+		scenario.reply(stream, retry, nil)
+		// wait for the completion without an error
+		require.NoError(t, <-done)
+	})
+}
+
+func TestADSLateWaiterReceivesNACK(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		names  []string
+		detail string
+	}{
+		{name: "with detail", detail: "rejected listener"},
+		{name: "without detail on wildcard", names: []string{"*"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				scenario := newADSNACKScenario(t, tt.names)
+				stream, _, rejected := scenario.reopenAfterACK()
+				scenario.reply(stream, rejected, status.New(codes.InvalidArgument, tt.detail))
+				// An unchanged LDS snapshot must not be resent after the NACK.
+				require.NoError(t, stream.Send(&discovery.DiscoveryRequest{TypeUrl: ClusterTypeURL}))
+				scenario.receive(stream, ClusterTypeURL)
+
+				wg := completion.NewWaitGroup(scenario.ctx)
+				require.NoError(t, scenario.server.UpdateEnvoyResources(scenario.ctx, scenario.resources, scenario.resources, wg))
+				require.EqualError(t, wg.Wait(), fmt.Sprintf("NACK from %s for %s version %s: %s",
+					localNodeID, ListenerTypeURL, rejected.GetVersionInfo(), tt.detail))
+			})
+		})
+	}
+}
+
+func TestADSWaitAfterSupersededNACK(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		delivery string
+	}{
+		{name: "newer version", delivery: "newer"},
+		{name: "same version resent", delivery: "resend"},
+		{name: "NACK from older stream after resend", delivery: "older stream"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				scenario := newADSNACKScenario(t, nil)
+				stream, closeStream, rejected := scenario.reopenAfterACK()
+				retryStream := stream
+				var retry *discovery.DiscoveryResponse
+				if tt.delivery == "older stream" {
+					retryStream, _, retry = scenario.open()
+					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+				scenario.reply(stream, rejected, status.New(codes.InvalidArgument, "rejected listener"))
+				// An unchanged LDS snapshot must not be resent after the NACK.
+				require.NoError(t, stream.Send(&discovery.DiscoveryRequest{TypeUrl: ClusterTypeURL}))
+				scenario.receive(stream, ClusterTypeURL)
+
+				switch tt.delivery {
+				case "newer":
+					more := xds.Resources{Listeners: map[string]*listener.Listener{"another": {Name: "another"}}}
+					require.NoError(t, scenario.server.UpsertEnvoyResources(scenario.ctx, more, nil))
+				case "resend":
+					closeStream()
+					retryStream, _, retry = scenario.open()
+					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+
+				wg := completion.NewWaitGroup(scenario.ctx)
+				require.NoError(t, scenario.server.UpdateEnvoyResources(scenario.ctx, scenario.resources, scenario.resources, wg))
+				done := waitForADSCompletion(t, wg)
+				// advance simulated synctest clock
+				synctest.Wait()
+				requireADSCompletionPending(t, done)
+
+				if retry == nil {
+					retry = scenario.receive(retryStream, ListenerTypeURL)
+					require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+				scenario.reply(retryStream, retry, nil)
+				require.NoError(t, <-done)
+			})
+		})
+	}
+}
+
+func TestADSWaitAfterNACKSubscriptionChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		scenario := newADSNACKScenario(t, nil)
+		stream, _, rejected := scenario.reopenAfterACK()
+		names := []string{"example"}
+		scenario.reply(stream, rejected, status.New(codes.InvalidArgument, "rejected listener"), names...)
+		retry := scenario.receive(stream, ListenerTypeURL)
+		require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+
+		wg := completion.NewWaitGroup(scenario.ctx)
+		require.NoError(t, scenario.server.UpdateEnvoyResources(scenario.ctx, scenario.resources, scenario.resources, wg))
+		done := waitForADSCompletion(t, wg)
+		// advance simulated synctest clock
+		synctest.Wait()
+		requireADSCompletionPending(t, done)
+
+		scenario.reply(stream, retry, nil, names...)
+		require.NoError(t, <-done)
+	})
 }
 
 func TestADSRejectsUnknownNodes(t *testing.T) {
