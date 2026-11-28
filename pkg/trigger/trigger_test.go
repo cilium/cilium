@@ -44,8 +44,7 @@ func TestMinInterval(t *testing.T) {
 			triggered++
 			mutex.Unlock()
 		},
-		MinInterval:   time.Millisecond * 500,
-		sleepInterval: time.Millisecond,
+		MinInterval: time.Millisecond * 500,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, tr)
@@ -76,7 +75,6 @@ func TestLongTrigger(t *testing.T) {
 			mutex.Unlock()
 			time.Sleep(time.Second)
 		},
-		sleepInterval: time.Millisecond,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, tr)
@@ -116,21 +114,5 @@ func TestShutdownFunc(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Errorf("timed out while waiting for shutdown func")
-	}
-}
-
-func BenchmarkUntriggeredTrigger(b *testing.B) {
-	b.ReportAllocs()
-
-	for b.Loop() {
-		tr, err := NewTrigger(Parameters{
-			TriggerFunc:   func(reasons []string) {},
-			ShutdownFunc:  func() {},
-			sleepInterval: time.Millisecond,
-		})
-		require.NoError(b, err)
-
-		time.Sleep(time.Millisecond * 50)
-		tr.Shutdown()
 	}
 }

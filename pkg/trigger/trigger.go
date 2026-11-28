@@ -41,10 +41,6 @@ type Parameters struct {
 	// Name is the unique name of the trigger. It must be provided in a
 	// format compatible to be used as prometheus name string.
 	Name string
-
-	// sleepInterval controls the waiter sleep duration. This parameter is
-	// only exposed to tests
-	sleepInterval time.Duration
 }
 
 type reasonStack map[string]struct{}
@@ -80,7 +76,7 @@ type Trigger struct {
 	// lastTrigger is the timestamp of the last invoked trigger
 	lastTrigger time.Time
 
-	// wakeupCan is used to wake up the background trigger routine
+	// wakeupChan is used to wake up the background trigger routine
 	wakeupChan chan struct{}
 
 	// closeChan is used to stop the background trigger routine
@@ -98,10 +94,6 @@ type Trigger struct {
 
 // NewTrigger returns a new trigger based on the provided parameters
 func NewTrigger(p Parameters) (*Trigger, error) {
-	if p.sleepInterval == 0 {
-		p.sleepInterval = time.Second
-	}
-
 	if p.TriggerFunc == nil {
 		return nil, fmt.Errorf("trigger function is nil")
 	}
@@ -152,6 +144,9 @@ func (t *Trigger) TriggerWithReason(reason string) {
 		t.params.MetricsObserver.QueueEvent(reason)
 	}
 
+	// Wake the waiter up. This must come after setting t.trigger, as
+	// nothing else wakes the waiter up. A dropped send is fine: a token is
+	// already buffered and the waiter reads the flag after receiving it.
 	select {
 	case t.wakeupChan <- struct{}{}:
 	default:
@@ -171,10 +166,10 @@ func (t *Trigger) Shutdown() {
 	close(t.closeChan)
 }
 
+// waiter runs TriggerFunc whenever the trigger flag is set. It only wakes up
+// on a token from wakeupChan or on shutdown, and reads the flag after every
+// wakeup. See TriggerWithReason for why no trigger can be missed.
 func (t *Trigger) waiter() {
-	tk := time.NewTicker(t.params.sleepInterval)
-	defer tk.Stop()
-
 	for {
 		// keep critical section as small as possible
 		t.mutex.Lock()
@@ -208,7 +203,6 @@ func (t *Trigger) waiter() {
 
 		select {
 		case <-t.wakeupChan:
-		case <-tk.C:
 		case <-t.closeChan:
 			shutdownFunc := t.params.ShutdownFunc
 			if shutdownFunc != nil {
