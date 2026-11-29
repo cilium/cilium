@@ -144,6 +144,7 @@ func (c *metricConfigWatcher) validateMetricConfig(config *api.Config) error {
 		metrics[newMetric.Name] = struct{}{}
 		if newMetric.PathContext != nil {
 			if _, err := newMetric.CompilePathContext(); err != nil {
+				api.PathTemplateLoadErrors.Inc()
 				errs = errors.Join(errs, fmt.Errorf("metric config validation failed - invalid pathContext. metric: %v: %w", newMetric.Name, err))
 			}
 		}

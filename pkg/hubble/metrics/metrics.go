@@ -104,6 +104,8 @@ func InitMetrics(logger *slog.Logger, reg *prometheus.Registry, enabled *api.Con
 	reg.MustRegister(LostEvents)
 	reg.MustRegister(RequestsTotal)
 	reg.MustRegister(RequestDuration)
+	reg.MustRegister(api.PathTemplateMatches)
+	reg.MustRegister(api.PathTemplateLoadErrors)
 
 	initEndpointDeletionHandler(func(endpoint *types.CiliumEndpoint) {
 		api.ProcessCiliumEndpointDeletion(endpoint, EnabledMetrics)
@@ -117,6 +119,8 @@ func InitHubbleInternalMetrics(reg *prometheus.Registry, grpcMetrics *grpc_prome
 	reg.MustRegister(LostEvents)
 	reg.MustRegister(RequestsTotal)
 	reg.MustRegister(RequestDuration)
+	reg.MustRegister(api.PathTemplateMatches)
+	reg.MustRegister(api.PathTemplateLoadErrors)
 
 	return nil
 }
