@@ -2816,7 +2816,14 @@ func ValidBytes(json []byte) bool {
 
 func parseUint(s string) (uint64, bool) {
 	var i int
-	if len(s) == 0 || len(s) >= 20 {
+	for len(s) == 0 || len(s) >= 20 {
+		if len(s) > 0 && s[0] == '0' {
+			if len(s) == 1 {
+				return 0, true
+			}
+			s = s[1:]
+			continue
+		}
 		if len(s) == 20 {
 			for j := range len(s) {
 				if s[j] < '0' || s[j] > '9' {
@@ -2829,27 +2836,16 @@ func parseUint(s string) (uint64, bool) {
 		} else {
 			return 0, false
 		}
+		break
 	}
 	var n uint64
 	for ; i < len(s); i++ {
 		if s[i] < '0' || s[i] > '9' {
 			return 0, false
 		}
-		next := n*10 + uint64(s[i]-'0')
-		if next < n {
-			goto overflow
-		}
-		n = next
+		n = n*10 + uint64(s[i]-'0')
 	}
 	return n, true
-overflow:
-	// check that the remaining characters are valid
-	for ; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return 0, false
-		}
-	}
-	return 18446744073709551615, true
 }
 
 func parseInt(s string) (int64, bool) {
@@ -3289,11 +3285,13 @@ func modJoin(json, arg string) string {
 			if !value.IsObject() {
 				return true
 			}
-			if idx > 0 {
-				out = append(out, ',')
+			if uw := unwrap(value.Raw); len(uw) > 0 {
+				if idx > 0 {
+					out = append(out, ',')
+				}
+				out = append(out, uw...)
+				idx++
 			}
-			out = append(out, unwrap(value.Raw)...)
-			idx++
 			return true
 		})
 	} else {
