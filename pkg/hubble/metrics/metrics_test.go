@@ -364,55 +364,48 @@ func TestReadMetricConfigFromCM(t *testing.T) {
 }
 
 func TestValidateMetricConfigPathContextChange(t *testing.T) {
-	base := func() *api.PathContext {
-		return &api.PathContext{
-			Templates: []string{"/users/{id}"},
-			OnMiss:    api.OnMissPolicy{Value: "other"},
-		}
+	pathCtx := func(onMissValue string, templates ...string) *api.PathContext {
+		return &api.PathContext{Templates: templates, OnMiss: api.OnMissPolicy{Value: onMissValue}}
 	}
+	const (
+		toggled = "metric config validation failed - pathContext cannot be added or removed without restarting the agent. metric: httpV2"
+		invalid = "metric config validation failed - invalid pathContext. metric: httpV2"
+	)
 	tests := []struct {
 		name    string
 		old     *api.PathContext
 		new     *api.PathContext
-		wantErr bool
+		isNew   bool
+		wantErr string
 	}{
-		{name: "unchanged", old: base(), new: base()},
+		{name: "unchanged", old: pathCtx("other", "/users/{id}"), new: pathCtx("other", "/users/{id}")},
 		{name: "unset on both", old: nil, new: nil},
-		{name: "added", old: nil, new: base(), wantErr: true},
-		{name: "removed", old: base(), new: nil, wantErr: true},
-		{
-			name: "templates edited",
-			old:  base(),
-			new: &api.PathContext{
-				Templates: []string{"/users/{id}", "/orders/{id}"},
-				OnMiss:    api.OnMissPolicy{Value: "other"},
-			},
-			wantErr: true,
-		},
-		{
-			name: "onMiss edited",
-			old:  base(),
-			new: &api.PathContext{
-				Templates: []string{"/users/{id}"},
-				OnMiss:    api.OnMissPolicy{Value: "unmatched"},
-			},
-			wantErr: true,
-		},
+		{name: "templates edited", old: pathCtx("other", "/users/{id}"), new: pathCtx("other", "/users/{id}", "/orders/{id}")},
+		{name: "onMiss edited", old: pathCtx("other", "/users/{id}"), new: pathCtx("unmatched", "/users/{id}")},
+		{name: "added", old: nil, new: pathCtx("other", "/users/{id}"), wantErr: toggled},
+		{name: "removed", old: pathCtx("other", "/users/{id}"), new: nil, wantErr: toggled},
+		{name: "invalid edit", old: pathCtx("other", "/users/{id}"), new: pathCtx("other", "/b_{bucket}"), wantErr: invalid},
+		{name: "invalid on new metric", new: pathCtx("/a", "/a"), isNew: true, wantErr: invalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			oldMetric := &api.MetricConfig{Name: "httpV2", PathContext: tt.old}
-			watcher := metricConfigWatcher{cfgStore: map[string]*api.MetricConfig{"httpV2": oldMetric}}
+			watcher := metricConfigWatcher{cfgStore: map[string]*api.MetricConfig{}}
+			if !tt.isNew {
+				watcher.cfgStore["httpV2"] = oldMetric
+			}
 
 			err := watcher.validateMetricConfig(&api.Config{
 				Metrics: []*api.MetricConfig{{Name: "httpV2", PathContext: tt.new}},
 			})
-			if !tt.wantErr {
+			if tt.wantErr == "" {
 				require.NoError(t, err)
 				return
 			}
-			require.EqualError(t, err, "metric config validation failed - pathContext cannot be changed without restarting the agent. metric: httpV2")
-			require.Same(t, oldMetric, watcher.cfgStore["httpV2"], "rejected config must not replace the stored one")
+			require.ErrorContains(t, err, tt.wantErr)
+			if !tt.isNew {
+				require.Same(t, oldMetric, watcher.cfgStore["httpV2"], "rejected config must not replace the stored one")
+			}
 		})
 	}
 }
@@ -647,4 +640,52 @@ func assertMetricsFromServer(t *testing.T, in io.Reader, exportedMetrics map[str
 		sort.Strings(labels)
 		require.Equal(t, exportedMetrics[metricName], labels)
 	}
+}
+
+func TestPathContextReloadInDfp(t *testing.T) {
+	reg := prometheus.NewPedanticRegistry()
+	dfp := DynamicFlowProcessor{registry: reg, logger: slog.Default()}
+	config := func(templates ...string) api.Config {
+		return api.Config{Metrics: []*api.MetricConfig{{
+			Name:        "httpV2",
+			PathContext: &api.PathContext{Templates: templates, OnMiss: api.OnMissPolicy{Value: "other"}},
+		}}}
+	}
+	process := func(url string) {
+		_, err := dfp.OnDecodedFlow(t.Context(), &pb.Flow{
+			L7: &pb.Layer7{
+				Type:   pb.L7FlowType_RESPONSE,
+				Record: &pb.Layer7_Http{Http: &pb.HTTP{Code: 200, Method: "GET", Url: url}},
+			},
+		})
+		require.NoError(t, err)
+	}
+	paths := func() []string {
+		families, err := reg.Gather()
+		require.NoError(t, err)
+		var out []string
+		for _, f := range families {
+			if f.GetName() != "hubble_http_requests_total" {
+				continue
+			}
+			for _, m := range f.GetMetric() {
+				for _, l := range m.GetLabel() {
+					if l.GetName() == "path" {
+						out = append(out, l.GetValue())
+					}
+				}
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
+
+	dfp.onConfigReload(t.Context(), 0, config("/users/{id}", "/orders/{id}"))
+	process("http://h/users/1")
+	process("http://h/orders/1")
+	require.Equal(t, []string{"/orders/{id}", "/users/{id}"}, paths())
+
+	dfp.onConfigReload(t.Context(), 0, config("/users/{id}"))
+	process("http://h/orders/1")
+	require.Equal(t, []string{"/users/{id}", "other"}, paths())
 }
