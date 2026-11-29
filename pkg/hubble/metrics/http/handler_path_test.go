@@ -257,6 +257,50 @@ func TestPathLabelInitRejectsInvalidConfig(t *testing.T) {
 	}
 }
 
+func TestPathLabelReload(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  *api.MetricConfig
+		want map[string]float64
+	}{
+		{
+			name: "template removed",
+			cfg:  pathConfig(api.OnMissPolicy{Value: "other"}, "/users/{id}"),
+			want: map[string]float64{"/users/{id}": 1, "other": 2},
+		},
+		{
+			name: "onMiss.value changed",
+			cfg:  pathConfig(api.OnMissPolicy{Value: "unmatched"}, "/users/{id}", "/orders/{id}"),
+			want: map[string]float64{"/users/{id}": 1, "/orders/{id}": 1, "unmatched": 1},
+		},
+		{
+			name: "emit to drop_sample",
+			cfg:  pathConfig(api.OnMissPolicy{Action: api.OnMissDropSample}, "/users/{id}", "/orders/{id}"),
+			want: map[string]float64{"/users/{id}": 1, "/orders/{id}": 1},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, reg := newPathHandler(t, true, pathConfig(api.OnMissPolicy{Value: "other"}, "/users/{id}", "/orders/{id}"))
+			for _, url := range []string{"http://h/users/1", "http://h/orders/1", "http://h/x"} {
+				require.NoError(t, h.ProcessFlow(t.Context(), httpFlow(pb.L7FlowType_RESPONSE, url)))
+			}
+
+			require.NoError(t, h.HandleConfigurationUpdate(tt.cfg))
+			require.NoError(t, h.ProcessFlow(t.Context(), httpFlow(pb.L7FlowType_RESPONSE, "http://h/y")))
+			assert.Equal(t, tt.want, samplesByPath(t, reg)[requestsTotal])
+		})
+	}
+}
+
+func TestPathLabelReloadRejectsLabelSetChange(t *testing.T) {
+	h, _ := newPathHandler(t, true, pathConfig(api.OnMissPolicy{}, "/a"))
+	require.ErrorContains(t, h.HandleConfigurationUpdate(&api.MetricConfig{}), "added or removed")
+
+	h, _ = newPathHandler(t, true, &api.MetricConfig{})
+	require.ErrorContains(t, h.HandleConfigurationUpdate(pathConfig(api.OnMissPolicy{}, "/a")), "added or removed")
+}
+
 // The leading comma with no context options is existing Status behaviour.
 func TestPathLabelStatus(t *testing.T) {
 	h, _ := newPathHandler(t, true, pathConfig(api.OnMissPolicy{Action: api.OnMissDropSample}, "/a", "/b"))
