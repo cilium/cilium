@@ -182,7 +182,7 @@ jobs:
           allow-unsafe-pr-checkout: true
 
       - name: Provision LVH VMs
-        uses: cilium/little-vm-helper@c8b0bfbae3bdda7bc69fb9cd370e4b74ce84986d # v0.0.33
+        uses: cilium/little-vm-helper@003bc00af42bdd704e8b0505dc47d571081a233a # v0.0.34
         with:
           test-name: runtime-tests
           install-dependencies: true
@@ -191,7 +191,7 @@ jobs:
           images-folder-parent: "/var/tmp"
           cpu: 4
           # renovate: datasource=github-tags depName=cilium/little-vm-helper
-          lvh-version: "v0.0.33"
+          lvh-version: "v0.0.34"
           mem: 14G
 
       # Load Golang cache build from GitHub
@@ -237,7 +237,7 @@ jobs:
 
       - name: Setup runtime
         timeout-minutes: 10
-        uses: cilium/little-vm-helper@c8b0bfbae3bdda7bc69fb9cd370e4b74ce84986d # v0.0.33
+        uses: cilium/little-vm-helper@003bc00af42bdd704e8b0505dc47d571081a233a # v0.0.34
         with:
           provision: 'false'
           cmd: |
@@ -267,7 +267,7 @@ jobs:
         id: prepare-tests
         if: ${{ matrix.focus == 'privileged' }}
         timeout-minutes: 10
-        uses: cilium/little-vm-helper@c8b0bfbae3bdda7bc69fb9cd370e4b74ce84986d # v0.0.33
+        uses: cilium/little-vm-helper@003bc00af42bdd704e8b0505dc47d571081a233a # v0.0.34
         with:
           provision: 'false'
           cmd: |
@@ -292,7 +292,7 @@ jobs:
         id: run-tests
         if: ${{ matrix.focus == 'privileged' }}
         timeout-minutes: 40
-        uses: cilium/little-vm-helper@c8b0bfbae3bdda7bc69fb9cd370e4b74ce84986d # v0.0.33
+        uses: cilium/little-vm-helper@003bc00af42bdd704e8b0505dc47d571081a233a # v0.0.34
         with:
           provision: 'false'
           cmd: |
@@ -303,7 +303,7 @@ jobs:
         id: copy-go-cache
         if: ${{ steps.go-cache.outputs.cache-hit != 'true' && matrix.focus == 'privileged' }}
         timeout-minutes: 10
-        uses: cilium/little-vm-helper@c8b0bfbae3bdda7bc69fb9cd370e4b74ce84986d # v0.0.33
+        uses: cilium/little-vm-helper@003bc00af42bdd704e8b0505dc47d571081a233a # v0.0.34
         with:
           provision: 'false'
           cmd: |
