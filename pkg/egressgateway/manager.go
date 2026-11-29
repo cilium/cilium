@@ -90,7 +90,8 @@ func (def Config) Flags(flags *pflag.FlagSet) {
 type Manager struct {
 	logger *slog.Logger
 
-	clusterInfo cmtypes.ClusterInfo
+	clusterInfo      cmtypes.ClusterInfo
+	underlayProtocol tunnel.UnderlayProtocol
 
 	lock.Mutex
 
@@ -218,6 +219,7 @@ func newEgressGatewayManager(p Params) (*Manager, error) {
 	manager := &Manager{
 		logger:                        p.Logger,
 		clusterInfo:                   p.ClusterInfo,
+		underlayProtocol:              p.TunnelConfig.UnderlayProtocol(),
 		policyConfigs:                 make(map[policyID]*PolicyConfig),
 		epDataStore:                   make(map[endpointID]*endpointMetadata),
 		identityAllocator:             p.IdentityAllocator,
