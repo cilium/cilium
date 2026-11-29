@@ -1,6 +1,6 @@
 ## Auto-generated from Documentation/requirements-min/requirements.txt with "make update-requirements"
 Sphinx==9.0.4
-sphinx-autobuild==2024.10.3
+sphinx-autobuild==2025.8.25
 
 # Custom theme, forked from Read the Docs
 sphinx_rtd_theme_cilium @ git+https://github.com/cilium/sphinx_rtd_theme.git@aaa00bd49e9873767577c3d8cab45333b027c32c
@@ -26,7 +26,7 @@ anyio==4.16.0
 attrs==26.1.0
 babel==2.18.0
 certifi==2026.11.20
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
 click==8.5.1
 colorama==0.4.6
 deepmerge==4.0.0
@@ -42,7 +42,7 @@ MarkupSafe==3.0.4
 mdit-py-plugins==0.7.0
 mdurl==0.1.2
 mistune==3.4.0
-packaging==26.3
+packaging==26.4
 pathspec==1.1.1
 picobox==4.0.0
 pydantic==2.14.4
