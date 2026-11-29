@@ -36,6 +36,7 @@ type httpHandler struct {
 
 	// paths is nil unless pathContext is set.
 	paths      *pathtemplate.Matcher
+	pathValues []string
 	missValue  string
 	dropOnMiss bool
 
@@ -48,16 +49,6 @@ func (h *httpHandler) Init(registry *prometheus.Registry, options *api.MetricCon
 		return err
 	}
 	h.context = c
-
-	paths, err := options.CompilePathContext()
-	if err != nil {
-		return err
-	}
-	if paths != nil {
-		h.paths = paths
-		h.missValue = options.PathContext.OnMiss.Value
-		h.dropOnMiss = options.PathContext.DropOnMiss()
-	}
 
 	err = h.HandleConfigurationUpdate(options)
 	if err != nil {
@@ -300,7 +291,38 @@ func (h *httpHandler) Deinit(registry *prometheus.Registry) error {
 }
 
 func (h *httpHandler) HandleConfigurationUpdate(cfg *api.MetricConfig) error {
-	return h.SetFilters(cfg)
+	paths, err := cfg.CompilePathContext()
+	if err != nil {
+		return err
+	}
+	// The label set is fixed once the metrics are registered.
+	if len(h.registeredMetrics) > 0 && (paths == nil) != (h.paths == nil) {
+		return errors.New("pathContext cannot be added or removed without restarting the agent")
+	}
+	if err := h.SetFilters(cfg); err != nil {
+		return err
+	}
+	h.setPaths(paths, cfg.PathContext)
+	return nil
+}
+
+// setPaths applies p and deletes the series of path values it no longer emits.
+func (h *httpHandler) setPaths(paths *pathtemplate.Matcher, p *api.PathContext) {
+	values := p.LabelValues()
+	for _, v := range h.pathValues {
+		if slices.Contains(values, v) {
+			continue
+		}
+		for _, vec := range h.registeredMetrics {
+			vec.DeletePartialMatch(prometheus.Labels{"path": v})
+		}
+	}
+	h.paths = paths
+	h.pathValues = values
+	if p != nil {
+		h.missValue = p.OnMiss.Value
+		h.dropOnMiss = p.DropOnMiss()
+	}
 }
 
 func (h *httpHandler) SetFilters(cfg *api.MetricConfig) error {

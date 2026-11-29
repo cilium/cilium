@@ -52,6 +52,17 @@ func (p *PathContext) DropOnMiss() bool {
 	return p.OnMiss.Action == OnMissDropSample
 }
 
+// LabelValues returns every value the "path" label can take under p.
+func (p *PathContext) LabelValues() []string {
+	if p == nil {
+		return nil
+	}
+	if p.DropOnMiss() {
+		return slices.Clone(p.Templates)
+	}
+	return append(slices.Clone(p.Templates), p.OnMiss.Value)
+}
+
 // CompilePathContext validates PathContext and compiles its templates. It
 // returns nil, nil when PathContext is unset. Both config sources go through
 // it, so they reject the same configs.
