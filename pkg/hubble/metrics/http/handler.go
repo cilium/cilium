@@ -39,6 +39,8 @@ type httpHandler struct {
 	pathValues []string
 	missValue  string
 	dropOnMiss bool
+	pathHits   prometheus.Counter
+	pathMisses prometheus.Counter
 
 	registeredMetrics []*prometheus.MetricVec
 }
@@ -142,9 +144,11 @@ func (h *httpHandler) matchPath(http *flowpb.HTTP) (string, bool) {
 	}
 	if u, err := url.Parse(http.GetUrl()); err == nil {
 		if template, ok := h.paths.Match(u.EscapedPath()); ok {
+			h.pathHits.Inc()
 			return template, true
 		}
 	}
+	h.pathMisses.Inc()
 	return h.missValue, !h.dropOnMiss
 }
 
@@ -322,6 +326,8 @@ func (h *httpHandler) setPaths(paths *pathtemplate.Matcher, p *api.PathContext) 
 	if p != nil {
 		h.missValue = p.OnMiss.Value
 		h.dropOnMiss = p.DropOnMiss()
+		h.pathHits = api.PathTemplateMatches.WithLabelValues("hit")
+		h.pathMisses = api.PathTemplateMatches.WithLabelValues("miss")
 	}
 }
 

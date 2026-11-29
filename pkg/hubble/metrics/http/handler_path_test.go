@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -324,4 +325,20 @@ func TestPathLabelPodDeletion(t *testing.T) {
 		h.Context().DeleteMetricsAssociatedWithPod("client", "ns", vec)
 	}
 	assert.Empty(t, samplesByPath(t, reg))
+}
+
+func TestPathTemplateMatchesCounted(t *testing.T) {
+	hits := api.PathTemplateMatches.WithLabelValues("hit")
+	misses := api.PathTemplateMatches.WithLabelValues("miss")
+	for _, onMiss := range []api.OnMissPolicy{{}, {Action: api.OnMissDropSample}} {
+		t.Run(onMiss.Action, func(t *testing.T) {
+			h, _ := newPathHandler(t, true, pathConfig(onMiss, "/users/{id}"))
+			hitsBefore, missesBefore := testutil.ToFloat64(hits), testutil.ToFloat64(misses)
+
+			require.NoError(t, h.ProcessFlow(t.Context(), httpFlow(pb.L7FlowType_RESPONSE, "http://h/users/1")))
+			require.NoError(t, h.ProcessFlow(t.Context(), httpFlow(pb.L7FlowType_RESPONSE, "http://h/x")))
+			assert.Equal(t, 1.0, testutil.ToFloat64(hits)-hitsBefore)
+			assert.Equal(t, 1.0, testutil.ToFloat64(misses)-missesBefore)
+		})
+	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/cilium/hive/hivetest"
 	grpc_prometheus "github.com/grpc-ecosystem/go-grpc-prometheus"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
@@ -307,8 +308,9 @@ func TestHubbleServerStandalone(t *testing.T) {
 		"IsMetricServedDropWithOptions",
 		[]string{"drop:destinationContext=namespace;sourceContext=namespace", "flow:labelsContext=source_ip"},
 		map[string][]string{
-			"hubble_drop_total":            {"destination", "protocol", "reason", "source"},
-			"hubble_flows_processed_total": {"protocol", "source_ip", "subtype", "type", "verdict"}})
+			"hubble_drop_total":                                  {"destination", "protocol", "reason", "source"},
+			"hubble_flows_processed_total":                       {"protocol", "source_ip", "subtype", "type", "verdict"},
+			"hubble_http_metric_path_template_load_errors_total": {}})
 }
 
 func TestReadMetricConfigFromCM(t *testing.T) {
@@ -394,10 +396,16 @@ func TestValidateMetricConfigPathContextChange(t *testing.T) {
 			if !tt.isNew {
 				watcher.cfgStore["httpV2"] = oldMetric
 			}
+			loadErrors := testutil.ToFloat64(api.PathTemplateLoadErrors)
 
 			err := watcher.validateMetricConfig(&api.Config{
 				Metrics: []*api.MetricConfig{{Name: "httpV2", PathContext: tt.new}},
 			})
+			wantLoadErrors := 0.0
+			if tt.wantErr == invalid {
+				wantLoadErrors = 1
+			}
+			assert.Equal(t, wantLoadErrors, testutil.ToFloat64(api.PathTemplateLoadErrors)-loadErrors)
 			if tt.wantErr == "" {
 				require.NoError(t, err)
 				return
@@ -688,4 +696,23 @@ func TestPathContextReloadInDfp(t *testing.T) {
 	dfp.onConfigReload(t.Context(), 0, config("/users/{id}"))
 	process("http://h/orders/1")
 	require.Equal(t, []string{"/users/{id}", "other"}, paths())
+}
+
+func TestPathTemplateMetricsRegistered(t *testing.T) {
+	reg := prometheus.NewPedanticRegistry()
+	require.NoError(t, InitHubbleInternalMetrics(reg, grpc_prometheus.NewServerMetrics()))
+	assert.True(t, reg.Unregister(api.PathTemplateMatches))
+	assert.True(t, reg.Unregister(api.PathTemplateLoadErrors))
+
+	previousEnabledMetrics := EnabledMetrics
+	previousEndpointDeletionHandler := endpointDeletionHandler
+	t.Cleanup(func() {
+		endpointDeletionHandler.queue.ShutDown()
+		EnabledMetrics = previousEnabledMetrics
+		endpointDeletionHandler = previousEndpointDeletionHandler
+	})
+	reg = prometheus.NewPedanticRegistry()
+	require.NoError(t, InitMetrics(hivetest.Logger(t), reg, &api.Config{}, grpc_prometheus.NewServerMetrics()))
+	assert.True(t, reg.Unregister(api.PathTemplateMatches))
+	assert.True(t, reg.Unregister(api.PathTemplateLoadErrors))
 }
