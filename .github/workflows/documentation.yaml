@@ -72,7 +72,7 @@ jobs:
         uses: ./.github/actions/disk-cleanup
 
       - name: Build HTML
-        uses: docker://quay.io/cilium/docs-builder:10e29e89efbca2381df24c8ffcf0e81cfd6bba0b@sha256:ead97db1d7598acc37b7a4ec49a69bb778e7a526db0ba48d9f8fd70d66776e6a
+        uses: docker://quay.io/cilium/docs-builder:d9d2daf381d1471bd9ddaf8414f35ec48dc07089@sha256:14dc4bc7bebec5bb026e1fb1cb9ce2c329dca295e333980e581a4e82fd9c92e6
         with:
           entrypoint: ./Documentation/check-build.sh
           args: html
