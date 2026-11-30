@@ -11,8 +11,7 @@ map_array_get_32(const __u32 *array, __u32 index, const __u32 limit)
 {
 	__u32 datum = 0;
 
-	if (__builtin_constant_p(index) ||
-	    !__builtin_constant_p(limit))
+	if (__builtin_constant_p(index))
 		__throw_build_bug();
 
 	/* LLVM tends to optimize code away that is needed for the verifier to
@@ -25,7 +24,7 @@ map_array_get_32(const __u32 *array, __u32 index, const __u32 limit)
 		     "%[array] += %[index]\n\t"
 		     "%[datum] = *(u32 *)(%[array] + 0)\n\t"
 		     : [datum]"=r"(datum)
-		     : [limit]"i"(limit), [array]"r"(array), [index]"r"(index)
+		     : [limit]"r"(limit), [array]"r"(array), [index]"r"(index)
 		     : /* no clobbers */ );
 
 	return datum;
