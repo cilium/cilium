@@ -650,6 +650,30 @@ func TestCIDRsanitize(t *testing.T) {
 	}
 	err = cidr.sanitize()
 	require.Error(t, err)
+
+	cidr = CIDRRule{
+		CIDRGroupSelector: sel,
+		ExceptCIDRs:       []CIDR{"10.1.0.0/24"},
+	}
+	require.NoError(t, cidr.sanitize())
+
+	cidr = CIDRRule{
+		CIDRGroupRef: "cidrgroup",
+		ExceptCIDRs:  []CIDR{"10.1.0.0/24"},
+	}
+	require.NoError(t, cidr.sanitize())
+
+	cidr = CIDRRule{
+		CIDRGroupSelector: sel,
+		ExceptCIDRs:       []CIDR{"10.1.0.0/08"},
+	}
+	require.ErrorContains(t, cidr.sanitize(), "invalid except CIDR")
+
+	cidr = CIDRRule{
+		CIDRGroupRef: "cidrgroup",
+		ExceptCIDRs:  []CIDR{"10.01.0.0/24"},
+	}
+	require.ErrorContains(t, cidr.sanitize(), "invalid except CIDR")
 }
 
 func TestToServicesSanitize(t *testing.T) {
