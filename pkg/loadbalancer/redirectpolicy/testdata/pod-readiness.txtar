@@ -22,6 +22,18 @@ db/cmp frontends frontends.table
 k8s/add pod-before.yaml
 db/cmp frontends frontends-before.table
 
+# A ready pod that is terminating is not used by the service matcher, which falls back to the
+# service's own backends. The address matcher has nothing to fall back to, so it keeps using it.
+k8s/add pod-ready.yaml
+db/cmp frontends frontends.table
+k8s/add pod-terminating.yaml
+db/cmp frontends frontends-terminating.table
+
+# With another ready pod that is not terminating, the service matcher uses only that pod. The address
+# matcher keeps the terminating pod as a fallback backend, which is only used if no active one exists.
+k8s/add pod2-ready.yaml
+db/cmp frontends frontends-mixed.table
+
 # -----
 
 -- lrp-svc.yaml --
@@ -100,6 +112,77 @@ status:
   startTime: "2024-07-10T16:20:42Z"
 
 
+-- pod-terminating.yaml --
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lrp-pod
+  namespace: test
+  deletionTimestamp: "2024-11-21T15:00:00Z"
+  labels:
+    app: proxy
+spec:
+  containers:
+    - name: lrp-pod
+      image: nginx
+      ports:
+        - containerPort: 80
+          name: tcp
+          protocol: TCP
+  nodeName: testnode
+status:
+  hostIP: 172.19.0.3
+  hostIPs:
+  - ip: 172.19.0.3
+  phase: Running
+  conditions:
+  - lastProbeTime: null
+    lastTransitionTime: "2024-11-21T14:52:24Z"
+    status: "True"
+    type: Ready
+  podIP: 10.244.2.1
+  podIPs:
+  - ip: 10.244.2.1
+  - ip: 2001::1
+  qosClass: BestEffort
+  startTime: "2024-07-10T16:20:42Z"
+
+
+-- pod2-ready.yaml --
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lrp-pod2
+  namespace: test
+  labels:
+    app: proxy
+spec:
+  containers:
+    - name: lrp-pod
+      image: nginx
+      ports:
+        - containerPort: 80
+          name: tcp
+          protocol: TCP
+  nodeName: testnode
+status:
+  hostIP: 172.19.0.3
+  hostIPs:
+  - ip: 172.19.0.3
+  phase: Running
+  conditions:
+  - lastProbeTime: null
+    lastTransitionTime: "2024-11-21T14:52:24Z"
+    status: "True"
+    type: Ready
+  podIP: 10.244.2.2
+  podIPs:
+  - ip: 10.244.2.2
+  - ip: 2001::2
+  qosClass: BestEffort
+  startTime: "2024-07-10T16:20:42Z"
+
+
 -- service.yaml --
 apiVersion: v1
 kind: Service
@@ -145,3 +228,13 @@ Address                    Type          ServiceName                   PortName 
 Address                  Type          ServiceName                  PortName   Backends              RedirectTo                    Status
 1.1.1.1:8080/TCP         ClusterIP     test/echo                    tcp        10.244.2.1:80/TCP     test/lrp-svc:local-redirect   Done
 169.254.169.254:8080/TCP LocalRedirect test/lrp-addr:local-redirect            10.244.2.1:80/TCP                                   Done
+
+-- frontends-terminating.table --
+Address                  Type          ServiceName                  PortName   Backends              RedirectTo                    Status
+1.1.1.1:8080/TCP         ClusterIP     test/echo                    tcp                                                            Done
+169.254.169.254:8080/TCP LocalRedirect test/lrp-addr:local-redirect            10.244.2.1:80/TCP                                   Done
+
+-- frontends-mixed.table --
+Address                  Type          ServiceName                  PortName   Backends                              RedirectTo                    Status
+1.1.1.1:8080/TCP         ClusterIP     test/echo                    tcp        10.244.2.2:80/TCP                     test/lrp-svc:local-redirect   Done
+169.254.169.254:8080/TCP LocalRedirect test/lrp-addr:local-redirect            10.244.2.1:80/TCP, 10.244.2.2:80/TCP                                Done

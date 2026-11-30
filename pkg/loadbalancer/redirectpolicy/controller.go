@@ -281,6 +281,9 @@ func (c *lrpController) processRedirectPolicy(wtxn writer.WriteTxn, lrpID lb.Ser
 		if k8sUtils.GetLatestPodReadiness(pod.Status) != slim_corev1.ConditionTrue {
 			continue
 		}
+		if pod.DeletionTimestamp != nil && lrp.LRPType == lrpTypes.LRPTypeServiceMatcher {
+			continue
+		}
 		if types.Matches(lrp.BackendSelector, ciliumLabels.K8sSet(pod.Labels)) {
 			matchingPods = append(matchingPods, getPodInfo(pod))
 		}
@@ -456,7 +459,7 @@ func (c *lrpController) updateRedirectBackends(wtxn writer.WriteTxn, lrp *LocalR
 					lb.ScopeExternal)
 				appendBackend(lb.Backend{
 					Address:   beAddr,
-					State:     lb.BackendStateActive,
+					State:     podInfo.backendState(),
 					PortNames: []string{},
 				})
 			}
@@ -466,7 +469,7 @@ func (c *lrpController) updateRedirectBackends(wtxn writer.WriteTxn, lrp *LocalR
 		for _, addr := range podInfo.addrs {
 			appendBackend(lb.Backend{
 				Address: addr.L3n4Addr,
-				State:   lb.BackendStateActive,
+				State:   podInfo.backendState(),
 				PortNames: func() []string {
 					if addr.portName != "" {
 						return []string{addr.portName}
@@ -743,8 +746,9 @@ type podInfo struct {
 	// addrs are the concrete backend addresses derived from the pod spec.
 	// Address-based LRPs rely on these directly, and ServiceMatcher LRPs use
 	// them when container ports are declared.
-	addrs  []podAddr
-	labels map[string]string
+	addrs       []podAddr
+	labels      map[string]string
+	terminating bool
 }
 
 func getPodInfo(pod k8sTables.LocalPod) podInfo {
@@ -755,7 +759,15 @@ func getPodInfo(pod k8sTables.LocalPod) podInfo {
 		ips:            ips,
 		addrs:          addrs,
 		labels:         pod.Labels,
+		terminating:    pod.DeletionTimestamp != nil,
 	}
+}
+
+func (p *podInfo) backendState() lb.BackendState {
+	if p.terminating {
+		return lb.BackendStateTerminating
+	}
+	return lb.BackendStateActive
 }
 
 func chanIsClosed(ch <-chan struct{}) bool {
