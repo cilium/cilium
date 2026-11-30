@@ -5,6 +5,7 @@ package l2announcer
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"slices"
 	"strings"
@@ -17,10 +18,15 @@ import (
 	"github.com/cilium/statedb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	coordinationv1 "k8s.io/api/coordination/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta_v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/utils/ptr"
 
@@ -264,6 +270,70 @@ func blueService() (*loadbalancer.Service, *loadbalancer.Frontend, *loadbalancer
 	}
 
 	return svc, fe, be
+}
+
+func TestLeaseGCRemovesExpiredLeasesForDeletedServices(t *testing.T) {
+	fix := newFixture(t)
+	l2a := fix.announcer
+	ctx := t.Context()
+	leases := l2a.params.Clientset.CoordinationV1().Leases(l2a.leaseNamespace())
+	_, err := l2a.params.Clientset.CoreV1().Services("default").Create(ctx, &corev1.Service{
+		ObjectMeta: meta_v1.ObjectMeta{Name: "existing", Namespace: "default"},
+	}, meta_v1.CreateOptions{})
+	require.NoError(t, err)
+
+	holder := "node"
+	duration := int32(30)
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+	}{
+		{"expired", time.Minute},
+		{"existing", time.Minute},
+		{"active", time.Second},
+		{"renewed-during-gc", time.Minute},
+	} {
+		renewed := meta_v1.NewMicroTime(time.Now().Add(-tc.age))
+		_, err := leases.Create(ctx, &coordinationv1.Lease{
+			ObjectMeta: meta_v1.ObjectMeta{
+				Name: "cilium-l2announce-default." + tc.name, UID: types.UID(tc.name), ResourceVersion: "1",
+			},
+			Spec: coordinationv1.LeaseSpec{
+				HolderIdentity: &holder, LeaseDurationSeconds: &duration, RenewTime: &renewed,
+			},
+		}, meta_v1.CreateOptions{})
+		require.NoError(t, err)
+	}
+
+	client := l2a.params.Clientset.(*k8sClient.FakeClientset).KubernetesFakeClientset
+	client.PrependReactor("delete", "leases", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		deleteAction := action.(k8stesting.DeleteAction)
+		preconditions := deleteAction.GetDeleteOptions().Preconditions
+		require.NotNil(t, preconditions)
+		require.Equal(t, ptr.To("1"), preconditions.ResourceVersion)
+		if deleteAction.GetName() == "cilium-l2announce-default.renewed-during-gc" {
+			require.Equal(t, ptr.To(types.UID("renewed-during-gc")), preconditions.UID)
+			return true, nil, apierrors.NewConflict(
+				schema.GroupResource{Group: "coordination.k8s.io", Resource: "leases"},
+				deleteAction.GetName(), errors.New("lease was renewed"),
+			)
+		}
+		require.Equal(t, ptr.To(types.UID("expired")), preconditions.UID)
+		return false, nil, nil
+	})
+
+	require.NoError(t, l2a.leaseGC(ctx, nil))
+	remaining, err := leases.List(ctx, meta_v1.ListOptions{})
+	require.NoError(t, err)
+	names := make([]string, 0, len(remaining.Items))
+	for _, lease := range remaining.Items {
+		names = append(names, lease.Name)
+	}
+	require.ElementsMatch(t, []string{
+		"cilium-l2announce-default.active",
+		"cilium-l2announce-default.existing",
+		"cilium-l2announce-default.renewed-during-gc",
+	}, names)
 }
 
 // Test the happy path, make sure that we create proxy neighbor entries

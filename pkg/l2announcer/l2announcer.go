@@ -326,8 +326,7 @@ loop:
 	return nil
 }
 
-// Called periodically to garbage collect any leases which are no longer held by any agent.
-// This is needed since agents do not track leases for services that we no longer select.
+// leaseGC removes unheld leases and expired leases whose Service no longer exists.
 func (l2a *L2Announcer) leaseGC(ctx context.Context, health cell.Health) error {
 	leaseClient := l2a.params.Clientset.CoordinationV1().Leases(l2a.leaseNamespace())
 	list, err := leaseClient.List(ctx, metav1.ListOptions{})
@@ -343,22 +342,39 @@ func (l2a *L2Announcer) leaseGC(ctx context.Context, health cell.Health) error {
 		return fmt.Errorf("leaseClient.List: %w", err)
 	}
 
+	var errs error
 	for _, lease := range list.Items {
-		if !strings.HasPrefix(lease.Name, leasePrefix) {
+		suffix, ok := strings.CutPrefix(lease.Name, leasePrefix+"-")
+		namespace, name, hasService := strings.Cut(suffix, ".")
+		if !ok || !hasService || namespace == "" || name == "" {
 			continue
 		}
 
 		if lease.Spec.HolderIdentity != nil && *lease.Spec.HolderIdentity != "" {
-			continue
+			// A failed release can leave a holder on the lease indefinitely.
+			// Only collect it after expiry and after confirming the Service is gone.
+			if lease.Spec.RenewTime == nil || lease.Spec.LeaseDurationSeconds == nil ||
+				time.Now().Before(lease.Spec.RenewTime.Add(time.Duration(*lease.Spec.LeaseDurationSeconds)*time.Second)) {
+				continue
+			}
+			_, err := l2a.params.Clientset.CoreV1().Services(namespace).Get(ctx, name, metav1.GetOptions{})
+			if !apierrors.IsNotFound(err) {
+				if err != nil {
+					errs = errors.Join(errs, fmt.Errorf("get Service %s/%s: %w", namespace, name, err))
+				}
+				continue
+			}
 		}
 
-		err = leaseClient.Delete(ctx, lease.Name, metav1.DeleteOptions{})
-		if err != nil {
-			return fmt.Errorf("leaseClient.Delete(%s): %w", lease.Name, err)
+		err := leaseClient.Delete(ctx, lease.Name, metav1.DeleteOptions{
+			Preconditions: &metav1.Preconditions{UID: &lease.UID, ResourceVersion: &lease.ResourceVersion},
+		})
+		if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsConflict(err) {
+			errs = errors.Join(errs, fmt.Errorf("leaseClient.Delete(%s): %w", lease.Name, err))
 		}
 	}
 
-	return nil
+	return errs
 }
 
 func (l2a *L2Announcer) processDevicesChanged(ctx context.Context) error {
