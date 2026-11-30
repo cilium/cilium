@@ -4,19 +4,21 @@
 package multicast
 
 import (
+	"context"
 	"net/netip"
 	"testing"
 
 	"github.com/cilium/ebpf/rlimit"
+	"github.com/cilium/hive"
+	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/cilium/cilium/pkg/bpf"
+	ciliumhive "github.com/cilium/cilium/pkg/hive"
+	"github.com/cilium/cilium/pkg/maps/registry"
 	"github.com/cilium/cilium/pkg/testutils"
-)
-
-const (
-	TestGroupV4OuterMapName = "test_cilium_mcast_group_v4_outer"
 )
 
 func TestPrivilegedSubscriberMap(t *testing.T) {
@@ -26,20 +28,24 @@ func TestPrivilegedSubscriberMap(t *testing.T) {
 	bpf.CheckOrMountFS(logger, "")
 	assert.NoError(t, rlimit.RemoveMemlock())
 
-	groupMapEBPF := NewGroupV4OuterMap(logger, TestGroupV4OuterMapName)
-	err := groupMapEBPF.OpenOrCreate()
-	groupMapEBPF.Unpin()
-	assert.NoError(t, err)
-
-	t.Cleanup(func() {
-		t.Logf("Cleaning up GroupV4OuterMap")
-		if err := groupMapEBPF.Close(); err != nil {
-			t.Logf("Failed to cleanup Multicast Subscriber map: %v", err)
-		}
+	var groupMap GroupV4Map
+	h := ciliumhive.New(
+		registry.Cell,
+		Cell,
+		cell.Invoke(func(m GroupV4Map) {
+			groupMap = m
+		}),
+	)
+	hive.AddConfigOverride(h, func(cfg *Config) {
+		cfg.MulticastEnabled = true
 	})
 
-	// Cast to our interface to get a useful method set.
-	groupMap := GroupV4Map(groupMapEBPF)
+	ctx := context.Background()
+	require.NoError(t, h.Start(logger, ctx))
+	t.Cleanup(func() {
+		require.NoError(t, h.Stop(logger, ctx))
+		require.NoError(t, groupMap.(*GroupV4OuterMap).Unpin())
+	})
 
 	// Multicast group1 to insert
 	group1 := netip.MustParseAddr("229.0.0.1")
