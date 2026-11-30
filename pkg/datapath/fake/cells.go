@@ -28,7 +28,6 @@ import (
 	ipsec "github.com/cilium/cilium/pkg/datapath/linux/ipsec/types"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	fakesyctl "github.com/cilium/cilium/pkg/datapath/linux/sysctl/fake"
-	"github.com/cilium/cilium/pkg/datapath/loader"
 	fakeloader "github.com/cilium/cilium/pkg/datapath/loader/fake"
 	loaderTypes "github.com/cilium/cilium/pkg/datapath/loader/types"
 	dpnode "github.com/cilium/cilium/pkg/datapath/node"
@@ -82,7 +81,6 @@ var Cell = cell.Module(
 		func() wireguard.Config { return &fakewireguard.Config{} },
 		func() loaderTypes.Loader { return &fakeloader.Loader{} },
 		func() endpoint.Orchestrator { return &fakeendpoint.FakeOrchestrator{} },
-		loader.NewCompilationLock,
 		func() sysctl.Sysctl { return &fakesyctl.Sysctl{} },
 		func() (nat.NatMap4, nat.NatMap6) {
 			return nil, nil

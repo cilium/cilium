@@ -35,7 +35,6 @@ type EndpointParams struct {
 	EPBuildQueue        EndpointBuildQueue
 	Loader              loader.Loader
 	Orchestrator        endpoint.Orchestrator
-	CompilationLock     loader.CompilationLock
 	BandwidthManager    bandwidth.Manager
 	IPTablesManager     iptables.Manager
 	IdentityManager     identitymanager.IDManager

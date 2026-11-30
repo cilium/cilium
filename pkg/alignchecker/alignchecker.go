@@ -6,6 +6,7 @@ package alignchecker
 import (
 	"encoding/binary"
 	"fmt"
+	"io"
 	"reflect"
 
 	"github.com/cilium/ebpf/btf"
@@ -15,21 +16,21 @@ import (
 // C and Go structs which are listed in the given toCheck map (C type name =>
 // Go type).
 //
-// C struct layout is extracted from the given ELF object file's BTF info.
+// C struct layout is extracted from the BTF info of the given ELF object.
 //
 // To find a matching C struct field, a Go field has to be tagged with
 // `align:"field_name_in_c_struct". In the case of unnamed union field, such
 // union fields can be referred with special tags - `align:"$union0"`,
 // `align:"$union1"`, etc.
-func CheckStructAlignments(pathToObj string, toCheck map[string][]any, checkOffsets bool) error {
-	spec, err := btf.LoadSpec(pathToObj)
+func CheckStructAlignments(obj io.ReaderAt, toCheck map[string][]any, checkOffsets bool) error {
+	spec, err := btf.LoadSpecFromReader(obj)
 	if err != nil {
-		return fmt.Errorf("cannot parse BTF debug info %s: %w", pathToObj, err)
+		return fmt.Errorf("cannot parse BTF debug info: %w", err)
 	}
 
 	structInfo, err := getStructInfosFromBTF(spec, toCheck)
 	if err != nil {
-		return fmt.Errorf("cannot extract struct info from BTF %s: %w", pathToObj, err)
+		return fmt.Errorf("cannot extract struct info from BTF: %w", err)
 	}
 
 	for cName, goStructs := range toCheck {

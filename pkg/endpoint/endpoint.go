@@ -141,7 +141,6 @@ type Endpoint struct {
 	dnsRulesAPI      DNSRulesAPI
 	loader           loader.Loader
 	orchestrator     endpoint.Orchestrator
-	compilationLock  loader.CompilationLock
 	bandwidthManager bandwidth.Manager
 	ipTablesManager  iptables.Manager
 	identityManager  identitymanager.IDManager
@@ -290,10 +289,6 @@ type Endpoint struct {
 
 	// state is the state the endpoint is in. See setState()
 	state State
-
-	// bpfHeaderfileHash is the hash of the last BPF headerfile that has been
-	// compiled and installed.
-	bpfHeaderfileHash string
 
 	// K8sPodName is the Kubernetes pod name of the endpoint.
 	// Immutable after Endpoint creation.
@@ -626,7 +621,6 @@ func createEndpoint(
 		epBuildQueue:       p.EPBuildQueue,
 		loader:             p.Loader,
 		orchestrator:       p.Orchestrator,
-		compilationLock:    p.CompilationLock,
 		bandwidthManager:   p.BandwidthManager,
 		ipTablesManager:    p.IPTablesManager,
 		identityManager:    p.IdentityManager,
@@ -962,7 +956,6 @@ func ParseEndpoint(p EndpointParams,
 		epBuildQueue:     p.EPBuildQueue,
 		loader:           p.Loader,
 		orchestrator:     p.Orchestrator,
-		compilationLock:  p.CompilationLock,
 		bandwidthManager: p.BandwidthManager,
 		ipTablesManager:  p.IPTablesManager,
 		identityManager:  p.IdentityManager,
@@ -2721,7 +2714,7 @@ func (e *Endpoint) syncEndpointHeaderFile(reasons []string) {
 	// and those can change anytime we have identity updates in the cluster.
 	e.setDNSRulesLocked(rules)
 
-	if err := e.writeHeaderfile(e.StateDirectoryPath()); err != nil {
+	if err := e.writeConfigFile(e.StateDirectoryPath()); err != nil {
 		e.getLogger().Warn(
 			"Could not sync header file",
 			logfields.Error, err,
@@ -3035,7 +3028,6 @@ func (e *Endpoint) CopyFromTemplate() *Endpoint {
 		K8sPodName:   e.K8sPodName,
 
 		allocator:          e.allocator,
-		compilationLock:    e.compilationLock,
 		createdAt:          e.createdAt,
 		ctMapGC:            e.ctMapGC,
 		dnsRulesAPI:        e.dnsRulesAPI,

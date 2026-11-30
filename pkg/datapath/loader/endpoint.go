@@ -18,6 +18,7 @@ import (
 	"github.com/cilium/statedb"
 	"github.com/vishvananda/netlink"
 
+	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
@@ -80,17 +81,21 @@ func endpointMapRenames(ep endpoint.Config, lnc *config.Config) (renames []map[s
 // CompileOrLoad with the same configuration parameters. When the first
 // goroutine completes compilation of the template, all other CompileOrLoad
 // invocations will be released.
-func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *config.Config, stats *metrics.SpanStat) (string, error) {
-	dirs := directoryInfo{
-		Library: option.Config.BpfDir,
-		Runtime: option.Config.StateDir,
-		State:   ep.StateDir(),
-		Output:  ep.StateDir(),
+func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *config.Config, stats *metrics.SpanStat) error {
+	objName := endpointObj
+	if ep.IsHost() {
+		objName = hostEndpointObj
 	}
 
-	spec, hash, err := l.templateCache.fetchOrCompile(ctx, ep, &dirs, stats)
+	objFile, err := dpbpf.Collections.Open(objName)
 	if err != nil {
-		return "", err
+		return fmt.Errorf("opening eBPF ELF %s: %w", objName, err)
+	}
+	defer objFile.Close()
+
+	spec, err := ebpf.LoadCollectionSpecFromReader(objFile.(io.ReaderAt))
+	if err != nil {
+		return fmt.Errorf("loading eBPF ELF %s: %w", objName, err)
 	}
 
 	if ep.IsHost() {
@@ -104,14 +109,14 @@ func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *
 			close(l.hostDpInitialized)
 		})
 
-		return hash, err
+		return err
 	}
 
 	// Reload an lxc endpoint program.
 	stats.BpfLoadProg.Start()
 	err = reloadEndpoint(ctx, l.logger, l.registry, l.bpfCollectionLoader, l.db, l.devices, l.routeManager, ep, lnc, spec)
 	stats.BpfLoadProg.End(err == nil)
-	return hash, err
+	return err
 }
 
 // defaultWorkloadConfig is the compile time configuration of the workload endpoints, whose options
@@ -125,19 +130,6 @@ func (*defaultWorkloadConfig) RequireEgressProg() bool    { return false }
 func (*defaultWorkloadConfig) RequireBPFRouting() bool    { return false }
 func (*defaultWorkloadConfig) RequireEndpointRoute() bool { return false }
 func (*defaultWorkloadConfig) IsHost() bool               { return false }
-
-// PrecompileEndpointTemplate compiles the bpf_lxc template shared by the workload endpoints. It must
-// run after Reinitialize has recorded the datapath hash.
-func (l *loader) PrecompileEndpointTemplate(ctx context.Context) error {
-	// Like an endpoint build, hold the read lock so that Reinitialize cannot replace the hash
-	// meanwhile.
-	l.compilationLock.RLock()
-	defer l.compilationLock.RUnlock()
-	dirs := directoryInfo{Library: option.Config.BpfDir, Runtime: option.Config.StateDir}
-	cfg := wrap(&defaultWorkloadConfig{})
-	_, _, err := l.templateCache.fetchOrCompile(ctx, cfg, &dirs, nil)
-	return err
-}
 
 // Unload removes the datapath specific program aspects
 func (l *loader) Unload(ep endpoint.Endpoint) {
@@ -192,16 +184,6 @@ func (l *loader) Unload(ep endpoint.Endpoint) {
 			logfields.BPFFSEndpointDir, bpffsEndpointDir(bpf.CiliumPath(), ep),
 		)
 	}
-}
-
-// EndpointHash hashes the specified endpoint configuration with the current
-// datapath hash cache and returns the hash as string.
-func (l *loader) EndpointHash(cfg endpoint.Config, lnCfg *config.Config) (string, error) {
-	return l.templateCache.baseHash.hashEndpoint(l.templateCache, lnCfg, cfg)
-}
-
-func (l *loader) WriteEndpointConfig(w io.Writer, e endpoint.Config) error {
-	return l.configWriter.WriteEndpointConfig(w, e)
 }
 
 // defaultEndpointMapRenames returns map rename operations for an endpoint.

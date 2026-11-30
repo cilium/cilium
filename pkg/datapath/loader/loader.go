@@ -5,7 +5,6 @@ package loader
 
 import (
 	"log/slog"
-	"path/filepath"
 	"sync"
 
 	"github.com/cilium/hive/cell"
@@ -15,13 +14,10 @@ import (
 	"github.com/cilium/cilium/pkg/bpf"
 	datapathconfig "github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/linux/bigtcp"
-	"github.com/cilium/cilium/pkg/datapath/linux/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
-	"github.com/cilium/cilium/pkg/datapath/loader/types"
 	"github.com/cilium/cilium/pkg/datapath/prefilter"
 	"github.com/cilium/cilium/pkg/datapath/tables"
-	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/endpointstate"
 	"github.com/cilium/cilium/pkg/maps/callsmap"
 	"github.com/cilium/cilium/pkg/maps/registry"
@@ -39,10 +35,6 @@ const (
 type loader struct {
 	logger *slog.Logger
 
-	// templateCache is the cache of pre-compiled datapaths. Only set after
-	// a call to Reinitialize.
-	templateCache *objectCache
-
 	registry *registry.MapRegistry
 
 	hostDpInitializedOnce sync.Once
@@ -50,8 +42,6 @@ type loader struct {
 
 	sysctl              sysctl.Sysctl
 	prefilter           prefilter.PreFilter
-	compilationLock     types.CompilationLock
-	configWriter        config.Writer
 	nodeConfigNotifier  *datapathconfig.NodeConfigNotifier
 	bpfCollectionLoader *bpfCollectionLoader
 
@@ -68,8 +58,6 @@ type Params struct {
 	Logger             *slog.Logger
 	Sysctl             sysctl.Sysctl
 	Prefilter          prefilter.PreFilter
-	CompilationLock    types.CompilationLock
-	ConfigWriter       config.Writer
 	NodeConfigNotifier *datapathconfig.NodeConfigNotifier
 	RouteManager       *routeReconciler.DesiredRouteManager
 	DB                 *statedb.DB
@@ -91,13 +79,10 @@ func newLoader(p Params) *loader {
 	collLoader.runGC(p.Logger, p.JobGroup)
 	return &loader{
 		logger:              p.Logger,
-		templateCache:       newObjectCache(p.Logger, p.ConfigWriter, filepath.Join(option.Config.StateDir, defaults.TemplatesDir)),
 		registry:            p.MapRegistry,
 		sysctl:              p.Sysctl,
 		hostDpInitialized:   make(chan struct{}),
 		prefilter:           p.Prefilter,
-		compilationLock:     p.CompilationLock,
-		configWriter:        p.ConfigWriter,
 		nodeConfigNotifier:  p.NodeConfigNotifier,
 		routeManager:        p.RouteManager,
 		bpfCollectionLoader: collLoader,
@@ -115,9 +100,4 @@ func (l *loader) CallsMapPath(id uint16) string {
 // host datapath has been loaded for the first time.
 func (l *loader) HostDatapathInitialized() <-chan struct{} {
 	return l.hostDpInitialized
-}
-
-// EndpointTemplateReady returns a channel that the loader closes once it has its first bpf_lxc template.
-func (l *loader) EndpointTemplateReady() <-chan struct{} {
-	return l.templateCache.lxcReady
 }

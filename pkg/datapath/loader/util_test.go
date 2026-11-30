@@ -5,10 +5,8 @@ package loader
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/netip"
-	"path/filepath"
 	"testing"
 
 	"github.com/cilium/hive/cell"
@@ -20,7 +18,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/linux/bigtcp"
 	fakebigtcp "github.com/cilium/cilium/pkg/datapath/linux/bigtcp/fake"
-	linuxConfig "github.com/cilium/cilium/pkg/datapath/linux/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/datapath/loader/types"
@@ -48,22 +45,11 @@ func setupCompilationDirectories(tb testing.TB) {
 	option.Config.DryMode = true
 	option.Config.BpfDir = bpfDir
 	option.Config.StateDir = tb.TempDir()
-	testIncludes = []string{
-		// Unit tests rely on using bpf/ep_config.h instead of
-		// the real per endpoint config. Otherwise you get compilation
-		// errors due to redefined macros and such. *sigh*
-		fmt.Sprintf("-I%s", bpfDir),
-		fmt.Sprintf("-I%s", filepath.Join(bpfDir, "include")),
-		// The agent defines it without kube-proxy replacement and BPF
-		// masquerading, which is the config of these tests.
-		"-DSKIP_NODEPORT_PROGS=1",
-	}
 
 	tb.Cleanup(func() {
 		option.Config.DryMode = false
 		option.Config.BpfDir = ""
 		option.Config.StateDir = ""
-		testIncludes = nil
 	})
 }
 
@@ -85,7 +71,6 @@ func newTestLoader(tb testing.TB) *loader {
 		registry.Cell,
 		cell.Provide(func() (
 			sysctl.Sysctl,
-			linuxConfig.Writer,
 			*config.NodeConfigNotifier,
 			promise.Promise[endpointstate.Restorer],
 			prefilter.PreFilter,
@@ -93,7 +78,6 @@ func newTestLoader(tb testing.TB) *loader {
 			resolver, promise := promise.New[endpointstate.Restorer]()
 			resolver.Resolve(&FakeRestorer{})
 			return sysctl.NewDirectSysctl(afero.NewOsFs(), "/proc"),
-				configWriterForTest(tb),
 				&config.NodeConfigNotifier{},
 				promise,
 				&FakePreFilter{}

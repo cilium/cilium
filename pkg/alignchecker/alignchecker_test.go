@@ -4,9 +4,11 @@
 package alignchecker
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAlignChecker(t *testing.T) {
@@ -115,8 +117,12 @@ func TestAlignChecker(t *testing.T) {
 		},
 	}
 
+	obj, err := os.Open("testdata/bpf_foo.o")
+	require.NoError(t, err)
+	t.Cleanup(func() { obj.Close() })
+
 	for _, tt := range testCases {
-		err := CheckStructAlignments("testdata/bpf_foo.o", toCheck{tt.cName: tt.goTypes}, true)
+		err := CheckStructAlignments(obj, toCheck{tt.cName: tt.goTypes}, true)
 		if tt.err != "" {
 			assert.Error(t, err)
 			assert.Contains(t, err.Error(), tt.err)

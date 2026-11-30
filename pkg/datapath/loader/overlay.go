@@ -6,12 +6,14 @@ package loader
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"path/filepath"
 
 	"github.com/cilium/ebpf"
 	"github.com/vishvananda/netlink"
 
+	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/identity"
@@ -61,11 +63,12 @@ func defaultOverlayMapRenames(lnc *config.Config, link netlink.Link) (renames ma
 
 func replaceOverlayDatapath(ctx context.Context, logger *slog.Logger, reg *registry.MapRegistry,
 	collLoader *bpfCollectionLoader, lnc *config.Config, link netlink.Link) error {
-	if err := compileOverlay(ctx, logger); err != nil {
-		return fmt.Errorf("compiling overlay program: %w", err)
+	objFile, err := dpbpf.Collections.Open(overlayObj)
+	if err != nil {
+		return fmt.Errorf("opening eBPF ELF %s: %w", overlayObj, err)
 	}
 
-	spec, err := ebpf.LoadCollectionSpec(overlayObj)
+	spec, err := ebpf.LoadCollectionSpecFromReader(objFile.(io.ReaderAt))
 	if err != nil {
 		return fmt.Errorf("loading eBPF ELF %s: %w", overlayObj, err)
 	}

@@ -120,13 +120,3 @@ func (*templateCfg) GetPropertyValue(key string) any {
 func (*templateCfg) RequireARPPassthrough() bool {
 	return false
 }
-
-// wrap takes an endpoint configuration and optional stats tracker and wraps
-// it inside a templateCfg which hides static data from callers that wish to
-// generate header files based on the configuration, substituting it for
-// template data.
-func wrap(cfg eptypes.CompileTimeConfig) *templateCfg {
-	return &templateCfg{
-		CompileTimeConfig: cfg,
-	}
-}
