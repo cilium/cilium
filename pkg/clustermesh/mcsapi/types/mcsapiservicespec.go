@@ -180,6 +180,18 @@ func (s *MCSAPIServiceSpec) validate() error {
 	if errs := apimachineryvalidation.ValidateAnnotations(s.Annotations, field.NewPath("annotations")); len(errs) != 0 {
 		return fmt.Errorf("invalid annotations: %v", errs)
 	}
+	if s.SessionAffinity == corev1.ServiceAffinityClientIP {
+		if s.SessionAffinityConfig == nil || s.SessionAffinityConfig.ClientIP == nil ||
+			s.SessionAffinityConfig.ClientIP.TimeoutSeconds == nil {
+			return errors.New("sessionAffinityConfig is required when session affinity is ClientIP")
+		}
+		timeout := *s.SessionAffinityConfig.ClientIP.TimeoutSeconds
+		if errs := validation.IsInRange(int(timeout), 1, 86400); len(errs) != 0 {
+			return fmt.Errorf("invalid session affinity timeout %d: %v", timeout, errs)
+		}
+	} else if s.SessionAffinityConfig != nil {
+		return errors.New("sessionAffinityConfig must not be set when session affinity is None")
+	}
 	var ipv4Count, ipv6Count int
 	for _, ipFamily := range s.IPFamilies {
 		switch ipFamily {

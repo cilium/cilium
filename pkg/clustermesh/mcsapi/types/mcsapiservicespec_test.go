@@ -258,6 +258,55 @@ func TestMCSAPIServiceSpecValidate(t *testing.T) {
 			},
 			assert: assert.Error,
 		},
+		{
+			name: "valid client IP timeout",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityClientIP,
+				IPFamilies:            []corev1.IPFamily{corev1.IPv4Protocol},
+				SessionAffinityConfig: &corev1.SessionAffinityConfig{ClientIP: &corev1.ClientIPConfig{TimeoutSeconds: new(int32(86400))}},
+			},
+			assert: assert.NoError,
+		},
+		{
+			name: "client IP affinity without config",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityClientIP,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "no affinity with empty config",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies:            []corev1.IPFamily{corev1.IPv4Protocol},
+				SessionAffinityConfig: &corev1.SessionAffinityConfig{},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "zero client IP timeout",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityClientIP,
+				IPFamilies:            []corev1.IPFamily{corev1.IPv4Protocol},
+				SessionAffinityConfig: &corev1.SessionAffinityConfig{ClientIP: &corev1.ClientIPConfig{TimeoutSeconds: new(int32(0))}},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "excessive client IP timeout",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityClientIP,
+				IPFamilies:            []corev1.IPFamily{corev1.IPv4Protocol},
+				SessionAffinityConfig: &corev1.SessionAffinityConfig{ClientIP: &corev1.ClientIPConfig{TimeoutSeconds: new(int32(86401))}},
+			},
+			assert: assert.Error,
+		},
 	}
 
 	for _, tt := range tests {
