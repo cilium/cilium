@@ -33,6 +33,41 @@ import (
 	"github.com/cilium/cilium/pkg/ztunnel/table"
 )
 
+func TestEndpointSelectionUsesPodUID(t *testing.T) {
+	db := statedb.New()
+	enrolled, err := table.NewEnrolledNamespacesTable(db)
+	require.NoError(t, err)
+	source := &EndpointSource{sp: &StreamProcessor{db: db, enrolledNamespaceTable: enrolled}}
+	pod := makeCEP("workload", "ns", "")
+	pod.OwnerReferences = []slim_metav1.OwnerReference{{Kind: "Pod", UID: "selected"}}
+	replacement := pod.DeepCopy()
+	replacement.OwnerReferences = []slim_metav1.OwnerReference{{Kind: "Pod", UID: "replacement"}}
+
+	txn := db.WriteTxn(enrolled)
+	row, _ := table.PodToEnrollment(table.EnrolledPod{Namespace: "ns", Name: "workload", UID: "selected"}, false)
+	_, _, err = enrolled.Insert(txn, row)
+	require.NoError(t, err)
+	txn.Commit()
+
+	require.True(t, source.isEndpointEnrolled(db.ReadTxn(), pod))
+	require.False(t, source.isEndpointEnrolled(db.ReadTxn(), replacement))
+	resp := (EndpointEventCollection{RemovePod("selected")}).ToDeltaDiscoveryResponse()
+	require.Equal(t, []string{"selected"}, resp.RemovedResources)
+
+	enrollNamespace(t, db, enrolled, "ns")
+	require.True(t, source.isEndpointEnrolled(db.ReadTxn(), replacement))
+
+	key := resource.Key{Name: "slice", Namespace: "ns"}
+	cepKey := "ns/workload"
+	cache := map[resource.Key]map[string]*types.CiliumEndpoint{key: {cepKey: pod}}
+	events := source.handleCESUpsert(map[string]*types.CiliumEndpoint{cepKey: replacement}, cache, key)
+	require.Len(t, events, 2)
+	require.Equal(t, REMOVED, events[0].Type)
+	require.Equal(t, "selected", events[0].getPodUID())
+	require.Equal(t, CREATE, events[1].Type)
+	require.Equal(t, "replacement", events[1].getPodUID())
+}
+
 // makeCEP is a test helper that creates a CiliumEndpoint with the given parameters.
 // Pass empty strings for optional parameters to use defaults.
 func makeCEP(name, namespace, ip string) *types.CiliumEndpoint {
@@ -700,7 +735,7 @@ func TestHandleCESUpsert(t *testing.T) {
 
 			es := &EndpointSource{}
 
-			events := es.handleCESUpsert(tt.newCES, cesCache, tt.key)
+			events := es.handleCESUpsert(convertCESToEndpointMap(tt.newCES), cesCache, tt.key)
 
 			// Count event types
 			createCount := 0
@@ -749,7 +784,7 @@ func TestHandleCESDelete(t *testing.T) {
 
 		es := &EndpointSource{}
 
-		events := es.handleCESDelete(ces, cesCache, key)
+		events := es.handleCESDelete(convertCESToEndpointMap(ces), cesCache, key)
 
 		// Should return REMOVED events for all endpoints
 		require.Len(t, events, 2)

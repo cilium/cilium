@@ -70,6 +70,10 @@ func (m *MockEndpointEnroller) DisenrollEndpoint(ep *endpoint.Endpoint) error {
 	return nil
 }
 
+func (m *MockEndpointEnroller) IsEndpointEnrolled(ep *endpoint.Endpoint) bool {
+	return m.enrolledEndpoints[ep.ID] == ep
+}
+
 // SeedInitialSnapshot sends an initial snapshot of endpoints to ztunnel.
 func (m *MockEndpointEnroller) SeedInitialSnapshot(endpoints ...*endpoint.Endpoint) {
 	for _, ep := range endpoints {
@@ -719,6 +723,32 @@ func TestEnrollmentReconciler_EndpointCreated(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPodEndpointRemovedAfterEnrollmentDisappears(t *testing.T) {
+	db, tbl, _, enroller, ops, _ := setupTest(t)
+	selected := createTestEndpoint(1, "test-ns", "pod-1", "/var/run/netns/test1")
+	selected.K8sUID = "selected"
+	other := createTestEndpoint(2, "test-ns", "pod-2", "/var/run/netns/test2")
+	other.K8sUID = "other"
+	row := &table.EnrolledNamespace{Name: selected.K8sNamespace, PodName: selected.K8sPodName, PodUID: selected.K8sUID}
+
+	txn := db.WriteTxn(tbl)
+	_, _, err := tbl.Insert(txn, row)
+	require.NoError(t, err)
+	txn.Commit()
+	ops.EndpointCreated(selected)
+	ops.EndpointCreated(other)
+	require.True(t, enroller.IsEndpointEnrolled(selected))
+	require.False(t, enroller.IsEndpointEnrolled(other))
+
+	txn = db.WriteTxn(tbl)
+	_, _, err = tbl.Delete(txn, row)
+	require.NoError(t, err)
+	txn.Commit()
+	ops.EndpointDeleted(selected, endpoint.DeleteConfig{})
+	require.False(t, enroller.IsEndpointEnrolled(selected))
+	require.Equal(t, []uint16{selected.ID}, enroller.disenrolledIDs)
 }
 
 // TestEnrollmentReconciler_EndpointDeleted tests the EndpointDeleted event handler,

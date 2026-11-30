@@ -77,9 +77,25 @@ func NewEnrollmentReconciler(cfg params) reconciler.Operations[*table.EnrolledNa
 	return ops
 }
 
-// emitEndpointEvents sends endpoint events for all CiliumEndpoints/CiliumEndpointSlices
-// in the given namespace to the xDS server with the specified event type.
-func (ops *EnrollmentReconciler) emitEndpointEvents(ctx context.Context, namespace string, eventType xds.EndpointEventType) error {
+// emitEndpointEvents sends endpoint events for selected CiliumEndpoints/CiliumEndpointSlices to the xDS server with the specified event type.
+func (ops *EnrollmentReconciler) emitEndpointEvents(ctx context.Context, scope *table.EnrolledNamespace, eventType xds.EndpointEventType) error {
+	if scope.PodUID != "" && eventType == xds.REMOVED {
+		select {
+		case ops.endpointEventCh <- xds.RemovePod(scope.PodUID):
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	namespace := scope.Name
+	txn := ops.db.ReadTxn()
+	include := func(cep *types.CiliumEndpoint) bool {
+		if scope.PodUID != "" {
+			return cep.GetPodUID() == scope.PodUID
+		}
+		return eventType != xds.REMOVED || !table.PodIsEnrolled(txn, ops.enrolledNamespaceTable, namespace, cep.GetPodUID())
+	}
 	if option.Config.EnableCiliumEndpointSlice {
 		cesStore, err := ops.ciliumEndpointSliceResource.Store(ctx)
 		if err != nil {
@@ -93,6 +109,9 @@ func (ops *EnrollmentReconciler) emitEndpointEvents(ctx context.Context, namespa
 		for _, ces := range slices {
 			for _, coreCep := range ces.Endpoints {
 				cep := k8s.ConvertCoreCiliumEndpointToTypesCiliumEndpoint(&coreCep, ces.Namespace)
+				if !include(cep) {
+					continue
+				}
 				select {
 				case ops.endpointEventCh <- &xds.EndpointEvent{
 					Type:           eventType,
@@ -115,6 +134,9 @@ func (ops *EnrollmentReconciler) emitEndpointEvents(ctx context.Context, namespa
 		return fmt.Errorf("failed to get CiliumEndpoints by namespace index: %w", err)
 	}
 	for _, cep := range ceps {
+		if !include(cep) {
+			continue
+		}
 		select {
 		case ops.endpointEventCh <- &xds.EndpointEvent{
 			Type:           eventType,
@@ -128,12 +150,11 @@ func (ops *EnrollmentReconciler) emitEndpointEvents(ctx context.Context, namespa
 }
 
 func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn, rev statedb.Revision, ns *table.EnrolledNamespace) error {
-	if err := ops.emitEndpointEvents(ctx, ns.Name, xds.CREATE); err != nil {
+	if err := ops.emitEndpointEvents(ctx, ns, xds.CREATE); err != nil {
 		return err
 	}
 
-	// Enroll all endpoints in this namespace
-	endpoints := ops.endpointManager.GetEndpointsByNamespace(ns.Name)
+	endpoints := ops.endpointsForEnrollment(ns)
 	for _, ep := range endpoints {
 		if ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 			continue
@@ -148,14 +169,21 @@ func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn
 			return err
 		}
 	}
-	ops.logger.Info("Enrolled all endpoints in namespace", logfields.K8sNamespace, ns.Name)
+	ops.logger.Info("Reconciled ztunnel enrollment", logfields.K8sNamespace, ns.Name, logfields.Pod, ns.PodName)
 	return nil
 }
 
 func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn, rev statedb.Revision, ns *table.EnrolledNamespace) error {
-	endpoints := ops.endpointManager.GetEndpointsByNamespace(ns.Name)
+	if ns.PodUID != "" {
+		if _, _, enrolled := ops.enrolledNamespaceTable.Get(txn, table.EnrolledNamespaceByName(ns.Name)); enrolled {
+			return nil
+		}
+	}
 	var removed xds.EndpointEventCollection
-	for _, ep := range endpoints {
+	for _, ep := range ops.endpointsForEnrollment(ns) {
+		if ns.PodUID == "" && table.PodIsEnrolled(txn, ops.enrolledNamespaceTable, ns.Name, ep.GetK8sPodUID()) {
+			continue
+		}
 		if ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 			continue
 		}
@@ -168,7 +196,7 @@ func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn
 			)
 			return err
 		}
-		if uid := ep.GetK8sPodUID(); uid != "" {
+		if uid := ep.GetK8sPodUID(); ns.PodUID == "" && uid != "" {
 			removed = append(removed, xds.RemovePod(uid))
 		}
 	}
@@ -177,14 +205,25 @@ func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := ops.emitEndpointEvents(ctx, ns.Name, xds.REMOVED); err != nil {
+	if err := ops.emitEndpointEvents(ctx, ns, xds.REMOVED); err != nil {
 		return err
 	}
 
-	ops.logger.Info("Disenrolled all endpoints in namespace",
-		logfields.K8sNamespace, ns.Name,
-	)
+	ops.logger.Info("Removed ztunnel enrollment", logfields.K8sNamespace, ns.Name, logfields.Pod, ns.PodName)
 	return nil
+}
+
+func (ops *EnrollmentReconciler) endpointsForEnrollment(scope *table.EnrolledNamespace) []*endpoint.Endpoint {
+	if scope.PodUID == "" {
+		return ops.endpointManager.GetEndpointsByNamespace(scope.Name)
+	}
+	var endpoints []*endpoint.Endpoint
+	for _, ep := range ops.endpointManager.GetEndpointsByPodName(scope.Name + "/" + scope.PodName) {
+		if ep.GetK8sPodUID() == scope.PodUID {
+			endpoints = append(endpoints, ep)
+		}
+	}
+	return endpoints
 }
 
 // Prune unexpected entries.
@@ -237,8 +276,8 @@ func (ops *EnrollmentReconciler) Start(ctx cell.HookContext) error {
 		// Check if namespace is enrolled
 		txn := ops.db.ReadTxn()
 		_, _, found := ops.enrolledNamespaceTable.Get(txn, table.EnrolledNamespaceByName(epNamespace))
-		if !found {
-			ops.logger.Info("Skipping enrollment of endpoint in unenrolled namespace",
+		if !found && !table.PodIsEnrolled(txn, ops.enrolledNamespaceTable, epNamespace, ep.GetK8sPodUID()) {
+			ops.logger.Info("Skipping enrollment of endpoint without opt-in",
 				logfields.K8sNamespace, epNamespace,
 				logfields.Pod, ep.K8sPodName,
 			)
@@ -266,8 +305,8 @@ func (ops *EnrollmentReconciler) EndpointCreated(ep *endpoint.Endpoint) {
 	// Check if namespace is enrolled
 	txn := ops.db.ReadTxn()
 	_, _, found := ops.enrolledNamespaceTable.Get(txn, table.EnrolledNamespaceByName(epNamespace))
-	if !found {
-		ops.logger.Debug("Skipping enrollment of endpoint in unenrolled namespace",
+	if !found && !table.PodIsEnrolled(txn, ops.enrolledNamespaceTable, epNamespace, ep.GetK8sPodUID()) {
+		ops.logger.Debug("Skipping enrollment of endpoint without opt-in",
 			logfields.K8sNamespace, epNamespace,
 			logfields.Pod, ep.K8sPodName,
 		)
@@ -292,8 +331,11 @@ func (ops *EnrollmentReconciler) EndpointDeleted(ep *endpoint.Endpoint, _ endpoi
 	// Check if namespace is enrolled
 	txn := ops.db.ReadTxn()
 	_, _, found := ops.enrolledNamespaceTable.Get(txn, table.EnrolledNamespaceByName(epNamespace))
-	if !found {
-		ops.logger.Debug("Skipping disenrollment of endpoint in unenrolled namespace",
+	// The Pod watch may have removed the desired enrollment before CNI deletes
+	// the endpoint. Still remove workloads present in the local ztunnel state.
+	if !found && !table.PodIsEnrolled(txn, ops.enrolledNamespaceTable, epNamespace, ep.GetK8sPodUID()) &&
+		!ops.endpointEnroller.IsEndpointEnrolled(ep) {
+		ops.logger.Debug("Skipping disenrollment of endpoint without opt-in",
 			logfields.K8sNamespace, epNamespace,
 			logfields.Pod, ep.K8sPodName,
 		)
