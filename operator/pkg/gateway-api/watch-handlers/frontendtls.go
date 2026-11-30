@@ -10,14 +10,11 @@ import (
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/fields"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
-	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
@@ -32,18 +29,16 @@ func EnqueueRequestForFrontendTLSConfigMap(c client.Client, logger *slog.Logger,
 
 		scopedLog := logger.With(logfields.LogSubsys, "queue-gw-from-frontend-tls-configmap")
 
-		gwList := &gatewayv1.GatewayList{}
-		if err := c.List(ctx, gwList, &client.ListOptions{
-			FieldSelector: fields.OneTermEqualSelector(indexers.ImplementationGatewayIndex, controllerName),
-		}); err != nil {
+		gateways, err := listGatewaysForController(ctx, c, controllerName)
+		if err != nil {
 			scopedLog.ErrorContext(ctx, "Failed to list Gateways", logfields.Error, err)
 			return nil
 		}
 
 		cfgMapKey := client.ObjectKeyFromObject(cfgMap)
 		reconcileRequests := make(map[reconcile.Request]struct{})
-		for i := range gwList.Items {
-			gw := &gwList.Items[i]
+		for i := range gateways {
+			gw := &gateways[i]
 			refs := helpers.FrontendTLSConfigMapRefSet(gw)
 			if _, ok := refs[cfgMapKey]; !ok {
 				continue

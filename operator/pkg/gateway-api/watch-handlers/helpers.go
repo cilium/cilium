@@ -5,11 +5,11 @@ package watchhandlers
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -100,20 +100,40 @@ func getGatewayReconcileRequestsForRoute(ctx context.Context, c client.Client, o
 	return reqs
 }
 
+// listGatewaysForController resolves ownership from the current GatewayClasses.
+func listGatewaysForController(ctx context.Context, c client.Reader, controllerName string) ([]gatewayv1.Gateway, error) {
+	var classes gatewayv1.GatewayClassList
+	if err := c.List(ctx, &classes); err != nil {
+		return nil, fmt.Errorf("list GatewayClasses: %w", err)
+	}
+
+	var gateways []gatewayv1.Gateway
+	for _, class := range classes.Items {
+		if string(class.Spec.ControllerName) != controllerName {
+			continue
+		}
+
+		var list gatewayv1.GatewayList
+		if err := c.List(ctx, &list, client.MatchingFields{indexers.GatewayClassNameIndex: class.Name}); err != nil {
+			return nil, fmt.Errorf("list Gateways for GatewayClass %q: %w", class.Name, err)
+		}
+
+		gateways = append(gateways, list.Items...)
+	}
+	return gateways, nil
+}
+
 func getAllGatewaysSetForController(ctx context.Context, c client.Client, controllerName string) (map[string]struct{}, error) {
-	// Fetch all Gateways for the target controller using the
-	// indexers.ImplementationGatewayIndex.
-	gwList := &gatewayv1.GatewayList{}
-	if err := c.List(ctx, gwList, &client.ListOptions{
-		FieldSelector: fields.OneTermEqualSelector(indexers.ImplementationGatewayIndex, controllerName),
-	}); err != nil {
+	gateways, err := listGatewaysForController(ctx, c, controllerName)
+	if err != nil {
 		return nil, err
 	}
+
 	// Build a set of all matching Gateway full names.
 	// This makes sure we only add a reconcile.Request once for each Gateway.
-	allGatewaysSet := make(map[string]struct{})
+	allGatewaysSet := make(map[string]struct{}, len(gateways))
 
-	for _, gw := range gwList.Items {
+	for _, gw := range gateways {
 		gwFullName := types.NamespacedName{
 			Name:      gw.GetName(),
 			Namespace: gw.GetNamespace(),
