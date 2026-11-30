@@ -42,12 +42,17 @@ type CIDRRule struct {
 	// +kubebuilder:validation:OneOf
 	CIDRGroupSelector EndpointSelector `json:"cidrGroupSelector,omitzero"`
 
-	// ExceptCIDRs is a list of IP blocks which the endpoint subject to the rule
-	// is not allowed to initiate connections to. These CIDR prefixes should be
-	// contained within Cidr, using ExceptCIDRs together with CIDRGroupRef is not
-	// supported yet.
-	// These exceptions are only applied to the Cidr in this CIDRRule, and do not
-	// apply to any other CIDR prefixes in any other CIDRRules.
+	// ExceptCIDRs is a list of IP blocks that this rule does not match, even
+	// though they fall within Cidr or the selected CiliumCIDRGroups.
+	//
+	// With Cidr, each entry must be contained within the prefix.
+	// With CIDRGroupRef or CIDRGroupSelector, the entries are removed from
+	// every selected group without strict validation against prefixes in
+	// referenced objects: an entry outside the groups has no effect,
+	// and an entry that covers a group CIDR removes all of it.
+	//
+	// Exceptions apply only to this CIDRRule. Other rules can still match the
+	// same IP blocks.
 	//
 	// +kubebuilder:validation:Optional
 	ExceptCIDRs []CIDR `json:"except,omitempty"`
