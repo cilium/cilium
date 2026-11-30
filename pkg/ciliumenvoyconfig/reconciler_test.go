@@ -403,7 +403,7 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 				require.NoError(t, err)
 				processor := &cecProcessor{
 					cecs: cecs, envoyResources: resources, featureMetrics: mockFeatureMetrics{},
-					watchSets: map[CECName]*statedb.WatchSet{}, portAllocator: allocator, log: log,
+					watchSets: map[CECName]cecWatchSet{}, portAllocator: allocator, log: log,
 				}
 				mutator := &waitGroupResourceMutator{}
 				trigger := &fakeEnvoySyncerAndPolicyTrigger{}

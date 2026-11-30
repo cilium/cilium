@@ -127,41 +127,27 @@ func GetPublicListenerAddress(port uint16, ipv4, ipv6 bool) *envoy_config_core.A
 }
 
 func GetLocalListenerAddresses(port uint16, ipv4, ipv6 bool) (*envoy_config_core.Address, []*envoy_config_listener.AdditionalAddress) {
-	addresses := []*envoy_config_core.Address_SocketAddress{}
-
-	if ipv4 {
-		addresses = append(addresses, &envoy_config_core.Address_SocketAddress{
-			SocketAddress: &envoy_config_core.SocketAddress{
-				Protocol:      envoy_config_core.SocketAddress_TCP,
-				Address:       "127.0.0.1",
-				PortSpecifier: &envoy_config_core.SocketAddress_PortValue{PortValue: uint32(port)},
+	newAddress := func(host string) *envoy_config_core.Address {
+		return &envoy_config_core.Address{
+			Address: &envoy_config_core.Address_SocketAddress{
+				SocketAddress: &envoy_config_core.SocketAddress{
+					Protocol:      envoy_config_core.SocketAddress_TCP,
+					Address:       host,
+					PortSpecifier: &envoy_config_core.SocketAddress_PortValue{PortValue: uint32(port)},
+				},
 			},
-		})
+		}
 	}
-
-	if ipv6 {
-		addresses = append(addresses, &envoy_config_core.Address_SocketAddress{
-			SocketAddress: &envoy_config_core.SocketAddress{
-				Protocol:      envoy_config_core.SocketAddress_TCP,
-				Address:       "::1",
-				PortSpecifier: &envoy_config_core.SocketAddress_PortValue{PortValue: uint32(port)},
-			},
-		})
+	switch {
+	case ipv4 && ipv6:
+		return newAddress("127.0.0.1"), []*envoy_config_listener.AdditionalAddress{{Address: newAddress("::1")}}
+	case ipv4:
+		return newAddress("127.0.0.1"), nil
+	case ipv6:
+		return newAddress("::1"), nil
+	default:
+		panic("a local listener requires an IP family")
 	}
-
-	var additionalAddress []*envoy_config_listener.AdditionalAddress
-
-	if len(addresses) > 1 {
-		additionalAddress = append(additionalAddress, &envoy_config_listener.AdditionalAddress{
-			Address: &envoy_config_core.Address{
-				Address: addresses[1],
-			},
-		})
-	}
-
-	return &envoy_config_core.Address{
-		Address: addresses[0],
-	}, additionalAddress
 }
 
 func GetListenerFilter(isIngress bool, useOriginalSourceAddr bool, proxyPort uint16, lingerConfig int, serverConfig *xdsServerConfig) *envoy_config_listener.ListenerFilter {

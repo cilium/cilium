@@ -142,7 +142,7 @@ func (c *cecController) processLoop(ctx context.Context, health cell.Health) err
 		writer:         c.Writer,
 	}
 	cecProcessor := cecProcessor{
-		watchSets:      map[types.NamespacedName]*statedb.WatchSet{},
+		watchSets:      map[CECName]cecWatchSet{},
 		orphans:        map[types.NamespacedName]sets.Empty{},
 		cecs:           c.CECs,
 		writer:         c.Writer,
@@ -237,6 +237,11 @@ func (c *cecController) processLoop(ctx context.Context, health cell.Health) err
 	}
 }
 
+type cecWatchSet struct {
+	watches  *statedb.WatchSet
+	revision statedb.Revision
+}
+
 // cecProcessor computes desired envoy resources from the CECs. It upserts a EnvoyResource
 // with Origin=cec for the resources coming from [CEC] and it upserts an EnvoyResource with
 // Origin=backendsync for each referenced service for which we want backends synced to Envoy.
@@ -244,7 +249,7 @@ func (c *cecController) processLoop(ctx context.Context, health cell.Health) err
 // The [backendProcessor] will fill in the Endpoints into the Origin=backendsync resources
 // afterwards.
 type cecProcessor struct {
-	watchSets      map[CECName]*statedb.WatchSet
+	watchSets      map[CECName]cecWatchSet
 	orphans        sets.Set[CECName]
 	cecs           statedb.Table[*CEC]
 	writer         *writer.Writer
@@ -260,7 +265,7 @@ func (c *cecProcessor) process(wtxn statedb.WriteTxn, closedWatches []<-chan str
 	cecs, watch := c.cecs.AllWatch(wtxn)
 	allWatches.Add(watch)
 	existing := sets.New[CECName]()
-	for cec := range cecs {
+	for cec, revision := range cecs {
 		if !cec.SelectsLocalNode {
 			continue
 		}
@@ -268,14 +273,14 @@ func (c *cecProcessor) process(wtxn statedb.WriteTxn, closedWatches []<-chan str
 		existing.Insert(cec.Name)
 		c.orphans.Delete(cec.Name)
 
-		if ws, found := c.watchSets[cec.Name]; found {
-			if !ws.HasAny(closedWatches) {
-				// Queries related to this CEC did not change, skip.
-				allWatches.Merge(ws)
-				continue
-			}
+		previous, watched := c.watchSets[cec.Name]
+		if watched && !previous.watches.HasAny(closedWatches) {
+			// No watch for this CEC was reported closed.
+			allWatches.Merge(previous.watches)
+			continue
 		}
-		watchSet, released, err := c.processCEC(wtxn, cec)
+		sameRevision := watched && previous.revision == revision
+		watchSet, released, err := c.processCEC(wtxn, cec, sameRevision)
 		portsReleased = portsReleased || released
 		if err != nil {
 			c.log.Warn("Failed to prepare CEC listener ports", logfields.CiliumEnvoyConfigName, cec.Name, logfields.Error, err)
@@ -285,7 +290,7 @@ func (c *cecProcessor) process(wtxn statedb.WriteTxn, closedWatches []<-chan str
 			continue
 		}
 		allWatches.Merge(watchSet)
-		c.watchSets[cec.Name] = watchSet
+		c.watchSets[cec.Name] = cecWatchSet{watches: watchSet, revision: revision}
 	}
 
 	// Remove orphaned envoy resources.
@@ -363,12 +368,32 @@ func (c *cecProcessor) allocateDynamicListenerPorts(cec *CEC) (resources xds.Res
 	return resources, allocated, nil
 }
 
-func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cec *CEC) (*statedb.WatchSet, bool, error) {
+func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cec *CEC, sameRevision bool) (*statedb.WatchSet, bool, error) {
 	resName := EnvoyResourceName{Origin: EnvoyResourceOriginCEC, Namespace: cec.Name.Namespace, Name: cec.Name.Name}
 	old, _, found := c.envoyResources.Get(wtxn, EnvoyResourceByName(resName))
-	resources, allocated, err := c.allocateDynamicListenerPorts(cec)
-	if err != nil {
-		return nil, false, err
+	reusePrepared := sameRevision && found
+	if reusePrepared {
+		// A Service change leaves the CEC resources intact, but a bind retry
+		// can replace a reservation independently of either StateDB entry.
+		for name := range old.AllocatedListeners.Members() {
+			port, _ := c.portAllocator.AllocatedCRDProxyPort(name)
+			if port == 0 || uint32(port) != old.Resources.Listeners[name].GetAddress().GetSocketAddress().GetPortValue() {
+				reusePrepared = false
+				break
+			}
+		}
+	}
+
+	var resources xds.Resources
+	var allocated set.Set[string]
+	if reusePrepared {
+		resources, allocated = old.Resources, old.AllocatedListeners
+	} else {
+		var err error
+		resources, allocated, err = c.allocateDynamicListenerPorts(cec)
+		if err != nil {
+			return nil, false, err
+		}
 	}
 
 	// Release unused allocations once the replacement resources are ready.
