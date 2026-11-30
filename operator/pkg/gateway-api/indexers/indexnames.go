@@ -13,8 +13,8 @@ const (
 	// Indexes HTTPRoutes by all the Gateway parents referenced in the object.
 	GatewayHTTPRouteIndex = "gatewayHTTPRouteIndex"
 
-	// Indexes Gateways and records if the Gateway is relevant for Cilium.
-	ImplementationGatewayIndex = "implementationGatewayIndex"
+	// Indexes Gateways by their referenced GatewayClass name.
+	GatewayClassNameIndex = "gatewayClassNameIndex"
 
 	// Indexes TLSRoutes by all the backend Services referenced in the object.
 	BackendServiceTLSRouteIndex = "backendServiceTLSRouteIndex"

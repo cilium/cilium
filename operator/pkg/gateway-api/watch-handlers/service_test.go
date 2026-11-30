@@ -42,6 +42,14 @@ func TestEnqueueRequestForBackendServiceIncludesGRPCTCPAndUDP(t *testing.T) {
 			ControllerName: gatewayv1.GatewayController(testGatewayControllerName),
 		},
 	}
+	otherGatewayClass := &gatewayv1.GatewayClass{
+		ObjectMeta: metav1.ObjectMeta{Name: "other"},
+		Spec:       gatewayv1.GatewayClassSpec{ControllerName: "example.com/other-controller"},
+	}
+	otherGateway := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "other-gateway", Namespace: "default"},
+		Spec:       gatewayv1.GatewaySpec{GatewayClassName: "other"},
+	}
 
 	grpcGateway := &gatewayv1.Gateway{
 		ObjectMeta: metav1.ObjectMeta{
@@ -80,7 +88,12 @@ func TestEnqueueRequestForBackendServiceIncludesGRPCTCPAndUDP(t *testing.T) {
 		},
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
-				ParentRefs: []gatewayv1.ParentReference{{Name: "grpc-gateway"}},
+				// Both Gateways reference the same backend through this route,
+				// but the Service watcher should queue only the Cilium-owned Gateway.
+				ParentRefs: []gatewayv1.ParentReference{
+					{Name: "grpc-gateway"},
+					{Name: "other-gateway"},
+				},
 			},
 			Rules: []gatewayv1.GRPCRouteRule{{
 				BackendRefs: []gatewayv1.GRPCBackendRef{{
@@ -128,10 +141,8 @@ func TestEnqueueRequestForBackendServiceIncludesGRPCTCPAndUDP(t *testing.T) {
 
 	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithObjects(service, gatewayClass, grpcGateway, tcpGateway, udpGateway, grpcRoute, tcpRoute, udpRoute).
-		WithIndex(&gatewayv1.Gateway{}, indexers.ImplementationGatewayIndex, func(rawObj client.Object) []string {
-			return []string{testGatewayControllerName}
-		}).
+		WithObjects(service, gatewayClass, otherGatewayClass, grpcGateway, tcpGateway, udpGateway, otherGateway, grpcRoute, tcpRoute, udpRoute).
+		WithIndex(&gatewayv1.Gateway{}, indexers.GatewayClassNameIndex, indexers.IndexGatewayByClassName).
 		WithIndex(&gatewayv1.HTTPRoute{}, indexers.BackendServiceHTTPRouteIndex, func(rawObj client.Object) []string {
 			return nil
 		}).
