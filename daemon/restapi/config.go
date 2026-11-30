@@ -43,7 +43,6 @@ import (
 	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
-	"github.com/cilium/cilium/pkg/policy/compute"
 	"github.com/cilium/cilium/pkg/proxy"
 	"github.com/cilium/cilium/pkg/trigger"
 	wgTypes "github.com/cilium/cilium/pkg/wireguard/types"
@@ -133,8 +132,7 @@ type configModifyEventHandlerParams struct {
 	Logger    *slog.Logger
 
 	Orchestrator    endpoint.Orchestrator
-	Policy          policy.PolicyRepository
-	PolicyComputer  compute.PolicyRecomputer
+	PolicyUpdater   *policy.Updater
 	EndpointManager endpointmanager.EndpointManager
 	L7Proxy         *proxy.Proxy
 }
@@ -146,8 +144,7 @@ func newConfigModifyEventHandler(params configModifyEventHandlerParams) *ConfigM
 		ctx:             ctx,
 		logger:          params.Logger,
 		orchestrator:    params.Orchestrator,
-		policy:          params.Policy,
-		computer:        params.PolicyComputer,
+		policyUpdater:   params.PolicyUpdater,
 		endpointManager: params.EndpointManager,
 		l7Proxy:         params.L7Proxy,
 	}
@@ -190,8 +187,7 @@ type ConfigModifyEventHandler struct {
 	configModifyQueue *eventqueue.EventQueue
 
 	orchestrator    endpoint.Orchestrator
-	policy          policy.PolicyRepository
-	computer        compute.PolicyRecomputer
+	policyUpdater   *policy.Updater
 	endpointManager endpointmanager.EndpointManager
 	l7Proxy         *proxy.Proxy
 }
@@ -199,10 +195,7 @@ type ConfigModifyEventHandler struct {
 func (h *ConfigModifyEventHandler) datapathRegen(reasons []string) {
 	reason := strings.Join(reasons, ", ")
 
-	// All endpoints are about to be regenerated, so bump the policy revision,
-	// recompute policy for all identities at it, and then trigger
-	// regeneration. See BumpRevision.
-	h.computer.RecomputeIdentityPolicyForAllIdentities(h.policy.BumpRevision())
+	h.policyUpdater.RecomputeAll()
 	h.endpointManager.RegenerateAllEndpoints(&regeneration.ExternalRegenerationMetadata{
 		Reason:            regeneration.ReasonDaemonConfigUpdate,
 		Message:           reason,

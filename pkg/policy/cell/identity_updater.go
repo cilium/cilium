@@ -21,7 +21,6 @@ import (
 	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/metrics/metric"
 	"github.com/cilium/cilium/pkg/policy"
-	"github.com/cilium/cilium/pkg/policy/compute"
 	"github.com/cilium/cilium/pkg/time"
 )
 
@@ -44,7 +43,7 @@ type identityAllocatorParams struct {
 	Log              *slog.Logger
 	Registry         job.Registry
 	PolicyRepository policy.PolicyRepository
-	PolicyComputer   compute.PolicyRecomputer
+	PolicyUpdater    *policy.Updater
 	EPManager        endpointmanager.EndpointManager
 	Health           cell.Health
 	Metrics          *identityUpdaterMetrics
@@ -57,7 +56,7 @@ type identityAllocatorParams struct {
 type identityUpdater struct {
 	logger    *slog.Logger
 	policy    policy.PolicyRepository
-	computer  compute.PolicyRecomputer
+	updater   *policy.Updater
 	epmanager endpointmanager.EndpointManager
 
 	identityHandlers []identity.UpdateIdentities
@@ -86,7 +85,7 @@ func newIdentityUpdater(params identityAllocatorParams) IdentityUpdater {
 	i := &identityUpdater{
 		logger:    params.Log,
 		policy:    params.PolicyRepository,
-		computer:  params.PolicyComputer,
+		updater:   params.PolicyUpdater,
 		epmanager: params.EPManager,
 		pending: batch{
 			done: make(chan struct{}),
@@ -234,8 +233,7 @@ func (i *identityUpdater) doUpdatePolicyMaps(ctx context.Context) error {
 	// We mutated a selector, we must regenerate.
 	if q.forcePolicyRegen {
 		i.logger.Info("Incremental policy update mutated identities. Forcing policy recalculation.")
-		rev := i.policy.BumpRevision()
-		i.computer.RecomputeIdentityPolicyForAllIdentities(rev)
+		i.updater.RecomputeAll()
 		i.epmanager.RegenerateAllForPolicy()
 	}
 
