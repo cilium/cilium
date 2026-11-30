@@ -14,6 +14,17 @@ import (
 )
 
 var poolAccessor = ipam.PoolSpecAccessors{
+	UnreleasableCIDRs: func(node *ciliumv2.CiliumNode) []netip.Prefix {
+		var cidrs []netip.Prefix
+		for _, eni := range node.Status.ENI.ENIs {
+			// A primary IP can be allocatable with UsePrimaryAddress, but
+			// AWS never allows it to be unassigned from its ENI.
+			if eni.IP.Is4() {
+				cidrs = append(cidrs, netip.PrefixFrom(eni.IP.Addr, 32))
+			}
+		}
+		return cidrs
+	},
 	// FromResource returns the pool specification.
 	// Unlike the standard multi-pool mode which reads Allocated CIDRs from
 	// Spec.IPAM.Pools.Allocated, ENI mode derives them from Status.ENI.ENIs

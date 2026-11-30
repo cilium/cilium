@@ -16,6 +16,20 @@ import (
 )
 
 var poolAccessor = ipam.PoolSpecAccessors{
+	UnreleasableCIDRs: func(node *ciliumv2.CiliumNode) []netip.Prefix {
+		var cidrs []netip.Prefix
+		for _, eni := range node.Status.AlibabaCloud.ENIs {
+			for _, address := range eni.PrivateIPSets {
+				// Primary addresses on secondary ENIs are allocatable,
+				// but the operator cannot unassign them.
+				if address.PrivateIpAddress.Is4() && (eni.Type != alibabaCloudTypes.ENITypeSecondary ||
+					address.Primary || address.PrivateIpAddress == eni.PrimaryIPAddress) {
+					cidrs = append(cidrs, netip.PrefixFrom(address.PrivateIpAddress.Addr, 32))
+				}
+			}
+		}
+		return cidrs
+	},
 	FromResource: func(node *ciliumv2.CiliumNode) ipamTypes.IPAMPoolSpec {
 		pools := node.Spec.IPAM.Pools
 

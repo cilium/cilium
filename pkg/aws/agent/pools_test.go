@@ -135,3 +135,20 @@ func TestPoolsAccessorFromResource(t *testing.T) {
 		require.Contains(t, result.Allocated[0].CIDRs, iputil.PrefixFrom(netip.MustParsePrefix("10.0.0.2/32")))
 	})
 }
+
+func TestPoolAccessorUnreleasableCIDRs(t *testing.T) {
+	primary := netip.MustParseAddr("10.0.0.1")
+	node := &ciliumv2.CiliumNode{}
+	require.Empty(t, poolAccessor.UnreleasableCIDRs(node))
+	node.Status.ENI.ENIs = map[string]awsTypes.ENI{
+		"eni-1": {
+			IP: iputil.AddrFrom(primary), Addresses: addrs("10.0.0.1", "10.0.0.2"),
+			Prefixes: prefixes("10.0.0.16/28"),
+		},
+		"eni-without-primary": {},
+	}
+	// When primary address use is enabled, it is advertised alongside
+	// secondaries and delegated prefixes, but must never be released.
+	require.Contains(t, poolAccessor.FromResource(node).Allocated[0].CIDRs, iputil.PrefixFrom(netip.PrefixFrom(primary, 32)))
+	require.Equal(t, []netip.Prefix{netip.PrefixFrom(primary, 32)}, poolAccessor.UnreleasableCIDRs(node))
+}
