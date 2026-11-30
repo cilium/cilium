@@ -101,6 +101,8 @@ type L2Announcer struct {
 	// Services which are selected by one or more policies for which we thus want to participate in leader election.
 	// Indexed by service key.
 	selectedServices map[types.NamespacedName]*selectedService
+	// A replacement election waits for the old election's final lease release.
+	retiringElections map[types.NamespacedName]<-chan struct{}
 	// A list of devices which can be matched by the policies
 	devices []string
 }
@@ -111,6 +113,7 @@ func NewL2Announcer(params l2AnnouncerParams) *L2Announcer {
 	announcer := &L2Announcer{
 		params:            params,
 		selectedServices:  make(map[types.NamespacedName]*selectedService),
+		retiringElections: make(map[types.NamespacedName]<-chan struct{}),
 		selectedPolicies:  make(map[types.NamespacedName]*selectedPolicy),
 		leaderChannel:     make(chan leaderElectionEvent, leaderElectionBufferSize),
 		devicesUpdatedSig: make(chan struct{}, 1),
@@ -225,6 +228,14 @@ func (l2a *L2Announcer) run(ctx context.Context, health cell.Health) error {
 
 loop:
 	for {
+		maps.DeleteFunc(l2a.retiringElections, func(_ types.NamespacedName, done <-chan struct{}) bool {
+			select {
+			case <-done:
+				return true
+			default:
+				return false
+			}
+		})
 		rtxn := l2a.params.StateDB.ReadTxn()
 
 		// Processing svc change
@@ -441,8 +452,7 @@ func (l2a *L2Announcer) upsertSvc(rtxn statedb.ReadTxn, svc *loadbalancer.Servic
 		if len(ss.byPolicies) == 0 {
 			// gcOrphanedService deletes when a service has no policies, which is the case here.
 			// It also stops any lease subscription and reconciles the output table.
-			l2a.gcOrphanedService(ss)
-			return nil
+			return l2a.gcOrphanedService(ss)
 		}
 
 		// Since IPs may have changed, re-calculate its entries in the output table, if we are leader
@@ -875,21 +885,27 @@ func (l2a *L2Announcer) leaseTimings() (leaseDuration, renewDeadline, retryPerio
 
 func (l2a *L2Announcer) addSelectedService(svc *loadbalancer.Service, extAddrs, lbAddrs []netip.Addr, byPolicies []types.NamespacedName) {
 	leaseDuration, renewDeadline, retryPeriod := l2a.leaseTimings()
+	key := serviceKey(svc)
+	previous := l2a.retiringElections[key]
+	delete(l2a.retiringElections, key)
+	ctx, cancel := context.WithCancel(context.Background())
 	ss := &selectedService{
+		ctx:               ctx,
+		cancel:            cancel,
+		previous:          previous,
 		svc:               svc,
 		externalAddresses: extAddrs,
 		lbAddresses:       lbAddrs,
 		byPolicies:        byPolicies,
 		lock:              l2a.newLeaseLock(svc),
 		done:              make(chan struct{}),
-		stopped:           make(chan struct{}),
 		leaderChannel:     l2a.leaderChannel,
 		leaseDuration:     leaseDuration,
 		renewDeadline:     renewDeadline,
 		retryPeriod:       retryPeriod,
 	}
 
-	l2a.selectedServices[serviceKey(svc)] = ss
+	l2a.selectedServices[key] = ss
 
 	// kick off leader election job
 	l2a.scopedGroup.Add(job.OneShot(
@@ -935,10 +951,12 @@ func (l2a *L2Announcer) gcOrphanedService(ss *selectedService) error {
 		return nil
 	}
 
-	// Stop leader election routine
-	ss.stop()
+	// Withdraw locally without waiting for client-go to release the Lease.
+	ss.cancel()
+	ss.currentlyLeader = false
+	l2a.retiringElections[serviceKey(ss.svc)] = ss.done
 
-	// Recalculation will remove all entries since we stopped the leader election.
+	// Recalculate before removing the service from the local state.
 	if err := l2a.recalculateL2EntriesTableEntries(ss); err != nil {
 		return fmt.Errorf("recalculateNeighborProxyTableEntries: %w", err)
 	}
@@ -1219,16 +1237,24 @@ type selectedService struct {
 	leaderChannel   chan leaderElectionEvent
 
 	// Leader election goroutine lifetime management
-	ctx     context.Context
-	cancel  context.CancelFunc
-	done    chan struct{}
-	stopped chan struct{}
+	ctx      context.Context
+	cancel   context.CancelFunc
+	done     chan struct{}
+	previous <-chan struct{}
 }
 
 func (ss *selectedService) serviceLeaderElection(ctx context.Context, health cell.Health) error {
 	defer close(ss.done)
 
-	ss.ctx, ss.cancel = context.WithCancel(ctx)
+	stop := context.AfterFunc(ctx, ss.cancel)
+	defer stop()
+	defer ss.cancel()
+
+	if ss.previous != nil {
+		// Finish the preceding release before allowing another election for the
+		// same Service. Even a canceled replacement must preserve this ordering.
+		<-ss.previous
+	}
 
 	for {
 		select {
@@ -1255,28 +1281,18 @@ func (ss *selectedService) serviceLeaderElection(ctx context.Context, health cel
 						}
 					},
 					OnStoppedLeading: func() {
-						// The main loop, the only reader of leaderChannel, waits for this goroutine in stop().
+						// Do not block shutdown if the main loop is no longer receiving.
 						select {
 						case ss.leaderChannel <- leaderElectionEvent{
 							typ:             leaderElectionStoppedLeading,
 							selectedService: ss,
 						}:
-						case <-ss.stopped:
+						case <-ss.ctx.Done():
 						}
 					},
 				},
 			})
 		}
-	}
-}
-
-func (ss *selectedService) stop() {
-	if ss.cancel != nil {
-		close(ss.stopped)
-		ss.cancel()
-		<-ss.done
-		ss.cancel = nil
-		ss.currentlyLeader = false
 	}
 }
 

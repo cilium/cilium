@@ -327,6 +327,31 @@ func TestHappyPath(t *testing.T) {
 		},
 		Origins: []types.NamespacedName{svcKey},
 	}, entries[0])
+
+	// The fixture never starts the election job, so its release is still pending.
+	election := fix.announcer.selectedServices[svcKey]
+	require.NoError(t, fix.announcer.processSvcEvent(fix.stateDB.ReadTxn(), statedb.Change[*loadbalancer.Service]{
+		Deleted: true,
+		Object:  svc,
+	}))
+	require.ErrorIs(t, election.ctx.Err(), context.Canceled)
+	require.Empty(t, statedb.Collect(fix.proxyNeighborTable.All(fix.stateDB.ReadTxn())))
+	require.NotContains(t, fix.announcer.selectedServices, svcKey)
+	require.Equal(t, (<-chan struct{})(election.done), fix.announcer.retiringElections[svcKey])
+
+	// Recreating and deleting the same Service still preserves the release chain.
+	l2a := fix.announcer
+	l2a.addSelectedService(svc, nil, nil, nil)
+	replacement := l2a.selectedServices[svcKey]
+	require.Equal(t, (<-chan struct{})(election.done), replacement.previous)
+	require.NoError(t, l2a.delSvc(svcKey))
+	l2a.addSelectedService(svc, nil, nil, nil)
+	require.Equal(t, (<-chan struct{})(replacement.done), l2a.selectedServices[svcKey].previous)
+	// A late leadership notification from the retiring election must not reannounce the Service.
+	require.NoError(t, l2a.processLeaderEvent(leaderElectionEvent{
+		typ: leaderElectionLeading, selectedService: election,
+	}))
+	require.Empty(t, statedb.Collect(fix.proxyNeighborTable.All(fix.stateDB.ReadTxn())))
 }
 
 // Test the happy path, but in every permutation of events. It should not matter in which order objects are processed
