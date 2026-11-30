@@ -256,6 +256,10 @@ type PoolSpecAccessors struct {
 	// ToResource writes the IPAM Pool specs to the CiliumNode.
 	// It returns true if the pools have been updated, false otherwise.
 	ToResource func(*ciliumv2.CiliumNode, types.IPAMPoolSpec) bool
+
+	// UnreleasableCIDRs optionally returns CIDRs which are allocatable but
+	// cannot be detached by the provider, such as primary interface addresses.
+	UnreleasableCIDRs func(*ciliumv2.CiliumNode) []netip.Prefix
 }
 
 // OperatorStatusAccessors reads and writes the OperatorStatus in the CiliumNode.
@@ -277,6 +281,22 @@ type OperatorStatusAccessors struct {
 // masquerading, false otherwise.
 // In case the pool is not found a non-nil error is returned.
 type SkipMasqueradeForPoolFn func(Pool) (bool, error)
+
+// CIDRReleaseConfig controls how the multi-pool manager hands unused CIDRs
+// back to the operator.
+type CIDRReleaseConfig struct {
+	// Enabled allows unused CIDRs to be released. If false, every CIDR
+	// assigned to the node is kept, even when it is no longer needed.
+	Enabled bool
+
+	// Delay is how long a CIDR has to stay unused and in excess of what the
+	// node needs before it is released. A zero delay releases it right away.
+	Delay time.Duration
+
+	// SkipIPv6 keeps every IPv6 CIDR, even when release is enabled. Cloud
+	// operators never detach IPv6.
+	SkipIPv6 bool
+}
 
 type MultiPoolManagerParams struct {
 	Logger *slog.Logger
@@ -300,6 +320,8 @@ type MultiPoolManagerParams struct {
 	LinearPreAlloc bool
 
 	Metrics MultiPoolMetrics
+	// CIDRRelease controls if and when unused CIDRs are released.
+	CIDRRelease CIDRReleaseConfig
 }
 
 type MultiPoolManager struct {
@@ -336,6 +358,8 @@ type MultiPoolManager struct {
 	linearPreAlloc bool
 
 	metrics MultiPoolMetrics
+
+	cidrRelease CIDRReleaseConfig
 }
 
 func NewMultiPoolManager(p MultiPoolManagerParams) *MultiPoolManager {
@@ -361,6 +385,7 @@ func NewMultiPoolManager(p MultiPoolManagerParams) *MultiPoolManager {
 		poolsAccessor:  p.PoolSpecAccessors,
 		linearPreAlloc: p.LinearPreAlloc,
 		metrics:        p.Metrics,
+		cidrRelease:    p.CIDRRelease,
 		skipMasqueradeForPool: func(Pool) (bool, error) {
 			return false, nil
 		},
@@ -678,14 +703,14 @@ func (m *MultiPoolManager) isRestoreFinishedLocked(family Family) bool {
 }
 
 func (m *MultiPoolManager) updateLocalNode(ctx context.Context) error {
+	nodeSynced := m.isNodeSynced()
+	m.poolsMutex.Lock()
+
 	curNode := m.getNode()
 	if curNode == nil {
+		m.poolsMutex.Unlock()
 		return nil
 	}
-
-	nodeSynced := m.isNodeSynced()
-
-	m.poolsMutex.Lock()
 
 	newNode := curNode.DeepCopy()
 	requested := []types.IPAMPoolRequest{}
@@ -694,6 +719,11 @@ func (m *MultiPoolManager) updateLocalNode(ctx context.Context) error {
 
 	expiredPools := m.pendingIPsPerPool.removeExpiredEntries()
 	neededIPsPerPool := m.computeNeededIPsPerPoolLocked()
+	var unreleasable sets.Set[netip.Prefix]
+	if m.poolsAccessor.UnreleasableCIDRs != nil {
+		unreleasable = sets.New(m.poolsAccessor.UnreleasableCIDRs(curNode)...)
+	}
+	now := time.Now()
 	for poolName, needed := range neededIPsPerPool {
 		if needed.IPv4Addrs == 0 && needed.IPv6Addrs == 0 {
 			continue // no need to request "0" IPs
@@ -711,12 +741,12 @@ func (m *MultiPoolManager) updateLocalNode(ctx context.Context) error {
 
 		cidrs := []iputil.Prefix{}
 		if v4Pool := pool.v4; v4Pool != nil {
-			if m.isRestoreFinishedLocked(IPv4) {
+			if m.cidrRelease.Enabled && m.isRestoreFinishedLocked(IPv4) {
 				// releaseExcessCIDRsMultiPool interprets neededIPs as how many
 				// free addresses must remain after a CIDR is dropped.
 				// Therefore we subtract the number of in-use addresses from neededIPs.
 				freeNeeded4 := max(neededIPs.IPv4Addrs-v4Pool.inUseIPCount(), 0)
-				v4Pool.releaseExcessCIDRsMultiPool(freeNeeded4)
+				v4Pool.releaseExcessCIDRsMultiPool(freeNeeded4, now, m.cidrRelease.Delay, unreleasable)
 			}
 			v4CIDRs := v4Pool.inUseCIDRs()
 
@@ -724,9 +754,9 @@ func (m *MultiPoolManager) updateLocalNode(ctx context.Context) error {
 			cidrs = append(cidrs, v4CIDRs...)
 		}
 		if v6Pool := pool.v6; v6Pool != nil {
-			if m.isRestoreFinishedLocked(IPv6) {
+			if m.cidrRelease.Enabled && !m.cidrRelease.SkipIPv6 && m.isRestoreFinishedLocked(IPv6) {
 				freeNeeded6 := max(neededIPs.IPv6Addrs-v6Pool.inUseIPCount(), 0)
-				v6Pool.releaseExcessCIDRsMultiPool(freeNeeded6)
+				v6Pool.releaseExcessCIDRsMultiPool(freeNeeded6, now, m.cidrRelease.Delay, unreleasable)
 			}
 			v6CIDRs := v6Pool.inUseCIDRs()
 
