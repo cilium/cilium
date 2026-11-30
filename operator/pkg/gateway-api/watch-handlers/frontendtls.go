@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -29,7 +30,7 @@ func EnqueueRequestForFrontendTLSConfigMap(c client.Client, logger *slog.Logger,
 
 		scopedLog := logger.With(logfields.LogSubsys, "queue-gw-from-frontend-tls-configmap")
 
-		gateways, err := listGatewaysForController(ctx, c, controllerName)
+		gateways, err := ListGatewaysForController(ctx, c, controllerName, metav1.NamespaceAll)
 		if err != nil {
 			scopedLog.ErrorContext(ctx, "Failed to list Gateways", logfields.Error, err)
 			return nil
