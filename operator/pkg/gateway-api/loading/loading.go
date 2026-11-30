@@ -155,8 +155,8 @@ func (l *TranslationInputLoader) SetupIndexes(mgr ctrl.Manager) error {
 		}
 	}
 
-	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &gatewayv1.Gateway{}, indexers.ImplementationGatewayIndex, indexers.GenerateIndexerGatewayByImplementation(l.client, gatewayv1.GatewayController(l.controllerName))); err != nil {
-		return fmt.Errorf("failed to setup field indexer %q: %w", indexers.ImplementationGatewayIndex, err)
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &gatewayv1.Gateway{}, indexers.GatewayClassNameIndex, indexers.IndexGatewayByClassName); err != nil {
+		return fmt.Errorf("failed to setup field indexer %q: %w", indexers.GatewayClassNameIndex, err)
 	}
 
 	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &gatewayv1.Gateway{}, helpers.GatewaySecretIndex, indexers.IndexGatewayBySecret); err != nil {
