@@ -127,11 +127,11 @@ jobs:
         run: |
           # The trailing slash makes the second entry a retry of proxy.golang.org with its own error cache.
           echo "GOPROXY=https://proxy.golang.org|https://proxy.golang.org/|direct" >> "$GITHUB_ENV"
-      - name: Build all BPF datapath permutations
+      - name: Build all BPF datapath objects
         env:
           V: 0
         run: |
-          contrib/scripts/builder.sh make --quiet -C bpf build_all -j "$(nproc)" || (echo "Run 'make -C bpf build_all' locally to investigate build breakages"; exit 1)
+          $(ROOT_DIR)/contrib/scripts/builder.sh make --quiet -C bpf all -j "$(nproc)" || (echo "Run 'make -C bpf all' locally to investigate build breakages"; exit 1)
 
   bpf_tests:
     needs: [check_changes]

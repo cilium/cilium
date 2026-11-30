@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/cilium/ebpf"
 
 	"github.com/cilium/cilium/api/v1/datapathplugins"
+	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/byteorder"
 	"github.com/cilium/cilium/pkg/cgroups"
@@ -90,7 +92,12 @@ func Enable(ctx context.Context, logger *slog.Logger, reg *registry.MapRegistry,
 		return fmt.Errorf("create bpffs link directory: %w", err)
 	}
 
-	spec, err := ebpf.LoadCollectionSpec(filepath.Join(option.Config.StateDir, socketObj))
+	obj, err := dpbpf.Collections.Open(socketObj)
+	if err != nil {
+		return fmt.Errorf("open BPF collections: %w", err)
+	}
+
+	spec, err := ebpf.LoadCollectionSpecFromReader(obj.(io.ReaderAt))
 	if err != nil {
 		return fmt.Errorf("load CollectionSpec: %w", err)
 	}

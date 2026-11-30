@@ -9,6 +9,30 @@ import (
 	"github.com/cilium/ebpf"
 )
 
+const (
+	endpointPrefix = "bpf_lxc"
+	endpointObj    = endpointPrefix + ".o"
+	endpointConfig = endpointPrefix + ".json"
+
+	hostEndpointPrefix = "bpf_host"
+	hostEndpointObj    = hostEndpointPrefix + ".o"
+	hostEndpointConfig = hostEndpointPrefix + ".json"
+
+	xdpPrefix = "bpf_xdp"
+	xdpObj    = xdpPrefix + ".o"
+	xdpConfig = xdpPrefix + ".json"
+
+	overlayPrefix = "bpf_overlay"
+	overlayObj    = overlayPrefix + ".o"
+	overlayConfig = overlayPrefix + ".json"
+
+	wireguardPrefix = "bpf_wireguard"
+	wireguardObj    = wireguardPrefix + ".o"
+	wireguardConfig = wireguardPrefix + ".json"
+
+	socketObj = "bpf_sock.o"
+)
+
 // xdpObjects receives eBPF objects for attaching to XDP interfaces. Objects
 // originate from bpf_xdp.c.
 type xdpObjects struct {

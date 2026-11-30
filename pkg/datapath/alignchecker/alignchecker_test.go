@@ -6,13 +6,13 @@ package alignchecker
 import (
 	"testing"
 
+	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/testutils"
 )
 
 func TestCheckStructAlignments(t *testing.T) {
-	f := "../../../bpf/bpf_alignchecker.o"
-	testutils.SkipIfFileMissing(t, f)
-	if err := CheckStructAlignments(f); err != nil {
+	testutils.SkipIfFileMissing(t, "../../../bpf/"+defaults.AlignCheckerName)
+	if err := CheckStructAlignments(defaults.AlignCheckerName); err != nil {
 		t.Fatal(err)
 	}
 }
