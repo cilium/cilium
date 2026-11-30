@@ -311,9 +311,9 @@ func (p *Repository) GetRevision() uint64 {
 // outside this package.
 // Outside of the policy importer, use Updater.RecomputeAll instead, which
 // recomputes all identities at the bumped revision. The importer only advances
-// policies from the last revision bumped outside of it, so a policy not
-// recomputed at a bumped revision is never made current at a later one, and
-// regenerations of its endpoints wait for it.
+// policies from the revision it starts at, so a policy not recomputed at a
+// bumped revision is never made current at a later one, and regenerations of
+// its endpoints wait for it.
 func (p *Repository) BumpRevision() uint64 {
 	if p.metricsManager != nil {
 		metrics.PolicyRevision.Inc()

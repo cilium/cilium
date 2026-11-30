@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
+	"sync"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
@@ -78,6 +79,7 @@ func newIPCacher(ipc *ipcache.IPCache) IPCacher {
 
 type epmanager interface {
 	UpdatePolicy(idsToRegen *set.Set[identity.NumericIdentity], fromRev, toRev uint64)
+	RegenerateAllForPolicy() *sync.WaitGroup
 }
 
 func newPolicyImporter(cfg policyImporterParams) PolicyImporter {
@@ -264,11 +266,8 @@ func (i *Importer) processUpdates(ctx context.Context, updates []*policytypes.Po
 	idsToRegen := &set.Set[identity.NumericIdentity]{}
 	startRevision := i.repo.GetRevision()
 	endRevision := startRevision
-	// Identities not affected by the import are only advanced from the last
-	// revision bumped outside of it, since the importer doesn't know what that
-	// bump changed. The path that bumped it recomputes all identities, see
-	// BumpRevision.
-	advanceFrom := startRevision
+	// Whether there was another bump to the revision during the import.
+	var interleaved bool
 	for _, upd := range updates {
 		if upd.Resource == "" {
 			i.log.Error("BUG: Policy supplied with empty resource!")
@@ -277,11 +276,12 @@ func (i *Importer) processUpdates(ctx context.Context, updates []*policytypes.Po
 
 		regen, er, oldRuleCnt := i.repo.ReplaceByResource(upd.Rules, upd.Resource)
 		if er != endRevision+1 {
-			// Another path bumped the revision.
-			advanceFrom = er - 1
+			interleaved = true
 		}
 		endRevision = er
-		idsToRegen.Merge(*regen)
+		if !interleaved {
+			idsToRegen.Merge(*regen)
+		}
 
 		if len(upd.Rules) == 0 {
 			i.log.Debug("Deleted policy from repository",
@@ -327,14 +327,27 @@ func (i *Importer) processUpdates(ctx context.Context, updates []*policytypes.Po
 		}
 	}
 
-	// All policy updates have been applied; regenerate all affected endpoints.
-	// Unaffected endpoints can merely have their policy revision set.
 	i.log.Debug("Policy repository updates complete, triggering endpoint updates",
 		logfields.PolicyRevision, endRevision)
-	// Only the compute path reads advanceFrom.
-	i.computer.UpdatePolicy(*idsToRegen, advanceFrom, endRevision)
-	if i.epm != nil {
-		i.epm.UpdatePolicy(idsToRegen, startRevision, endRevision)
+	if interleaved {
+		// The importer doesn't know what the other bump changed, so it can't
+		// advance the identities it didn't affect. Recompute and regenerate
+		// everything instead because it's safer. This is typically rare.
+		i.log.Info("Policy revision was bumped during a policy import, recomputing all policies",
+			logfields.PolicyRevision, endRevision)
+		i.computer.RecomputeIdentityPolicyForAllIdentities(endRevision)
+		if i.epm != nil {
+			// Wait like UpdatePolicy does, so the import has rolled out once
+			// this returns.
+			i.epm.RegenerateAllForPolicy().Wait()
+		}
+	} else {
+		// Regenerate all affected endpoints. Unaffected endpoints only need to
+		// have their policy revision set.
+		i.computer.UpdatePolicy(*idsToRegen, startRevision, endRevision)
+		if i.epm != nil {
+			i.epm.UpdatePolicy(idsToRegen, startRevision, endRevision)
+		}
 	}
 
 	// Now that the update has rolled out, record ingestion time.
@@ -344,6 +357,10 @@ func (i *Importer) processUpdates(ctx context.Context, updates []*policytypes.Po
 		}
 		metrics.PolicyImplementationDelay.WithLabelValues(string(upd.Source)).Observe(time.Since(upd.ProcessingStartTime).Seconds())
 	}
+
+	// At this point in the code, the endpoints are expected to have been
+	// regenerated, since their old policies may still use these prefixes below
+	// which may be stale.
 
 	// Remove stale prefix metadata from the ipcache.
 	i.prunePrefixes(oldPrefixes)

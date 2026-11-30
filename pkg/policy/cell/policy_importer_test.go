@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
+	"github.com/cilium/statedb"
 	"github.com/stretchr/testify/require"
 
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
@@ -32,9 +33,10 @@ import (
 )
 
 type fakeEPM struct {
-	regen   *set.Set[identity.NumericIdentity]
-	fromRev uint64
-	toRev   uint64
+	regen    *set.Set[identity.NumericIdentity]
+	fromRev  uint64
+	toRev    uint64
+	regenAll bool
 }
 
 func (m *fakeEPM) UpdatePolicy(idsToRegen *set.Set[identity.NumericIdentity], fromRev, toRev uint64) {
@@ -42,6 +44,11 @@ func (m *fakeEPM) UpdatePolicy(idsToRegen *set.Set[identity.NumericIdentity], fr
 	m.fromRev = fromRev
 	m.toRev = toRev
 
+}
+
+func (m *fakeEPM) RegenerateAllForPolicy() *sync.WaitGroup {
+	m.regenAll = true
+	return &sync.WaitGroup{}
 }
 
 type fakeipcache struct {
@@ -256,14 +263,20 @@ func TestAddReplaceRemoveRule(t *testing.T) {
 
 }
 
-// fakeComputer records the revision range the importer hands to UpdatePolicy.
+// fakeComputer records the revisions the importer hands to the computer.
 type fakeComputer struct {
 	compute.PolicyRecomputer
-	fromRev, toRev uint64
+	fromRev, toRev  uint64
+	recomputeAllRev uint64
 }
 
 func (c *fakeComputer) UpdatePolicy(_ set.Set[identity.NumericIdentity], fromRev, toRev uint64) {
 	c.fromRev, c.toRev = fromRev, toRev
+}
+
+func (c *fakeComputer) RecomputeIdentityPolicyForAllIdentities(toRev uint64) (*statedb.WatchSet, error) {
+	c.recomputeAllRev = toRev
+	return statedb.NewWatchSet(), nil
 }
 
 // fakeRepo advances the revision on each ReplaceByResource, by the next value
@@ -286,31 +299,36 @@ func (r *fakeRepo) ReplaceByResource(policytypes.PolicyEntries, ipcachetypes.Res
 	return &set.Set[identity.NumericIdentity]{}, r.rev, 0
 }
 
-// TestImporterAdvancesFromLastOutsideBump checks that the importer advances
-// the identities it didn't affect, and when another source bumped the revision
-// during the import, only from the last revision that source bumped.
-func TestImporterAdvancesFromLastOutsideBump(t *testing.T) {
+// TestImporterInterleavedBump checks that the importer advances the identities
+// it didn't affect, and when another path bumped the revision during the
+// import, recomputes and regenerates everything instead.
+func TestImporterInterleavedBump(t *testing.T) {
 	const startRev = 10
 	for _, tc := range []struct {
-		name     string
-		bumps    []uint64
-		from, to uint64
+		name        string
+		bumps       []uint64
+		interleaved bool
 	}{
-		{"no outside bump", []uint64{1}, 10, 11},
-		{"outside bump before the import", []uint64{2}, 11, 12},
-		{"batched import, no outside bump", []uint64{1, 1, 1}, 10, 13},
-		{"batched import, outside bump", []uint64{1, 2, 1}, 12, 14},
-		{"batched import, outside bump before the last update", []uint64{1, 1, 2}, 13, 14},
-		{"batched import, several outside bumps", []uint64{2, 1, 3, 1}, 15, 17},
+		{"no outside bump", []uint64{1}, false},
+		{"batched import, no outside bump", []uint64{1, 1, 1}, false},
+		{"outside bump before the first update", []uint64{2}, true},
+		{"batched import, outside bump", []uint64{1, 2, 1}, true},
+		{"batched import, outside bump before the last update", []uint64{1, 1, 2}, true},
+		{"batched import, several outside bumps", []uint64{2, 1, 3, 1}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			endRev := uint64(startRev)
+			for _, b := range tc.bumps {
+				endRev += b
+			}
 			repo := &fakeRepo{rev: startRev, bumps: tc.bumps}
 			comp := &fakeComputer{}
+			epm := &fakeEPM{}
 			pi := &Importer{
 				log:                hivetest.Logger(t),
 				repo:               repo,
 				computer:           comp,
-				epm:                &fakeEPM{},
+				epm:                epm,
 				ipc:                &fakeipcache{},
 				q:                  make(chan *policytypes.PolicyUpdate, 10),
 				prefixesByResource: map[ipcachetypes.ResourceID][]netip.Prefix{},
@@ -322,8 +340,18 @@ func TestImporterAdvancesFromLastOutsideBump(t *testing.T) {
 			}
 			pi.processUpdates(context.Background(), updates)
 
-			require.Equal(t, tc.from, comp.fromRev)
-			require.Equal(t, tc.to, comp.toRev)
+			if tc.interleaved {
+				require.Equal(t, endRev, comp.recomputeAllRev)
+				require.True(t, epm.regenAll)
+				require.Zero(t, comp.toRev, "advanced despite the outside bump")
+				require.Zero(t, epm.toRev)
+			} else {
+				require.Zero(t, comp.recomputeAllRev)
+				require.False(t, epm.regenAll)
+				require.Equal(t, uint64(startRev), comp.fromRev)
+				require.Equal(t, endRev, comp.toRev)
+				require.Equal(t, endRev, epm.toRev)
+			}
 		})
 	}
 }
