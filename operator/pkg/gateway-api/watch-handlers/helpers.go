@@ -100,8 +100,10 @@ func getGatewayReconcileRequestsForRoute(ctx context.Context, c client.Client, o
 	return reqs
 }
 
-// listGatewaysForController resolves ownership from the current GatewayClasses.
-func listGatewaysForController(ctx context.Context, c client.Reader, controllerName string) ([]gatewayv1.Gateway, error) {
+// ListGatewaysForController resolves ownership from the current GatewayClasses
+// and lists their Gateways in namespace. Use metav1.NamespaceAll to list across
+// all namespaces. The reader's cache must register indexers.GatewayClassNameIndex.
+func ListGatewaysForController(ctx context.Context, c client.Reader, controllerName, namespace string) ([]gatewayv1.Gateway, error) {
 	var classes gatewayv1.GatewayClassList
 	if err := c.List(ctx, &classes); err != nil {
 		return nil, fmt.Errorf("list GatewayClasses: %w", err)
@@ -114,7 +116,7 @@ func listGatewaysForController(ctx context.Context, c client.Reader, controllerN
 		}
 
 		var list gatewayv1.GatewayList
-		if err := c.List(ctx, &list, client.MatchingFields{indexers.GatewayClassNameIndex: class.Name}); err != nil {
+		if err := c.List(ctx, &list, client.InNamespace(namespace), client.MatchingFields{indexers.GatewayClassNameIndex: class.Name}); err != nil {
 			return nil, fmt.Errorf("list Gateways for GatewayClass %q: %w", class.Name, err)
 		}
 
@@ -124,7 +126,7 @@ func listGatewaysForController(ctx context.Context, c client.Reader, controllerN
 }
 
 func getAllGatewaysSetForController(ctx context.Context, c client.Client, controllerName string) (map[string]struct{}, error) {
-	gateways, err := listGatewaysForController(ctx, c, controllerName)
+	gateways, err := ListGatewaysForController(ctx, c, controllerName, metav1.NamespaceAll)
 	if err != nil {
 		return nil, err
 	}
