@@ -14,6 +14,7 @@ import (
 type MapSpecPatch struct {
 	MaxEntries uint32
 	Flags      uint32
+	ValueSize  uint32
 
 	InnerMap *MapSpecPatch
 }
@@ -26,6 +27,7 @@ func newMapSpecPatch(spec *ebpf.MapSpec) *MapSpecPatch {
 	return &MapSpecPatch{
 		MaxEntries: spec.MaxEntries,
 		Flags:      spec.Flags,
+		ValueSize:  spec.ValueSize,
 		InnerMap:   newMapSpecPatch(spec.InnerMap),
 	}
 }
@@ -45,6 +47,9 @@ func (p *MapSpecPatch) diff(new *MapSpecPatch) string {
 	if p.Flags != new.Flags {
 		diffs = append(diffs, fmt.Sprintf("Flags: %d -> %d", p.Flags, new.Flags))
 	}
+	if p.ValueSize != new.ValueSize {
+		diffs = append(diffs, fmt.Sprintf("ValueSize: %d -> %d", p.ValueSize, new.ValueSize))
+	}
 
 	if inner := p.InnerMap.diff(new.InnerMap); inner != "" {
 		diffs = append(diffs, fmt.Sprintf("InnerMap: {%s}", inner))
@@ -57,6 +62,7 @@ func (p *MapSpecPatch) diff(new *MapSpecPatch) string {
 func (p *MapSpecPatch) Apply(spec *ebpf.MapSpec) {
 	spec.MaxEntries = p.MaxEntries
 	spec.Flags = p.Flags
+	spec.ValueSize = p.ValueSize
 
 	if spec.InnerMap != nil && p.InnerMap != nil {
 		p.InnerMap.Apply(spec.InnerMap)
@@ -72,6 +78,7 @@ func (p *MapSpecPatch) copy() *MapSpecPatch {
 	return &MapSpecPatch{
 		MaxEntries: p.MaxEntries,
 		Flags:      p.Flags,
+		ValueSize:  p.ValueSize,
 		InnerMap:   p.InnerMap.copy(),
 	}
 }
