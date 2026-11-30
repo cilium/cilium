@@ -1,0 +1,170 @@
+# An address matcher keeps a terminating pod as a fallback backend for each port. During a rollout
+# where the new pod doesn't expose every named port, the frontend for the missing port keeps using
+# the terminating pod, while the other frontend prefers the new pod.
+
+hive start
+
+k8s/add lrp-addr.yaml pod-old.yaml
+db/cmp frontends frontends-old.table
+
+# The old pod is terminating and the new pod only exposes the "test" port.
+k8s/add pod-old-terminating.yaml pod-new.yaml
+db/cmp frontends frontends-rollout.table
+db/cmp backends backends-rollout.table
+
+# Check BPF maps: "test" uses the new pod, "test1" falls back to the terminating pod.
+lb/maps-dump lbmaps.actual
+* cmp lbmaps.actual lbmaps-rollout.expected
+
+-- frontends-old.table --
+Address                    Type          ServiceName                       Backends            RedirectTo  Status
+169.254.169.254:5050/TCP   LocalRedirect test/lrp-addr:local-redirect      10.244.2.1:50/TCP               Done
+169.254.169.254:5051/TCP   LocalRedirect test/lrp-addr:local-redirect      10.244.2.1:51/TCP               Done
+
+-- frontends-rollout.table --
+Address                    Type          ServiceName                       Backends                              RedirectTo  Status
+169.254.169.254:5050/TCP   LocalRedirect test/lrp-addr:local-redirect      10.244.2.1:50/TCP, 10.244.2.2:50/TCP              Done
+169.254.169.254:5051/TCP   LocalRedirect test/lrp-addr:local-redirect      10.244.2.1:51/TCP                                 Done
+
+-- backends-rollout.table --
+Service                       Address            State
+test/lrp-addr:local-redirect  10.244.2.1:50/TCP  terminating
+test/lrp-addr:local-redirect  10.244.2.1:51/TCP  terminating
+test/lrp-addr:local-redirect  10.244.2.2:50/TCP  active
+
+-- lbmaps-rollout.expected --
+BE: ID=1 ADDR=10.244.2.1:50/TCP STATE=terminating
+BE: ID=2 ADDR=10.244.2.1:51/TCP STATE=terminating
+BE: ID=3 ADDR=10.244.2.2:50/TCP STATE=active
+REV: ID=1 ADDR=169.254.169.254:5050
+REV: ID=2 ADDR=169.254.169.254:5051
+SVC: ID=1 ADDR=169.254.169.254:5050/TCP SLOT=0 LBALG=undef AFFTimeout=0 COUNT=1 QCOUNT=1 FLAGS=LocalRedirect
+SVC: ID=1 ADDR=169.254.169.254:5050/TCP SLOT=1 BEID=3 COUNT=0 QCOUNT=0 FLAGS=LocalRedirect
+SVC: ID=1 ADDR=169.254.169.254:5050/TCP SLOT=2 BEID=1 COUNT=0 QCOUNT=0 FLAGS=LocalRedirect
+SVC: ID=2 ADDR=169.254.169.254:5051/TCP SLOT=0 LBALG=undef AFFTimeout=0 COUNT=1 QCOUNT=0 FLAGS=LocalRedirect
+SVC: ID=2 ADDR=169.254.169.254:5051/TCP SLOT=1 BEID=2 COUNT=0 QCOUNT=0 FLAGS=LocalRedirect
+-- lrp-addr.yaml --
+apiVersion: "cilium.io/v2"
+kind: CiliumLocalRedirectPolicy
+metadata:
+  name: "lrp-addr"
+  namespace: test
+spec:
+  redirectFrontend:
+    addressMatcher:
+      ip: "169.254.169.254"
+      toPorts:
+        - port: "5050"
+          name: "test"
+          protocol: TCP
+        - port: "5051"
+          name: "test1"
+          protocol: TCP
+  redirectBackend:
+    localEndpointSelector:
+      matchLabels:
+        app: proxy
+    toPorts:
+      - port: "50"
+        name: "test"
+        protocol: TCP
+      - port: "51"
+        name: "test1"
+        protocol: TCP
+
+-- pod-old.yaml --
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lrp-pod
+  namespace: test
+  labels:
+    app: proxy
+spec:
+  containers:
+    - name: lrp-pod
+      image: nginx
+      ports:
+        - containerPort: 50
+          name: test
+          protocol: TCP
+        - containerPort: 51
+          name: test1
+          protocol: TCP
+  nodeName: testnode
+status:
+  hostIP: 172.19.0.3
+  hostIPs:
+  - ip: 172.19.0.3
+  phase: Running
+  podIP: 10.244.2.1
+  podIPs:
+  - ip: 10.244.2.1
+  conditions:
+  - lastProbeTime: null
+    type: Ready
+    status: "True"
+
+-- pod-old-terminating.yaml --
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lrp-pod
+  namespace: test
+  deletionTimestamp: "2024-11-21T15:00:00Z"
+  labels:
+    app: proxy
+spec:
+  containers:
+    - name: lrp-pod
+      image: nginx
+      ports:
+        - containerPort: 50
+          name: test
+          protocol: TCP
+        - containerPort: 51
+          name: test1
+          protocol: TCP
+  nodeName: testnode
+status:
+  hostIP: 172.19.0.3
+  hostIPs:
+  - ip: 172.19.0.3
+  phase: Running
+  podIP: 10.244.2.1
+  podIPs:
+  - ip: 10.244.2.1
+  conditions:
+  - lastProbeTime: null
+    type: Ready
+    status: "True"
+
+-- pod-new.yaml --
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lrp-pod2
+  namespace: test
+  labels:
+    app: proxy
+spec:
+  containers:
+    - name: lrp-pod
+      image: nginx
+      ports:
+        - containerPort: 50
+          name: test
+          protocol: TCP
+  nodeName: testnode
+status:
+  hostIP: 172.19.0.3
+  hostIPs:
+  - ip: 172.19.0.3
+  phase: Running
+  podIP: 10.244.2.2
+  podIPs:
+  - ip: 10.244.2.2
+  conditions:
+  - lastProbeTime: null
+    type: Ready
+    status: "True"
