@@ -822,6 +822,11 @@ func (c *CIDRRule) Validate() error {
 	}
 
 	if len(c.CIDRGroupRef) > 0 || c.CIDRGroupSelector.LabelSelector != nil {
+		for _, p := range c.ExceptCIDRs {
+			if err := p.Validate(); err != nil {
+				return fmt.Errorf("invalid except CIDR %q: %w", p, err)
+			}
+		}
 		return nil // these are selectors;
 	}
 

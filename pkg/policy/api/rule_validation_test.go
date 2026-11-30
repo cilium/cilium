@@ -651,6 +651,30 @@ func TestCIDRValidation(t *testing.T) {
 	}
 	err = cidr.Validate()
 	require.Error(t, err)
+
+	cidr = CIDRRule{
+		CIDRGroupSelector: sel,
+		ExceptCIDRs:       []CIDR{"10.1.0.0/24"},
+	}
+	require.NoError(t, cidr.Validate())
+
+	cidr = CIDRRule{
+		CIDRGroupRef: "cidrgroup",
+		ExceptCIDRs:  []CIDR{"10.1.0.0/24"},
+	}
+	require.NoError(t, cidr.Validate())
+
+	cidr = CIDRRule{
+		CIDRGroupSelector: sel,
+		ExceptCIDRs:       []CIDR{"10.1.0.0/08"},
+	}
+	require.ErrorContains(t, cidr.Validate(), "invalid except CIDR")
+
+	cidr = CIDRRule{
+		CIDRGroupRef: "cidrgroup",
+		ExceptCIDRs:  []CIDR{"10.01.0.0/24"},
+	}
+	require.ErrorContains(t, cidr.Validate(), "invalid except CIDR")
 }
 
 func TestToServicesValidation(t *testing.T) {
