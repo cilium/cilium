@@ -17,10 +17,17 @@ import (
 // all cached policies. This is done when an additional resource
 // used in policy calculation has changed.
 func (u *Updater) TriggerPolicyUpdates(reason string) {
-	rev := u.repo.BumpRevision()
-	u.computer.RecomputeIdentityPolicyForAllIdentities(rev)
+	u.RecomputeAll()
 	u.logger.Info("Triggering full policy recalculation and regeneration of all endpoints", logfields.Reason, reason)
 	u.regen.RegenerateAllForPolicy()
+}
+
+// RecomputeAll bumps the policy revision and recomputes the policy of all
+// identities at it. The caller must then regenerate all endpoints. Outside of
+// the policy importer, this is the only way to bump the revision, see
+// BumpRevision.
+func (u *Updater) RecomputeAll() {
+	u.computer.RecomputeIdentityPolicyForAllIdentities(u.repo.BumpRevision())
 }
 
 // NewUpdater returns a new Updater instance to handle triggering policy

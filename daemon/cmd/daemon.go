@@ -327,7 +327,7 @@ func unloadDNSPolicies(params daemonParams) {
 			"Triggering policy recalculation to remove DNS rules due to option",
 			logfields.Option, option.DNSPolicyUnloadOnShutdown,
 		)
-		params.PolicyComputer.RecomputeIdentityPolicyForAllIdentities(params.Policy.BumpRevision())
+		params.PolicyUpdater.RecomputeAll()
 		wg := params.EndpointManager.RegenerateAllEndpoints(&regeneration.ExternalRegenerationMetadata{
 			Reason:            regeneration.ReasonDaemonConfigUpdate,
 			Message:           "unloading DNS rules on graceful shutdown",
