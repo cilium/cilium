@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync"
 
 	"github.com/klauspost/compress/zstd"
@@ -15,6 +16,7 @@ import (
 	apimachineryvalidation "k8s.io/apimachinery/pkg/api/validation"
 	metavalidation "k8s.io/apimachinery/pkg/apis/meta/v1/validation"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
@@ -154,6 +156,64 @@ func (eps *ClusterEndpointSlice) UnmarshalJSON(data []byte) error {
 	return eps.validate()
 }
 
+var (
+	maxPorts               = 20000
+	supportedPortProtocols = sets.New(
+		slim_core_v1.ProtocolTCP,
+		slim_core_v1.ProtocolUDP,
+		slim_core_v1.ProtocolSCTP,
+	)
+)
+
+// This is a copy of upstream validatePorts from
+// https://github.com/kubernetes/kubernetes/blob/6dabbdc67bca2a1c0519234773cf7f088cdb3c7f/pkg/apis/discovery/validation/validation.go#L152
+func validatePorts(endpointPorts []slim_discovery_v1.EndpointPort, fldPath *field.Path) field.ErrorList {
+	allErrs := field.ErrorList{}
+
+	if len(endpointPorts) > maxPorts {
+		allErrs = append(allErrs, field.TooMany(fldPath, len(endpointPorts), maxPorts))
+		return allErrs
+	}
+
+	// Even though a sets.Set would be more idiomatic, we use a []string here to avoid
+	// extra allocations (especially since there are presumably only a few ports anyway).
+	portNames := make([]string, 0, len(endpointPorts))
+	for i, endpointPort := range endpointPorts {
+		idxPath := fldPath.Index(i)
+
+		// NOTE: endpointPort.Name can never be nil in the Kubernetes case but
+		//       but we need to add a check here to prevent crashing against
+		//       malformed/rogue data
+		if endpointPort.Name == nil {
+			allErrs = append(allErrs, field.Invalid(idxPath.Child("name"), endpointPort.Name, "nil name"))
+		} else {
+			if len(*endpointPort.Name) > 0 {
+				// NOTE: reimplement apivalidation.ValidateDNS1123Label here to avoid
+				//       importing this new package just because of that
+				for _, msg := range validation.IsDNS1123Label(*endpointPort.Name) {
+					allErrs = append(allErrs, field.Invalid(idxPath.Child("name"), *endpointPort.Name, msg))
+				}
+			}
+
+			if slices.Contains(portNames, *endpointPort.Name) {
+				allErrs = append(allErrs, field.Duplicate(idxPath.Child("name"), endpointPort.Name))
+			} else {
+				portNames = append(portNames, *endpointPort.Name)
+			}
+		}
+
+		if endpointPort.Protocol == nil {
+			allErrs = append(allErrs, field.Required(idxPath.Child("protocol"), ""))
+		} else if !supportedPortProtocols.Has(*endpointPort.Protocol) {
+			allErrs = append(allErrs, field.NotSupported(idxPath.Child("protocol"), *endpointPort.Protocol, sets.List(supportedPortProtocols)))
+		}
+
+		// NOTE: AppProtocol is not present in our slim API, its validation was removed
+	}
+
+	return allErrs
+}
+
 func (eps *ClusterEndpointSlice) validate() error {
 	switch {
 	case eps.Cluster == "":
@@ -204,19 +264,8 @@ func (eps *ClusterEndpointSlice) validate() error {
 			}
 		}
 	}
-	for _, port := range eps.Ports {
-		if port.Name != nil && len(*port.Name) > 0 {
-			if errs := validation.IsDNS1123Label(*port.Name); len(errs) != 0 {
-				return fmt.Errorf("invalid port name %q: %v", *port.Name, errs)
-			}
-		}
-		if port.Protocol != nil {
-			switch *port.Protocol {
-			case slim_core_v1.ProtocolTCP, slim_core_v1.ProtocolUDP, slim_core_v1.ProtocolSCTP:
-			default:
-				return fmt.Errorf("invalid port protocol %q", *port.Protocol)
-			}
-		}
+	if errs := validatePorts(eps.Ports, field.NewPath("ports")); len(errs) != 0 {
+		return fmt.Errorf("invalid ports: %v", errs)
 	}
 
 	return nil

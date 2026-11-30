@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	metavalidation "k8s.io/apimachinery/pkg/apis/meta/v1/validation"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/utils/ptr"
@@ -142,6 +143,54 @@ func (s *MCSAPIServiceSpec) Unmarshal(_ string, data []byte) error {
 	return nil
 }
 
+var supportedPortProtocols = sets.New(
+	corev1.ProtocolTCP,
+	corev1.ProtocolUDP,
+	corev1.ProtocolSCTP)
+
+// This is a copy of upstream validation.ValidateServicePort from
+// https://github.com/kubernetes/kubernetes/blob/6dabbdc67bca2a1c0519234773cf7f088cdb3c7f/pkg/apis/core/validation/validation.go#L7173
+func validateServicePort(sp *mcsapiv1beta1.ServicePort, requireName, isHeadlessService bool, allNames *sets.Set[string], fldPath *field.Path) field.ErrorList {
+	allErrs := field.ErrorList{}
+
+	if requireName && len(sp.Name) == 0 {
+		allErrs = append(allErrs, field.Required(fldPath.Child("name"), ""))
+	} else if len(sp.Name) != 0 {
+		// NOTE: reimplement apivalidation.ValidateDNS1123Label here to avoid
+		// importing this new package just because of that
+		for _, msg := range validation.IsDNS1123Label(sp.Name) {
+			allErrs = append(allErrs, field.Invalid(fldPath.Child("name"), sp.Name, msg))
+		}
+		if allNames.Has(sp.Name) {
+			allErrs = append(allErrs, field.Duplicate(fldPath.Child("name"), sp.Name))
+		} else {
+			allNames.Insert(sp.Name)
+		}
+	}
+
+	for _, msg := range validation.IsValidPortNum(int(sp.Port)) {
+		allErrs = append(allErrs, field.Invalid(fldPath.Child("port"), sp.Port, msg))
+	}
+
+	if len(sp.Protocol) == 0 {
+		allErrs = append(allErrs, field.Required(fldPath.Child("protocol"), ""))
+	} else if !supportedPortProtocols.Has(sp.Protocol) {
+		allErrs = append(allErrs, field.NotSupported(fldPath.Child("protocol"), sp.Protocol, sets.List(supportedPortProtocols)))
+	}
+
+	// NOTE: TargetPort is not present in MCS-API, its validation was removed
+
+	if sp.AppProtocol != nil {
+		// NOTE: reimplement apivalidation.ValidateQualifiedName here to avoid
+		// importing this new package just because of that
+		for _, msg := range validation.IsQualifiedName(*sp.AppProtocol) {
+			allErrs = append(allErrs, field.Invalid(fldPath.Child("appProtocol"), *sp.AppProtocol, msg))
+		}
+	}
+
+	return allErrs
+}
+
 func (s *MCSAPIServiceSpec) validate() error {
 	switch {
 	case s.Cluster == "":
@@ -206,21 +255,10 @@ func (s *MCSAPIServiceSpec) validate() error {
 	if ipv4Count > 1 || ipv6Count > 1 {
 		return errors.New("ipFamilies contain duplicate families")
 	}
-	for _, port := range s.Ports {
-		if len(port.Name) > 0 {
-			if errs := validation.IsDNS1123Label(port.Name); len(errs) != 0 {
-				return fmt.Errorf("invalid port name %q: %v", port.Name, errs)
-			}
-		}
-		switch port.Protocol {
-		case "", corev1.ProtocolTCP, corev1.ProtocolUDP, corev1.ProtocolSCTP:
-		default:
-			return fmt.Errorf("invalid port protocol %q", port.Protocol)
-		}
-		if port.AppProtocol != nil {
-			if errs := validation.IsQualifiedName(*port.AppProtocol); len(errs) != 0 {
-				return fmt.Errorf("invalid app protocol %q: %v", *port.AppProtocol, errs)
-			}
+	portNames := sets.New[string]()
+	for i := range s.Ports {
+		if errs := validateServicePort(&s.Ports[i], len(s.Ports) > 1, s.Type == mcsapiv1beta1.Headless, &portNames, field.NewPath("ports").Index(i)); len(errs) != 0 {
+			return fmt.Errorf("invalid ports: %v", errs)
 		}
 	}
 

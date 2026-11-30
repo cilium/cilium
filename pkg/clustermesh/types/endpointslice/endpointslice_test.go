@@ -79,7 +79,7 @@ func TestClusterEndpointSliceValidate(t *testing.T) {
 				Endpoints: []slim_discovery_v1.Endpoint{{
 					Addresses: []string{"10.1.2.3"},
 				}},
-				Ports: []slim_discovery_v1.EndpointPort{{Port: new(int32(80))}},
+				Ports: []slim_discovery_v1.EndpointPort{{Name: new(""), Protocol: new(slim_corev1.ProtocolTCP), Port: new(int32(80))}},
 			},
 		},
 		{
@@ -127,28 +127,60 @@ func TestClusterEndpointSliceValidate(t *testing.T) {
 			},
 		},
 		{
+			name: "missing port protocol",
+			eps: ClusterEndpointSlice{
+				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
+				Ports: []slim_discovery_v1.EndpointPort{{Name: new("")}},
+			},
+			errcontains: "ports[0].protocol: Required",
+		},
+		{
+			name: "duplicate endpoint port name",
+			eps: ClusterEndpointSlice{
+				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
+				Ports: []slim_discovery_v1.EndpointPort{{Name: new("http"), Protocol: new(slim_corev1.ProtocolTCP)}, {Name: new("http"), Protocol: new(slim_corev1.ProtocolTCP)}},
+			},
+			errcontains: "ports[1].name: Duplicate",
+		},
+		{
+			name: "duplicate empty endpoint port name",
+			eps: ClusterEndpointSlice{
+				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
+				Ports: []slim_discovery_v1.EndpointPort{{Name: new(""), Protocol: new(slim_corev1.ProtocolTCP)}, {Name: new(""), Protocol: new(slim_corev1.ProtocolTCP)}},
+			},
+			errcontains: "ports[1].name: Duplicate",
+		},
+		{
+			name: "too many endpoint ports",
+			eps: ClusterEndpointSlice{
+				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
+				Ports: make([]slim_discovery_v1.EndpointPort, maxPorts+1),
+			},
+			errcontains: "ports: Too many",
+		},
+		{
 			name: "invalid port name",
 			eps: ClusterEndpointSlice{
 				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
-				Ports: []slim_discovery_v1.EndpointPort{{Name: new("not.valid")}},
+				Ports: []slim_discovery_v1.EndpointPort{{Name: new("not.valid"), Protocol: new(slim_corev1.ProtocolTCP)}},
 			},
-			errcontains: "invalid port name",
+			errcontains: "ports[0].name: Invalid",
 		},
 		{
 			name: "port name too long",
 			eps: ClusterEndpointSlice{
 				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
-				Ports: []slim_discovery_v1.EndpointPort{{Name: new(strings.Repeat("a", 64))}},
+				Ports: []slim_discovery_v1.EndpointPort{{Name: new(strings.Repeat("a", 64)), Protocol: new(slim_corev1.ProtocolTCP)}},
 			},
-			errcontains: "invalid port name",
+			errcontains: "ports[0].name: Invalid",
 		},
 		{
 			name: "invalid port protocol",
 			eps: ClusterEndpointSlice{
 				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
-				Ports: []slim_discovery_v1.EndpointPort{{Protocol: new(slim_corev1.Protocol("ICMP"))}},
+				Ports: []slim_discovery_v1.EndpointPort{{Name: new(""), Protocol: new(slim_corev1.Protocol("ICMP"))}},
 			},
-			errstr: "invalid port protocol \"ICMP\"",
+			errcontains: "ports[0].protocol: Unsupported",
 		},
 		{
 			name: "invalid EndpointSlice name",
