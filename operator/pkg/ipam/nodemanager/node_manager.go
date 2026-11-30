@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/sync/semaphore"
 
@@ -199,8 +200,11 @@ type NodeManager struct {
 	parallelWorkers      int64
 	releaseExcessIPs     bool
 	excessIPReleaseDelay int
-	stableInstancesAPI   bool
-	prefixDelegation     bool
+	// stableInstancesAPI is only written while holding mutex for writing,
+	// so holders of mutex observe a value that cannot change under them. It
+	// is read without mutex by InstancesAPIIsReady.
+	stableInstancesAPI atomic.Bool
+	prefixDelegation   bool
 }
 
 func (n *NodeManager) ClusterSizeDependantInterval(baseInterval time.Duration) time.Duration {
@@ -285,15 +289,15 @@ func (n *NodeManager) Stop() {
 // SetInstancesAPIReadiness sets the readiness state of the instances API
 func (n *NodeManager) SetInstancesAPIReadiness(ready bool) {
 	n.mutex.Lock()
-	n.stableInstancesAPI = ready
+	n.stableInstancesAPI.Store(ready)
 	n.mutex.Unlock()
 }
 
-// InstancesAPIIsReady returns true if the instances API is stable and ready
+// InstancesAPIIsReady returns true if the instances API is stable and ready.
+// It does not acquire n.mutex, so that a pool maintenance pass is not blocked
+// for the duration of a Resync holding n.mutex.
 func (n *NodeManager) InstancesAPIIsReady() bool {
-	n.mutex.Lock()
-	defer n.mutex.Unlock()
-	return n.stableInstancesAPI
+	return n.stableInstancesAPI.Load()
 }
 
 // GetNames returns the list of all node names
@@ -333,12 +337,12 @@ func (n *NodeManager) Upsert(resource *v2.CiliumNode) {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		// If InstanceAPI is stale and the instances API is stable then do resync instancesAPI to sync instances
-		if !n.instancesAPI.HasInstance(resource.InstanceID()) && n.stableInstancesAPI {
+		if !n.instancesAPI.HasInstance(resource.InstanceID()) && n.stableInstancesAPI.Load() {
 			if _, err := n.instancesAPI.InstanceSync(ctx, resource.InstanceID()); err != nil {
 				node.logger.Load().Warn("Failed to resync the instance from the API after new node was found", logfields.Error, err)
-				n.stableInstancesAPI = false
+				n.stableInstancesAPI.Store(false)
 			} else {
-				n.stableInstancesAPI = true
+				n.stableInstancesAPI.Store(true)
 			}
 		}
 
@@ -577,7 +581,7 @@ func (n *NodeManager) resyncSingleNode(ctx context.Context, node *Node, syncTime
 		// Deleted since the event was triggered.
 		return
 	}
-	n.resyncNode(ctx, node, syncTime, n.stableInstancesAPI)
+	n.resyncNode(ctx, node, syncTime, n.stableInstancesAPI.Load())
 }
 
 // Resync will attend all nodes and resolves IP deficits. The order of
@@ -604,7 +608,7 @@ func (n *NodeManager) Resync(ctx context.Context, syncTime time.Time) {
 			// n.stableInstancesAPI cannot change concurrently. The
 			// workers must not acquire the mutex themselves as that
 			// would deadlock with the wait below.
-			results[i] = n.resyncNode(ctx, node, syncTime, n.stableInstancesAPI)
+			results[i] = n.resyncNode(ctx, node, syncTime, n.stableInstancesAPI.Load())
 		})
 	}
 
