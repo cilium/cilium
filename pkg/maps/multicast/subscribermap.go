@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
-	"unsafe"
 
 	ciliumebpf "github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/asm"
@@ -50,21 +49,7 @@ type GroupV4OuterMap struct {
 	// batchLookupSupported indicates if the kernel supports batch lookup.
 	batchLookupSupported bool
 	logger               *slog.Logger
-}
-
-func NewGroupV4OuterMap(logger *slog.Logger, name string) *GroupV4OuterMap {
-	innerMap := newSubscriberV4InnerMapSpec()
-	m := ebpf.NewMap(logger, &ebpf.MapSpec{
-		Name:       name,
-		Type:       ebpf.HashOfMaps,
-		KeySize:    uint32(unsafe.Sizeof(GroupV4Key{})),
-		ValueSize:  uint32(unsafe.Sizeof(GroupV4Val{})),
-		MaxEntries: uint32(MaxGroups),
-		InnerMap:   innerMap,
-		Pinning:    ebpf.PinByName,
-	})
-
-	return &GroupV4OuterMap{logger: logger, Map: m}
+	innerMapSpec         *ebpf.MapSpec
 }
 
 // ParamsIn are parameters provided by the Hive and is the argument for
@@ -115,6 +100,7 @@ func NewGroupV4Map(in ParamsIn) ParamsOut {
 				return fmt.Errorf("get multicast group map from registry: %w", err)
 			}
 			groupMap.Map = ebpf.NewMap(in.Logger, spec)
+			groupMap.innerMapSpec = spec.InnerMap
 
 			err = groupMap.OpenOrCreate()
 			if err != nil {
@@ -137,7 +123,7 @@ func (m GroupV4OuterMap) Insert(group netip.Addr) error {
 		return err
 	}
 
-	subMap, err := newSubscriberV4InnerMap(m.logger)
+	subMap, err := m.newSubscriberV4InnerMap()
 	if err != nil {
 		return fmt.Errorf("failed to create SubscriberV4InnerMap: %w", err)
 	}
@@ -304,15 +290,13 @@ type SubscriberV4InnerMap struct {
 	*ebpf.Map
 }
 
-func newSubscriberV4InnerMap(logger *slog.Logger) (*SubscriberV4InnerMap, error) {
-	spec := newSubscriberV4InnerMapSpec()
-
-	m := ebpf.NewMap(logger, spec)
-	if err := m.OpenOrCreate(); err != nil {
+func (m GroupV4OuterMap) newSubscriberV4InnerMap() (*SubscriberV4InnerMap, error) {
+	inner := ebpf.NewMap(m.logger, m.innerMapSpec.Copy())
+	if err := inner.OpenOrCreate(); err != nil {
 		return nil, err
 	}
 
-	return &SubscriberV4InnerMap{m}, nil
+	return &SubscriberV4InnerMap{inner}, nil
 }
 
 // SubscriberV4Key is the IPv4 source address of the multicast subscriber
@@ -375,18 +359,6 @@ func (v *SubscriberV4Val) ToSubsciberV4() (*SubscriberV4, error) {
 		sub.IsRemote = true
 	}
 	return sub, nil
-}
-
-func newSubscriberV4InnerMapSpec() *ebpf.MapSpec {
-	flags := bpf.GetMapMemoryFlags(ebpf.Hash)
-	return &ebpf.MapSpec{
-		Name:       "cilium_mcast_subscriber_v4_inner",
-		Type:       ebpf.Hash,
-		KeySize:    uint32(unsafe.Sizeof(SubscriberV4Key{})),
-		ValueSize:  uint32(unsafe.Sizeof(SubscriberV4Val{})),
-		MaxEntries: uint32(MaxSubscribers),
-		Flags:      flags,
-	}
 }
 
 func (m SubscriberV4InnerMap) Insert(s *SubscriberV4) error {
