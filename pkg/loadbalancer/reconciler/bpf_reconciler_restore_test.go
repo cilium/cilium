@@ -67,7 +67,7 @@ func newRestoreEnv(t *testing.T) *restoreEnv {
 
 	var rawMaps maps.LBMaps
 	if testutils.IsPrivileged() {
-		r := &maps.BPFLBMaps{Log: log, Pinned: false, ExtCfg: extCfg, MaglevCfg: maglevCfg, MapRegistry: newTestRegistry(t)}
+		r := &maps.BPFLBMaps{Log: log, Pinned: false, ExtCfg: extCfg, MapRegistry: newTestRegistry(t, cfg, maglevCfg)}
 		lc.Append(r)
 		rawMaps = r
 	} else {

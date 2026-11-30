@@ -39,7 +39,6 @@ static volatile const __u8 base_backend_mac[ETH_ALEN] = {
 
 #include "node_config.h"
 
-#undef LB_MAGLEV_LUT_SIZE
 #define LB_MAGLEV_LUT_SIZE 20
 #define LB_DEFAULT_ALG LB_SELECTION_MAGLEV
 

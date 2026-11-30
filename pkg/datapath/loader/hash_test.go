@@ -70,12 +70,6 @@ func TestHashDatapathIgnoresAddresses(t *testing.T) {
 	b, err := hashDatapath(cfg, &moved, nil)
 	require.NoError(t, err)
 	require.Equal(t, a, b)
-
-	resized := localNodeConfig
-	resized.MaglevConfig.TableSize = 1021
-	c, err := hashDatapath(cfg, &resized, nil)
-	require.NoError(t, err)
-	require.NotEqual(t, a, c)
 }
 
 func TestHashProducer(t *testing.T) {

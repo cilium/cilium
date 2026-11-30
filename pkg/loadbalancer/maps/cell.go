@@ -12,8 +12,12 @@ import (
 
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/loadbalancer"
+	"github.com/cilium/cilium/pkg/maglev"
 	mapregistry "github.com/cilium/cilium/pkg/maps/registry"
 )
+
+// ConfigureMaglevMapsCell is exported to make Maglev maps configurable from tests.
+var ConfigureMaglevMapsCell = cell.Invoke(configureMaglevMaps)
 
 // Provides [LBMap] a wrapper around the load-balancing BPF maps
 var Cell = cell.Module(
@@ -25,6 +29,7 @@ var Cell = cell.Module(
 
 	// Configure the map specs of the load-balancing BPF maps.
 	cell.Invoke(configureLBMaps),
+	ConfigureMaglevMapsCell,
 
 	// Provide the 'lb/' script commands for debugging and testing.
 	cell.Provide(scriptCommands),
@@ -35,7 +40,6 @@ var Cell = cell.Module(
 
 func configureLBMaps(reg *mapregistry.MapRegistry, cfg loadbalancer.Config) error {
 	hashFlags := bpf.GetMapMemoryFlags(ebpf.Hash) | unix.BPF_F_RDONLY_PROG
-	hashOfMapsFlags := bpf.GetMapMemoryFlags(ebpf.HashOfMaps) | unix.BPF_F_RDONLY_PROG
 	lpmFlags := bpf.GetMapMemoryFlags(ebpf.LPMTrie) | unix.BPF_F_RDONLY_PROG
 	lruFlags := bpf.GetMapMemoryFlags(ebpf.LRUHash)
 
@@ -53,8 +57,6 @@ func configureLBMaps(reg *mapregistry.MapRegistry, cfg loadbalancer.Config) erro
 		{AffinityMatchMapName, hashFlags, cfg.LBAffinityMapEntries},
 		{Affinity4MapName, lruFlags, cfg.LBAffinityMapEntries},
 		{Affinity6MapName, lruFlags, cfg.LBAffinityMapEntries},
-		{MaglevOuter4MapName, hashOfMapsFlags, cfg.LBMaglevMapEntries},
-		{MaglevOuter6MapName, hashOfMapsFlags, cfg.LBMaglevMapEntries},
 		{SourceRange4MapName, lpmFlags, cfg.LBSourceRangeMapEntries},
 		{SourceRange6MapName, lpmFlags, cfg.LBSourceRangeMapEntries},
 		{SockRevNat4MapName, lruFlags, cfg.LBSockRevNatEntries},
@@ -67,6 +69,26 @@ func configureLBMaps(reg *mapregistry.MapRegistry, cfg loadbalancer.Config) erro
 			patch.MaxEntries = uint32(m.maxEntries)
 		}); err != nil {
 			return fmt.Errorf("error setting %s map flags and max entries: %w", m.name, err)
+		}
+	}
+
+	return nil
+}
+
+func configureMaglevMaps(reg *mapregistry.MapRegistry, cfg loadbalancer.Config,
+	maglevCfg maglev.Config) error {
+	outerMapFlags := bpf.GetMapMemoryFlags(ebpf.HashOfMaps) | unix.BPF_F_RDONLY_PROG
+	outerMapMaxEntries := uint32(cfg.LBMaglevMapEntries)
+	innerMapValueSize := maglevCfg.GetLUTValueSize()
+	for _, name := range []string{MaglevOuter4MapName, MaglevOuter6MapName} {
+		if err := reg.Modify(name, func(patch *mapregistry.MapSpecPatch) {
+			patch.Flags = outerMapFlags
+			patch.MaxEntries = outerMapMaxEntries
+			patch.InnerMap.ValueSize = innerMapValueSize
+		}); err != nil {
+			return fmt.Errorf(
+				"error setting %s map flags, max entries and inner map's value size: %w",
+				name, err)
 		}
 	}
 
