@@ -700,6 +700,11 @@ func (c *CIDRRule) sanitize() error {
 	}
 
 	if len(c.CIDRGroupRef) > 0 || c.CIDRGroupSelector.LabelSelector != nil {
+		for _, p := range c.ExceptCIDRs {
+			if _, err := netip.ParsePrefix(string(p)); err != nil {
+				return fmt.Errorf("invalid except CIDR %q: unable to parse CIDR: %w", p, err)
+			}
+		}
 		return nil // these are selectors;
 	}
 
