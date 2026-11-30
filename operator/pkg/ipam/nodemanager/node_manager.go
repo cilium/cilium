@@ -294,8 +294,9 @@ func (n *NodeManager) SetInstancesAPIReadiness(ready bool) {
 }
 
 // InstancesAPIIsReady returns true if the instances API is stable and ready.
-// It does not acquire n.mutex, so that a pool maintenance pass is not blocked
-// for the duration of a Resync holding n.mutex.
+// It must not acquire n.mutex: callers may already hold it, such as resyncNode
+// running under Resync, and a pool maintenance pass must not wait for the
+// duration of a Resync holding it.
 func (n *NodeManager) InstancesAPIIsReady() bool {
 	return n.stableInstancesAPI.Load()
 }
@@ -538,13 +539,11 @@ func (s *resyncStats) add(r nodeResyncResult) {
 // keeps two resyncs of the same node from overlapping: Resync holds it for
 // writing, and a node's own instance sync trigger never runs concurrently
 // with itself.
-func (n *NodeManager) resyncNode(ctx context.Context, node *Node, syncTime time.Time, instancesAPIReady bool) nodeResyncResult {
+func (n *NodeManager) resyncNode(ctx context.Context, node *Node, syncTime time.Time) nodeResyncResult {
 	node.recalculate(ctx)
 	node.updateLastResync(syncTime)
-	if instancesAPIReady && !n.instancesAPI.HasInstance(node.InstanceID()) {
-		// Recover a node dropped from the instance cache. The caller
-		// holds the NodeManager mutex, so the instances API readiness
-		// is passed in rather than queried here.
+	if n.InstancesAPIIsReady() && !n.instancesAPI.HasInstance(node.InstanceID()) {
+		// Recover a node dropped from the instance cache.
 		node.retriggerInstanceSync()
 	}
 	allocationNeeded := node.allocationNeeded()
@@ -572,8 +571,7 @@ func (n *NodeManager) resyncNode(ctx context.Context, node *Node, syncTime time.
 // it.
 func (n *NodeManager) resyncSingleNode(ctx context.Context, node *Node, syncTime time.Time) {
 	// The read lock is held for the whole reconcile so that it cannot
-	// overlap with Resync reconciling the same node, and so that
-	// n.stableInstancesAPI cannot change concurrently.
+	// overlap with Resync reconciling the same node.
 	n.mutex.RLock()
 	defer n.mutex.RUnlock()
 
@@ -581,7 +579,7 @@ func (n *NodeManager) resyncSingleNode(ctx context.Context, node *Node, syncTime
 		// Deleted since the event was triggered.
 		return
 	}
-	n.resyncNode(ctx, node, syncTime, n.stableInstancesAPI.Load())
+	n.resyncNode(ctx, node, syncTime)
 }
 
 // Resync will attend all nodes and resolves IP deficits. The order of
@@ -604,11 +602,10 @@ func (n *NodeManager) Resync(ctx context.Context, syncTime time.Time) {
 		}
 		wg.Go(func() {
 			defer sem.Release(1)
-			// n.mutex is held for the whole duration of Resync, so
-			// n.stableInstancesAPI cannot change concurrently. The
+			// n.mutex is held for the whole duration of Resync. The
 			// workers must not acquire the mutex themselves as that
 			// would deadlock with the wait below.
-			results[i] = n.resyncNode(ctx, node, syncTime, n.stableInstancesAPI.Load())
+			results[i] = n.resyncNode(ctx, node, syncTime)
 		})
 	}
 
