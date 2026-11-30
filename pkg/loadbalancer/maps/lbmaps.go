@@ -21,7 +21,6 @@ import (
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
-	"github.com/cilium/cilium/pkg/maglev"
 	mapregistry "github.com/cilium/cilium/pkg/maps/registry"
 	"github.com/cilium/cilium/pkg/testutils"
 	"github.com/cilium/cilium/pkg/u8proto"
@@ -30,12 +29,11 @@ import (
 type lbmapsParams struct {
 	cell.In
 
-	Log          *slog.Logger
-	Lifecycle    cell.Lifecycle
-	TestConfig   *loadbalancer.TestConfig `optional:"true"`
-	MaglevConfig maglev.Config
-	ExtConfig    loadbalancer.ExternalConfig
-	MapRegistry  *mapregistry.MapRegistry
+	Log         *slog.Logger
+	Lifecycle   cell.Lifecycle
+	TestConfig  *loadbalancer.TestConfig `optional:"true"`
+	ExtConfig   loadbalancer.ExternalConfig
+	MapRegistry *mapregistry.MapRegistry
 }
 
 func newLBMaps(p lbmapsParams) bpf.MapOut[LBMaps] {
@@ -59,7 +57,7 @@ func newLBMaps(p lbmapsParams) bpf.MapOut[LBMaps] {
 		}
 	}
 
-	r := &BPFLBMaps{Log: p.Log, Pinned: pinned, ExtCfg: p.ExtConfig, MaglevCfg: p.MaglevConfig, MapRegistry: p.MapRegistry}
+	r := &BPFLBMaps{Log: p.Log, Pinned: pinned, ExtCfg: p.ExtConfig, MapRegistry: p.MapRegistry}
 	p.Lifecycle.Append(r)
 	return bpf.NewMapOut(LBMaps(r))
 }
@@ -129,7 +127,6 @@ type BPFLBMaps struct {
 
 	Log         *slog.Logger
 	ExtCfg      loadbalancer.ExternalConfig
-	MaglevCfg   maglev.Config
 	MapRegistry *mapregistry.MapRegistry
 
 	service4Map, service6Map         *bpf.Map
@@ -301,8 +298,8 @@ func (r *BPFLBMaps) allMaps() ([]mapDesc, []mapDesc) {
 	v4SourceRangeMap := mapDesc{&r.sourceRange4Map, SourceRange4MapName, &SourceRangeKey4{}, &SourceRangeValue{}}
 	v6SourceRangeMap := mapDesc{&r.sourceRange6Map, SourceRange6MapName, &SourceRangeKey6{}, &SourceRangeValue{}}
 
-	mapsToCreate := []mapDesc{}
-	mapsToDelete := []mapDesc{}
+	var mapsToCreate []mapDesc
+	var mapsToDelete []mapDesc
 
 	mapsToCreate = append(mapsToCreate, affinityMap)
 
@@ -335,9 +332,6 @@ func (r *BPFLBMaps) allMaps() ([]mapDesc, []mapDesc) {
 func (r *BPFLBMaps) newMap(desc mapDesc) (*bpf.Map, error) {
 	switch desc.name {
 	case MaglevOuter4MapName, MaglevOuter6MapName:
-		// The value size of the inner map depends on the maglev table size,
-		// which cannot be configured through the map registry. Only the max
-		// entries are taken from there.
 		spec, err := r.MapRegistry.Get(desc.name)
 		if err != nil {
 			return nil, err
@@ -348,19 +342,14 @@ func (r *BPFLBMaps) newMap(desc mapDesc) (*bpf.Map, error) {
 	}
 }
 
-func NewMaglevInnerMapSpec(tableSize uint) *ebpf.MapSpec {
-	return &ebpf.MapSpec{
-		Name:       MaglevInnerMapName,
-		Type:       ebpf.Array,
-		KeySize:    uint32(unsafe.Sizeof(MaglevInnerKey{})),
-		MaxEntries: 1,
-		ValueSize:  MaglevBackendLen * uint32(tableSize),
-	}
-}
-
 // Start implements cell.HookInterface.
 func (r *BPFLBMaps) Start(ctx cell.HookContext) (err error) {
-	r.maglevInnerMapSpec = NewMaglevInnerMapSpec(r.MaglevCfg.TableSize)
+	maglevSpec, err := r.MapRegistry.Get(MaglevOuter4MapName)
+	if err != nil {
+		return fmt.Errorf("pull %s map from registry: %w", MaglevOuter4MapName, err)
+	}
+	r.maglevInnerMapSpec = maglevSpec.InnerMap
+	r.maglevInnerMapSpec.Name = MaglevInnerMapName
 	mapsToCreate, mapsToDelete := r.allMaps()
 	openedMaps := make([]*bpf.Map, 0, len(mapsToCreate))
 	for _, desc := range mapsToCreate {

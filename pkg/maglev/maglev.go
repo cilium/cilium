@@ -67,7 +67,7 @@ func (def UserConfig) Flags(flags *pflag.FlagSet) {
 
 func (userCfg UserConfig) ToConfig() (Config, error) {
 	if !slices.Contains(maglevSupportedTableSizes, userCfg.TableSize) {
-		return Config{}, fmt.Errorf("Invalid value for --%s: %d, supported values are: %v",
+		return Config{}, fmt.Errorf("invalid value for --%s: %d, supported values are: %v",
 			MaglevTableSizeName, userCfg.TableSize, maglevSupportedTableSizes)
 	}
 
@@ -110,6 +110,11 @@ type Config struct {
 	SeedJhash0 uint32
 	SeedJhash1 uint32
 	SeedMurmur uint32
+}
+
+func (c *Config) GetLUTValueSize() uint32 {
+	const uint32Size = 4
+	return uint32(c.TableSize * uint32Size)
 }
 
 type Maglev struct {

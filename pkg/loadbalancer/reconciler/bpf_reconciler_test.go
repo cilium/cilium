@@ -1942,11 +1942,14 @@ func TestBPFOpsLeakRegressions(t *testing.T) {
 }
 
 // newTestRegistry returns a started MapRegistry.
-func newTestRegistry(tb testing.TB) *registry.MapRegistry {
+func newTestRegistry(tb testing.TB, cfg loadbalancer.Config,
+	maglevCfg maglev.Config) *registry.MapRegistry {
 	var reg *registry.MapRegistry
 	h := hive.New(
+		cell.Provide(func() (loadbalancer.Config, maglev.Config) { return cfg, maglevCfg }),
 		registry.Cell,
 		cell.Invoke(func(r *registry.MapRegistry) { reg = r }),
+		maps.ConfigureMaglevMapsCell,
 	)
 
 	logger := hivetest.Logger(tb)
@@ -1986,8 +1989,7 @@ func TestBPFOps(t *testing.T) {
 			Log:         log,
 			Pinned:      false,
 			ExtCfg:      extCfg,
-			MaglevCfg:   maglevCfg,
-			MapRegistry: newTestRegistry(t),
+			MapRegistry: newTestRegistry(t, cfg, maglevCfg),
 		}
 		lc.Append(r)
 		lbmaps = r
