@@ -169,8 +169,9 @@ type EndpointManager interface {
 	// RegenerateAllForPolicy regenerates all endpoints after policy has been
 	// recomputed for all identities. Each endpoint's regeneration waits for its
 	// identity's policy to be current at the requested revision. Returns
-	// immediately.
-	RegenerateAllForPolicy()
+	// immediately, with a wait group that is done once all the endpoints are
+	// regenerated.
+	RegenerateAllForPolicy() *sync.WaitGroup
 
 	// WaitForEndpointsAtPolicyRev waits for all endpoints which existed at the time
 	// this function is called to be at a given policy revision.

@@ -5,6 +5,7 @@ package policy
 
 import (
 	"log/slog"
+	"sync"
 
 	"github.com/cilium/statedb"
 
@@ -53,7 +54,7 @@ type Updater struct {
 type regenerator interface {
 	// RegenerateAllForPolicy triggers regeneration of all endpoints after
 	// policy has been recomputed. See endpointmanager.EndpointManager.
-	RegenerateAllForPolicy()
+	RegenerateAllForPolicy() *sync.WaitGroup
 }
 
 type computer interface {
