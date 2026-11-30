@@ -25,8 +25,9 @@ type PolicyRecomputer interface {
 	GetIdentityPolicyByNumericIdentity(identity identity.NumericIdentity) (Result, statedb.Revision, <-chan struct{}, bool)
 	GetIdentityPolicyByIdentity(identity *identity.Identity) (Result, statedb.Revision, <-chan struct{}, bool)
 	GetPolicySnapshot() map[identity.NumericIdentity]policy.SelectorPolicy
-	// RequestedRevision returns the highest revision all committed policies
-	// have been requested to become current at. Regenerations wait for it.
+	// RequestedRevision returns the highest revision exposed to endpoints,
+	// i.e. the highest revision any endpoint is expected to request. All
+	// committed policies have been requested to become current at it.
 	RequestedRevision() uint64
 }
 
@@ -185,7 +186,8 @@ func (r *IdentityPolicyComputer) raiseRequestedRevisionLocked(rev uint64) {
 	}
 }
 
-// RequestedRevision returns the highest revision that has been passed to
+// RequestedRevision returns the highest revision exposed to endpoints, i.e. the
+// highest revision any endpoint is expected to request. See
 // raiseRequestedRevisionLocked.
 func (r *IdentityPolicyComputer) RequestedRevision() uint64 {
 	return r.requestedRev.Load()
