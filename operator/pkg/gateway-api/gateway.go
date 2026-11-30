@@ -71,14 +71,15 @@ func newGatewayReconciler(
 	scopedLog := logger.With(logfields.Controller, gateway)
 
 	resourceConfig := helpers.ResourceConfig{
-		IncludeTCPRoutes:        helpers.HasTCPRouteSupport(mgr.GetScheme()),
-		IncludeUDPRoutes:        helpers.HasUDPRouteSupport(mgr.GetScheme()),
-		IncludeServiceImports:   helpers.HasServiceImportSupport(mgr.GetScheme()),
-		IncludeListenerSets:     helpers.HasListenerSetSupport(mgr.GetScheme()),
-		IncludeInferencePools:   helpers.HasInferencePoolSupport(mgr.GetScheme()),
-		TCPRouteUDPRouteSupport: !hostNetworkEnabled,
-		TCPUDPUnsupportedReason: hostNetworkTCPUDPRouteUnsupportedReason,
-		OwningGatewayLabel:      owningGatewayLabel,
+		IncludeTCPRoutes:          helpers.HasTCPRouteSupport(mgr.GetScheme()),
+		IncludeUDPRoutes:          helpers.HasUDPRouteSupport(mgr.GetScheme()),
+		IncludeServiceImports:     helpers.HasServiceImportSupport(mgr.GetScheme()),
+		IncludeListenerSets:       helpers.HasListenerSetSupport(mgr.GetScheme()),
+		IncludeInferencePools:     gatewayAPIInferenceExtensionEnabled && helpers.HasInferencePoolSupport(mgr.GetScheme()),
+		InferenceExtensionEnabled: gatewayAPIInferenceExtensionEnabled,
+		TCPRouteUDPRouteSupport:   !hostNetworkEnabled,
+		TCPUDPUnsupportedReason:   hostNetworkTCPUDPRouteUnsupportedReason,
+		OwningGatewayLabel:        owningGatewayLabel,
 	}
 
 	return &gatewayReconciler{
