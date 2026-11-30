@@ -24,13 +24,6 @@ import (
 var _ GroupV4Map = (*GroupV4OuterMap)(nil)
 var _ SubscriberV4Map = (*SubscriberV4InnerMap)(nil)
 
-const (
-	// Defines total number of multicast groups on a single node.
-	MaxGroups = 1024
-	// Defines total number of subscribers per multicast group on a single node.
-	MaxSubscribers = 1024
-)
-
 // GroupV4Map provides an interface between the control and data plane,
 // enabling the creation, deletion, and querying of IPv4 multicast groups
 // and subscribers.
@@ -188,7 +181,7 @@ func (m GroupV4OuterMap) ListIterator() ([]netip.Addr, error) {
 	var (
 		key GroupV4Key
 		val GroupV4Val
-		out = make([]netip.Addr, 0, MaxGroups)
+		out = make([]netip.Addr, 0, m.MaxEntries())
 	)
 
 	iter := m.Iterate()
@@ -202,9 +195,9 @@ func (m GroupV4OuterMap) ListIterator() ([]netip.Addr, error) {
 // ListBatch is a batched version of List. It is used when the map supports batch lookup.
 func (m GroupV4OuterMap) ListBatch() ([]netip.Addr, error) {
 	var (
-		keys = make([]GroupV4Key, MaxGroups)
-		vals = make([]GroupV4Val, MaxGroups)
-		out  = make([]netip.Addr, 0, MaxGroups)
+		keys = make([]GroupV4Key, m.MaxEntries())
+		vals = make([]GroupV4Val, m.MaxEntries())
+		out  = make([]netip.Addr, 0, m.MaxEntries())
 	)
 
 	var cursor ciliumebpf.MapBatchCursor
@@ -423,9 +416,9 @@ func (m SubscriberV4InnerMap) Delete(Src netip.Addr) error {
 // Minimum kernel version required for multicast is 5.13, in which batch lookup for map.Hash is supported.
 func (m SubscriberV4InnerMap) List() ([]*SubscriberV4, error) {
 	var (
-		keys = make([]SubscriberV4Key, MaxSubscribers)
-		vals = make([]SubscriberV4Val, MaxSubscribers)
-		out  = make([]*SubscriberV4, 0, MaxSubscribers)
+		keys = make([]SubscriberV4Key, m.MaxEntries())
+		vals = make([]SubscriberV4Val, m.MaxEntries())
+		out  = make([]*SubscriberV4, 0, m.MaxEntries())
 	)
 
 	var cursor ciliumebpf.MapBatchCursor
