@@ -251,8 +251,7 @@ func TestIdentityManagerObserver(t *testing.T) {
 	testutils.GoleakVerifyNone(t, testutils.GoleakIgnoreCurrent())
 
 	t.Run("add triggers implicit recompute", func(t *testing.T) {
-		_, _, computer, idmgr := fixture(t)
-		repo := computer.(*IdentityPolicyComputer).repo
+		_, _, computer, idmgr, repo := fixtureWithRepo(t, nil)
 		rev := repo.BumpRevision()
 
 		targetID := identity.NumericIdentity(7)

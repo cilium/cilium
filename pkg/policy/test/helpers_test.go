@@ -73,7 +73,7 @@ type testFixture struct {
 	idmgr      identitymanager.IDManager
 	allocator  cache.IdentityAllocator
 	epm        endpointmanager.EndpointManager
-	repo       policy.PolicyRepository
+	repo       *policy.Repository
 	computer   compute.PolicyRecomputer
 	importer   policycell.PolicyImporter
 	ipcache    *ipcache.IPCache
@@ -116,7 +116,7 @@ func newTestFixture(t testing.TB, log *slog.Logger, certMgr certificatemanager.C
 			func(client *k8sClient.FakeClientset, repo policy.PolicyRepository, idmgr identitymanager.IDManager,
 				alloc cache.IdentityAllocator, comp compute.PolicyRecomputer,
 				imp policycell.PolicyImporter, epm endpointmanager.EndpointManager) error {
-				f.repo = repo
+				f.repo = repo.(*policy.Repository)
 				f.idmgr = idmgr
 				f.allocator = alloc
 				f.allocGate = &allocGate{IdentityAllocator: alloc}
