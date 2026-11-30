@@ -66,18 +66,25 @@ func TestOrderingEveryPolicyReachesRequestedRevision(t *testing.T) {
 				case 0, 1:
 					// An import of a few updates, possibly with revisions
 					// bumped by another path in between. Like the importer, it
-					// advances from the last such bump.
+					// recomputes all identities if there was such a bump.
 					from := repo.GetRevision()
 					var sel set.Set[identity.NumericIdentity]
 					var to uint64
+					var interleaved bool
 					for range 1 + rng.IntN(3) {
 						if rng.IntN(3) == 0 {
-							from = outsideBump()
+							outsideBump()
+							interleaved = true
 						}
 						to = repo.BumpRevision()
 						sel.Merge(selected())
 					}
-					computer.UpdatePolicy(sel, from, to)
+					if interleaved {
+						_, err := computer.RecomputeIdentityPolicyForAllIdentities(to)
+						require.NoError(t, err)
+					} else {
+						computer.UpdatePolicy(sel, from, to)
+					}
 				case 2:
 					outsideBump()
 				case 3:
