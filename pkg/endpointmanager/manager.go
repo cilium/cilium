@@ -649,14 +649,18 @@ func (mgr *endpointManager) TriggerRegenerateAllEndpoints() {
 // RegenerateAllForPolicy regenerates all endpoints after policy has been
 // recomputed for all identities. Each endpoint's regeneration waits for its
 // identity's policy to be current at the requested revision.
-func (mgr *endpointManager) RegenerateAllForPolicy() {
-	go mgr.RegenerateAllEndpoints(&regeneration.ExternalRegenerationMetadata{
-		Reason:            regeneration.ReasonPolicyUpdate,
-		Message:           "policy rules updated",
-		RegenerationLevel: regeneration.RegenerateWithoutDatapath,
+func (mgr *endpointManager) RegenerateAllForPolicy() *sync.WaitGroup {
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		mgr.RegenerateAllEndpoints(&regeneration.ExternalRegenerationMetadata{
+			Reason:            regeneration.ReasonPolicyUpdate,
+			Message:           "policy rules updated",
+			RegenerationLevel: regeneration.RegenerateWithoutDatapath,
+		}).Wait()
 	})
 
 	mgr.policyUpdateCallback(&sync.WaitGroup{}, nil, false)
+	return &wg
 }
 
 // OverrideEndpointOpts applies the given options to all endpoints.

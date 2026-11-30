@@ -169,7 +169,7 @@ func (*MockEndpointManager) TriggerRegenerateAllEndpoints() {
 	panic("MockEndpointManager.TriggerRegenerateAllEndpoints not implemented")
 }
 
-func (*MockEndpointManager) RegenerateAllForPolicy() {
+func (*MockEndpointManager) RegenerateAllForPolicy() *sync.WaitGroup {
 	panic("MockEndpointManager.RegenerateAllForPolicy not implemented")
 }
 
