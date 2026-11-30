@@ -1859,7 +1859,8 @@ func Test_parseNetworkPolicyPeer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := parseNetworkPolicyPeer(tt.args.clusterName, tt.args.namespace, tt.args.peer)
+			got, err := parseNetworkPolicyPeer(tt.args.clusterName, tt.args.namespace, tt.args.peer)
+			require.NoError(t, err)
 			require.Equal(t, tt.want, got)
 		})
 	}
@@ -1958,5 +1959,18 @@ func TestIPBlockToCIDRRule(t *testing.T) {
 		} else {
 			require.Equal(t, exceptCIDRs, cidrRule.ExceptCIDRs)
 		}
+	}
+}
+
+// See comment on `parseIPBlock` for context.
+func TestParseInvalidIPBlock(t *testing.T) {
+	blocks := []*slim_networkingv1.IPBlock{
+		{CIDR: "10.0.0.0/08"},
+		{CIDR: "10.0.0.0/8", Except: []string{"10.01.0.0/16"}},
+		{CIDR: "10.0.0.0/8", Except: []string{"010.1.0.0/16"}},
+	}
+	for _, block := range blocks {
+		_, err := parseIPBlock(block)
+		require.Error(t, err)
 	}
 }

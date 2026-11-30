@@ -107,13 +107,17 @@ func processNamespaceSelector(ns *slim_metav1.LabelSelector) *slim_metav1.LabelS
 	return namespaceSelector
 }
 
-func parseNetworkPolicyPeer(clusterName, namespace string, peer *slim_networkingv1.NetworkPolicyPeer) types.Selectors {
+func parseNetworkPolicyPeer(clusterName, namespace string, peer *slim_networkingv1.NetworkPolicyPeer) (types.Selectors, error) {
 	if peer == nil {
-		return nil
+		return nil, nil
 	}
 
 	if peer.IPBlock != nil {
-		return types.ToSelectors(ipBlockToCIDRRule(peer.IPBlock))
+		cidrRule, err := parseIPBlock(peer.IPBlock)
+		if err != nil {
+			return nil, err
+		}
+		return types.ToSelectors(cidrRule), nil
 	}
 
 	// peer should not be mutated in this function
@@ -134,12 +138,12 @@ func parseNetworkPolicyPeer(clusterName, namespace string, peer *slim_networking
 	if peer.NamespaceSelector != nil {
 		namespaceSelector := processNamespaceSelector(peer.NamespaceSelector)
 		es := api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, namespaceSelector, podSelector)
-		return types.Selectors{types.NewLabelSelector(es)}
+		return types.Selectors{types.NewLabelSelector(es)}, nil
 	}
 
 	podSelector = parsePodSelector(podSelector, namespace)
 	es := api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, podSelector)
-	return types.Selectors{types.NewLabelSelector(es)}
+	return types.Selectors{types.NewLabelSelector(es)}, nil
 }
 
 func hasV1PolicyType(pTypes []slim_networkingv1.PolicyType, typ slim_networkingv1.PolicyType) bool {
@@ -165,10 +169,14 @@ func ParseNetworkPolicy(logger *slog.Logger, clusterName string, np *slim_networ
 		fromRules := types.PolicyEntries{}
 		if len(iRule.From) > 0 {
 			for _, rule := range iRule.From {
+				l3, err := parseNetworkPolicyPeer(clusterName, namespace, &rule)
+				if err != nil {
+					return nil, err
+				}
 				ingress := &types.PolicyEntry{
 					Ingress: true,
 					Tier:    types.Normal,
-					L3:      parseNetworkPolicyPeer(clusterName, namespace, &rule),
+					L3:      l3,
 				}
 				fromRules = append(fromRules, ingress)
 			}
@@ -204,10 +212,14 @@ func ParseNetworkPolicy(logger *slog.Logger, clusterName string, np *slim_networ
 
 		if len(eRule.To) > 0 {
 			for _, rule := range eRule.To {
+				l3, err := parseNetworkPolicyPeer(clusterName, namespace, &rule)
+				if err != nil {
+					return nil, err
+				}
 				egress := &types.PolicyEntry{
 					Ingress: false,
 					Tier:    types.Normal,
-					L3:      parseNetworkPolicyPeer(clusterName, namespace, &rule),
+					L3:      l3,
 				}
 				toRules = append(toRules, egress)
 			}
@@ -305,6 +317,23 @@ func ipBlockToCIDRRule(block *slim_networkingv1.IPBlock) api.CIDRRule {
 		cidrRule.ExceptCIDRs = append(cidrRule.ExceptCIDRs, api.CIDR(v))
 	}
 	return cidrRule
+}
+
+// parseIPBlock converts K8s NetworkPolicy IPBlock to Cilium policy CIDRRule,
+// validating the resulting rule object.
+// NOTE: An explicit validation is required here because in older versions of
+// kubernetes(<=v1.35), the CIDR strings were validated with net.ParseCIDR
+// which does a sloppy validation that can fail netip.ParsePrefix.
+//
+// Remove the explicit validation once `StrictIPCIDRValidation` feature gate is GA
+// and is the miniumum supported k8s version for cilium.
+// Ref: https://github.com/kubernetes/kubernetes/blob/release-1.37/pkg/apis/networking/validation/validation.go#L246-L275
+func parseIPBlock(block *slim_networkingv1.IPBlock) (api.CIDRRule, error) {
+	cidrRule := ipBlockToCIDRRule(block)
+	if err := cidrRule.Validate(); err != nil {
+		return api.CIDRRule{}, err
+	}
+	return cidrRule, nil
 }
 
 // parsePorts converts list of K8s NetworkPolicyPorts to Cilium PortRules.
