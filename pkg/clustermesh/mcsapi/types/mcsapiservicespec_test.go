@@ -68,13 +68,13 @@ func TestMCSAPIServiceSpecValidate(t *testing.T) {
 			assert: assert.NoError,
 		},
 		{
-			name: "valid default TCP port",
+			name: "valid TCP port",
 			mcsAPISvcSpec: MCSAPIServiceSpec{
 				Cluster: "foo", Namespace: "bar", Name: "qux",
 				ExportCreationTimestamp: exportTime,
 				Type:                    mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
 				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol},
-				Ports:      []mcsapiv1beta1.ServicePort{{Port: 80, AppProtocol: new("kubernetes.io/h2c")}},
+				Ports:      []mcsapiv1beta1.ServicePort{{Port: 80, Protocol: corev1.ProtocolTCP, AppProtocol: new("kubernetes.io/h2c")}},
 			},
 			assert: assert.NoError,
 		},
@@ -118,7 +118,64 @@ func TestMCSAPIServiceSpecValidate(t *testing.T) {
 				ExportCreationTimestamp: exportTime,
 				Type:                    mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
 				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol},
-				Ports:      []mcsapiv1beta1.ServicePort{{Port: 80, AppProtocol: new("bad protocol")}},
+				Ports:      []mcsapiv1beta1.ServicePort{{Port: 80, Protocol: corev1.ProtocolTCP, AppProtocol: new("bad protocol")}},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "valid maximum port",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol}, Ports: []mcsapiv1beta1.ServicePort{{Port: 65535, Protocol: corev1.ProtocolTCP}},
+			},
+			assert: assert.NoError,
+		},
+		{
+			name: "zero port",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol}, Ports: []mcsapiv1beta1.ServicePort{{Port: 0, Protocol: corev1.ProtocolTCP}},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "out of range port",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol}, Ports: []mcsapiv1beta1.ServicePort{{Port: 65536, Protocol: corev1.ProtocolTCP}},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "valid multiple named ports",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol},
+				Ports:      []mcsapiv1beta1.ServicePort{{Name: "http", Protocol: corev1.ProtocolTCP, Port: 80}, {Name: "metrics", Protocol: corev1.ProtocolTCP, Port: 81}},
+			},
+			assert: assert.NoError,
+		},
+		{
+			name: "unnamed port among multiple ports",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol},
+				Ports:      []mcsapiv1beta1.ServicePort{{Name: "http", Protocol: corev1.ProtocolTCP, Port: 80}, {Protocol: corev1.ProtocolTCP, Port: 81}},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "duplicate port name",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol},
+				Ports:      []mcsapiv1beta1.ServicePort{{Name: "http", Protocol: corev1.ProtocolTCP, Port: 80}, {Name: "http", Protocol: corev1.ProtocolTCP, Port: 81}},
 			},
 			assert: assert.Error,
 		},
