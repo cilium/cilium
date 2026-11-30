@@ -144,8 +144,8 @@ func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// TODO(youngnick): Decide if we will change things to make them fit.
 	// Note that this _must_ happen after controller setup begins.
 	gatewayIndexFuncs := resource.IndexerFuncMap{
-		indexers.ImplementationGatewayIndex: indexers.GenerateIndexerGatewayByImplementation(r.client, gatewayv1.GatewayController(r.controllerName)),
-		helpers.GatewaySecretIndex:          indexers.IndexGatewayBySecret,
+		indexers.GatewayClassNameIndex: indexers.IndexGatewayByClassName,
+		helpers.GatewaySecretIndex:     indexers.IndexGatewayBySecret,
 	}
 	for indexName, indexFunc := range gatewayIndexFuncs {
 		if err := mgr.GetFieldIndexer().IndexField(context.Background(), &gatewayv1.Gateway{}, indexName, indexFunc); err != nil {
