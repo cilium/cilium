@@ -33,7 +33,7 @@ func (u *Updater) RecomputeAll() {
 
 // NewUpdater returns a new Updater instance to handle triggering policy
 // updates ready for use.
-func NewUpdater(logger *slog.Logger, r PolicyRepository, c computer, regen regenerator) *Updater {
+func NewUpdater(logger *slog.Logger, r *Repository, c computer, regen regenerator) *Updater {
 	return &Updater{
 		logger:   logger,
 		regen:    regen,
@@ -46,7 +46,7 @@ func NewUpdater(logger *slog.Logger, r PolicyRepository, c computer, regen regen
 // policy recalculation.
 type Updater struct {
 	logger   *slog.Logger
-	repo     PolicyRepository
+	repo     *Repository
 	computer computer
 	regen    regenerator
 }

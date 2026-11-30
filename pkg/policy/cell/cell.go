@@ -29,7 +29,8 @@ var Cell = cell.Module(
 	"policy",
 	"Contains policy rules",
 
-	cell.Provide(newPolicyRepo),
+	cell.ProvidePrivate(newPolicyRepo),
+	cell.Provide(func(r *policy.Repository) policy.PolicyRepository { return r }),
 	cell.Provide(newPolicyUpdater),
 	cell.Provide(newPolicyImporter),
 	cell.Provide(newIdentityUpdater),
@@ -71,7 +72,7 @@ type policyRepoParams struct {
 
 var initEntitiesOnce sync.Once
 
-func newPolicyRepo(params policyRepoParams) policy.PolicyRepository {
+func newPolicyRepo(params policyRepoParams) *policy.Repository {
 	// Must be done before calling policy.NewPolicyRepository() below.
 	if params.Config.EnableWellKnownIdentities {
 		num := identity.InitWellKnownIdentities(params.DaemonConfig.K8sNamespace, params.ClusterInfo)
@@ -116,7 +117,7 @@ type policyUpdaterParams struct {
 	cell.In
 
 	Logger           *slog.Logger
-	PolicyRepository policy.PolicyRepository
+	PolicyRepository *policy.Repository
 	PolicyComputer   compute.PolicyRecomputer
 	EndpointManager  endpointmanager.EndpointManager
 }

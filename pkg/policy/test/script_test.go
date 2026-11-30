@@ -64,7 +64,7 @@ func TestScript(t *testing.T) {
 			require.NoError(t, err)
 			maps.Insert(cmds, maps.All(script.DefaultCmds()))
 			maps.Insert(cmds, maps.All(compute.PolicyComputerScriptCmds(f.computer.(*compute.IdentityPolicyComputer))))
-			maps.Insert(cmds, maps.All(policy.RepositoryScriptCmds(f.repo.(*policy.Repository))))
+			maps.Insert(cmds, maps.All(policy.RepositoryScriptCmds(f.repo)))
 			maps.Insert(cmds, maps.All(identitymanager.ScriptCmds(f.idmgr.(*identitymanager.IdentityManager))))
 			maps.Insert(cmds, maps.All(cache.ScriptCmds(f.allocator.(*cache.CachingIdentityAllocator))))
 			maps.Insert(cmds, maps.All(policycell.PolicyImporterScriptCmds(f.importer.(*policycell.Importer))))
