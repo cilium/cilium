@@ -233,6 +233,15 @@ struct {
 	__uint(map_flags, 0);
 } cilium_lb6_health __section_maps_btf;
 
+/* This allows to override the default value for lb_maglev_lut_size runtime config from tests. */
+#ifndef LB_MAGLEV_LUT_SIZE
+#define LB_MAGLEV_LUT_SIZE 32749
+#endif
+
+NODE_CONFIG(__u32, lb_maglev_lut_size, "Size of the Maglev lookup table of each service")
+
+ASSIGN_CONFIG(__u32, lb_maglev_lut_size, LB_MAGLEV_LUT_SIZE);
+
 #ifndef OVERWRITE_MAGLEV_MAP_FROM_TEST
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH_OF_MAPS);
@@ -1171,6 +1180,7 @@ lb6_select_backend_id_maglev(const struct __ctx_buff *ctx __maybe_unused,
 	__u32 zero = 0, index = svc->rev_nat_index;
 	__u32 *backend_ids;
 	void *maglev_lut;
+	__u32 lut_size;
 
 	maglev_lut = map_lookup_elem(&cilium_lb6_maglev, &index);
 	if (unlikely(!maglev_lut))
@@ -1180,8 +1190,9 @@ lb6_select_backend_id_maglev(const struct __ctx_buff *ctx __maybe_unused,
 	if (unlikely(!backend_ids))
 		return 0;
 
-	index = __hash_from_tuple_v6(tuple, sport, dport) % LB_MAGLEV_LUT_SIZE;
-	return map_array_get_32(backend_ids, index, (LB_MAGLEV_LUT_SIZE - 1) << 2);
+	lut_size = CONFIG(lb_maglev_lut_size);
+	index = __hash_from_tuple_v6(tuple, sport, dport) % lut_size;
+	return map_array_get_32(backend_ids, index, (lut_size - 1) << 2);
 }
 
 /* Backend selection for unit tests that always chooses first slot. This
@@ -1979,6 +1990,7 @@ lb4_select_backend_id_maglev(const struct __ctx_buff *ctx __maybe_unused,
 	__u32 zero = 0, index = svc->rev_nat_index;
 	__u32 *backend_ids;
 	void *maglev_lut;
+	__u32 lut_size;
 
 	maglev_lut = map_lookup_elem(&cilium_lb4_maglev, &index);
 	if (unlikely(!maglev_lut))
@@ -1988,8 +2000,9 @@ lb4_select_backend_id_maglev(const struct __ctx_buff *ctx __maybe_unused,
 	if (unlikely(!backend_ids))
 		return 0;
 
-	index = __hash_from_tuple_v4(tuple, sport, dport) % LB_MAGLEV_LUT_SIZE;
-	return map_array_get_32(backend_ids, index, (LB_MAGLEV_LUT_SIZE - 1) << 2);
+	lut_size = CONFIG(lb_maglev_lut_size);
+	index = __hash_from_tuple_v4(tuple, sport, dport) % lut_size;
+	return map_array_get_32(backend_ids, index, (lut_size - 1) << 2);
 }
 
 /*

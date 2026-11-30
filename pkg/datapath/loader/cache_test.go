@@ -112,22 +112,15 @@ func TestObjectCacheReuse(t *testing.T) {
 	require.Equal(t, hash, moved)
 	require.Zero(t, stats.BpfCompilation.Total())
 
-	// A different base hash wipes the old templates.
-	otherCfg := localNodeConfig
-	otherCfg.MaglevConfig.TableSize = 1021
-	_, other, _ := restart(&otherCfg)
-	require.NotEqual(t, hash, other)
-	require.NoDirExists(t, filepath.Join(workDir, hash))
-
 	// Without the recorded base hash the cache reuses nothing.
 	require.NoError(t, os.Remove(workDir+".hash"))
-	_, _, stats = restart(&otherCfg)
+	_, _, stats = restart(&localNodeConfig)
 	require.NotZero(t, stats.BpfCompilation.Total())
 
 	// A compiler environment change recompiles the templates.
 	t.Setenv("CCC_OVERRIDE_OPTIONS", "# +-DCACHE_TEST_ENV")
-	_, envHash, stats := restart(&otherCfg)
-	require.NotEqual(t, other, envHash)
+	_, envHash, stats := restart(&localNodeConfig)
+	require.NotEqual(t, hash, envHash)
 	require.NotZero(t, stats.BpfCompilation.Total())
 
 	// Without a producer digest the cache records and reuses nothing.
@@ -135,7 +128,7 @@ func TestObjectCacheReuse(t *testing.T) {
 	option.Config.BpfDir = filepath.Join(t.TempDir(), "absent")
 	t.Cleanup(func() { option.Config.BpfDir = bpfDir })
 	for range 2 {
-		_, _, stats = restart(&otherCfg)
+		_, _, stats = restart(&localNodeConfig)
 		require.NotZero(t, stats.BpfCompilation.Total())
 		require.NoFileExists(t, workDir+".hash")
 	}
