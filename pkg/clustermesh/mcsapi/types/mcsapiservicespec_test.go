@@ -230,6 +230,34 @@ func TestMCSAPIServiceSpecValidate(t *testing.T) {
 			},
 			assert: assert.Error,
 		},
+		{
+			name: "valid metadata",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol},
+				Labels:     map[string]string{"example.com/key": "value"}, Annotations: map[string]string{"example.com/key": "value"},
+			},
+			assert: assert.NoError,
+		},
+		{
+			name: "invalid label",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol}, Labels: map[string]string{"bad key": "value"},
+			},
+			assert: assert.Error,
+		},
+		{
+			name: "invalid annotation",
+			mcsAPISvcSpec: MCSAPIServiceSpec{
+				Cluster: "foo", Namespace: "bar", Name: "qux", ExportCreationTimestamp: exportTime,
+				Type: mcsapiv1beta1.ClusterSetIP, SessionAffinity: corev1.ServiceAffinityNone,
+				IPFamilies: []corev1.IPFamily{corev1.IPv4Protocol}, Annotations: map[string]string{"bad key": "value"},
+			},
+			assert: assert.Error,
+		},
 	}
 
 	for _, tt := range tests {

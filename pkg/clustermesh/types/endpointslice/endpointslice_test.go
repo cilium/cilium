@@ -104,6 +104,22 @@ func TestClusterEndpointSliceValidate(t *testing.T) {
 			},
 		},
 		{
+			name: "invalid label",
+			eps: ClusterEndpointSlice{
+				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
+				Labels: map[string]string{"bad key": "value"},
+			},
+			errcontains: "invalid labels",
+		},
+		{
+			name: "invalid annotation",
+			eps: ClusterEndpointSlice{
+				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,
+				Annotations: map[string]string{"bad key": "value"},
+			},
+			errcontains: "invalid annotations",
+		},
+		{
 			name: "valid named UDP port",
 			eps: ClusterEndpointSlice{
 				Cluster: "foo", Namespace: "bar", Name: "slice", AddressType: slim_discovery_v1.AddressTypeIPv4,

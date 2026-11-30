@@ -12,8 +12,11 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	apimachineryvalidation "k8s.io/apimachinery/pkg/api/validation"
+	metavalidation "k8s.io/apimachinery/pkg/apis/meta/v1/validation"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/cilium/cilium/pkg/clustermesh/types/endpointslice/internal"
 	slim_core_v1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
@@ -167,6 +170,12 @@ func (eps *ClusterEndpointSlice) validate() error {
 	}
 	if errs := validation.IsDNS1123Subdomain(eps.Name); len(errs) != 0 {
 		return fmt.Errorf("invalid endpoint slice name %q: %v", eps.Name, errs)
+	}
+	if errs := metavalidation.ValidateLabels(eps.Labels, field.NewPath("labels")); len(errs) != 0 {
+		return fmt.Errorf("invalid labels: %v", errs)
+	}
+	if errs := apimachineryvalidation.ValidateAnnotations(eps.Annotations, field.NewPath("annotations")); len(errs) != 0 {
+		return fmt.Errorf("invalid annotations: %v", errs)
 	}
 	if serviceName := eps.Labels[discoveryv1.LabelServiceName]; serviceName != "" {
 		if errs := validation.IsDNS1123Label(serviceName); len(errs) != 0 {

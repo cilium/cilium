@@ -10,9 +10,12 @@ import (
 	"maps"
 
 	corev1 "k8s.io/api/core/v1"
+	apimachineryvalidation "k8s.io/apimachinery/pkg/api/validation"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metavalidation "k8s.io/apimachinery/pkg/apis/meta/v1/validation"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/utils/ptr"
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
@@ -170,6 +173,12 @@ func (s *MCSAPIServiceSpec) validate() error {
 	}
 	if errs := validation.IsDNS1123Label(s.Name); len(errs) != 0 {
 		return fmt.Errorf("invalid service name %q: %v", s.Name, errs)
+	}
+	if errs := metavalidation.ValidateLabels(s.Labels, field.NewPath("labels")); len(errs) != 0 {
+		return fmt.Errorf("invalid labels: %v", errs)
+	}
+	if errs := apimachineryvalidation.ValidateAnnotations(s.Annotations, field.NewPath("annotations")); len(errs) != 0 {
+		return fmt.Errorf("invalid annotations: %v", errs)
 	}
 	var ipv4Count, ipv6Count int
 	for _, ipFamily := range s.IPFamilies {
