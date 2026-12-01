@@ -342,6 +342,8 @@ EventTypeFilter is a filter describing a particular event type.
 | Type | [FlowType](#flow-FlowType) |  |  |
 | node_name | [string](#string) |  | NodeName is the name of the node from which this Flow was captured. |
 | node_labels | [string](#string) | repeated | node labels in `foo=bar` format. |
+| source_node_labels | [string](#string) | repeated | source_node_labels contains the node labels of the source node in `foo=bar` format. |
+| destination_node_labels | [string](#string) | repeated | destination_node_labels contains the node labels of the destination node in `foo=bar` format. |
 | source_names | [string](#string) | repeated | all names the source IP can have. |
 | destination_names | [string](#string) | repeated | all names the destination IP can have. |
 | l7 | [Layer7](#flow-Layer7) |  | L7 information. This field is set if and only if FlowType is L7. |
@@ -425,6 +427,8 @@ multiple fields are set, then all fields must match for the filter to match.
 | tcp_flags | [TCPFlags](#flow-TCPFlags) | repeated | tcp_flags filters flows based on TCP header flags |
 | node_name | [string](#string) | repeated | node_name is a list of patterns to filter on the node name, e.g. &#34;k8s*&#34;, &#34;test-cluster/*.domain.com&#34;, &#34;cluster-name/&#34; etc. |
 | node_labels | [string](#string) | repeated | node_labels filters on a list of node label selectors. Selectors support the full Kubernetes label selector syntax. |
+| source_node_labels | [string](#string) | repeated | source_node_labels filters on a list of source node label selectors. Selectors support the full Kubernetes label selector syntax. |
+| destination_node_labels | [string](#string) | repeated | destination_node_labels filters on a list of destination node label selectors. Selectors support the full Kubernetes label selector syntax. |
 | ip_version | [IPVersion](#flow-IPVersion) | repeated | filter based on IP version (ipv4 or ipv6) |
 | trace_id | [string](#string) | repeated | trace_id filters flows by trace ID |
 | ip_trace_id | [uint64](#uint64) | repeated | ip_trace_id filters flows by IPTraceID |
