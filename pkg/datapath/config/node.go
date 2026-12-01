@@ -166,8 +166,6 @@ func NodeConfig(lnc *Config) Node {
 	node.EnableJiffies = option.Config.ClockSource == option.ClockSourceJiffies
 	node.KernelHz = uint32(option.Config.KernelHz)
 
-	node.EnableConntrackAccounting = lnc.EnableConntrackAccounting
-
 	node.EnableTraceNotify = option.Config.Opts.IsEnabled(option.TraceNotify)
 	node.Debug = option.Config.Opts.IsEnabled(option.Debug)
 	node.DebugTagged = option.Config.Opts.IsEnabled(option.DebugTagged)

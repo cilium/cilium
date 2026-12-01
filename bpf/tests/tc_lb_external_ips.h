@@ -48,7 +48,6 @@ ASSIGN_CONFIG(struct socket_lb_config, socket_lb, { .hostns_only = true })
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_ipv6, true)
 /* For checking statistics in conntrack map. */
-ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
 ASSIGN_CONFIG(bool, enable_conntrack_telemetry, true)
 
@@ -168,8 +167,6 @@ int lb4_external_ips_check(__maybe_unused const struct __ctx_buff *ctx)
 	/* Ensure CT entry is updated accordingly (SVC). */
 	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
 	assert(ct_entry);
-	assert(ct_entry->packets == 1);
-	assert(ct_entry->bytes == sizeof(lb4_ns_external_ip_post_dnat));
 
 	assert_ct_stats4(&tuple, 0, 0, 1, sizeof(lb4_ns_external_ip_post_dnat));
 #else
@@ -265,8 +262,6 @@ int lb6_external_ips_check(__maybe_unused const struct __ctx_buff *ctx)
 	/* Ensure CT entry is updated accordingly (SVC). */
 	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
 	assert(ct_entry);
-	assert(ct_entry->packets == 1);
-	assert(ct_entry->bytes == sizeof(lb6_ns_external_ip_post_dnat));
 
 	assert_ct_stats6(&tuple, 0, 0, 1, sizeof(lb6_ns_external_ip_post_dnat));
 #else
