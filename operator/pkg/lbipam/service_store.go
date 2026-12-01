@@ -97,10 +97,8 @@ func (sv *ServiceView) isCompatible(osv *ServiceView) (bool, string) {
 	// Services are namespaced, so services are only compatible if they are in the same namespace.
 	// This is for security reasons, otherwise a bad tenant could use a service in another namespace.
 	// We still allow cross-namespace sharing if specifically allowed on both services.
-	if sv.Namespace != osv.Namespace {
-		if !slices.Contains(sv.SharingCrossNamespace, osv.Namespace) && !slices.Contains(sv.SharingCrossNamespace, ciliumSvcLBISKCNWildward) || !slices.Contains(osv.SharingCrossNamespace, sv.Namespace) && !slices.Contains(osv.SharingCrossNamespace, ciliumSvcLBISKCNWildward) {
-			return false, "different and not permitted namespace"
-		}
+	if !sv.isNamespaceCompatible(osv) {
+		return false, "different and not permitted namespace"
 	}
 
 	// Compatible services don't have any overlapping ports with the same protocol.
@@ -151,6 +149,16 @@ func (sv *ServiceView) isCompatible(osv *ServiceView) (bool, string) {
 
 	// If we can't find any reason to disqualify the services, then they are compatible.
 	return true, ""
+}
+
+func (sv *ServiceView) isNamespaceCompatible(osv *ServiceView) bool {
+	return sv.Namespace == osv.Namespace ||
+		(sv.permitsNamespace(osv.Namespace) && osv.permitsNamespace(sv.Namespace))
+}
+
+func (sv *ServiceView) permitsNamespace(namespace string) bool {
+	return slices.Contains(sv.SharingCrossNamespace, namespace) ||
+		slices.Contains(sv.SharingCrossNamespace, ciliumSvcLBISKCNWildward)
 }
 
 func (sv *ServiceView) isSatisfied() bool {
