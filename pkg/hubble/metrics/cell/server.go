@@ -19,6 +19,7 @@ import (
 	"github.com/cilium/cilium/pkg/hubble/metrics"
 	"github.com/cilium/cilium/pkg/hubble/server/serveroption"
 	"github.com/cilium/cilium/pkg/logging/logfields"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 var (
@@ -51,8 +52,12 @@ func newMetricsServer(p params) Server {
 	server := &metricsServer{
 		logger: p.Logger,
 		server: &http.Server{
-			Addr:    p.Config.MetricsServer,
-			Handler: mux,
+			Addr:              p.Config.MetricsServer,
+			Handler:           mux,
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    64 << 10,
 		},
 		tlsConfigPromise: p.TLSConfigPromise,
 	}
