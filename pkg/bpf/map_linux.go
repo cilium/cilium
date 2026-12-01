@@ -124,6 +124,12 @@ type Map struct {
 	group string
 }
 
+// NonPrefixedMapName returns the map name without the Cilium metrics namespace
+// prefix.
+func NonPrefixedMapName(name string) string {
+	return strings.TrimPrefix(name, metrics.Namespace+"_")
+}
+
 func (m *Map) Type() ebpf.MapType {
 	if m.m != nil {
 		return m.m.Type()
@@ -334,7 +340,7 @@ func (m *Map) commonName() string {
 }
 
 func (m *Map) NonPrefixedName() string {
-	return strings.TrimPrefix(m.name, metrics.Namespace+"_")
+	return NonPrefixedMapName(m.name)
 }
 
 // scheduleErrorResolver schedules a periodic resolver controller that scans

@@ -1233,3 +1233,17 @@ func TestPrivilegedPerCPUBatchIterator(t *testing.T) {
 		})
 	}
 }
+
+func TestNonPrefixedMapName(t *testing.T) {
+	for _, tc := range []struct {
+		input    string
+		expected string
+	}{
+		{"cilium_test_1", "test_1"},
+		{"_cilium_test_1", "_cilium_test_1"},
+		{"example_test", "example_test"},
+		{"test", "test"},
+	} {
+		assert.Equal(t, tc.expected, NonPrefixedMapName(tc.input))
+	}
+}
