@@ -125,6 +125,9 @@ const (
 	// expired DNS lookups with still-active connections
 	ToFQDNsMaxDeferredConnectionDeletes = 10000
 
+	// ToFQDNsMaxNamesPerIP limits names retained per zombie IP. Zero means unlimited.
+	ToFQDNsMaxNamesPerIP = 0
+
 	// ToFQDNsIdleConnectionGracePeriod Time during which idle but
 	// previously active connections with expired DNS lookups are
 	// still considered alive

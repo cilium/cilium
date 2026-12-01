@@ -633,6 +633,9 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.Int(option.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxDeferredConnectionDeletes, "Maximum number of IPs to retain for expired DNS lookups with still-active connections")
 	option.BindEnv(vp, option.ToFQDNsMaxDeferredConnectionDeletes)
 
+	flags.Int(option.ToFQDNsMaxNamesPerIP, defaults.ToFQDNsMaxNamesPerIP, "Maximum number of DNS names to retain per zombie IP for each endpoint (0 is unlimited). Discarding names may interrupt connections allowed by FQDN policies.")
+	option.BindEnv(vp, option.ToFQDNsMaxNamesPerIP)
+
 	flags.Duration(option.ToFQDNsIdleConnectionGracePeriod, defaults.ToFQDNsIdleConnectionGracePeriod, "Time during which idle but previously active connections with expired DNS lookups are still considered alive (default 0s)")
 	option.BindEnv(vp, option.ToFQDNsIdleConnectionGracePeriod)
 
