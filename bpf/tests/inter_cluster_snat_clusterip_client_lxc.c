@@ -54,7 +54,6 @@ ASSIGN_CONFIG(union v4addr, endpoint_ipv4, { .be32 = CLIENT_IP})
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(__u32, security_label, 0x10042)
-ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
 ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 
@@ -330,9 +329,6 @@ int overlay_to_lxc_synack_check(struct __ctx_buff *ctx)
 	if (!entry)
 		test_fatal("couldn't find egress conntrack entry");
 
-	if (entry->packets != 2)
-		test_fatal("rx packet didn't hit ingress conntrack entry");
-
 	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
 
 	if (!stats4)
@@ -427,9 +423,6 @@ int lxc_to_overlay_ack_check(struct __ctx_buff *ctx)
 	entry = map_lookup_elem(&per_cluster_ct_tcp4_2, &tuple);
 	if (!entry)
 		test_fatal("couldn't find egress conntrack entry");
-
-	if (entry->packets != 3)
-		test_fatal("tx packet didn't hit egress conntrack entry");
 
 	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
 
