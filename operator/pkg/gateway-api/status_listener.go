@@ -371,7 +371,7 @@ func (m *ListenerStatusManager) setGatewayListenerStatus(
 			if l.Name == gw.Status.Listeners[i].Name {
 				found = true
 				gw.Status.Listeners[i].SupportedKinds = supportedKinds
-				gw.Status.Listeners[i].Conditions = conds
+				gw.Status.Listeners[i].Conditions = keepForeignConditions(conds, gw.Status.Listeners[i].Conditions)
 				gw.Status.Listeners[i].AttachedRoutes = attachedRoutes
 				break
 			}
@@ -509,6 +509,14 @@ func (m *ListenerStatusManager) setListenerSetStatuses(
 			}
 
 			attachedRoutes := m.countAttachedRoutes(gw, &l, &lsSource, httpRoutes, tlsRoutes, grpcRoutes, tcpRoutes, udpRoutes, namespaceLabels, *ls)
+
+			// keep conditions from other controllers
+			for _, old := range ls.Status.Listeners {
+				if old.Name == entry.Name {
+					conds = keepForeignConditions(conds, old.Conditions)
+					break
+				}
+			}
 			listenerStatuses = append(listenerStatuses, gatewayv1.ListenerEntryStatus{
 				Name:           entry.Name,
 				SupportedKinds: supportedKinds,
@@ -967,4 +975,19 @@ func (m *ListenerStatusManager) listenerOwnerNamespace(gw *gatewayv1.Gateway, li
 		return listenerSource.Namespace
 	}
 	return gw.GetNamespace()
+}
+
+// keepForeignConditions appends the conditions in old that Cilium doesn't manage.
+func keepForeignConditions(conds, old []metav1.Condition) []metav1.Condition {
+	for _, c := range old {
+		switch gatewayv1.ListenerConditionType(c.Type) {
+		case gatewayv1.ListenerConditionAccepted, gatewayv1.ListenerConditionProgrammed,
+			gatewayv1.ListenerConditionResolvedRefs, gatewayv1.ListenerConditionConflicted,
+			gatewayv1.ListenerConditionOverlappingTLSConfig:
+			// Cilium recomputes these on every reconcile.
+		default:
+			conds = append(conds, c)
+		}
+	}
+	return conds
 }
