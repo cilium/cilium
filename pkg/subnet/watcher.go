@@ -69,6 +69,9 @@ func (w *SubnetWatcher) processSubnetConfigEntry(ctx context.Context, entry dyna
 			return fmt.Errorf("failed to upsert subnet entry %v: %w", entry, err)
 		}
 	}
+	if count := w.subnetTable.NumObjects(wTx); count > subnetTable.MaxEntries {
+		return fmt.Errorf("subnet topology has %d distinct prefixes, exceeding map capacity %d", count, subnetTable.MaxEntries)
+	}
 	wTx.Commit()
 
 	// Trigger re-evaluation of all node routes based on new topology.
