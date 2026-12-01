@@ -654,3 +654,95 @@ func Test_parseSelector(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectionalNodeLabelFilter(t *testing.T) {
+	evAtoB := &v1.Event{
+		Event: &flowpb.Flow{
+			NodeLabels:            []string{"topology.kubernetes.io/zone=zone-a"},
+			SourceNodeLabels:      []string{"topology.kubernetes.io/zone=zone-a", "node-role=frontend"},
+			DestinationNodeLabels: []string{"topology.kubernetes.io/zone=zone-b", "node-role=backend"},
+		},
+	}
+	evBtoA := &v1.Event{
+		Event: &flowpb.Flow{
+			NodeLabels:            []string{"topology.kubernetes.io/zone=zone-b"},
+			SourceNodeLabels:      []string{"topology.kubernetes.io/zone=zone-b", "node-role=backend"},
+			DestinationNodeLabels: []string{"topology.kubernetes.io/zone=zone-a", "node-role=frontend"},
+		},
+	}
+	evExternal := &v1.Event{
+		Event: &flowpb.Flow{
+			NodeLabels:       []string{"topology.kubernetes.io/zone=zone-a"},
+			SourceNodeLabels: []string{"topology.kubernetes.io/zone=zone-a"},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		filters []*flowpb.FlowFilter
+		wantErr bool
+		want    []bool
+	}{
+		{
+			name: "source node label selector",
+			filters: []*flowpb.FlowFilter{
+				{SourceNodeLabels: []string{"topology.kubernetes.io/zone=zone-a"}},
+			},
+			want: []bool{true, false, true},
+		},
+		{
+			name: "destination node label selector",
+			filters: []*flowpb.FlowFilter{
+				{DestinationNodeLabels: []string{"topology.kubernetes.io/zone=zone-b"}},
+			},
+			want: []bool{true, false, false},
+		},
+		{
+			name: "cross-AZ source AND destination",
+			filters: []*flowpb.FlowFilter{
+				{
+					SourceNodeLabels:      []string{"topology.kubernetes.io/zone=zone-a"},
+					DestinationNodeLabels: []string{"topology.kubernetes.io/zone=zone-b"},
+				},
+			},
+			want: []bool{true, false, false},
+		},
+		{
+			name: "OR within source node labels",
+			filters: []*flowpb.FlowFilter{
+				{SourceNodeLabels: []string{"node-role=frontend", "node-role=backend"}},
+			},
+			want: []bool{true, true, false},
+		},
+		{
+			name: "invalid source node label selector",
+			filters: []*flowpb.FlowFilter{
+				{SourceNodeLabels: []string{"a:b:c"}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "invalid destination node label selector",
+			filters: []*flowpb.FlowFilter{
+				{DestinationNodeLabels: []string{"a:b:c"}},
+			},
+			wantErr: true,
+		},
+	}
+
+	events := []*v1.Event{evAtoB, evBtoA, evExternal}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fl, err := BuildFilterList(t.Context(), tt.filters, []OnBuildFilter{&LabelsFilter{}})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("BuildFilterList() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			for i, ev := range events {
+				assert.Equal(t, tt.want[i], fl.MatchOne(ev), "event %d", i)
+			}
+		})
+	}
+}
