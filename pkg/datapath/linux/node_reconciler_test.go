@@ -81,6 +81,7 @@ func requireNodeIDMapped(t *testing.T, handler *linuxNodeHandler, ip string, map
 func TestLinuxNodeOpsUpdateAndDelete(t *testing.T) {
 	handler, ops := newTestLinuxNodeOps(t, nil)
 	handler.isInitialized = true
+	handler.nodeConfig.EnableIPSec = true
 	close(handler.configReady)
 
 	n := &node.Node{Node: nodeTypes.Node{
@@ -109,6 +110,7 @@ func TestLinuxNodeOpsRetriesFailedUpdate(t *testing.T) {
 		fail:  true,
 	}, 1))
 	handler.isInitialized = true
+	handler.nodeConfig.EnableIPSec = true
 	close(handler.configReady)
 
 	n := &node.Node{Node: nodeTypes.Node{
@@ -135,6 +137,7 @@ func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
 	handler, ops := newTestLinuxNodeOps(t, ipsec.NewTestNodeIDs(t,
 		&failSecondNodeMap{MapV2: nodemapfake.NewFakeNodeMapV2()}, ^uint16(0)))
 	handler.isInitialized = true
+	handler.nodeConfig.EnableIPSec = true
 	close(handler.configReady)
 
 	n := &node.Node{Node: nodeTypes.Node{
@@ -161,6 +164,37 @@ func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
 	requireNodeIDMapped(t, handler, "192.0.2.1", false)
 	requireNodeIDMapped(t, handler, "192.0.2.3", true)
 	require.NotContains(t, handler.pendingNodes, n.Identity())
+}
+
+func TestLinuxNodeOpsNoNodeIDsWithoutIPsec(t *testing.T) {
+	// A pool with a single ID and a node map failing on the first write: any
+	// node ID allocation or node map write would make one of the updates fail.
+	handler, ops := newTestLinuxNodeOps(t, ipsec.NewTestNodeIDs(t, &failOnceNodeMap{
+		MapV2: nodemapfake.NewFakeNodeMapV2(),
+		fail:  true,
+	}, 1))
+	handler.isInitialized = true
+	close(handler.configReady)
+
+	nodes := make([]*node.Node, 0, 3)
+	for i := range 3 {
+		n := &node.Node{Node: nodeTypes.Node{
+			Name:    fmt.Sprintf("node-%d", i),
+			Cluster: "cluster-1",
+			IPAddresses: []nodeTypes.Address{{
+				Type: addressing.NodeInternalIP,
+				IP:   iputil.AddrFrom(netip.AddrFrom4([4]byte{192, 0, 2, byte(i + 1)})),
+			}},
+		}}
+		require.NoError(t, ops.Update(t.Context(), nil, statedb.Revision(i+1), n))
+		nodes = append(nodes, n)
+	}
+	require.Empty(t, handler.nodeIDs.DumpNodeIDs())
+
+	for i, n := range nodes {
+		require.NoError(t, ops.Delete(t.Context(), nil, statedb.Revision(len(nodes)+i+1), n))
+	}
+	require.Empty(t, handler.nodeIDs.DumpNodeIDs())
 }
 
 func TestRefreshLinuxNodesOnce(t *testing.T) {

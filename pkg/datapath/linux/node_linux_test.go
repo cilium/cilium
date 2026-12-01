@@ -535,8 +535,7 @@ func commonNodeUpdateEncapsulation(t *testing.T, family string, encap bool, over
 func TestPrivilegedNodeUpdateRoutingMode(t *testing.T) {
 	testWithFamilies(t, func(t *testing.T, family string) {
 		s := setup(t, family)
-		nodeMap := &failOnceNodeMap{MapV2: nodemapfake.NewFakeNodeMapV2()}
-		lnh := newTestNodeHandlerWithNodeMap(t, nodeMap)
+		lnh := newTestNodeHandler(t)
 		lnh.nodePolicy.SetEnableEncapsulation(func(n *nodeTypes.Node) bool {
 			return n.Annotations["test-routing-mode"] == "tunnel"
 		})
@@ -554,13 +553,10 @@ func TestPrivilegedNodeUpdateRoutingMode(t *testing.T) {
 			n.IPv6AllocCIDR = nodeTypes.PrefixFrom(netip.MustParsePrefix("2001:aaaa::/96"))
 		}
 		mustAddNode(t, s.ns, lnh, n)
-		nodeID := lnh.nodeIDs.IDForNode(&n)
-		require.NotZero(t, nodeID)
 		for _, mode := range []string{"tunnel", "tunnel", "native", "native", "tunnel", "native"} {
 			next := *n.DeepCopy()
 			next.Annotations = map[string]string{"test-routing-mode": mode}
 			mustUpdateNode(t, s.ns, lnh, n, next)
-			require.Equal(t, nodeID, lnh.nodeIDs.IDForNode(&next))
 			for _, prefix := range append(next.GetIPv4AllocCIDRs(), next.GetIPv6AllocCIDRs()...) {
 				rt := mustGetNodeRoute(t, s.ns, lnh, prefix)
 				if mode == "tunnel" {
@@ -576,12 +572,14 @@ func TestPrivilegedNodeUpdateRoutingMode(t *testing.T) {
 		tunneled := *n.DeepCopy()
 		tunneled.Annotations = map[string]string{"test-routing-mode": "tunnel"}
 		mustUpdateNode(t, s.ns, lnh, n, tunneled)
-		nodeMap.fail = true
-		n.EncryptionKey++
-		require.Error(t, s.ns.Do(func() error {
-			return (&linuxNodeOps{handler: lnh}).Update(t.Context(), nil, 0, &node.Node{Node: n})
-		}))
+		// Realize the native update, which removes the routes, then leave the
+		// handler in the state the reconciler leaves after a failed update: the
+		// last successful version is kept and the attempted one is pending.
+		mustUpdateNode(t, s.ns, lnh, tunneled, n)
+		lnh.nodes[n.Identity()] = tunneled.DeepCopy()
+		lnh.pendingNodes[n.Identity()] = n.DeepCopy()
 		mustUpdateNode(t, s.ns, lnh, n, tunneled)
+		require.NotContains(t, lnh.pendingNodes, n.Identity())
 		for _, prefix := range append(tunneled.GetIPv4AllocCIDRs(), tunneled.GetIPv6AllocCIDRs()...) {
 			require.NotNil(t, mustGetNodeRoute(t, s.ns, lnh, prefix))
 		}
@@ -608,7 +606,10 @@ func testNodeUpdateIDs(t *testing.T, family string) {
 
 	lnh := newTestNodeHandlerWithNodeMap(t, nodeMap)
 
-	mustConfigureNode(t, s.ns, lnh, s.nodeConfigTemplate)
+	// Node IDs are only allocated when IPsec is enabled.
+	nodeConfig := s.nodeConfigTemplate
+	nodeConfig.EnableIPSec = true
+	mustConfigureNode(t, s.ns, lnh, nodeConfig)
 
 	// New node receives a node ID.
 	node1v1 := nodeTypes.Node{

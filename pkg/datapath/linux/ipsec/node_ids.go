@@ -18,6 +18,7 @@ import (
 
 	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/pkg/bpf"
+	"github.com/cilium/cilium/pkg/datapath/linux/ipsec/types"
 	"github.com/cilium/cilium/pkg/idpool"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging"
@@ -38,7 +39,8 @@ var _ node.IDHandler = (*NodeIDs)(nil)
 // which maps node IP addresses to their node ID and SPI.
 //
 // Node IDs are local to this agent: they are never shared with other nodes and
-// are only used in the packet and XFRM marks of this host.
+// are only used in the packet and XFRM marks of this host. They are therefore
+// only allocated when IPsec is enabled.
 type NodeIDs struct {
 	log            *slog.Logger
 	localNodeStore *node.LocalNodeStore
@@ -60,6 +62,7 @@ type nodeIDsParams struct {
 	Log            *slog.Logger
 	LocalNodeStore *node.LocalNodeStore
 	NodeMap        nodemap.MapV2
+	Config         types.Config
 }
 
 type nodeIDsOut struct {
@@ -72,15 +75,20 @@ type nodeIDsOut struct {
 func newNodeIDsCell(p nodeIDsParams) nodeIDsOut {
 	nodeIDs := NewNodeIDs(p.Log, p.LocalNodeStore, p.NodeMap)
 
-	// The start hook is appended at construction time so that it runs before
-	// the start hooks of the components depending on NodeIDs, in particular
-	// before node reconciliation begins.
-	p.Lifecycle.Append(cell.Hook{
-		OnStart: func(cell.HookContext) error {
-			nodeIDs.RestoreNodeIDs()
-			return nil
-		},
-	})
+	// Node IDs are only allocated when IPsec is enabled. Otherwise, the node
+	// map isn't read, and entries left by a previous run with IPsec enabled
+	// are kept as is: they are restored if IPsec is enabled again.
+	if p.Config.Enabled() {
+		// The start hook is appended at construction time so that it runs
+		// before the start hooks of the components depending on NodeIDs, in
+		// particular before node reconciliation begins.
+		p.Lifecycle.Append(cell.Hook{
+			OnStart: func(cell.HookContext) error {
+				nodeIDs.RestoreNodeIDs()
+				return nil
+			},
+		})
+	}
 
 	return nodeIDsOut{NodeIDs: nodeIDs, IDHandler: nodeIDs}
 }

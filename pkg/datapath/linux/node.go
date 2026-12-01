@@ -726,19 +726,21 @@ func (n *linuxNodeHandler) nodeUpdate(oldNode, newNode *nodeTypes.Node, firstAdd
 		newAllIP6AllocCidrs                      = newNode.GetIPv6AllocCIDRs()
 		isLocalNode                              = false
 	)
-	nodeID, err := n.nodeIDs.AllocateForNode(oldNode, newNode)
-	if err != nil {
-		errs = errors.Join(errs, fmt.Errorf("failed to allocate ID for node %s: %w", newNode.Name, err))
-	}
-
 	if oldNode != nil {
 		oldAllIP4AllocCidrs = oldNode.GetIPv4AllocCIDRs()
 		oldAllIP6AllocCidrs = oldNode.GetIPv6AllocCIDRs()
-
-		n.nodeIDs.UnmapRemovedIPs(oldNode.IPAddresses, newNode.IPAddresses)
 	}
 
+	// Node IDs are only used by IPsec, so don't allocate them otherwise.
 	if n.nodeConfig.EnableIPSec {
+		nodeID, err := n.nodeIDs.AllocateForNode(oldNode, newNode)
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("failed to allocate ID for node %s: %w", newNode.Name, err))
+		}
+		if oldNode != nil {
+			n.nodeIDs.UnmapRemovedIPs(oldNode.IPAddresses, newNode.IPAddresses)
+		}
+
 		errs = errors.Join(errs, n.enableIPsec(oldNode, newNode, nodeID))
 	}
 
@@ -830,10 +832,9 @@ func (n *linuxNodeHandler) nodeDelete(oldNode *nodeTypes.Node) error {
 		if err := n.deleteIPsec(oldNode); err != nil {
 			errs = errors.Join(errs, fmt.Errorf("failed to delete old ipsec config: %w", err))
 		}
-	}
-
-	if err := n.nodeIDs.ReleaseForNode(oldNode); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("failed to deallocate old node ID: %w", err))
+		if err := n.nodeIDs.ReleaseForNode(oldNode); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("failed to deallocate old node ID: %w", err))
+		}
 	}
 
 	return errs
