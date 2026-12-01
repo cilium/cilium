@@ -96,6 +96,14 @@ const (
 	CiliumPerClusterCTAny4Inner         = "cilium_per_cluster_ct_any4_inner"
 	CiliumPerClusterCTAny6              = "cilium_per_cluster_ct_any6"
 	CiliumPerClusterCTAny6Inner         = "cilium_per_cluster_ct_any6_inner"
+	CiliumPerClusterCTStatsAny4         = "cilium_per_cluster_ct_stats_any4"
+	CiliumPerClusterCTStatsAny4Inner    = "cilium_per_cluster_ct_stats_any4_inner"
+	CiliumPerClusterCTStatsAny6         = "cilium_per_cluster_ct_stats_any6"
+	CiliumPerClusterCTStatsAny6Inner    = "cilium_per_cluster_ct_stats_any6_inner"
+	CiliumPerClusterCTStatsTCP4         = "cilium_per_cluster_ct_stats_tcp4"
+	CiliumPerClusterCTStatsTCP4Inner    = "cilium_per_cluster_ct_stats_tcp4_inner"
+	CiliumPerClusterCTStatsTCP6         = "cilium_per_cluster_ct_stats_tcp6"
+	CiliumPerClusterCTStatsTCP6Inner    = "cilium_per_cluster_ct_stats_tcp6_inner"
 	CiliumPerClusterCTTCP4              = "cilium_per_cluster_ct_tcp4"
 	CiliumPerClusterCTTCP4Inner         = "cilium_per_cluster_ct_tcp4_inner"
 	CiliumPerClusterCTTCP6              = "cilium_per_cluster_ct_tcp6"
@@ -933,6 +941,122 @@ func newCiliumPerClusterCTAny6InnerSpec(btf *btf.Spec) *ebpf.MapSpec {
 	}
 }
 
+func newCiliumPerClusterCTStatsAny4Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsAny4,
+		Type:       ebpf.ArrayOfMaps,
+		KeySize:    4,
+		Key:        anyTypeByName(btf, "__u32"),
+		ValueSize:  4,
+		Value:      anyTypeByName(btf, "__u32"),
+		InnerMap:   newCiliumPerClusterCTStatsAny4InnerSpec(btf),
+		MaxEntries: 256,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumPerClusterCTStatsAny4InnerSpec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsAny4Inner,
+		Type:       ebpf.LRUHash,
+		KeySize:    14,
+		Key:        anyTypeByName(btf, "ipv4_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
+		Flags:      0,
+		Pinning:    ebpf.PinNone,
+	}
+}
+
+func newCiliumPerClusterCTStatsAny6Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsAny6,
+		Type:       ebpf.ArrayOfMaps,
+		KeySize:    4,
+		Key:        anyTypeByName(btf, "__u32"),
+		ValueSize:  4,
+		Value:      anyTypeByName(btf, "__u32"),
+		InnerMap:   newCiliumPerClusterCTStatsAny6InnerSpec(btf),
+		MaxEntries: 256,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumPerClusterCTStatsAny6InnerSpec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsAny6Inner,
+		Type:       ebpf.LRUHash,
+		KeySize:    38,
+		Key:        anyTypeByName(btf, "ipv6_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
+		Flags:      0,
+		Pinning:    ebpf.PinNone,
+	}
+}
+
+func newCiliumPerClusterCTStatsTCP4Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsTCP4,
+		Type:       ebpf.ArrayOfMaps,
+		KeySize:    4,
+		Key:        anyTypeByName(btf, "__u32"),
+		ValueSize:  4,
+		Value:      anyTypeByName(btf, "__u32"),
+		InnerMap:   newCiliumPerClusterCTStatsTCP4InnerSpec(btf),
+		MaxEntries: 256,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumPerClusterCTStatsTCP4InnerSpec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsTCP4Inner,
+		Type:       ebpf.LRUHash,
+		KeySize:    14,
+		Key:        anyTypeByName(btf, "ipv4_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
+		Flags:      0,
+		Pinning:    ebpf.PinNone,
+	}
+}
+
+func newCiliumPerClusterCTStatsTCP6Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsTCP6,
+		Type:       ebpf.ArrayOfMaps,
+		KeySize:    4,
+		Key:        anyTypeByName(btf, "__u32"),
+		ValueSize:  4,
+		Value:      anyTypeByName(btf, "__u32"),
+		InnerMap:   newCiliumPerClusterCTStatsTCP6InnerSpec(btf),
+		MaxEntries: 256,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumPerClusterCTStatsTCP6InnerSpec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumPerClusterCTStatsTCP6Inner,
+		Type:       ebpf.LRUHash,
+		KeySize:    38,
+		Key:        anyTypeByName(btf, "ipv6_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
+		Flags:      0,
+		Pinning:    ebpf.PinNone,
+	}
+}
+
 func newCiliumPerClusterCTTCP4Spec(btf *btf.Spec) *ebpf.MapSpec {
 	return &ebpf.MapSpec{
 		Name:       CiliumPerClusterCTTCP4,
@@ -1381,6 +1505,10 @@ var _outer []newMapFn = []newMapFn{
 	newCiliumNodeportNeigh6Spec,
 	newCiliumPerClusterCTAny4Spec,
 	newCiliumPerClusterCTAny6Spec,
+	newCiliumPerClusterCTStatsAny4Spec,
+	newCiliumPerClusterCTStatsAny6Spec,
+	newCiliumPerClusterCTStatsTCP4Spec,
+	newCiliumPerClusterCTStatsTCP6Spec,
 	newCiliumPerClusterCTTCP4Spec,
 	newCiliumPerClusterCTTCP6Spec,
 	newCiliumPerClusterSNATV4ExternalSpec,

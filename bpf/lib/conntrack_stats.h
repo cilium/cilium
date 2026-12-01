@@ -4,6 +4,7 @@
 #pragma once
 
 #include "common.h"
+#include "clustermesh.h"
 #include "static_data.h"
 
 DECLARE_CONFIG(bool, enable_conntrack_dir_accounting, "Enable per flow (conntrack) per-direction statistics")
@@ -44,6 +45,36 @@ struct {
 } cilium_global_ct_stats_any6 __section_maps_btf;
 
 struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY_OF_MAPS);
+	__type(key, __u32);
+	__type(value, __u32);
+	__uint(pinning, LIBBPF_PIN_BY_NAME);
+	__uint(max_entries, 256); /* Keep this sync with ClusterIDMax */
+	__array(values, struct {
+		__uint(type, BPF_MAP_TYPE_LRU_HASH);
+		__type(key, struct ipv6_ct_tuple);
+		__type(value, struct ct_stats);
+		__uint(max_entries, CT_DEFAULT_MAX_ENTRIES);
+		__uint(map_flags, LRU_MEM_FLAVOR);
+	});
+} cilium_per_cluster_ct_stats_tcp6 __section_maps_btf;
+
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY_OF_MAPS);
+	__type(key, __u32);
+	__type(value, __u32);
+	__uint(pinning, LIBBPF_PIN_BY_NAME);
+	__uint(max_entries, 256); /* Keep this sync with ClusterIDMax */
+	__array(values, struct {
+		__uint(type, BPF_MAP_TYPE_LRU_HASH);
+		__type(key, struct ipv6_ct_tuple);
+		__type(value, struct ct_stats);
+		__uint(max_entries, CT_DEFAULT_MAX_ENTRIES);
+		__uint(map_flags, LRU_MEM_FLAVOR);
+	});
+} cilium_per_cluster_ct_stats_any6 __section_maps_btf;
+
+struct {
 	__uint(type, BPF_MAP_TYPE_LRU_HASH);
 	__type(key, struct ipv4_ct_tuple);
 	__type(value, struct ct_stats);
@@ -60,6 +91,36 @@ struct {
 	__uint(max_entries, CT_DEFAULT_MAX_ENTRIES);
 	__uint(map_flags, LRU_MEM_FLAVOR);
 } cilium_global_ct_stats_any4 __section_maps_btf;
+
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY_OF_MAPS);
+	__type(key, __u32);
+	__type(value, __u32);
+	__uint(pinning, LIBBPF_PIN_BY_NAME);
+	__uint(max_entries, 256); /* Keep this sync with ClusterIDMax */
+	__array(values, struct {
+		__uint(type, BPF_MAP_TYPE_LRU_HASH);
+		__type(key, struct ipv4_ct_tuple);
+		__type(value, struct ct_stats);
+		__uint(max_entries, CT_DEFAULT_MAX_ENTRIES);
+		__uint(map_flags, LRU_MEM_FLAVOR);
+	});
+} cilium_per_cluster_ct_stats_tcp4 __section_maps_btf;
+
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY_OF_MAPS);
+	__type(key, __u32);
+	__type(value, __u32);
+	__uint(pinning, LIBBPF_PIN_BY_NAME);
+	__uint(max_entries, 256); /* Keep this sync with ClusterIDMax */
+	__array(values, struct {
+		__uint(type, BPF_MAP_TYPE_LRU_HASH);
+		__type(key, struct ipv4_ct_tuple);
+		__type(value, struct ct_stats);
+		__uint(max_entries, CT_DEFAULT_MAX_ENTRIES);
+		__uint(map_flags, LRU_MEM_FLAVOR);
+	});
+} cilium_per_cluster_ct_stats_any4 __section_maps_btf;
 
 /* The CT helpers take a stats ID instead of the stats map itself: either the
  * ID of the cluster whose stats maps to use (CT_STATS_LOCAL for the global
@@ -81,6 +142,19 @@ struct {
 static __always_inline void *
 __get_ct_stats_map(bool is_ipv6, bool is_tcp, __u32 stats_id __maybe_unused)
 {
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING &&
+	    stats_id != CT_STATS_SKIP &&
+	    stats_id != CONFIG(cluster_id)) {
+		if (is_ipv6) {
+			if (is_tcp)
+				return map_lookup_elem(&cilium_per_cluster_ct_stats_tcp6, &stats_id);
+			return map_lookup_elem(&cilium_per_cluster_ct_stats_any6, &stats_id);
+		}
+		if (is_tcp)
+			return map_lookup_elem(&cilium_per_cluster_ct_stats_tcp4, &stats_id);
+		return map_lookup_elem(&cilium_per_cluster_ct_stats_any4, &stats_id);
+	}
+
 	if (is_ipv6) {
 		if (is_tcp)
 			return &cilium_global_ct_stats_tcp6;

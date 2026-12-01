@@ -421,8 +421,8 @@ skip_service_lookup:
 	return tail_call_internal(ctx, CILIUM_CALL_IPV6_CT_EGRESS, ext_err);
 }
 
-static __always_inline void *
-select_ct_map4(struct __ctx_buff *ctx, int dir, struct ipv4_ct_tuple *tuple)
+static __always_inline __u32
+select_cluster_id(struct __ctx_buff *ctx, int dir)
 {
 	__u32 cluster_id = 0;
 	if (ENABLE_CLUSTER_AWARE_ADDRESSING) {
@@ -431,7 +431,7 @@ select_ct_map4(struct __ctx_buff *ctx, int dir, struct ipv4_ct_tuple *tuple)
 		else if (dir == CT_INGRESS)
 			cluster_id = ctx_load_meta(ctx, CB_CLUSTER_ID_INGRESS);
 	}
-	return get_cluster_ct_map4(tuple, cluster_id);
+	return cluster_id;
 }
 
 static __always_inline int drop_for_direction(struct __ctx_buff *ctx,
@@ -490,6 +490,7 @@ int NAME(struct __ctx_buff *ctx)						\
 	int ret = CTX_ACT_OK;							\
 	struct iphdr *ip4;							\
 	__s8 ext_err = 0;							\
+	__u32 stats_id;								\
 	void *map;								\
 										\
 	ct_buffer = AUX(cilium_tail_call_buffer4);				\
@@ -504,7 +505,8 @@ int NAME(struct __ctx_buff *ctx)						\
 	tuple->saddr = ip4->saddr;						\
 	ct_buffer->l4_off = ETH_HLEN + ipv4_hdrlen(ip4);			\
 										\
-	map = select_ct_map4(ctx, DIR, tuple);					\
+	stats_id = select_cluster_id(ctx, DIR);					\
+	map = get_cluster_ct_map4(tuple, stats_id);				\
 	if (!map)								\
 		return drop_for_direction(ctx, DIR, DROP_CT_NO_MAP_FOUND,	\
 					  ext_err);				\
@@ -528,7 +530,7 @@ int NAME(struct __ctx_buff *ctx)						\
 			scope = SCOPE_FORWARD;					\
 	}									\
 										\
-	ct_buffer->ret = ct_lookup4(map, CT_STATS_LOCAL,			\
+	ct_buffer->ret = ct_lookup4(map, stats_id,				\
 				    tuple, ctx, ip4, ct_buffer->l4_off,		\
 				    DIR, scope, ct_state,			\
 				    &ct_buffer->monitor);			\
@@ -1533,7 +1535,7 @@ ct_recreate4:
 		ct_state_new.proxy_redirect = proxy_port > 0;
 		ct_state_new.from_l7lb = from_l7lb;
 
-		ret = ct_create4(ct_map, CT_STATS_LOCAL, ct_related_map,
+		ret = ct_create4(ct_map, cluster_id, ct_related_map,
 				 tuple, ctx, CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
