@@ -282,11 +282,10 @@ discovered or modified. A configuration with no `ifaces` publishes no VFs.
 For each VF it records:
 
 - PCI address (`Addr`) — used as the stable `IfName()` (colons and dots
-  replaced with dashes, e.g. `0000-03-00-1`)
-- Kernel interface name (`KernelIfaceName`) — populated when the VF has a
-  kernel netdev bound (empty for DPDK/vfio-bound VFs)
+  replaced with dashes, e.g. `0000-03-00-1`). Used to derive the canonical
+  netdev name (`KernelIfName()`, `vf<PCIAddr>`)
 - Physical Function kernel interface name (`PFName`) and VF index (`VFID`) —
-  used by `Setup` to configure VLAN and by `Free` to reset it
+  used by `Setup`/`Free` to configure and reset VLAN
 - PCI vendor/device ID and kernel driver
 
 VLAN isolation is enforced directly via `ndo_set_vf_vlan` on the PF
