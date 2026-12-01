@@ -79,6 +79,8 @@ type fakeNetlinkOps struct {
 	linkByNameErr error
 	// linkListErr, if set, is returned by every LinkList call.
 	linkListErr error
+	// linkSetDownErr, if set, is returned by every LinkSetDown call.
+	linkSetDownErr error
 }
 
 // vlanCall records a single LinkSetVfVlan invocation.
@@ -123,6 +125,22 @@ func (f *fakeNetlinkOps) LinkSetVfVlan(link netlink.Link, vf, vlan int) error {
 	if f.linkSetVfVlanErr != nil {
 		return f.linkSetVfVlanErr
 	}
+	return nil
+}
+
+func (f *fakeNetlinkOps) LinkSetDown(link netlink.Link) error {
+	return f.linkSetDownErr
+}
+
+// LinkSetName models the kernel's EEXIST: a rename to a name already held by
+// another link fails.
+func (f *fakeNetlinkOps) LinkSetName(link netlink.Link, name string) error {
+	for _, l := range f.links {
+		if l != link && l.Attrs().Name == name {
+			return fmt.Errorf("rename to %q: file exists", name)
+		}
+	}
+	link.Attrs().Name = name
 	return nil
 }
 
@@ -285,21 +303,17 @@ func TestSriov(t *testing.T) {
 		cfg := v2alpha1.SRIOVDeviceManagerConfig{}
 		mgr := fs.newManager(t, &cfg, nl)
 
-		byPCI, err := mgr.linkAttrsByPCIAddr()
-		require.NoError(t, err)
-
-		device, err := mgr.parseDevice("0000:02:00.1", "mypf", 1, byPCI)
+		device, err := mgr.parseDevice("0000:02:00.1", "mypf", 1)
 		require.NoError(t, err)
 		require.NotNil(t, device)
 
 		expectedDevice := PciDevice{
-			Addr:            "0000:02:00.1",
-			PFName:          "mypf",
-			Driver:          "mydriver",
-			VFID:            1,
-			KernelIfaceName: "myvf",
-			DeviceID:        "mydeviceid",
-			Vendor:          "myvendor",
+			Addr:     "0000:02:00.1",
+			PFName:   "mypf",
+			Driver:   "mydriver",
+			VFID:     1,
+			DeviceID: "mydeviceid",
+			Vendor:   "myvendor",
 		}
 
 		require.Equal(t, expectedDevice, *device)
@@ -355,8 +369,8 @@ func TestListDevices(t *testing.T) {
 			require.NotNil(t, pd.nl)
 			kernelNames[pd.Addr] = pd.KernelIfName()
 		}
-		require.Equal(t, map[string]string{"0000:02:00.2": "ens1f0v0", "0000:02:00.3": ""}, kernelNames,
-			"kernel ifname is resolved by PCI address, empty without a netdev")
+		require.Equal(t, map[string]string{"0000:02:00.2": "vf000002002", "0000:02:00.3": "vf000002003"}, kernelNames,
+			"kernel ifname is the canonical name, derived from PF name and VF id")
 	})
 
 	t.Run("VF IDs come from virtfnN", func(t *testing.T) {
@@ -411,34 +425,17 @@ func TestNewManagerSkipsBadPFs(t *testing.T) {
 	require.Equal(t, "2", strings.TrimSpace(string(numVfs)), "the valid PF is still set up")
 }
 
-// TestPciDevice_Match covers the Match() method across all filter fields,
-// including the no-kernel-interface (DPDK/vfio) case.
-//
-// Note: for SR-IOV devices, IfNames matches against the kernel interface name
-// (e.g. "ens1f0v0"). Devices bound to userspace drivers (vfio-pci) have an
-// empty KernelIfName and cannot be selected via IfNames; use PfNames or
-// PCIAddrs instead.
+// TestPciDevice_Match covers the Match() method across all filter fields.
+// IfNames matches the VF's canonical name (derived from PF name and VF id).
 func TestPciDevice_Match(t *testing.T) {
-	// baseline is a typical SR-IOV VF with a kernel netdev.
+	// baseline is a typical SR-IOV VF; its canonical name is "vf000003001".
 	baseline := PciDevice{
-		Addr:            "0000:03:00.1",
-		Driver:          "mlx5_core",
-		Vendor:          "0x15b3",
-		DeviceID:        "0x1018",
-		PFName:          "ens1f0",
-		VFID:            0,
-		KernelIfaceName: "ens1f0v0",
-	}
-
-	// noKernel is bound to a userspace driver and has no kernel netdev.
-	noKernel := PciDevice{
-		Addr:            "0000:03:00.1",
-		Driver:          "vfio-pci",
-		Vendor:          "0x15b3",
-		DeviceID:        "0x1018",
-		PFName:          "ens1f0",
-		VFID:            0,
-		KernelIfaceName: "",
+		Addr:     "0000:03:00.1",
+		Driver:   "mlx5_core",
+		Vendor:   "0x15b3",
+		DeviceID: "0x1018",
+		PFName:   "ens1f0",
+		VFID:     0,
 	}
 
 	tests := []struct {
@@ -471,7 +468,7 @@ func TestPciDevice_Match(t *testing.T) {
 		{
 			name:   "ifNames matches kernel interface name",
 			dev:    baseline,
-			filter: v2alpha1.CiliumNetworkDriverDeviceFilter{IfNames: []string{"ens1f0v0"}},
+			filter: v2alpha1.CiliumNetworkDriverDeviceFilter{IfNames: []string{"vf000003001"}},
 			want:   true,
 		},
 		{
@@ -487,23 +484,9 @@ func TestPciDevice_Match(t *testing.T) {
 			want:   false,
 		},
 		{
-			name:   "ifNames multiple candidates, kernel name present",
+			name:   "ifNames multiple candidates, canonical name present",
 			dev:    baseline,
-			filter: v2alpha1.CiliumNetworkDriverDeviceFilter{IfNames: []string{"eth0", "ens1f0v0"}},
-			want:   true,
-		},
-
-		// ── ifNames on device with no kernel interface (DPDK/vfio) ────────
-		{
-			name:   "ifNames does not match empty KernelIfName",
-			dev:    noKernel,
-			filter: v2alpha1.CiliumNetworkDriverDeviceFilter{IfNames: []string{"ens1f0v0"}},
-			want:   false,
-		},
-		{
-			name:   "pciAddrs matches device with no kernel interface",
-			dev:    noKernel,
-			filter: v2alpha1.CiliumNetworkDriverDeviceFilter{PCIAddrs: []string{"0000:03:00.1"}},
+			filter: v2alpha1.CiliumNetworkDriverDeviceFilter{IfNames: []string{"eth0", "vf000003001"}},
 			want:   true,
 		},
 
@@ -596,7 +579,7 @@ func TestPciDevice_Match(t *testing.T) {
 			name: "ifNames (kernel) + pciAddr both match",
 			dev:  baseline,
 			filter: v2alpha1.CiliumNetworkDriverDeviceFilter{
-				IfNames:  []string{"ens1f0v0"},
+				IfNames:  []string{"vf000003001"},
 				PCIAddrs: []string{"0000:03:00.1"},
 			},
 			want: true,
@@ -614,7 +597,7 @@ func TestPciDevice_Match(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, tt.dev.Match(tt.filter))
+			require.Equal(t, tt.want, tt.dev.Match(tt.filter), "test: %s; filter: %+v ; device: %+v", tt.name, tt.filter, tt.dev)
 		})
 	}
 }
@@ -632,11 +615,10 @@ func TestPciDevice_SetupFree(t *testing.T) {
 		nl := newFakeNetlink()
 		nl.addLink(newFakeLink("ens1f0", "0000:03:00.0", nil))
 		dev := PciDevice{
-			Addr:            "0000:03:00.1",
-			PFName:          "ens1f0",
-			VFID:            2,
-			KernelIfaceName: "ens1f0v2",
-			nl:              nl,
+			Addr:   "0000:03:00.1",
+			PFName: "ens1f0",
+			VFID:   2,
+			nl:     nl,
 		}
 		return dev, nl
 	}
@@ -744,7 +726,7 @@ func TestPciDevice_FindLink(t *testing.T) {
 	nl.addLink(newFakeLink("net1", "0000:02:00.1", nil))
 	nl.addLink(newFakeLink("lo", "", nil))
 
-	l, err := (&PciDevice{Addr: "0000:02:00.1", KernelIfaceName: "myvf", nl: nl}).FindLink()
+	l, err := (&PciDevice{Addr: "0000:02:00.1", nl: nl}).FindLink()
 	require.NoError(t, err)
 	require.Equal(t, "net1", l.Attrs().Name)
 
@@ -755,34 +737,6 @@ func TestPciDevice_FindLink(t *testing.T) {
 	nl.linkListErr = fmt.Errorf("boom")
 	_, err = (&PciDevice{Addr: "0000:02:00.1", nl: nl}).FindLink()
 	require.ErrorContains(t, err, "boom")
-}
-
-func TestPciDevice_Merge(t *testing.T) {
-	t.Run("carries KernelIfName forward when fresh scan found none", func(t *testing.T) {
-		old := &PciDevice{KernelIfaceName: "ens1f1v0"}
-		fresh := &PciDevice{}
-
-		fresh.Merge(old)
-
-		require.Equal(t, "ens1f1v0", fresh.KernelIfName())
-	})
-
-	t.Run("overwrites KernelIfName on update, updates driver", func(t *testing.T) {
-		old := &PciDevice{
-			KernelIfaceName: "ens1f1v0",
-			Driver:          "iavf",
-		}
-
-		fresh := &PciDevice{
-			KernelIfaceName: "ens1f1v0-renamed",
-			Driver:          "mlx5_core",
-		}
-
-		fresh.Merge(old)
-
-		require.Equal(t, "ens1f1v0-renamed", fresh.KernelIfName())
-		require.Equal(t, "mlx5_core", fresh.Driver)
-	})
 }
 
 // ----------------------------------------------------------------------------
@@ -796,13 +750,12 @@ func TestPciDevice_Merge(t *testing.T) {
 
 func TestPciDevice_MarshalUnmarshalRoundTrip(t *testing.T) {
 	orig := PciDevice{
-		Addr:            "0000:03:00.1",
-		Driver:          "mlx5_core",
-		Vendor:          "0x15b3",
-		DeviceID:        "0x1018",
-		PFName:          "ens1f0",
-		VFID:            2,
-		KernelIfaceName: "ens1f0v2",
+		Addr:     "0000:03:00.1",
+		Driver:   "mlx5_core",
+		Vendor:   "0x15b3",
+		DeviceID: "0x1018",
+		PFName:   "ens1f0",
+		VFID:     2,
 	}
 
 	data, err := orig.MarshalBinary()
@@ -923,5 +876,92 @@ func TestSetupVFs(t *testing.T) {
 		numVfs1, rerr := os.ReadFile(filepath.Join(mgr.pciDevicesPath(), "0000:03:00.0", "sriov_numvfs"))
 		require.NoError(t, rerr)
 		require.Equal(t, "2", strings.TrimSpace(string(numVfs1)))
+	})
+}
+
+func TestPciDevice_KernelIfName(t *testing.T) {
+	tests := []struct {
+		name   string
+		pfName string
+		vfID   int
+		addr   string
+		want   string
+	}{
+		{
+			name:   "short pf name uses <pf>v<vfid>",
+			pfName: "ens1f3np3",
+			vfID:   0,
+			addr:   "0000:17:00.4",
+			want:   "vf000017004",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := PciDevice{PFName: tt.pfName, VFID: tt.vfID, Addr: tt.addr}
+			got := d.KernelIfName()
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// linkNameByPCI returns the name of the link whose ParentDev is pci, or "".
+func linkNameByPCI(nl *fakeNetlinkOps, pci string) string {
+	for _, l := range nl.links {
+		if l.Attrs().ParentDev == pci {
+			return l.Attrs().Name
+		}
+	}
+	return ""
+}
+
+// TestRenameVFsToCanonical: managed VFs in the root netns are renamed to their
+// canonical name; VFs in a pod (no root netdev) and VFs whose name is taken are
+// left as they are.
+func TestRenameVFsToCanonical(t *testing.T) {
+	newMgr := func(t *testing.T) (*fakeSysfs, *fakeNetlinkOps, *SRIOVManager, *pfInfo) {
+		t.Helper()
+		fs := newFakeSysfs(t)
+		nl := newFakeNetlink()
+		pf := fs.addPF("0000:02:00.0", "mypf")
+		nl.addLink(newFakeLink("mypf", "0000:02:00.0", nil))
+		cfg := &v2alpha1.SRIOVDeviceManagerConfig{
+			Ifaces: []v2alpha1.SRIOVDeviceConfig{{IfName: "mypf", VFCount: 4}},
+		}
+		return fs, nl, fs.newManager(t, cfg, nl), pf
+	}
+	vfPCI := []string{"0000:02:00.2", "0000:02:00.3", "0000:02:00.4"}
+
+	t.Run("odd names are renamed, canonical names are kept", func(t *testing.T) {
+		fs, nl, mgr, pf := newMgr(t)
+		fs.addVF(pf, vfPCI[0], "", 0)
+		fs.addVF(pf, vfPCI[1], "", 1)
+		nl.addLink(newFakeLink("eswitch0", vfPCI[0], nil))    // odd name
+		nl.addLink(newFakeLink("vf000002003", vfPCI[1], nil)) // already canonical
+
+		mgr.renameVFsToCanonical()
+		require.Equal(t, "vf000002002", linkNameByPCI(nl, vfPCI[0]))
+		require.Equal(t, "vf000002003", linkNameByPCI(nl, vfPCI[1]))
+	})
+
+	t.Run("VF in a pod (no root netdev) is untouched", func(t *testing.T) {
+		fs, nl, mgr, pf := newMgr(t)
+		fs.addVF(pf, vfPCI[0], "", 0)
+		fs.addVF(pf, vfPCI[1], "", 1)
+		nl.addLink(newFakeLink("eswitch0", vfPCI[0], nil)) // vf1 has no root link
+
+		mgr.renameVFsToCanonical()
+		require.Equal(t, "vf000002002", linkNameByPCI(nl, vfPCI[0]))
+		require.Empty(t, linkNameByPCI(nl, vfPCI[1]))
+	})
+
+	t.Run("canonical name taken by another link is left alone", func(t *testing.T) {
+		fs, nl, mgr, pf := newMgr(t)
+		fs.addVF(pf, vfPCI[2], "", 2)
+		nl.addLink(newFakeLink("ifrhold2", vfPCI[2], nil))
+		nl.addLink(newFakeLink("vf000002004", "", nil)) // unrelated link owns the canonical name
+
+		mgr.renameVFsToCanonical()
+		require.Equal(t, "ifrhold2", linkNameByPCI(nl, vfPCI[2]))
 	})
 }
