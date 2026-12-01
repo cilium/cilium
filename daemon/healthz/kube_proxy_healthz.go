@@ -103,8 +103,12 @@ func registerKubeProxyHealthzHTTPService(params kubeProxyHealthParams) error {
 		})
 
 		srv := &http.Server{
-			Addr:    addr,
-			Handler: mux,
+			Addr:              addr,
+			Handler:           mux,
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    64 << 10,
 		}
 
 		params.Logger.Info("Starting kube-proxy healthz server", logfields.Address, addr)
