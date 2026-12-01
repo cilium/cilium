@@ -4,7 +4,10 @@
 package ctmap
 
 import (
+	"fmt"
+
 	"github.com/cilium/cilium/pkg/bpf"
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/datapath/maps"
 	"github.com/cilium/cilium/pkg/ebpf"
 )
@@ -42,12 +45,34 @@ func newStatsMap(mapName string, m statsMapType) *statsMap {
 // were in use, must be removed, as OpenCTMap would otherwise keep pairing the
 // CT maps with stale stats maps.
 func DisabledStatsMaps(ipv4, ipv6, statsEnabled bool) []string {
-	var names []string
+	var types []mapType
 	if !ipv4 || !statsEnabled {
-		names = append(names, maps.CiliumGlobalCTStatsTCP4, maps.CiliumGlobalCTStatsAny4)
+		types = append(types, mapTypeIPv4TCPGlobal, mapTypeIPv4AnyGlobal)
 	}
 	if !ipv6 || !statsEnabled {
-		names = append(names, maps.CiliumGlobalCTStatsTCP6, maps.CiliumGlobalCTStatsAny6)
+		types = append(types, mapTypeIPv6TCPGlobal, mapTypeIPv6AnyGlobal)
+	}
+
+	names := make([]string, 0, len(types)*(2+int(cmtypes.ClusterIDMax)))
+	for _, typ := range types {
+		names = append(names, globalStatsMapName(typ), ClusterOuterStatsMapName(typ))
+		for id := uint32(1); id <= cmtypes.ClusterIDMax; id++ {
+			names = append(names, ClusterInnerStatsMapName(typ, id))
+		}
 	}
 	return names
+}
+
+func globalStatsMapName(typ mapType) string {
+	switch typ {
+	case mapTypeIPv4TCPGlobal:
+		return maps.CiliumGlobalCTStatsTCP4
+	case mapTypeIPv4AnyGlobal:
+		return maps.CiliumGlobalCTStatsAny4
+	case mapTypeIPv6TCPGlobal:
+		return maps.CiliumGlobalCTStatsTCP6
+	case mapTypeIPv6AnyGlobal:
+		return maps.CiliumGlobalCTStatsAny6
+	}
+	panic(fmt.Sprintf("unexpected CT map type %v", typ))
 }
