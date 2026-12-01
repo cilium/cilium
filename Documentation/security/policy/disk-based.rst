@@ -39,6 +39,15 @@ In output, you could notice policies that have been sourced from a directory wil
 ``source`` field set as ``directory``. Additionally, ``cilium endpoint get <endpoint_id>`` also have
 fields to show the source of policy associated with that endpoint.
 
+Disk-based policies are validated against the OpenAPI schema of the
+CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy CRDs, and unknown fields
+are rejected. CEL validation rules (``x-kubernetes-validations``) in the CRDs
+and ``metadata.name`` are not validated. The ``apiVersion`` must be ``cilium.io/v2`` and the ``kind`` must
+match the policy scope: CiliumNetworkPolicy resources require a namespace,
+while CiliumClusterwideNetworkPolicy resources must not have one. An invalid
+policy file prevents the agent from starting, and creating or modifying an
+invalid policy file at runtime causes the agent to exit with an error.
+
 Previous limitations and known issues
 -------------------------------------
 

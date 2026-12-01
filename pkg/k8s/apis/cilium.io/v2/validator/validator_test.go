@@ -201,6 +201,59 @@ spec:
 	require.Error(t, err)
 }
 
+func TestSchemaValidationErrorPaths(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		spec        string
+		errContains string
+	}{
+		{
+			name: "protocol",
+			spec: `spec:
+  endpointSelector: {}
+  egress:
+  - toPorts:
+    - ports:
+      - port: "80"
+        protocol: INVALID
+`,
+			errContains: "spec.egress[0].toPorts[0].ports[0].protocol",
+		},
+		{
+			name: "port",
+			spec: `spec:
+  endpointSelector: {}
+  egress:
+  - toPorts:
+    - ports:
+      - port: 80
+`,
+			errContains: "spec.egress[0].toPorts[0].ports[0].port",
+		},
+		{
+			name: "selector expression key",
+			spec: `specs:
+- endpointSelector:
+    matchExpressions:
+    - operator: Exists
+`,
+			errContains: "specs[0].endpointSelector.matchExpressions[0].key",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := []byte("apiVersion: cilium.io/v2\nkind: CiliumNetworkPolicy\nmetadata:\n  name: test-policy\n  namespace: default\n" + tt.spec)
+			jsonData, err := yaml.YAMLToJSON(data)
+			require.NoError(t, err)
+			policy := &unstructured.Unstructured{}
+			require.NoError(t, json.Unmarshal(jsonData, policy))
+			validator, err := NewNPValidator(hivetest.Logger(t))
+			require.NoError(t, err)
+
+			require.ErrorContains(t, validator.ValidateCNP(policy), tt.errContains)
+		})
+	}
+}
+
 func Test_UnknownFieldDetection(t *testing.T) {
 	tests := []struct {
 		name        string

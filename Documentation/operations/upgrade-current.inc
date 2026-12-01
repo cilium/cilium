@@ -20,6 +20,17 @@ notes carefully below to understand what to do during upgrade.
   ``.spec.egress[].toPorts[].rules``, with the sub-field ``kafka``, ``l7`` or
   ``l7proto``, remove the corresponding ``rules`` section from the policy
   before upgrading.
+* Disk-based ``CiliumNetworkPolicy`` and ``CiliumClusterwideNetworkPolicy``
+  files loaded from ``static-cnp-path`` are now validated against the CRD
+  schema. Files that previously loaded may now fail validation, for example
+  files with unknown or misspelled fields, a ``kind`` other than exactly
+  ``CiliumNetworkPolicy`` or ``CiliumClusterwideNetworkPolicy``, an ``apiVersion`` other than
+  ``cilium.io/v2``, a ``CiliumNetworkPolicy`` without a namespace, or a
+  ``CiliumClusterwideNetworkPolicy`` with a namespace. An invalid file causes
+  the Cilium agent to exit with an error, both at startup and when the file is
+  created or modified at runtime. Validate all disk-based policy files before
+  upgrading, for example with
+  ``kubectl apply --dry-run=server --validate=strict -f <file>``.
 * If you are still using the ``v2alpha1`` API version of ``CiliumNodeConfig``,
   update existing manifests or tooling that references ``cilium.io/v2alpha1``
   to use ``cilium.io/v2`` instead.
