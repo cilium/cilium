@@ -4,6 +4,7 @@
 package lbipam
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -436,7 +437,7 @@ func (ipam *LBIPAM) satisfyAndUpdateCounts(ctx context.Context) error {
 // handleUpsertService updates the service view in the service store, it removes any allocation and ingress that
 // do not belong on the service and will move the service to the satisfied or unsatisfied service view store depending
 // on if the service requests are satisfied or not.
-func (ipam *LBIPAM) handleUpsertService(ctx context.Context, svc *slim_core_v1.Service, init bool) error {
+func (ipam *LBIPAM) handleUpsertService(ctx context.Context, svc *slim_core_v1.Service, init bool) (err error) {
 	key := resource.NewKey(svc)
 
 	// Ignore services which are not meant for us
@@ -491,7 +492,14 @@ func (ipam *LBIPAM) handleUpsertService(ctx context.Context, svc *slim_core_v1.S
 	}
 
 	// Remove any allocation that are no longer valid due to a change in the service spec
-	err := ipam.stripInvalidAllocations(sv)
+	displaced, err := ipam.stripInvalidAllocations(sv)
+	// Reconcile the displaced services even if the rest of the event fails, since its retry would
+	// not find them in the sharing cluster anymore.
+	defer func() {
+		if rerr := ipam.reconcileServicesAfterAllocationRemoval(ctx, displaced...); rerr != nil {
+			err = errors.Join(err, fmt.Errorf("reconcileServicesAfterAllocationRemoval: %w", rerr))
+		}
+	}()
 	if err != nil {
 		return fmt.Errorf("stripInvalidAllocations: %w", err)
 	}
@@ -573,8 +581,9 @@ func (ipam *LBIPAM) serviceViewFromService(key resource.Key, svc *slim_core_v1.S
 	return sv
 }
 
-func (ipam *LBIPAM) stripInvalidAllocations(sv *ServiceView) error {
-	var errs error
+// stripInvalidAllocations returns the services that lost their allocation because sv owns the IP
+// and stopped permitting them to share it. The caller must reconcile them.
+func (ipam *LBIPAM) stripInvalidAllocations(sv *ServiceView) (displaced []*ServiceView, errs error) {
 	// Remove bad allocations which are no longer valid
 	for allocIdx, alloc := range slices.Backward(sv.AllocatedIPs) {
 		cluster, _ := alloc.Origin.alloc.Get(alloc.IP)
@@ -611,10 +620,17 @@ func (ipam *LBIPAM) stripInvalidAllocations(sv *ServiceView) error {
 			}
 		}
 
-		// Check if the service is still compatible with the cluster sharing this IP. If it isn't, remove the allocation
+		// Check if the service is still compatible with the cluster sharing this IP. If it isn't,
+		// remove the allocation, unless the service owns the IP and the only reason it isn't
+		// compatible is a namespace conflict.
+		var guests []*ServiceView
 		if compatible, _ := cluster.IsCompatible(sv); !compatible {
-			releaseAllocIP()
-			continue
+			conflicts, ok := cluster.namespaceConflicts(sv)
+			if !ok || cluster.Owner() != sv {
+				releaseAllocIP()
+				continue
+			}
+			guests = conflicts
 		}
 
 		// If the service is requesting specific IPs
@@ -648,9 +664,24 @@ func (ipam *LBIPAM) stripInvalidAllocations(sv *ServiceView) error {
 				}
 			}
 		}
+
+		for _, guest := range guests {
+			ipam.logger.Info(
+				"Removing allocation from service no longer permitted by the owner of the IP",
+				logfields.ServiceName, guest.Key,
+				logfields.IPAddr, alloc.IP,
+				logfields.Owner, sv.Key,
+			)
+			cluster.Remove(guest)
+			guest.AllocatedIPs = slices.DeleteFunc(guest.AllocatedIPs,
+				func(vip ServiceViewIP) bool { return vip == alloc })
+			if !slices.Contains(displaced, guest) {
+				displaced = append(displaced, guest)
+			}
+		}
 	}
 
-	return errs
+	return displaced, errs
 }
 
 func (ipam *LBIPAM) stripOrImportIngresses(sv *ServiceView) (statusModified bool, err error) {
@@ -1127,6 +1158,24 @@ func (ipam *LBIPAM) setSVCSatisfiedCondition(
 	return true
 }
 
+// The cilium.io/IPAMRequestSatisfied condition is the only trace of the order in which services
+// got their IPs that survives a restart.
+func satisfiedSince(sv *ServiceView) time.Time {
+	cond := slim_meta.FindStatusCondition(sv.Status.Conditions, ciliumSvcRequestSatisfiedCondition)
+	if cond == nil || cond.Status != slim_meta_v1.ConditionTrue {
+		return time.Time{}
+	}
+	return cond.LastTransitionTime.Time
+}
+
+func compareServiceAge(a, b *ServiceView) int {
+	return cmp.Or(
+		satisfiedSince(a).Compare(satisfiedSince(b)),
+		cmp.Compare(a.Key.Namespace, b.Key.Namespace),
+		cmp.Compare(a.Key.Name, b.Key.Name),
+	)
+}
+
 func (ipam *LBIPAM) findRangeOfIP(sv *ServiceView, ip netip.Addr) (lbRange *LBRange, foundPool bool, err error) {
 	for r := range ipam.pools.Ranges() {
 		if r.Disabled() {
@@ -1513,20 +1562,18 @@ func (ipam *LBIPAM) handlePoolModified(ctx context.Context, existingPool *LBPool
 }
 
 func (ipam *LBIPAM) revalidateAllServices(ctx context.Context) error {
-	serviceViews := make([]*ServiceView, 0, len(ipam.serviceStore.satisfied)+len(ipam.serviceStore.unsatisfied))
-
 	// We want to first revalidate all satisfied services.
 	// This helps in case when pool's CIDR was widened
 	// and we have unsatisfied services that match this pool.
 	// In this case, we want to revalidate satisfied services first,
 	// so that we can reallocate the same IPs from the newly widened CIDR.
-	for _, sv := range ipam.serviceStore.satisfied {
-		serviceViews = append(serviceViews, sv)
-	}
-
-	for _, sv := range ipam.serviceStore.unsatisfied {
-		serviceViews = append(serviceViews, sv)
-	}
+	// Within each group we go from the oldest service to the newest one, so that the sharing
+	// clusters are rebuilt, and thus the owner of each IP is picked, regardless of the map
+	// iteration order.
+	serviceViews := slices.Concat(
+		slices.SortedFunc(maps.Values(ipam.serviceStore.satisfied), compareServiceAge),
+		slices.SortedFunc(maps.Values(ipam.serviceStore.unsatisfied), compareServiceAge),
+	)
 
 	statusModified := make(map[*ServiceView]bool, len(serviceViews))
 
@@ -1534,7 +1581,9 @@ func (ipam *LBIPAM) revalidateAllServices(ctx context.Context) error {
 	// This prevents services with removed IPs from stealing addresses that are still valid
 	// for other services during pool shrink or similar range updates.
 	for _, sv := range serviceViews {
-		err := ipam.stripInvalidAllocations(sv)
+		// The services displaced by the owner of an IP are in serviceViews as well, and are
+		// revalidated in their turn.
+		_, err := ipam.stripInvalidAllocations(sv)
 		if err != nil {
 			return fmt.Errorf("revalidate: stripInvalidAllocations: %w", err)
 		}
@@ -1693,13 +1742,13 @@ func (ipam *LBIPAM) deleteRangeAllocations(delRange *LBRange) []*ServiceView {
 	return svsModified
 }
 
-// reconcileServicesAfterRangeDeletion upsert services that have been modified after a call
-// to deleteRangeAllocations, that is, all services from which an allocated IP has been removed
-// after the ranges deletion.
-// Before upserting the new status, reconcileServicesAfterRangeDeletion checks if the service
+// reconcileServicesAfterAllocationRemoval upsert services from which an allocated IP has been
+// removed, either by a call to deleteRangeAllocations after the ranges deletion, or by
+// stripInvalidAllocations after the owner of the IP stopped permitting them to share it.
+// Before upserting the new status, reconcileServicesAfterAllocationRemoval checks if the service
 // needs to be satisfied with a new allocation and in that case it tries to do so before the
 // upsertion. This is done in order to avoid multiple updates in a row.
-func (ipam *LBIPAM) reconcileServicesAfterRangeDeletion(ctx context.Context, svcViews ...*ServiceView) error {
+func (ipam *LBIPAM) reconcileServicesAfterAllocationRemoval(ctx context.Context, svcViews ...*ServiceView) error {
 	var errs []error
 	for _, sv := range svcViews {
 		// Check for each ingress, if its IP has been allocated by us. If it isn't check if we can allocate that IP.
@@ -1757,7 +1806,7 @@ func (ipam *LBIPAM) handlePoolDeleted(ctx context.Context, k8sPool *cilium_api_v
 	delete(ipam.pools, pool.GetName())
 
 	// reconcile modified services
-	return ipam.reconcileServicesAfterRangeDeletion(ctx, svsModified...)
+	return ipam.reconcileServicesAfterAllocationRemoval(ctx, svsModified...)
 }
 
 func isPoolConflicting(pool *cilium_api_v2.CiliumLoadBalancerIPPool) bool {

@@ -83,6 +83,8 @@ func (fic *fakeIPPoolClient) Patch(ctx context.Context, name string, pt types.Pa
 
 type fakeSvcClientGetter struct {
 	resources map[resource.Key]*slim_core_v1.Service
+	patched   []resource.Key
+	patchErrs map[resource.Key]error
 }
 
 func (fscg *fakeSvcClientGetter) Services(namespace string) client_typed_v1.ServiceInterface {
@@ -123,6 +125,11 @@ func (fsc *fakeSvcClient) Patch(ctx context.Context, name string, pt types.Patch
 	existing, found := fsc.getter.resources[resource.Key{Namespace: fsc.namespace, Name: name}]
 	if !found {
 		return nil, fmt.Errorf("No service found with name %q", name)
+	}
+	key := resource.Key{Namespace: fsc.namespace, Name: name}
+	fsc.getter.patched = append(fsc.getter.patched, key)
+	if err := fsc.getter.patchErrs[key]; err != nil {
+		return nil, err
 	}
 
 	old, err := json.Marshal(existing)
