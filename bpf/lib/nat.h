@@ -25,7 +25,6 @@
 #include "icmp6.h"
 #include "lpm.h"
 #include "nat_46x64.h"
-#include "node.h"
 #include "signal.h"
 #include "subnet.h"
 #include "trace.h"
@@ -744,7 +743,7 @@ __snat_v4_needs_masquerade(struct __ctx_buff *ctx, struct ipv4_ct_tuple *tuple,
 		 * mode.
 		 */
 		if (CONFIG(enable_remote_node_masquerade) == true &&
-		    !is_internal_node_ip(tuple->daddr)) {
+		    !remote_ep->flag_node_internal_ip) {
 			target->addr = CONFIG(nat_ipv4_masquerade).be32;
 			return NAT_NEEDED;
 		}
@@ -1796,7 +1795,7 @@ __snat_v6_needs_masquerade(struct __ctx_buff *ctx, struct ipv6_ct_tuple *tuple,
 	remote_ep = lookup_ip6_remote_endpoint(&tuple->daddr, 0);
 	if (remote_ep && identity_is_remote_node(remote_ep->sec_identity)) {
 		if (CONFIG(enable_remote_node_masquerade) &&
-		    !is_internal_node_ip6(&tuple->daddr)) {
+		    !remote_ep->flag_node_internal_ip) {
 			ipv6_addr_copy(&target->addr, &masq_addr);
 			return NAT_NEEDED;
 		}

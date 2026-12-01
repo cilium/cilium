@@ -73,6 +73,22 @@ ipcache_v4_add_entry_with_flags(__be32 addr, __u8 cluster_id, __u32 sec_identity
 }
 
 static __always_inline void
+ipcache_v4_add_node_internal_ip_entry(__be32 addr, __u32 sec_identity)
+{
+	struct ipcache_key key = {};
+	struct remote_endpoint_info value = {};
+
+	key.lpm_key.prefixlen = IPCACHE_PREFIX_LEN(V4_CACHE_KEY_LEN);
+	key.family = ENDPOINT_KEY_IPV4;
+	key.ip4.be32 = addr;
+
+	value.sec_identity = sec_identity;
+	value.flag_node_internal_ip = true;
+
+	map_update_elem(&cilium_ipcache_v2, &key, &value, BPF_ANY);
+}
+
+static __always_inline void
 ipcache_v4_add_entry_with_mask_size(__be32 addr, __u8 cluster_id, __u32 sec_identity,
 				    __u32 tunnel_ep, __u8 spi, __u32 mask_size)
 {

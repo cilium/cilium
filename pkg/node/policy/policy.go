@@ -81,6 +81,9 @@ func (m *updatePolicy) Upsert(n *nodeTypes.Node, mutator node.PrefixClusterMutat
 		if n.Cluster != m.clusterInfo.Name {
 			endpointFlags.SetRemoteCluster(true)
 		}
+		if address.Type == addressing.NodeInternalIP {
+			endpointFlags.SetNodeInternalIP(true)
+		}
 
 		// We expect node updates to have a source of either Kubernetes,
 		// CustomResource, or KVStore. Prioritize the KVStore source over the

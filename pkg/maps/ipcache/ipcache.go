@@ -118,6 +118,9 @@ func (f RemoteEndpointInfoFlags) String() string {
 	if f&FlagRemoteCluster != 0 {
 		flags += "remotecluster,"
 	}
+	if f&FlagNodeInternalIP != 0 {
+		flags += "nodeinternalip,"
+	}
 
 	if flags == "" {
 		return "<none>"
@@ -139,6 +142,9 @@ const (
 	// FlagRemoteCluster is set when the node is in a remote cluster.
 	// It's always unset when clustermesh is disabled or for pods.
 	FlagRemoteCluster
+	// FlagNodeInternalIP is set when the IP address is a node InternalIP.
+	// It's always unset for other node IP types and for pods.
+	FlagNodeInternalIP
 )
 
 // RemoteEndpointInfo implements the bpf.MapValue interface. It contains the

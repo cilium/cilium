@@ -122,6 +122,10 @@ type EndpointFlags struct {
 	// It's always unset when clustermesh is disabled or for pods.
 	flagRemoteCluster bool
 
+	// flagNodeInternalIP is set when the IP address is a node InternalIP.
+	// It's always unset for other node IP types and for pods.
+	flagNodeInternalIP bool
+
 	// Note: if you add any more flags here, be sure to update (*prefixInfo).flatten()
 	// to merge them across different resources.
 }
@@ -136,6 +140,11 @@ func (e *EndpointFlags) SetRemoteCluster(remote bool) {
 	e.flagRemoteCluster = remote
 }
 
+func (e *EndpointFlags) SetNodeInternalIP(internal bool) {
+	e.isInit = true
+	e.flagNodeInternalIP = internal
+}
+
 func (e EndpointFlags) IsValid() bool {
 	return e.isInit
 }
@@ -143,8 +152,9 @@ func (e EndpointFlags) IsValid() bool {
 // Uint8 encoding MUST mimic the one in pkg/maps/ipcache
 // since it will eventually get recast to it
 const (
-	FlagSkipTunnel    uint8 = 1 << iota
-	FlagRemoteCluster uint8 = 1 << 3
+	FlagSkipTunnel     uint8 = 1 << iota
+	FlagRemoteCluster  uint8 = 1 << 3
+	FlagNodeInternalIP uint8 = 1 << 4
 )
 
 func (e EndpointFlags) Uint8() uint8 {
@@ -154,6 +164,9 @@ func (e EndpointFlags) Uint8() uint8 {
 	}
 	if e.flagRemoteCluster {
 		flags |= FlagRemoteCluster
+	}
+	if e.flagNodeInternalIP {
+		flags |= FlagNodeInternalIP
 	}
 	return flags
 }

@@ -707,6 +707,76 @@ func TestIpcache(t *testing.T) {
 	}
 }
 
+func TestIpcacheNodeAddressFlags(t *testing.T) {
+	internalIP := netip.MustParseAddr("10.0.0.2")
+	externalIP := netip.MustParseAddr("2.2.2.2")
+	ciliumInternalIP := netip.MustParseAddr("1.1.1.1")
+
+	for _, tc := range []struct {
+		name    string
+		cluster string
+		want    map[netip.Addr]uint8
+	}{
+		{
+			name:    "local cluster",
+			cluster: cmtypes.DefaultClusterInfo.Name,
+			want: map[netip.Addr]uint8{
+				internalIP:       ipcacheTypes.FlagNodeInternalIP,
+				externalIP:       0,
+				ciliumInternalIP: 0,
+			},
+		},
+		{
+			name:    "remote cluster",
+			cluster: "c1",
+			want: map[netip.Addr]uint8{
+				internalIP:       ipcacheTypes.FlagNodeInternalIP | ipcacheTypes.FlagRemoteCluster,
+				externalIP:       ipcacheTypes.FlagRemoteCluster,
+				ciliumInternalIP: ipcacheTypes.FlagRemoteCluster,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ipcacheMock := newIPcacheMock()
+			logger := hivetest.Logger(t)
+			db := statedb.New()
+			nodeTable, _ := node.NewNodeTable(db)
+			writer := node.NewWriter(logger, db, nodeTable)
+			_, err := newUpdatePolicy(logger, &option.DaemonConfig{}, cmtypes.DefaultClusterInfo, tunnel.Config{}, ipcacheMock, db, fakewireguard.Config{}, writer)
+			require.NoError(t, err)
+
+			upsertTestNode(db, writer, nodeTypes.Node{
+				Name:    "node1",
+				Cluster: tc.cluster,
+				IPAddresses: []nodeTypes.Address{
+					{Type: addressing.NodeCiliumInternalIP, IP: iputil.AddrFrom(ciliumInternalIP)},
+					{Type: addressing.NodeInternalIP, IP: iputil.AddrFrom(internalIP)},
+					{Type: addressing.NodeExternalIP, IP: iputil.AddrFrom(externalIP)},
+				},
+			})
+
+			got := map[netip.Addr]uint8{}
+			for range tc.want {
+				select {
+				case ev := <-ipcacheMock.events:
+					require.Equal(t, "upsert", ev.event)
+					require.IsType(t, []ipcache.IPMetadata{}, ev.metadata)
+					var flags uint8
+					for _, md := range ev.metadata.([]ipcache.IPMetadata) {
+						if epf, ok := md.(ipcacheTypes.EndpointFlags); ok {
+							flags = epf.Uint8()
+						}
+					}
+					got[ev.prefix.Addr()] = flags
+				case <-time.After(5 * time.Second):
+					t.Fatal("timeout while waiting for node address upserts")
+				}
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestIpcacheHealthIP(t *testing.T) {
 	ipcacheMock := newIPcacheMock()
 	logger := hivetest.Logger(t)
