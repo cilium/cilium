@@ -556,6 +556,31 @@ If a service has a sharing key and also requests a specific IP, the service will
 
 By default, sharing IPs across namespaces is not allowed. To allow sharing across a namespace, set the ``lbipam.cilium.io/sharing-cross-namespace`` annotation to the namespaces the service can be shared with. The value must be a comma-separated list of namespaces. The annotation must be present on both services. You can allow all namespaces with ``*``.
 
+The owner of a shared IP is the service that has held the IP the longest. The
+``lastTransitionTime`` of the ``cilium.io/IPAMRequestSatisfied`` condition in
+the status of a service shows when Cilium satisfied the request of the
+service. A service that requests a specific IP does not become the owner if
+another service already holds the IP.
+
+When a service stops permitting the namespace of another service that shares
+the same IP, for example because you remove the namespace from the
+``lbipam.cilium.io/sharing-cross-namespace`` annotation, the two services can
+no longer share the IP. Cilium allocates a new IP to the service that stops
+permitting, with one exception. If the owner stops permitting a namespace and
+the other conditions for sharing the IP still hold, the owner keeps the IP. In
+that case, Cilium allocates a new IP to the services in the namespaces that
+the owner no longer permits.
+
+Cilium does not allocate another IP to a service that requested a specific IP
+and can no longer share the IP. Instead, Cilium sets the
+``cilium.io/IPAMRequestSatisfied`` condition of the service to ``False`` with
+the reason ``already_allocated_incompatible_service``. To check the conditions
+of a service, run:
+
+.. code-block:: shell-session
+
+    $ kubectl -n <namespace> get svc/<name> -o jsonpath='{.status.conditions}' | jq
+
 .. _lb_ipam_sharing_different_pods:
 
 Sharing an IP across services that select different pods

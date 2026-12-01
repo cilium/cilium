@@ -5,9 +5,11 @@ package lbipam
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,6 +33,7 @@ import (
 	cilium_api_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
 	k8sFakeClient "github.com/cilium/cilium/pkg/k8s/client/testutils"
+	"github.com/cilium/cilium/pkg/k8s/resource"
 	slim_core_v1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	slim_meta_v1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/option"
@@ -1010,6 +1013,322 @@ func TestSharingCrossNamespaceWhitespace(t *testing.T) {
 
 	assert.Equal(t, svcA.Status.LoadBalancer.Ingress[0].IP, svcC.Status.LoadBalancer.Ingress[0].IP,
 		"whitespace around the wildcard must be ignored")
+}
+
+// mkCrossNamespaceSvc builds a service that shares the sharing key "key-a" with the other ones, and
+// its IP with the services in the permitted namespaces.
+func mkCrossNamespaceSvc(name, namespace string, uid types.UID, port int32,
+	permitted string) *slim_core_v1.Service {
+	return &slim_core_v1.Service{
+		Name:      name,
+		Namespace: namespace,
+		UID:       uid,
+		Annotations: map[string]string{
+			annotation.LBIPAMSharingKey:             "key-a",
+			annotation.LBIPAMSharingAcrossNamespace: permitted,
+		},
+		Spec: slim_core_v1.ServiceSpec{
+			Type:       slim_core_v1.ServiceTypeLoadBalancer,
+			IPFamilies: []slim_core_v1.IPFamily{slim_core_v1.IPv4Protocol},
+			Ports:      []slim_core_v1.ServicePort{{Port: port}},
+		},
+	}
+}
+
+// mkCrossNamespaceFixture creates three services, each in its own namespace, that permit each other
+// to share an IP. service-a is the first to get the IP, hence it owns it. The IP is returned.
+func mkCrossNamespaceFixture(t *testing.T) (newFixture, string) {
+	t.Helper()
+
+	fixture := mkTestFixture(t, true, false)
+	fixture.UpsertPool(t, mkPool(poolAUID, "pool-a", []string{"10.0.10.0/24"}))
+
+	fixture.UpsertSvc(t, mkCrossNamespaceSvc("service-a", "ns-a", serviceAUID, 80, "ns-b,ns-c"))
+	fixture.UpsertSvc(t, mkCrossNamespaceSvc("service-b", "ns-b", serviceBUID, 81, "ns-a,ns-c"))
+	fixture.UpsertSvc(t, mkCrossNamespaceSvc("service-c", "ns-c", serviceCUID, 82, "ns-a,ns-b"))
+
+	ip := ingressIP(t, getCrossNamespaceSvc(fixture, "service-a"))
+	for _, name := range []string{"service-b", "service-c"} {
+		require.Equal(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, name)),
+			"%s must share the IP", name)
+	}
+	require.Equal(t, []string{"service-a", "service-b", "service-c"},
+		sharingClusterMembers(t, fixture, ip))
+
+	return fixture, ip
+}
+
+// getCrossNamespaceSvc returns service-<x>, which lives in the namespace ns-<x>.
+func getCrossNamespaceSvc(fixture newFixture, name string) *slim_core_v1.Service {
+	return fixture.GetSvc("ns-"+strings.TrimPrefix(name, "service-"), name)
+}
+
+func ingressIP(t *testing.T, svc *slim_core_v1.Service) string {
+	t.Helper()
+	require.Len(t, svc.Status.LoadBalancer.Ingress, 1,
+		"%s must have exactly one ingress IP", svc.Name)
+	return svc.Status.LoadBalancer.Ingress[0].IP
+}
+
+// patchedServices returns the names of the services LB IPAM has patched since the previous call.
+// Services that don't move must not be patched at all, even if they would end up with the status
+// they already have.
+func patchedServices(fixture newFixture) []string {
+	var names []string
+	for _, key := range fixture.svcClient.patched {
+		names = append(names, key.Name)
+	}
+	fixture.svcClient.patched = nil
+	return names
+}
+
+func sharingClusterMembers(t *testing.T, fixture newFixture, ip string) []string {
+	t.Helper()
+	cluster, found := fixture.lbipam.pools["pool-a"].ranges[0].alloc.Get(netip.MustParseAddr(ip))
+	require.True(t, found, "%s must be allocated", ip)
+
+	var names []string
+	for _, sv := range cluster.Services {
+		names = append(names, sv.Key.Name)
+	}
+	return names
+}
+
+// TestSharingCrossNamespaceOwnerKeepsIP tests which services get a new IP when the namespaces
+// permitted by one of the services sharing it change. The owner of the IP, the first service that
+// got it, keeps it when it is the one that stops permitting other services, and only the services
+// that it no longer permits move. In any other case the service that was updated is the one that
+// moves.
+func TestSharingCrossNamespaceOwnerKeepsIP(t *testing.T) {
+	tests := []struct {
+		name      string
+		updated   string
+		permitted string
+		moved     []string
+	}{
+		{
+			name:      "owner stops permitting a namespace",
+			updated:   "service-a",
+			permitted: "ns-b",
+			moved:     []string{"service-c"},
+		},
+		{
+			name:      "owner stops permitting every namespace",
+			updated:   "service-a",
+			permitted: "",
+			moved:     []string{"service-b", "service-c"},
+		},
+		{
+			name:      "guest stops permitting the namespace of the owner",
+			updated:   "service-c",
+			permitted: "ns-b",
+			moved:     []string{"service-c"},
+		},
+		{
+			name:      "guest stops permitting the namespace of another guest",
+			updated:   "service-c",
+			permitted: "ns-a",
+			moved:     []string{"service-c"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture, ip := mkCrossNamespaceFixture(t)
+
+			svc := getCrossNamespaceSvc(fixture, tc.updated)
+			if tc.permitted == "" {
+				delete(svc.Annotations, annotation.LBIPAMSharingAcrossNamespace)
+			} else {
+				svc.Annotations[annotation.LBIPAMSharingAcrossNamespace] = tc.permitted
+			}
+			patchedServices(fixture)
+			fixture.UpsertSvc(t, svc)
+
+			assert.ElementsMatch(t, tc.moved, patchedServices(fixture),
+				"only the services that move must be patched")
+
+			var kept []string
+			movedIPs := map[string]struct{}{}
+			for _, name := range []string{"service-a", "service-b", "service-c"} {
+				got := ingressIP(t, getCrossNamespaceSvc(fixture, name))
+				if slices.Contains(tc.moved, name) {
+					assert.NotEqual(t, ip, got, "%s must get a new IP", name)
+					movedIPs[got] = struct{}{}
+				} else {
+					assert.Equal(t, ip, got, "%s must keep its IP", name)
+					kept = append(kept, name)
+				}
+			}
+
+			assert.Len(t, movedIPs, 1,
+				"the services that moved are compatible, they must share the new IP")
+			assert.Equal(t, kept, sharingClusterMembers(t, fixture, ip))
+		})
+	}
+}
+
+// TestSharingOwnerMovesOnOtherIncompatibilities tests that the owner of an IP keeps it only when
+// the namespaces it permits are the sole reason why it can't share it anymore. Otherwise, the owner
+// is the one that broke the sharing, for example by using a port that another service already uses,
+// so it is the one that moves, and the other services are left alone.
+func TestSharingOwnerMovesOnOtherIncompatibilities(t *testing.T) {
+	tests := []struct {
+		name   string
+		update func(svc *slim_core_v1.Service)
+	}{
+		{
+			name:   "port used by another service",
+			update: func(svc *slim_core_v1.Service) { svc.Spec.Ports[0].Port = 81 },
+		},
+		{
+			name: "different sharing key and no permitted namespaces",
+			update: func(svc *slim_core_v1.Service) {
+				svc.Annotations[annotation.LBIPAMSharingKey] = "key-b"
+				delete(svc.Annotations, annotation.LBIPAMSharingAcrossNamespace)
+			},
+		},
+		{
+			name: "port used by one service and namespace not permitted by another",
+			update: func(svc *slim_core_v1.Service) {
+				svc.Spec.Ports[0].Port = 82
+				svc.Annotations[annotation.LBIPAMSharingAcrossNamespace] = "ns-c"
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture, ip := mkCrossNamespaceFixture(t)
+
+			svc := getCrossNamespaceSvc(fixture, "service-a")
+			tc.update(svc)
+			patchedServices(fixture)
+			fixture.UpsertSvc(t, svc)
+
+			assert.Equal(t, []string{"service-a"}, patchedServices(fixture),
+				"only the owner must be patched")
+			assert.NotEqual(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-a")),
+				"the owner must move")
+			assert.Equal(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-b")))
+			assert.Equal(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-c")))
+			assert.Equal(t, []string{"service-b", "service-c"},
+				sharingClusterMembers(t, fixture, ip))
+		})
+	}
+}
+
+// TestSharingCrossNamespaceExplicitRequest tests that requesting an IP explicitly doesn't make a
+// service its owner. The service that got the IP first keeps it, and the one that requested it is
+// left without an IP, since it can't be given another one.
+func TestSharingCrossNamespaceExplicitRequest(t *testing.T) {
+	fixture := mkTestFixture(t, true, false)
+	fixture.UpsertPool(t, mkPool(poolAUID, "pool-a", []string{"10.0.10.0/24"}))
+
+	fixture.UpsertSvc(t, mkCrossNamespaceSvc("service-a", "ns-a", serviceAUID, 80, "ns-b"))
+	ip := ingressIP(t, getCrossNamespaceSvc(fixture, "service-a"))
+
+	svcB := mkCrossNamespaceSvc("service-b", "ns-b", serviceBUID, 81, "ns-a")
+	svcB.Annotations[annotation.LBIPAMIPsKey] = ip
+	fixture.UpsertSvc(t, svcB)
+	require.Equal(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-b")))
+
+	svc := getCrossNamespaceSvc(fixture, "service-a")
+	delete(svc.Annotations, annotation.LBIPAMSharingAcrossNamespace)
+	patchedServices(fixture)
+	fixture.UpsertSvc(t, svc)
+
+	assert.Equal(t, []string{"service-b"}, patchedServices(fixture),
+		"only the service that loses the IP must be patched")
+	assert.Equal(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-a")),
+		"the service that got the IP first must keep it")
+	assert.Equal(t, []string{"service-a"}, sharingClusterMembers(t, fixture, ip))
+
+	svcB = getCrossNamespaceSvc(fixture, "service-b")
+	assert.Empty(t, svcB.Status.LoadBalancer.Ingress,
+		"the service that requested the IP must not be given another one")
+	require.Len(t, svcB.Status.Conditions, 1)
+	assert.Equal(t, slim_meta_v1.ConditionFalse, svcB.Status.Conditions[0].Status)
+	assert.Equal(t, "already_allocated_incompatible_service", svcB.Status.Conditions[0].Reason)
+	assert.Contains(t, fixture.lbipam.serviceStore.unsatisfied,
+		resource.Key{Namespace: "ns-b", Name: "service-b"})
+}
+
+// TestSharingCrossNamespaceOwnerAfterOwnerDeleted tests that when the owner of an IP goes away, the
+// service that has been holding the IP the longest becomes the new owner.
+func TestSharingCrossNamespaceOwnerAfterOwnerDeleted(t *testing.T) {
+	fixture, ip := mkCrossNamespaceFixture(t)
+	fixture.DeleteSvc(t, getCrossNamespaceSvc(fixture, "service-a"))
+
+	svcB := getCrossNamespaceSvc(fixture, "service-b")
+	svcB.Annotations[annotation.LBIPAMSharingAcrossNamespace] = "ns-a"
+	patchedServices(fixture)
+	fixture.UpsertSvc(t, svcB)
+
+	assert.Equal(t, []string{"service-c"}, patchedServices(fixture),
+		"only the service that moves must be patched")
+	assert.Equal(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-b")))
+	assert.NotEqual(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-c")))
+}
+
+// TestSharingCrossNamespaceDisplacedServiceReconciledOnError tests that the services the owner of
+// an IP stopped permitting get a new IP even if the handling of the owner's event fails afterward.
+// Retrying the event would not find them in the sharing cluster anymore.
+func TestSharingCrossNamespaceDisplacedServiceReconciledOnError(t *testing.T) {
+	fixture, ip := mkCrossNamespaceFixture(t)
+
+	// The status of service-a needs to be patched, because of the ingress that doesn't belong to
+	// it, and the patch fails.
+	svc := getCrossNamespaceSvc(fixture, "service-a")
+	svc.Annotations[annotation.LBIPAMSharingAcrossNamespace] = "ns-b"
+	svc.Status.LoadBalancer.Ingress = append(svc.Status.LoadBalancer.Ingress,
+		slim_core_v1.LoadBalancerIngress{IP: "192.0.2.1"})
+	fixture.svcClient.patchErrs = map[resource.Key]error{
+		{Namespace: "ns-a", Name: "service-a"}: errors.New("injected"),
+	}
+	require.ErrorContains(t, fixture.lbipam.svcOnUpsert(t.Context(), svc, false), "injected")
+
+	assert.NotEqual(t, ip, ingressIP(t, getCrossNamespaceSvc(fixture, "service-c")),
+		"service-c must get a new IP even if the event of service-a failed")
+}
+
+// TestRevalidateAllServicesOwnerOrder tests that, when LB IPAM starts over, the services that have
+// been satisfied for the longest are the first to get the IP they already have back, so that they
+// own it as they did before. This must not depend on the order in which the services are visited,
+// which is the one of a map.
+func TestRevalidateAllServicesOwnerOrder(t *testing.T) {
+	satisfiedAt := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	satisfiedAfter := map[string]time.Duration{
+		"service-c": 0,
+		"service-a": time.Minute,
+		"service-b": 2 * time.Minute,
+	}
+
+	fixture := mkTestFixture(t, true, false)
+	fixture.UpsertPool(t, mkPool(poolAUID, "pool-a", []string{"10.0.10.0/24"}))
+
+	for _, svc := range []*slim_core_v1.Service{
+		mkCrossNamespaceSvc("service-b", "ns-b", serviceBUID, 81, "ns-a,ns-c"),
+		mkCrossNamespaceSvc("service-a", "ns-a", serviceAUID, 80, "ns-b,ns-c"),
+		mkCrossNamespaceSvc("service-c", "ns-c", serviceCUID, 82, "ns-a,ns-b"),
+	} {
+		svc.Status = slim_core_v1.ServiceStatus{
+			LoadBalancer: slim_core_v1.LoadBalancerStatus{
+				Ingress: []slim_core_v1.LoadBalancerIngress{{IP: "10.0.10.5"}},
+			},
+			Conditions: []slim_meta_v1.Condition{{
+				Type:               ciliumSvcRequestSatisfiedCondition,
+				Status:             slim_meta_v1.ConditionTrue,
+				Reason:             "satisfied",
+				LastTransitionTime: slim_meta_v1.NewTime(satisfiedAt.Add(satisfiedAfter[svc.Name])),
+			}},
+		}
+		require.NoError(t, fixture.lbipam.svcOnUpsert(t.Context(), svc, true))
+	}
+	require.NoError(t, fixture.lbipam.revalidateAllServices(t.Context()))
+
+	require.Equal(t, []string{"service-c", "service-a", "service-b"},
+		sharingClusterMembers(t, fixture, "10.0.10.5"))
 }
 
 // TestSharingPermitDifferentPods tests the sharing-permit-different-pods opt-in. With
