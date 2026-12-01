@@ -162,6 +162,7 @@ func TestPolicyComputationFailureRetry(t *testing.T) {
 // Replacing a selector policy must not regenerate the endpoints still on it,
 // since the update that replaced it regenerates them already.
 func TestSupersedeDoesNotRegenerateEndpoints(t *testing.T) {
+	t.Chdir(t.TempDir())
 	regenerations := newRegenerationCounter(t)
 	f := newRegenFixture(t)
 
