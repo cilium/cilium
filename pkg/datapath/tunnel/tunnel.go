@@ -13,6 +13,7 @@ import (
 	dpcfgdef "github.com/cilium/cilium/pkg/datapath/linux/config/defines"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/defaults"
+	"github.com/cilium/cilium/pkg/option"
 )
 
 // EncapProtocol represents the valid types of encapsulation protocols.
@@ -64,8 +65,9 @@ type Config struct {
 type newConfigIn struct {
 	cell.In
 
-	Cfg      userCfg
-	Enablers []enabler `group:"request-enable-tunneling"`
+	Cfg       userCfg
+	Enablers  []enabler `group:"request-enable-tunneling"`
+	DaemonCfg *option.DaemonConfig
 }
 
 var (
@@ -122,7 +124,14 @@ func newConfig(in newConfigIn) (Config, error) {
 	}
 
 	if !enabled {
-		return configDisabled, nil
+		// The underlay protocol is not configurable without tunneling. Still
+		// pick IPv6 on IPv6-only clusters, as e.g. the node manager relies on
+		// it to select the node IP used as tunnel peer in the IPCache.
+		ret := configDisabled
+		if !in.DaemonCfg.EnableIPv4 && in.DaemonCfg.EnableIPv6 {
+			ret.underlay = IPv6
+		}
+		return ret, nil
 	}
 
 	switch cfg.protocol {
