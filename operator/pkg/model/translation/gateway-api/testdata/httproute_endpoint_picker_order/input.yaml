@@ -1,0 +1,35 @@
+http:
+- hostname: '*'
+  name: inference
+  port: 80
+  routes:
+  - backends:
+    - name: model-a
+      namespace: default
+      port:
+        port: 8080
+      endpointPicker:
+        name: picker-a
+        namespace: default
+        port: 9002
+        failure_mode: FailClose
+    path_match:
+      prefix: /model-a
+  - backends:
+    - name: model-b
+      namespace: default
+      port:
+        port: 8080
+      endpointPicker:
+        name: picker-b
+        namespace: default
+        port: 9002
+        failure_mode: FailClose
+    path_match:
+      prefix: /models/b
+  sources:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: my-gateway
+    namespace: default
+    version: v1

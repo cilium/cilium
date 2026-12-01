@@ -4,6 +4,7 @@
 package translation
 
 import (
+	"cmp"
 	"fmt"
 	goslices "slices"
 	"strconv"
@@ -401,6 +402,9 @@ func getUniqueEPPs(m *model.Model) []*model.EndpointPicker {
 			}
 		}
 	}
+	goslices.SortFunc(result, func(a, b *model.EndpointPicker) int {
+		return cmp.Compare(getEPPClusterName(a), getEPPClusterName(b))
+	})
 	return result
 }
 

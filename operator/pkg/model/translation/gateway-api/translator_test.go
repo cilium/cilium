@@ -132,6 +132,7 @@ func Test_translator_Translate(t *testing.T) {
 func Test_translator_Translate_RouteOrder(t *testing.T) {
 	for _, name := range []string{
 		"httproute_external_auth_order",
+		"httproute_endpoint_picker_order",
 	} {
 		t.Run(name, func(t *testing.T) {
 			trans := &gatewayAPITranslator{cecTranslator: translation.NewCECTranslator(translation.Config{})}
