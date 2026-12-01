@@ -14,6 +14,7 @@ import (
 	dpcfgdef "github.com/cilium/cilium/pkg/datapath/linux/config/defines"
 	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/hive"
+	"github.com/cilium/cilium/pkg/option"
 )
 
 var defaultTestConfig = userCfg{UnderlayProtocol: string(IPv4), TunnelProtocol: string(Geneve), TunnelPort: 0, TunnelSourcePortRange: defaults.TunnelSourcePortRange}
@@ -27,6 +28,7 @@ func TestConfig(t *testing.T) {
 		name     string
 		ucfg     userCfg
 		enablers []any
+		ipv6Only bool
 
 		shallFail      bool
 		proto          EncapProtocol
@@ -57,6 +59,24 @@ func TestConfig(t *testing.T) {
 			enablers: []any{enabler(false), enabler(false)},
 			underlay: IPv4,
 			proto:    Disabled,
+		},
+		{
+			name:     "tunnel not enabled, ipv6-only",
+			ucfg:     defaultTestConfig,
+			ipv6Only: true,
+			underlay: IPv6,
+			proto:    Disabled,
+		},
+		{
+			name:           "tunnel enabled, ipv6-only, configured underlay is kept",
+			ucfg:           defaultTestConfig,
+			enablers:       []any{enabler(true)},
+			ipv6Only:       true,
+			underlay:       IPv4,
+			proto:          Geneve,
+			port:           defaults.TunnelPortGeneve,
+			deviceName:     defaults.GeneveDevice,
+			shouldAdaptMTU: true,
 		},
 		{
 			name:           "tunnel enabled, vxlan",
@@ -149,6 +169,9 @@ func TestConfig(t *testing.T) {
 				cell.Config(tt.ucfg),
 				cell.Provide(newConfig),
 				cell.Provide(tt.enablers...),
+				cell.Provide(func() *option.DaemonConfig {
+					return &option.DaemonConfig{EnableIPv4: !tt.ipv6Only, EnableIPv6: true}
+				}),
 				cell.Invoke(func(tc Config) { out = tc }),
 			).Populate(hivetest.Logger(t))
 
