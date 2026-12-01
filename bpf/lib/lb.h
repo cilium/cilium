@@ -1182,6 +1182,11 @@ lb6_select_backend_id_maglev(const struct __ctx_buff *ctx __maybe_unused,
 	void *maglev_lut;
 	__u32 lut_size;
 
+	/* Early return so the maglev map gets pruned effectively */
+	if (!CONFIG(lb_selection_per_service) &&
+	    CONFIG(lb_default_alg) != LB_SELECTION_MAGLEV)
+		return 0;
+
 	maglev_lut = map_lookup_elem(&cilium_lb6_maglev, &index);
 	if (unlikely(!maglev_lut))
 		return 0;
@@ -1991,6 +1996,11 @@ lb4_select_backend_id_maglev(const struct __ctx_buff *ctx __maybe_unused,
 	__u32 *backend_ids;
 	void *maglev_lut;
 	__u32 lut_size;
+
+	/* Early return so the maglev map gets pruned effectively */
+	if (!CONFIG(lb_selection_per_service) &&
+	    CONFIG(lb_default_alg) != LB_SELECTION_MAGLEV)
+		return 0;
 
 	maglev_lut = map_lookup_elem(&cilium_lb4_maglev, &index);
 	if (unlikely(!maglev_lut))
