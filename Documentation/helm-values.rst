@@ -145,7 +145,7 @@
      - bool
      - ``true``
    * - :spelling:ignore:`bpf.ctAccounting`
-     - Enable CT accounting for packets and bytes
+     - Enable CT accounting for packets and bytes. Deprecated in favor of bpf.ctDirAccounting. To be removed in v1.22.
      - bool
      - ``false``
    * - :spelling:ignore:`bpf.ctAnyMax`
