@@ -53,7 +53,7 @@ func newPayloadParser(params payloadParserParams) (parser.Decoder, error) {
 		parserOpts,
 		params.ParserOptions...,
 	)
-	return parser.New(params.Log, params.EndpointGetter, params.IdentityGetter, params.DnsGetter, params.IPGetter, params.ServiceGetter, params.LinkGetter, params.CGroupGetter, params.LocalNodeGetter, parserOpts...)
+	return parser.New(params.Log, params.EndpointGetter, params.IdentityGetter, params.DnsGetter, params.IPGetter, params.ServiceGetter, params.LinkGetter, params.CGroupGetter, params.LocalNodeGetter, params.NodeLabelsGetter, parserOpts...)
 }
 
 type payloadParserParams struct {
@@ -61,14 +61,15 @@ type payloadParserParams struct {
 
 	Log *slog.Logger
 
-	ServiceGetter   resolverTypes.ServiceGetter
-	EndpointGetter  resolverTypes.EndpointGetter
-	IdentityGetter  resolverTypes.IdentityGetter
-	IPGetter        resolverTypes.IPGetter
-	DnsGetter       resolverTypes.DNSGetter
-	LinkGetter      resolverTypes.LinkGetter
-	CGroupGetter    resolverTypes.PodMetadataGetter
-	LocalNodeGetter resolverTypes.LocalNodeGetter
+	ServiceGetter    resolverTypes.ServiceGetter
+	EndpointGetter   resolverTypes.EndpointGetter
+	IdentityGetter   resolverTypes.IdentityGetter
+	IPGetter         resolverTypes.IPGetter
+	DnsGetter        resolverTypes.DNSGetter
+	LinkGetter       resolverTypes.LinkGetter
+	CGroupGetter     resolverTypes.PodMetadataGetter
+	LocalNodeGetter  resolverTypes.LocalNodeGetter
+	NodeLabelsGetter resolverTypes.NodeLabelsGetter
 
 	Config config
 	// NOTE: ordering is not guaranteed, do not rely on it.
