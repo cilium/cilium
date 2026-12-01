@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"os"
 	"reflect"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 
 	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/pkg/bpf"
+	"github.com/cilium/cilium/pkg/datapath/maps"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/nat"
@@ -96,6 +98,7 @@ type CtMap interface {
 	Open() error
 	Close() error
 	Path() (string, error)
+	StatsMap() StatsMap
 	DumpEntriesWithTimeDiff(clockSource *models.ClockSource) (string, error)
 	DumpWithCallback(bpf.DumpCallback) error
 	Count(context.Context) (int, error)
@@ -153,6 +156,10 @@ type Map struct {
 	// Maps which have this non-zero are assumed to not have a
 	// corresponding NAT map.
 	networkID uint32
+
+	// stats holds per-direction packet/byte counters keyed like this map.
+	// nil when bpf-conntrack-dir-accounting is disabled.
+	stats *statsMap
 }
 
 // NetAddr is an IP address that belongs to a particular network
@@ -302,12 +309,50 @@ func (m *Map) Count(ctx context.Context) (count int, err error) {
 // OpenCTMap is a convenience function to open CT maps. It is the
 // responsibility of the caller to ensure that m.Close() is called after this
 // function.
+//
+// The paired stats map, if any, is opened on a best-effort basis: it only
+// exists when bpf-conntrack-dir-accounting is (or was) enabled, so its pin is
+// what tells whether it is in use, regardless of the current agent config.
 func OpenCTMap(m CtMap) (path string, err error) {
 	path, err = m.Path()
 	if err == nil {
 		err = m.Open()
 	}
 	return
+}
+
+// Open opens the CT map along with its paired stats map, if any.
+func (m *Map) Open() error {
+	if m.stats != nil {
+		if err := m.stats.Open(); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				m.Logger.Warn("Unable to open CT stats map, ignoring it",
+					logfields.Error, err,
+					logfields.BPFMapName, m.stats.Name(),
+				)
+			}
+			m.stats = nil
+		}
+	}
+	return m.Map.Open()
+}
+
+// Close closes the CT map along with its paired stats map, if any.
+func (m *Map) Close() error {
+	if m.stats != nil {
+		if err := m.stats.Close(); err != nil {
+			return fmt.Errorf("close stats map %s: %w", m.stats.Name(), err)
+		}
+	}
+	return m.Map.Close()
+}
+
+// StatsMap returns the stats map associated with this CT map, if any.
+func (m *Map) StatsMap() StatsMap {
+	if m.stats == nil {
+		return nil
+	}
+	return m.stats
 }
 
 type MapOption func(*Map)
@@ -323,6 +368,14 @@ func WithRegistry(registry *metrics.Registry) MapOption {
 func WithNetworkID(networkID uint32) MapOption {
 	return func(m *Map) {
 		m.networkID = networkID
+	}
+}
+
+// withGlobalStats pairs the CT map with its global stats map. The stats map
+// is opened along with the CT map by OpenCTMap.
+func withGlobalStats(mapName string) MapOption {
+	return func(m *Map) {
+		m.stats = newStatsMap(mapName, statsMapType(m.mapType))
 	}
 }
 
@@ -472,6 +525,16 @@ func (m *Map) purgeCtEntry(key CtKey, tupleKey tupleKeyAccessor, scratch *CtEntr
 	err := m.DeleteLocked(key)
 	if err != nil {
 		return err
+	}
+
+	// Delete the corresponding stats entry if it exists.
+	if m.stats != nil {
+		if _, err := m.stats.SilentDelete(key); err != nil {
+			m.Logger.Debug("Unable to delete CT stats entry",
+				logfields.Error, err,
+				logfields.Key, key.ToHost(),
+			)
+		}
 	}
 
 	t := key.GetTupleKey()
@@ -761,12 +824,12 @@ func (m *Map) Flush(next4, next6 func(GCEvent)) int {
 func Maps(ipv4, ipv6 bool) []*Map {
 	result := make([]*Map, 0, mapCount)
 	if ipv4 {
-		result = append(result, newMap(MapNameTCP4Global, mapTypeIPv4TCPGlobal))
-		result = append(result, newMap(MapNameAny4Global, mapTypeIPv4AnyGlobal))
+		result = append(result, newMap(maps.CiliumCT4Global, mapTypeIPv4TCPGlobal, withGlobalStats(maps.CiliumGlobalCTStatsTCP4)))
+		result = append(result, newMap(maps.CiliumCTAny4Global, mapTypeIPv4AnyGlobal, withGlobalStats(maps.CiliumGlobalCTStatsAny4)))
 	}
 	if ipv6 {
-		result = append(result, newMap(MapNameTCP6Global, mapTypeIPv6TCPGlobal))
-		result = append(result, newMap(MapNameAny6Global, mapTypeIPv6AnyGlobal))
+		result = append(result, newMap(maps.CiliumCT6Global, mapTypeIPv6TCPGlobal, withGlobalStats(maps.CiliumGlobalCTStatsTCP6)))
+		result = append(result, newMap(maps.CiliumCTAny6Global, mapTypeIPv6AnyGlobal, withGlobalStats(maps.CiliumGlobalCTStatsAny6)))
 	}
 	return result
 }
