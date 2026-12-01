@@ -5,7 +5,7 @@
 List only connection tracking per-direction statistics
 
 ```
-cilium-dbg bpf ct stats [flags]
+cilium-dbg bpf ct stats [cluster <identifier>] [flags]
 ```
 
 ### Options

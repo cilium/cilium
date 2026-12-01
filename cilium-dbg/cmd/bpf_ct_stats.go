@@ -19,12 +19,17 @@ import (
 // bpfCtStatsCmd represents the bpf_ct_stats command
 var (
 	bpfCtStatsCmd = &cobra.Command{
-		Use:     "stats",
+		Use:     "stats [cluster <identifier>]",
 		Aliases: []string{"ls"},
 		Short:   "List only connection tracking per-direction statistics",
 		Run: func(cmd *cobra.Command, args []string) {
+			t, id, err := parseArgs(args)
+			if err != nil {
+				cmd.PrintErrf("Invalid argument: %s", err.Error())
+				return
+			}
 			common.RequireRootPrivilege("cilium bpf ct stats")
-			dumpCtStats("global", 0)
+			dumpCtStats(t, id)
 		},
 	}
 )
