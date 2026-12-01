@@ -16,9 +16,9 @@ spec:
         type: Exact
         value: /exact
     sessionPersistence:
-      cookieConfig:
+      cookie:
         lifetimeType: Session
-      sessionName: exact-session
+        name: exact-session
       type: Cookie
   - backendRefs:
     - name: infra-backend-v1
@@ -32,7 +32,8 @@ spec:
     - name: infra-backend-v1
       port: 8080
     sessionPersistence:
-      sessionName: fallback-session
+      cookie:
+        name: fallback-session
   - backendRefs:
     - name: infra-backend-v1
       port: 8080
@@ -41,7 +42,8 @@ spec:
         type: PathPrefix
         value: /same
     sessionPersistence:
-      sessionName: same-session-a
+      cookie:
+        name: same-session-a
   - backendRefs:
     - name: infra-backend-v2
       port: 8080
@@ -50,7 +52,8 @@ spec:
         type: PathPrefix
         value: /same
     sessionPersistence:
-      sessionName: same-session-b
+      cookie:
+        name: same-session-b
   - backendRefs:
     - name: infra-backend-v1
       port: 8080
