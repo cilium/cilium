@@ -30,7 +30,10 @@ const (
 
 type mapPressureMetricsOps interface {
 	IsOpen() bool
-	NonPrefixedName() string
+	// PressureMetricName must be explicitly implemented by map wrappers. This
+	// prevents a `nil` embedded *Map from satisfying this interface through
+	// Map.NonPrefixedName before the map has been opened.
+	PressureMetricName() string
 	MaxEntries() uint32
 }
 
@@ -85,7 +88,7 @@ func TablePressureMetrics[Obj any, Map mapPressureMetricsOps](
 		return fmt.Errorf("invalid provided map: %w", err)
 	}
 
-	name := m.NonPrefixedName()
+	name := m.PressureMetricName()
 	var pressureGauge *metrics.GaugeWithThreshold
 	g.Add(job.Timer(jobName(name),
 		func(context.Context) error {
@@ -118,9 +121,9 @@ func MaybeTablePressureMetrics[Obj any, M mapPressureMetricsOps](
 	table statedb.Table[Obj], mi MaybeMap[M]) error {
 	m, ok := mi.Get()
 	if !ok {
-		g.Add(job.OneShot(jobName(m.NonPrefixedName()),
+		g.Add(job.OneShot(jobName(m.PressureMetricName()),
 			func(_ context.Context, health cell.Health) error {
-				health.OK(fmt.Sprintf("Map %s was disabled", m.NonPrefixedName()))
+				health.OK(fmt.Sprintf("Map %s was disabled", m.PressureMetricName()))
 				return nil
 			}))
 
