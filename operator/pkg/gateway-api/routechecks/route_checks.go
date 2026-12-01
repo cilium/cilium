@@ -263,13 +263,13 @@ func CheckSessionPersistence(input Input, parentRef gatewayv1.ParentReference) (
 			continue
 		}
 
-		if sp.SessionName != nil && *sp.SessionName == "" {
+		if sp.Cookie != nil && sp.Cookie.Name != nil && *sp.Cookie.Name == "" {
 			setUnsupportedValue(input, parentRef, "Session name cannot be explicitly empty")
 			continueChecks = false
 			continue
 		}
 
-		if sp.SessionName != nil && !isValidCookieName(*sp.SessionName) {
+		if sp.Cookie != nil && sp.Cookie.Name != nil && !isValidCookieName(string(*sp.Cookie.Name)) {
 			setUnsupportedValue(input, parentRef, "Session name must be a valid HTTP cookie name")
 			continueChecks = false
 			continue
@@ -281,7 +281,7 @@ func CheckSessionPersistence(input Input, parentRef gatewayv1.ParentReference) (
 			continue
 		}
 
-		if cc := sp.CookieConfig; cc != nil {
+		if cc := sp.Cookie; cc != nil {
 			if cc.LifetimeType != nil && *cc.LifetimeType != gatewayv1.SessionCookieLifetimeType {
 				setUnsupportedValue(input, parentRef, "Cilium only supports session cookie persistence")
 				continueChecks = false

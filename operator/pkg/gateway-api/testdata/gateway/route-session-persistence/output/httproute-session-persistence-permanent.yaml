@@ -12,7 +12,7 @@ spec:
     - name: infra-backend-v1
       port: 8080
     sessionPersistence:
-      cookieConfig:
+      cookie:
         lifetimeType: Permanent
 status:
   parents:

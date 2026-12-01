@@ -15,7 +15,8 @@ spec:
     - method:
         service: persistence.Session
     sessionPersistence:
-      sessionName: grpc-session
+      cookie:
+        name: grpc-session
 status:
   parents:
   - conditions:
