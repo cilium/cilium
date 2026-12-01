@@ -89,7 +89,6 @@ func baseLXCPermutations() *loadPermutationBuilder {
 			setBasePermutations(&t.Node)
 			t.AllowICMPFragNeeded = true
 			t.EnableICMPRule = true
-			t.EnableConntrackAccounting = true
 			t.EnableConntrackTelemetry = true
 			t.EnableIPv4Fragments = true
 			t.EnableIPv6Fragments = true
@@ -138,7 +137,6 @@ func baseHostPermutations() *loadPermutationBuilder {
 			setBasePermutations(&t.Node)
 			t.AllowICMPFragNeeded = true
 			t.EnableICMPRule = true
-			t.EnableConntrackAccounting = true
 			t.EnableConntrackTelemetry = true
 			t.EnableIPv4Fragments = true
 			t.EnableIPv6Fragments = true
@@ -195,7 +193,6 @@ func baseOverlayPermutations() *loadPermutationBuilder {
 	b.addOptions(
 		Always(func(t *config.BPFOverlay, _ bool) {
 			setBasePermutations(&t.Node)
-			t.EnableConntrackAccounting = true
 			t.EnableConntrackTelemetry = true
 			t.EnableVTEP = true
 			t.EnableServiceNoBackendResponse = true
@@ -257,7 +254,6 @@ func baseWireguardPermutations() *loadPermutationBuilder {
 	b.addOptions(
 		Always(func(t *config.BPFWireguard, _ bool) {
 			setBasePermutations(&t.Node)
-			t.EnableConntrackAccounting = true
 			t.EnableConntrackTelemetry = true
 			t.EnableIPv4Fragments = true
 			t.EnableIPv6Fragments = true
@@ -290,7 +286,6 @@ func baseXDPPermutations() *loadPermutationBuilder {
 	b.addOptions(
 		Always(func(t *config.BPFXDP, _ bool) {
 			setBasePermutations(&t.Node)
-			t.EnableConntrackAccounting = true
 			t.EnableConntrackTelemetry = true
 			t.EnableIPv4Fragments = true
 			t.EnableIPv6Fragments = true

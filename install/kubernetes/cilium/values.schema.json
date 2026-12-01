@@ -218,9 +218,6 @@
           "required": [],
           "type": "object"
         },
-        "ctAccounting": {
-          "type": "boolean"
-        },
         "ctAnyMax": {
           "required": [],
           "type": [
