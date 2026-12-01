@@ -59,7 +59,7 @@ func (tm *throttleMap) IsOpen() bool {
 	return tm.m.IsOpen()
 }
 
-func (tm *throttleMap) NonPrefixedName() string {
+func (tm *throttleMap) PressureMetricName() string {
 	return bpf.NonPrefixedMapName(MapName)
 }
 

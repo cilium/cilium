@@ -110,6 +110,10 @@ type subnetMap struct {
 	*bpf.Map
 }
 
+func (m subnetMap) PressureMetricName() string {
+	return bpf.NonPrefixedMapName(MapName)
+}
+
 // SubnetMap constructs the cilium_subnet_map. Direct use of this
 // outside of this package is solely for cilium-dbg.
 func SubnetMap() *bpf.Map {
