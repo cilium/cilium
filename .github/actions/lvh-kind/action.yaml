@@ -110,7 +110,7 @@ runs:
         auth-required: ${{ inputs.auth-required }}
 
     - name: Provision LVH VMs
-      uses: cilium/little-vm-helper@003bc00af42bdd704e8b0505dc47d571081a233a # v0.0.34
+      uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
       with:
         test-name: ${{ inputs.test-name }}
         image-version: ${{ inputs.kernel }}
@@ -120,7 +120,7 @@ runs:
         cpu: 4
         mem: 12G
         # renovate: datasource=github-tags depName=cilium/little-vm-helper
-        lvh-version: "v0.0.34"
+        lvh-version: "v0.0.35"
         install-dependencies: 'true'
         dependency-list-sha: ${{ inputs.dependency-list-sha }}
         port-forward: ${{ inputs.port-forward }}
@@ -163,7 +163,7 @@ runs:
         lvh: 'true'
 
     - name: Create K8s cluster
-      uses: cilium/little-vm-helper@003bc00af42bdd704e8b0505dc47d571081a233a # v0.0.34
+      uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
       with:
         provision: 'false'
         cmd: |
