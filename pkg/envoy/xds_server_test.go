@@ -8,6 +8,7 @@ import (
 	"iter"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cilium/hive/hivetest"
@@ -2759,6 +2760,53 @@ func TestUpdateEnvoyResourcesRecreatesListenerOnAddressChange(t *testing.T) {
 			} else {
 				assert.Equal(t, tt.operations, mutator.operations)
 			}
+		})
+	}
+}
+
+func TestLegacyDeleteEnvoyResources(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		wait bool
+	}{
+		{name: "without a WaitGroup"},
+		{name: "caller waits for ACK", wait: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server := newTestXDSServer(t)
+				listener := testListenerWithPorts(8080)
+				server.upsertListener(listener.Name, listener, nil)
+				lds := server.resourceConfig[ListenerTypeURL]
+				require.Len(t, lds.Source.GetResources(ListenerTypeURL, 0, nil).VersionedResources, 1)
+
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				var wg *completion.WaitGroup
+				if tt.wait {
+					wg = completion.NewWaitGroup(ctx)
+					defer wg.Cancel()
+				}
+				resources := xds.Resources{Listeners: map[string]*envoy_config_listener.Listener{listener.Name: listener}}
+				require.NoError(t, server.DeleteEnvoyResources(ctx, resources, wg))
+				require.NoError(t, ctx.Err())
+
+				if wg != nil {
+					done := make(chan error, 1)
+					go func() { done <- wg.Wait() }()
+					synctest.Wait()
+					select {
+					case err := <-done:
+						t.Fatalf("Wait returned before the LDS ACK: %v", err)
+					default:
+					}
+
+					version := lds.Source.GetResources(ListenerTypeURL, 0, nil).Version
+					lds.AckObserver.HandleResourceVersionAck("127.0.0.1", version, version, false, "", ListenerTypeURL, nil)
+					require.NoError(t, <-done)
+				}
+				require.Empty(t, lds.Source.GetResources(ListenerTypeURL, 0, nil).VersionedResources)
+			})
 		})
 	}
 }

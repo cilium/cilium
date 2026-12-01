@@ -50,9 +50,9 @@ type XDSServer interface {
 	// port of an existing listener, so if the port changes we have to delete the old listener
 	// and then add the new one with the new port number. The completion is signaled on 'wg'.
 	UpdateEnvoyResources(ctx context.Context, old, new Resources, wg *completion.WaitGroup) error
-	// DeleteEnvoyResources deletes the given Envoy resources from the xDS cache.
-	// If resources includes listeners the caller MUST pass a context with a timeout to prevent
-	// indefinite blocking in case Envoy never responds with an ACK/NACK.
+	// DeleteEnvoyResources removes the given resources from the xDS cache.
+	// It returns without waiting for Envoy to acknowledge the deletion.
+	// If wg is non-nil, the caller can wait on it for an ACK of listener removals.
 	DeleteEnvoyResources(ctx context.Context, resources Resources, wg *completion.WaitGroup) error
 	// UpdateNetworkPolicy adds or updates a network policy in the set published to L7 proxies.
 	// The caller waits for acceptance through wg and records the submitted policy's
