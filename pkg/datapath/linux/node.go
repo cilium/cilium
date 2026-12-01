@@ -35,12 +35,10 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	dpTunnel "github.com/cilium/cilium/pkg/datapath/tunnel"
 	"github.com/cilium/cilium/pkg/defaults"
-	"github.com/cilium/cilium/pkg/idpool"
 	"github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
-	"github.com/cilium/cilium/pkg/maps/nodemap"
 	subnetmap "github.com/cilium/cilium/pkg/maps/subnet"
 	"github.com/cilium/cilium/pkg/node"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
@@ -78,13 +76,7 @@ type linuxNodeHandler struct {
 	ipsecUpdateNeeded map[nodeTypes.Identity]bool
 
 	localNodeStore *node.LocalNodeStore
-	nodeMap        nodemap.MapV2
-	// Pool of available IDs for nodes.
-	nodeIDs *idpool.IDPool
-	// Node-scoped unique IDs for the nodes.
-	nodeIDsByIPs map[string]uint16
-	// reverse map of the above
-	nodeIPsByIDs map[uint16]sets.Set[string]
+	nodeIDs        *ipsec.NodeIDs
 
 	ipsecMetricCollector prometheus.Collector
 	ipsecMetricOnce      sync.Once
@@ -109,7 +101,6 @@ type linuxNodeHandler struct {
 
 var (
 	_ config.ChangeHandler              = (*linuxNodeHandler)(nil)
-	_ node.IDHandler                    = (*linuxNodeHandler)(nil)
 	_ reconciler.Operations[*node.Node] = (*linuxNodeOps)(nil)
 )
 
@@ -123,13 +114,13 @@ func RegisterNodeReconciler(writer *node.Writer) {
 	writer.RegisterReconciler(node.LinuxNodeReconciler)
 }
 
-// NewNodeHandler constructs the Linux node datapath and provides node ID
-// lookups.
+// NewNodeHandler constructs the Linux node datapath and registers its node
+// reconciler.
 func NewNodeHandler(
 	lifecycle cell.Lifecycle,
 	log *slog.Logger,
 	tunnelConfig dpTunnel.Config,
-	nodeMap nodemap.MapV2,
+	nodeIDs *ipsec.NodeIDs,
 	nodeConfigNotifier *config.NodeConfigNotifier,
 	kprCfg kpr.KPRConfig,
 	ipsecAgent ipsecTypes.Agent,
@@ -144,7 +135,7 @@ func NewNodeHandler(
 	subnetTable statedb.RWTable[subnetmap.SubnetTableEntry],
 	pruneExclusions *routeReconciler.PruneExclusion,
 	routeManager *routeReconciler.DesiredRouteManager,
-) node.IDHandler {
+) {
 	routeInitializer := routeManager.RegisterInitializer("node-handler")
 
 	datapathConfig := DatapathConfiguration{
@@ -155,7 +146,7 @@ func NewNodeHandler(
 	handler := newNodeHandler(
 		log,
 		datapathConfig,
-		nodeMap,
+		nodeIDs,
 		kprCfg,
 		ipsecAgent,
 		ipsecCfg,
@@ -190,7 +181,8 @@ func NewNodeHandler(
 
 	lifecycle.Append(cell.Hook{
 		OnStart: func(_ cell.HookContext) error {
-			handler.RestoreNodeIDs()
+			// Node IDs were restored by the start hook of ipsec.NodeIDs, which
+			// runs before this one as this handler depends on it.
 			if err := checkpoint.start(); err != nil {
 				return fmt.Errorf("starting Linux node checkpoint: %w", err)
 			}
@@ -270,8 +262,6 @@ func NewNodeHandler(
 			return nil
 		},
 	))
-
-	return handler
 }
 
 // refreshLinuxNodes periodically refreshes reconciled nodes. This is done
@@ -380,7 +370,7 @@ func refreshLinuxNode(
 func newNodeHandler(
 	log *slog.Logger,
 	datapathConfig DatapathConfiguration,
-	nodeMap nodemap.MapV2,
+	nodeIDs *ipsec.NodeIDs,
 	kprCfg kpr.KPRConfig,
 	ipsecAgent ipsecTypes.Agent,
 	ipsecCfg ipsecTypes.Config,
@@ -397,10 +387,7 @@ func newNodeHandler(
 		nodes:                map[nodeTypes.Identity]*nodeTypes.Node{},
 		pendingNodes:         map[nodeTypes.Identity]*nodeTypes.Node{},
 		localNodeStore:       localNodeStore,
-		nodeMap:              nodeMap,
-		nodeIDs:              idpool.NewIDPool(minNodeID, maxNodeID),
-		nodeIDsByIPs:         map[string]uint16{},
-		nodeIPsByIDs:         map[uint16]sets.Set[string]{},
+		nodeIDs:              nodeIDs,
 		ipsecMetricCollector: ipsec.NewXFRMCollector(log),
 		ipsecUpdateNeeded:    map[nodeTypes.Identity]bool{},
 		kprCfg:               kprCfg,
@@ -739,7 +726,7 @@ func (n *linuxNodeHandler) nodeUpdate(oldNode, newNode *nodeTypes.Node, firstAdd
 		newAllIP6AllocCidrs                      = newNode.GetIPv6AllocCIDRs()
 		isLocalNode                              = false
 	)
-	nodeID, err := n.allocateIDForNode(oldNode, newNode)
+	nodeID, err := n.nodeIDs.AllocateForNode(oldNode, newNode)
 	if err != nil {
 		errs = errors.Join(errs, fmt.Errorf("failed to allocate ID for node %s: %w", newNode.Name, err))
 	}
@@ -748,7 +735,7 @@ func (n *linuxNodeHandler) nodeUpdate(oldNode, newNode *nodeTypes.Node, firstAdd
 		oldAllIP4AllocCidrs = oldNode.GetIPv4AllocCIDRs()
 		oldAllIP6AllocCidrs = oldNode.GetIPv6AllocCIDRs()
 
-		n.diffAndUnmapNodeIPs(oldNode.IPAddresses, newNode.IPAddresses)
+		n.nodeIDs.UnmapRemovedIPs(oldNode.IPAddresses, newNode.IPAddresses)
 	}
 
 	if n.nodeConfig.EnableIPSec {
@@ -845,7 +832,7 @@ func (n *linuxNodeHandler) nodeDelete(oldNode *nodeTypes.Node) error {
 		}
 	}
 
-	if err := n.deallocateIDForNode(oldNode); err != nil {
+	if err := n.nodeIDs.ReleaseForNode(oldNode); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("failed to deallocate old node ID: %w", err))
 	}
 

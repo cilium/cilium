@@ -23,7 +23,7 @@ var Cell = cell.Module(
 	"Handles initial key setup and knows the key size",
 
 	cell.Config(defaultUserConfig),
-	cell.Provide(newIPsecAgent, newIPsecConfig),
+	cell.Provide(newIPsecAgent, newIPsecConfig, newNodeIDsCell),
 	cell.ProvidePrivate(buildConfigFrom),
 )
 

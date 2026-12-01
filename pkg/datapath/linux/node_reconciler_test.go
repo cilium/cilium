@@ -13,8 +13,8 @@ import (
 	"github.com/cilium/statedb/reconciler"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cilium/cilium/pkg/datapath/linux/ipsec"
 	fakeipsec "github.com/cilium/cilium/pkg/datapath/linux/ipsec/fake"
-	"github.com/cilium/cilium/pkg/idpool"
 	iputil "github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/maps/nodemap"
@@ -51,12 +51,15 @@ func (m *failSecondNodeMap) Update(ip netip.Addr, nodeID uint16, spi uint8) erro
 	return m.MapV2.Update(ip, nodeID, spi)
 }
 
-func newTestLinuxNodeOps(t *testing.T) (*linuxNodeHandler, *linuxNodeOps) {
+func newTestLinuxNodeOps(t *testing.T, nodeIDs *ipsec.NodeIDs) (*linuxNodeHandler, *linuxNodeOps) {
 	t.Helper()
+	if nodeIDs == nil {
+		nodeIDs = ipsec.NewTestNodeIDs(t, nodemapfake.NewFakeNodeMapV2(), ^uint16(0))
+	}
 	handler := newNodeHandler(
 		hivetest.Logger(t),
 		DatapathConfiguration{},
-		nodemapfake.NewFakeNodeMapV2(),
+		nodeIDs,
 		kpr.KPRConfig{},
 		&fakeipsec.Agent{},
 		fakeipsec.Config{},
@@ -69,8 +72,14 @@ func newTestLinuxNodeOps(t *testing.T) (*linuxNodeHandler, *linuxNodeOps) {
 	return handler, &linuxNodeOps{handler: handler}
 }
 
+func requireNodeIDMapped(t *testing.T, handler *linuxNodeHandler, ip string, mapped bool) {
+	t.Helper()
+	_, found := handler.nodeIDs.GetNodeID(netip.MustParseAddr(ip))
+	require.Equal(t, mapped, found, "node ID mapping for %s", ip)
+}
+
 func TestLinuxNodeOpsUpdateAndDelete(t *testing.T) {
-	handler, ops := newTestLinuxNodeOps(t)
+	handler, ops := newTestLinuxNodeOps(t, nil)
 	handler.isInitialized = true
 	close(handler.configReady)
 
@@ -91,18 +100,16 @@ func TestLinuxNodeOpsUpdateAndDelete(t *testing.T) {
 	require.NoError(t, ops.Delete(t.Context(), nil, statedb.Revision(2), n))
 	_, found = handler.nodes[n.Identity()]
 	require.False(t, found)
-	require.Empty(t, handler.nodeIDsByIPs)
+	require.Empty(t, handler.nodeIDs.DumpNodeIDs())
 }
 
 func TestLinuxNodeOpsRetriesFailedUpdate(t *testing.T) {
-	handler, ops := newTestLinuxNodeOps(t)
-	handler.isInitialized = true
-	close(handler.configReady)
-	handler.nodeMap = &failOnceNodeMap{
+	handler, ops := newTestLinuxNodeOps(t, ipsec.NewTestNodeIDs(t, &failOnceNodeMap{
 		MapV2: nodemapfake.NewFakeNodeMapV2(),
 		fail:  true,
-	}
-	handler.nodeIDs = idpool.NewIDPool(1, 1)
+	}, 1))
+	handler.isInitialized = true
+	close(handler.configReady)
 
 	n := &node.Node{Node: nodeTypes.Node{
 		Name:    "node-1",
@@ -119,14 +126,16 @@ func TestLinuxNodeOpsRetriesFailedUpdate(t *testing.T) {
 
 	require.NoError(t, ops.Update(t.Context(), nil, statedb.Revision(2), n))
 	require.NotContains(t, handler.pendingNodes, n.Identity())
-	require.Equal(t, uint16(minNodeID), handler.nodeIDsByIPs["192.0.2.1"])
+	nodeID, found := handler.nodeIDs.GetNodeID(netip.MustParseAddr("192.0.2.1"))
+	require.True(t, found)
+	require.Equal(t, uint16(1), nodeID)
 }
 
 func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
-	handler, ops := newTestLinuxNodeOps(t)
+	handler, ops := newTestLinuxNodeOps(t, ipsec.NewTestNodeIDs(t,
+		&failSecondNodeMap{MapV2: nodemapfake.NewFakeNodeMapV2()}, ^uint16(0)))
 	handler.isInitialized = true
 	close(handler.configReady)
-	handler.nodeMap = &failSecondNodeMap{MapV2: nodemapfake.NewFakeNodeMapV2()}
 
 	n := &node.Node{Node: nodeTypes.Node{
 		Name:    "node-1",
@@ -137,7 +146,7 @@ func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
 		},
 	}}
 	require.Error(t, ops.Update(t.Context(), nil, statedb.Revision(1), n))
-	require.Contains(t, handler.nodeIDsByIPs, "192.0.2.1")
+	requireNodeIDMapped(t, handler, "192.0.2.1", true)
 	require.Contains(t, handler.pendingNodes, n.Identity())
 
 	n = &node.Node{Node: nodeTypes.Node{
@@ -149,8 +158,8 @@ func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
 		}},
 	}}
 	require.NoError(t, ops.Update(t.Context(), nil, statedb.Revision(2), n))
-	require.NotContains(t, handler.nodeIDsByIPs, "192.0.2.1")
-	require.Contains(t, handler.nodeIDsByIPs, "192.0.2.3")
+	requireNodeIDMapped(t, handler, "192.0.2.1", false)
+	requireNodeIDMapped(t, handler, "192.0.2.3", true)
 	require.NotContains(t, handler.pendingNodes, n.Identity())
 }
 

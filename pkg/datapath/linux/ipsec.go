@@ -899,7 +899,7 @@ func (n *linuxNodeHandler) deleteIPsec(oldNode *nodeTypes.Node) error {
 	scopedLog := n.log.With(logfields.NodeName, oldNode.Name)
 	scopedLog.Debug("Removing IPsec configuration for node")
 
-	nodeID := n.getNodeIDForNode(oldNode)
+	nodeID := n.nodeIDs.IDForNode(oldNode)
 	if nodeID == 0 {
 		scopedLog.Warn("No node ID found for node.")
 	} else {

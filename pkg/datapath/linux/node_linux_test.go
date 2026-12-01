@@ -31,6 +31,7 @@ import (
 	"github.com/cilium/cilium/pkg/ip"
 	iputil "github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/kpr"
+	"github.com/cilium/cilium/pkg/maps/nodemap"
 	nodemapfake "github.com/cilium/cilium/pkg/maps/nodemap/fake"
 	subnetmap "github.com/cilium/cilium/pkg/maps/subnet"
 	"github.com/cilium/cilium/pkg/mtu"
@@ -59,6 +60,11 @@ type nodeSuite struct {
 
 func newTestNodeHandler(t testing.TB) *linuxNodeHandler {
 	t.Helper()
+	return newTestNodeHandlerWithNodeMap(t, nodemapfake.NewFakeNodeMapV2())
+}
+
+func newTestNodeHandlerWithNodeMap(t testing.TB, nodeMap nodemap.MapV2) *linuxNodeHandler {
+	t.Helper()
 
 	ipsecAgent, err := ipsec.NewTestIPsecAgent(t, nil)
 	require.NoError(t, err)
@@ -66,7 +72,7 @@ func newTestNodeHandler(t testing.TB) *linuxNodeHandler {
 	nodeHandler := newNodeHandler(
 		hivetest.Logger(t),
 		DatapathConfiguration{HostDevice: hostDevice},
-		nodemapfake.NewFakeNodeMapV2(),
+		ipsec.NewTestNodeIDs(t, nodeMap, ^uint16(0)),
 		kpr.KPRConfig{},
 		ipsecAgent,
 		fakeipsec.Config{},
@@ -529,7 +535,8 @@ func commonNodeUpdateEncapsulation(t *testing.T, family string, encap bool, over
 func TestPrivilegedNodeUpdateRoutingMode(t *testing.T) {
 	testWithFamilies(t, func(t *testing.T, family string) {
 		s := setup(t, family)
-		lnh := newTestNodeHandler(t)
+		nodeMap := &failOnceNodeMap{MapV2: nodemapfake.NewFakeNodeMapV2()}
+		lnh := newTestNodeHandlerWithNodeMap(t, nodeMap)
 		lnh.nodePolicy.SetEnableEncapsulation(func(n *nodeTypes.Node) bool {
 			return n.Annotations["test-routing-mode"] == "tunnel"
 		})
@@ -547,13 +554,13 @@ func TestPrivilegedNodeUpdateRoutingMode(t *testing.T) {
 			n.IPv6AllocCIDR = nodeTypes.PrefixFrom(netip.MustParsePrefix("2001:aaaa::/96"))
 		}
 		mustAddNode(t, s.ns, lnh, n)
-		nodeID := lnh.getNodeIDForNode(&n)
+		nodeID := lnh.nodeIDs.IDForNode(&n)
 		require.NotZero(t, nodeID)
 		for _, mode := range []string{"tunnel", "tunnel", "native", "native", "tunnel", "native"} {
 			next := *n.DeepCopy()
 			next.Annotations = map[string]string{"test-routing-mode": mode}
 			mustUpdateNode(t, s.ns, lnh, n, next)
-			require.Equal(t, nodeID, lnh.getNodeIDForNode(&next))
+			require.Equal(t, nodeID, lnh.nodeIDs.IDForNode(&next))
 			for _, prefix := range append(next.GetIPv4AllocCIDRs(), next.GetIPv6AllocCIDRs()...) {
 				rt := mustGetNodeRoute(t, s.ns, lnh, prefix)
 				if mode == "tunnel" {
@@ -569,7 +576,7 @@ func TestPrivilegedNodeUpdateRoutingMode(t *testing.T) {
 		tunneled := *n.DeepCopy()
 		tunneled.Annotations = map[string]string{"test-routing-mode": "tunnel"}
 		mustUpdateNode(t, s.ns, lnh, n, tunneled)
-		lnh.nodeMap = &failOnceNodeMap{MapV2: lnh.nodeMap, fail: true}
+		nodeMap.fail = true
 		n.EncryptionKey++
 		require.Error(t, s.ns.Do(func() error {
 			return (&linuxNodeOps{handler: lnh}).Update(t.Context(), nil, 0, &node.Node{Node: n})
@@ -599,8 +606,7 @@ func testNodeUpdateIDs(t *testing.T, family string) {
 
 	nodeMap := nodemapfake.NewFakeNodeMapV2()
 
-	lnh := newTestNodeHandler(t)
-	lnh.nodeMap = nodeMap
+	lnh := newTestNodeHandlerWithNodeMap(t, nodeMap)
 
 	mustConfigureNode(t, s.ns, lnh, s.nodeConfigTemplate)
 
