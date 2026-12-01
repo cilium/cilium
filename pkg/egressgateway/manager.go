@@ -686,7 +686,9 @@ func (manager *Manager) updateEgressRules4() {
 	}
 
 	for _, policyConfig := range manager.policyConfigs {
-		policyConfig.forEachEndpointAndCIDR(addEgressRule)
+		if policyConfig.v4Needed {
+			policyConfig.forEachEndpointAndCIDR(addEgressRule)
+		}
 	}
 
 	// Remove all the entries marked as stale.
@@ -766,7 +768,9 @@ func (manager *Manager) updateEgressRules6() {
 	}
 
 	for _, policyConfig := range manager.policyConfigs {
-		policyConfig.forEachEndpointAndCIDR(addEgressRule)
+		if policyConfig.v6Needed {
+			policyConfig.forEachEndpointAndCIDR(addEgressRule)
+		}
 	}
 
 	for policyKey := range stale {
