@@ -130,18 +130,18 @@ func TestSerializeDevice(t *testing.T) {
 
 func TestAllocationInterfaceName(t *testing.T) {
 	tests := []struct {
-		name         string
-		kernelIfName string
-		podIfName    string
-		want         string
+		name      string
+		pfName    string
+		vfID      int
+		podIfName string
+		want      string
 	}{
-		{"kernel interface", "ens1f1v0", "", "ens1f1v0"},
-		{"explicit Pod interface", "ens1f1v0", "net1", "net1"},
-		{"unknown kernel interface", "", "", ""},
+		{"derived canonical interface", "ens1f1", 0, "", "ens1f1v0"},
+		{"explicit Pod interface", "ens1f1", 0, "net1", "net1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dev := &sriov.PciDevice{Addr: "0000:17:02.4", KernelIfaceName: tt.kernelIfName}
+			dev := &sriov.PciDevice{Addr: "0000:17:02.4", PFName: tt.pfName, VFID: tt.vfID}
 			a := allocation{
 				Device:  dev,
 				Manager: types.DeviceManagerTypeSRIOV,
