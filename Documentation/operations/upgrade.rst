@@ -330,6 +330,18 @@ Rollout Instructions
    This will make Cilium read and write identities only to CRDs.
 #. You can now decommission the KVStore.
 
+Disk-based network policy validation
+------------------------------------
+
+:ref:`Disk-based network policies <disk_policies>` are now validated against the
+embedded CiliumNetworkPolicy or CiliumClusterwideNetworkPolicy CRD schema before
+being imported. Policies must specify ``apiVersion: cilium.io/v2`` and the
+corresponding ``kind``. Files under ``static-cnp-path`` that loaded with
+previous versions may be rejected if they do not adhere to the schema. An
+invalid file prevents the agent from starting, and
+creating or modifying an invalid file at runtime causes the agent to exit.
+Correct schema violations and unknown fields in these files before upgrading.
+
 .. _change_policy_default_local_cluster:
 
 Preparing for a ``policy-default-local-cluster`` change
