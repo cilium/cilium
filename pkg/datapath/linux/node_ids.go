@@ -19,7 +19,6 @@ import (
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/nodemap"
 	"github.com/cilium/cilium/pkg/node"
-	"github.com/cilium/cilium/pkg/node/addressing"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
 )
 
@@ -152,8 +151,7 @@ func (n *linuxNodeHandler) allocateIDForNode(oldNode *nodeTypes.Node, node *node
 
 			return n.allocateIDForNode(oldNode, node)
 		}
-		isInternalIP := addr.AddrType() == addressing.NodeInternalIP
-		if err := n.mapNodeID(ip, nodeID, node.EncryptionKey, isInternalIP); err != nil {
+		if err := n.mapNodeID(ip, nodeID, node.EncryptionKey); err != nil {
 			n.log.Error("Failed to map node IP address to allocated ID",
 				logfields.Error, err,
 				logfields.NodeID, nodeID,
@@ -232,13 +230,13 @@ func (n *linuxNodeHandler) deallocateNodeIDLocked(nodeID uint16, nodeIPs map[str
 
 // mapNodeID adds a node ID <> IP mapping to the local in-memory indexes and the
 // corresponding BPF map. If the BPF update fails, the indexes remain unchanged.
-func (n *linuxNodeHandler) mapNodeID(ip string, id uint16, SPI uint8, internalIP bool) error {
+func (n *linuxNodeHandler) mapNodeID(ip string, id uint16, SPI uint8) error {
 	nodeIP, err := netip.ParseAddr(ip)
 	if err != nil {
 		return fmt.Errorf("invalid node IP %s: %w", ip, err)
 	}
 
-	if err := n.nodeMap.Update(nodeIP, id, SPI, internalIP); err != nil {
+	if err := n.nodeMap.Update(nodeIP, id, SPI); err != nil {
 		return err
 	}
 

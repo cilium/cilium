@@ -809,7 +809,7 @@ type NodeValue struct {
 	_   structs.HostLayout
 	ID  uint16
 	SPI uint8
-	_   [1]byte
+	Pad uint8
 }
 
 // PolicyEntry is generated from the BPF C type policy_entry.

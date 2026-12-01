@@ -46,9 +46,9 @@ func TestPrivilegedNodeMapV2(t *testing.T) {
 	require.Empty(t, bpfNodeIDMap)
 	require.Empty(t, bpfNodeSPI)
 
-	err = nodeMap.Update(netip.MustParseAddr("10.1.0.0"), 10, 3, true)
+	err = nodeMap.Update(netip.MustParseAddr("10.1.0.0"), 10, 3)
 	require.NoError(t, err)
-	err = nodeMap.Update(netip.MustParseAddr("10.1.0.1"), 20, 3, false)
+	err = nodeMap.Update(netip.MustParseAddr("10.1.0.1"), 20, 3)
 	require.NoError(t, err)
 
 	bpfNodeIDMap = map[uint16]string{}

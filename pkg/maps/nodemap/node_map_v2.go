@@ -28,7 +28,7 @@ const (
 type MapV2 interface {
 	// Update inserts or updates the node map object associated with the provided
 	// IP, node id, and SPI.
-	Update(ip netip.Addr, nodeID uint16, SPI uint8, internalIP bool) error
+	Update(ip netip.Addr, nodeID uint16, SPI uint8) error
 
 	// Delete deletes the node map object associated with the provided
 	// IP.
@@ -89,23 +89,20 @@ func newNodeKey(ip netip.Addr) NodeKey {
 }
 
 type NodeValueV2 struct {
-	NodeID     uint16
-	SPI        uint8
-	InternalIP uint8
+	NodeID uint16
+	SPI    uint8
+	Pad    uint8
 }
 
 func (n *NodeValueV2) New() bpf.MapValue { return &NodeValueV2{} }
 
 func (n *NodeValueV2) String() string {
-	return fmt.Sprintf("id=%d spi=%d internalip=%d", n.NodeID, n.SPI, n.InternalIP)
+	return fmt.Sprintf("id=%d spi=%d", n.NodeID, n.SPI)
 }
 
-func (m *nodeMapV2) Update(ip netip.Addr, nodeID uint16, SPI uint8, internalIP bool) error {
+func (m *nodeMapV2) Update(ip netip.Addr, nodeID uint16, SPI uint8) error {
 	key := newNodeKey(ip)
 	val := NodeValueV2{NodeID: nodeID, SPI: SPI}
-	if internalIP {
-		val.InternalIP = 1
-	}
 	if err := m.bpfMap.Update(&key, &val); err != nil {
 		return fmt.Errorf("failed to update node map: %w", err)
 	}
