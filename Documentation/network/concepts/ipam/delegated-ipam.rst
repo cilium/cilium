@@ -56,6 +56,36 @@ The Cilium agent reads this file to learn the delegated IPAM configuration.
 Configure Cilium to use it with ``cni.customConf=true`` and
 ``cni.readCniConf=/host/etc/cni/net.d/05-cilium.conflist``.
 
+.. _delegated_ipam_infra_ips:
+
+***************************
+Infrastructure IP Addresses
+***************************
+
+Besides pod IPs, the Cilium agent needs some addresses for itself, such as the
+ingress IP used as the source of Envoy's upstream connections for Ingress and
+Gateway API. With delegated IPAM, the agent obtains these addresses from the
+same IPAM plugin, running it from the host CNI bin directory, mounted in the
+agent at ``/host/opt/cni/bin``. Each lease appears in the plugin's state under
+the container ID ``cilium-<name>-<node name>``, for example
+``cilium-ingress-node1``. The agent caches the leased addresses and reuses them
+across restarts, and releases them once they're no longer needed.
+
+Plugin Requirements
+===================
+
+To allocate infrastructure IP addresses, the IPAM plugin must:
+
+- Be able to run from the Cilium agent container. CNI plugins usually assume
+  they run in the host mount namespace, so any files, sockets or state
+  directories the plugin uses must be mounted in the agent.
+- Not depend on the container's network interface or network namespace. For
+  example, the ``dhcp`` plugin, which sends DHCP requests from the container's
+  interface, isn't supported.
+- Not require a Kubernetes Pod object, for example to look up the pod name or
+  its annotations.
+- Keep each allocation until it's released with ``DEL``.
+
 ************
 IPAM Plugins
 ************
