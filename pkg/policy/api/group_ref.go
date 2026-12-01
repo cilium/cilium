@@ -53,6 +53,11 @@ func (r GroupRef) Validate() error {
 	if err := r.crdValidation(); err != nil {
 		return err
 	}
+	// Runtime-specific validation: Check if the groupRef can be resolved to
+	// a valid EndpointSelector by calling the conversion function.
+	if _, err := r.getAsEndpointSelector(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -91,4 +96,66 @@ func validateGroupKind(gk schema.GroupKind) error {
 		return fmt.Errorf("resource kind must contain between 1 and 63 characters")
 	}
 	return nil
+}
+
+func (r GroupRef) getAsEndpointSelector() (EndpointSelector, error) {
+	gk := r.GroupKind()
+	provider, ok := groupRefProviders[gk]
+	if !ok {
+		return EndpointSelectorNone, fmt.Errorf("unsupported group %q, kind %q", gk.Group, gk.Kind)
+	}
+	result := provider(r)
+	if err := validateGroupRefSelector(result); err != nil {
+		return EndpointSelectorNone, fmt.Errorf("invalid group reference: %w", err)
+	}
+	return result, nil
+}
+
+// validateGroupRefSelector validates an endpoint selector returned from the
+// provider. It rejects both wildcard and invalid selector.
+func validateGroupRefSelector(selector EndpointSelector) error {
+	if selector.LabelSelector == nil {
+		return fmt.Errorf("resolved to an empty selector")
+	}
+	if selector.IsWildcard() {
+		return fmt.Errorf("resolved to a wildcard selector")
+	}
+	if err := selector.Validate(); err != nil {
+		return fmt.Errorf("resolved to an invalid selector: %w", err)
+	}
+	return nil
+}
+
+var groupRefProviders = map[schema.GroupKind]func(GroupRef) EndpointSelector{}
+
+// RegisterGroupRefProvider installs a selector provider for the given group and
+// kind. It must be called during initialization, before policy validation or
+// conversion starts. For the same reference, fn must return the same selector
+// on every call, without performing I/O.
+//
+// The provider should register itself to both agent and operator. Agent uses
+// the provider to convert a GroupRef to an EndpointSelector when parsing policy
+// and the operator uses the existence of the provider to validate the GroupRef
+// can be handled by the agent.
+//
+// This function is not concurrency-safe and should be called at the
+// initialization time only. Either via init() or Hive hooks such as Invoke().
+func RegisterGroupRefProvider(gk schema.GroupKind, fn func(GroupRef) EndpointSelector) error {
+	if err := validateGroupKind(gk); err != nil {
+		return err
+	}
+	if fn == nil {
+		return fmt.Errorf("nil groupRef provider for %s", gk)
+	}
+	if HasGroupRefProvider(gk) {
+		return fmt.Errorf("duplicate groupRef provider for %s", gk)
+	}
+	groupRefProviders[gk] = fn
+	return nil
+}
+
+// HasGroupRefProvider reports whether the given resource kind is supported.
+func HasGroupRefProvider(gk schema.GroupKind) bool {
+	_, found := groupRefProviders[gk]
+	return found
 }

@@ -9,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/utils/ptr"
+
+	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+	"github.com/cilium/cilium/pkg/labels"
 )
 
 func TestGroupRefCRDValidation(t *testing.T) {
@@ -129,6 +132,55 @@ func TestGroupRefCRDValidation(t *testing.T) {
 				require.NoError(t, err)
 			} else {
 				require.EqualError(t, err, tt.errStr)
+			}
+		})
+	}
+}
+
+func TestValidateGroupRefSelector(t *testing.T) {
+	validES := NewESFromLabels(
+		labels.NewLabel("foo.example.com/group-name", "foo", "test"),
+	)
+
+	invalidExpr := slim_metav1.LabelSelectorRequirement{
+		Key:      "foo.example.com/group-name",
+		Operator: "Equals", // Invalid operator
+		Values:   []string{"foo"},
+	}
+
+	tests := []struct {
+		name     string
+		selector EndpointSelector
+		errStr   string
+	}{
+		{
+			name:     "valid",
+			selector: validES,
+			errStr:   "",
+		},
+		{
+			name:     "empty",
+			selector: EndpointSelector{},
+			errStr:   "resolved to an empty selector",
+		},
+		{
+			name:     "wildcard",
+			selector: WildcardEndpointSelector,
+			errStr:   "resolved to a wildcard selector",
+		},
+		{
+			name:     "invalid expression",
+			selector: NewESFromMatchRequirements(nil, []slim_metav1.LabelSelectorRequirement{invalidExpr}),
+			errStr:   `resolved to an invalid selector: invalid label selector: matchExpressions[0].operator: Invalid value: "Equals": not a valid selector operator`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateGroupRefSelector(tt.selector)
+			if tt.errStr == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, validateGroupRefSelector(tt.selector), tt.errStr)
 			}
 		})
 	}
