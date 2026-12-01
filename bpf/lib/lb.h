@@ -1411,7 +1411,8 @@ lb6_to_lb4(struct __ctx_buff *ctx, const struct ipv6hdr *ip6)
 	return ipv6_to_ipv4(ctx, src4, dst4);
 }
 
-static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
+static __always_inline int lb6_local(const void *map, __u32 stats_id,
+				     struct __ctx_buff *ctx,
 				     fraginfo_t fraginfo, int l4_off,
 				     struct lb6_key *key,
 				     struct ipv6_ct_tuple *tuple,
@@ -1437,13 +1438,14 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 	/* See lb4_local() for the rationale of the forced-backend path. */
 	if (forced_backend) {
 		if (!lb6_svc_is_l7_punt_proxy(svc)) {
-			ret = ct_lazy_lookup6(map, tuple, ctx, fraginfo, l4_off,
+			ret = ct_lazy_lookup6(map, stats_id, tuple, ctx,
+					      fraginfo, l4_off,
 					      CT_SERVICE, SCOPE_REVERSE,
 					      CT_ENTRY_SVC, state, &monitor);
 			if (ret < 0)
 				goto drop_err;
 			if (ret == CT_NEW) {
-				ret = ct_create6(map, NULL, tuple, ctx,
+				ret = ct_create6(map, stats_id, NULL, tuple, ctx,
 						 CT_SERVICE, state, ext_err);
 				if (IS_ERR(ret))
 					goto drop_err;
@@ -1456,7 +1458,7 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 	}
 
 	/* See lb4_local comments re svc endpoint lookup process */
-	ret = ct_lazy_lookup6(map, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
+	ret = ct_lazy_lookup6(map, stats_id, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
 			      SCOPE_REVERSE, CT_ENTRY_SVC, state, &monitor);
 	if (ret < 0)
 		goto drop_err;
@@ -1486,7 +1488,8 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 
 		state->backend_id = backend_id;
 
-		ret = ct_create6(map, NULL, tuple, ctx, CT_SERVICE, state, ext_err);
+		ret = ct_create6(map, stats_id, NULL, tuple, ctx,
+				 CT_SERVICE, state, ext_err);
 		/* Fail closed, if the conntrack entry create fails drop
 		 * service lookup.
 		 */
@@ -2223,7 +2226,8 @@ lb4_to_lb6(struct __ctx_buff *ctx, const struct iphdr *ip4, int l3_off)
 	return ipv4_to_ipv6(ctx, l3_off, &src6, &dst6);
 }
 
-static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
+static __always_inline int lb4_local(const void *map, __u32 stats_id,
+				     struct __ctx_buff *ctx,
 				     fraginfo_t fraginfo, int l4_off,
 				     struct lb4_key *key,
 				     struct ipv4_ct_tuple *tuple,
@@ -2254,13 +2258,14 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 		 * that just ages out unused.
 		 */
 		if (!lb4_svc_is_l7_punt_proxy(svc)) {
-			ret = ct_lazy_lookup4(map, tuple, ctx, fraginfo, l4_off,
+			ret = ct_lazy_lookup4(map, stats_id, tuple, ctx,
+					      fraginfo, l4_off,
 					      CT_SERVICE, SCOPE_REVERSE,
 					      CT_ENTRY_SVC, state, &monitor);
 			if (ret < 0)
 				goto drop_err;
 			if (ret == CT_NEW) {
-				ret = ct_create4(map, NULL, tuple, ctx,
+				ret = ct_create4(map, stats_id, NULL, tuple, ctx,
 						 CT_SERVICE, state, ext_err);
 				if (IS_ERR(ret))
 					goto drop_err;
@@ -2272,7 +2277,7 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 		return CTX_ACT_OK;
 	}
 
-	ret = ct_lazy_lookup4(map, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
+	ret = ct_lazy_lookup4(map, stats_id, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
 			      SCOPE_REVERSE, CT_ENTRY_SVC, state, &monitor);
 	if (ret < 0)
 		goto drop_err;
@@ -2302,7 +2307,7 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 
 		state->backend_id = backend_id;
 
-		ret = ct_create4(map, NULL, tuple, ctx, CT_SERVICE, state, ext_err);
+		ret = ct_create4(map, stats_id, NULL, tuple, ctx, CT_SERVICE, state, ext_err);
 		/* Fail closed, if the conntrack entry create fails drop
 		 * service lookup.
 		 */

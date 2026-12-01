@@ -54,6 +54,10 @@ const (
 	CiliumEgresscallPolicy              = "cilium_egresscall_policy"
 	CiliumEncryptState                  = "cilium_encrypt_state"
 	CiliumEvents                        = "cilium_events"
+	CiliumGlobalCTStatsAny4             = "cilium_global_ct_stats_any4"
+	CiliumGlobalCTStatsAny6             = "cilium_global_ct_stats_any6"
+	CiliumGlobalCTStatsTCP4             = "cilium_global_ct_stats_tcp4"
+	CiliumGlobalCTStatsTCP6             = "cilium_global_ct_stats_tcp6"
 	CiliumIPCacheV2                     = "cilium_ipcache_v2"
 	CiliumIPMasqV4                      = "cilium_ipmasq_v4"
 	CiliumIPMasqV6                      = "cilium_ipmasq_v6"
@@ -337,6 +341,62 @@ func newCiliumEventsSpec(btf *btf.Spec) *ebpf.MapSpec {
 		KeySize:    4,
 		ValueSize:  4,
 		MaxEntries: 0,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumGlobalCTStatsAny4Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumGlobalCTStatsAny4,
+		Type:       ebpf.LRUHash,
+		KeySize:    14,
+		Key:        anyTypeByName(btf, "ipv4_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumGlobalCTStatsAny6Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumGlobalCTStatsAny6,
+		Type:       ebpf.LRUHash,
+		KeySize:    38,
+		Key:        anyTypeByName(btf, "ipv6_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumGlobalCTStatsTCP4Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumGlobalCTStatsTCP4,
+		Type:       ebpf.LRUHash,
+		KeySize:    14,
+		Key:        anyTypeByName(btf, "ipv4_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumGlobalCTStatsTCP6Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumGlobalCTStatsTCP6,
+		Type:       ebpf.LRUHash,
+		KeySize:    38,
+		Key:        anyTypeByName(btf, "ipv6_ct_tuple"),
+		ValueSize:  32,
+		Value:      anyTypeByName(btf, "ct_stats"),
+		MaxEntries: 4096,
 		Flags:      0,
 		Pinning:    ebpf.PinByName,
 	}
@@ -1284,6 +1344,10 @@ var _outer []newMapFn = []newMapFn{
 	newCiliumEgresscallPolicySpec,
 	newCiliumEncryptStateSpec,
 	newCiliumEventsSpec,
+	newCiliumGlobalCTStatsAny4Spec,
+	newCiliumGlobalCTStatsAny6Spec,
+	newCiliumGlobalCTStatsTCP4Spec,
+	newCiliumGlobalCTStatsTCP6Spec,
 	newCiliumIPCacheV2Spec,
 	newCiliumIPMasqV4Spec,
 	newCiliumIPMasqV6Spec,

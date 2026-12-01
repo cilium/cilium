@@ -305,6 +305,12 @@ enum {
 #define TUPLE_F_RELATED		2	/* Flow represents related packets */
 #define TUPLE_F_SERVICE		4	/* Flow represents packets to service */
 
+/*
+ * This value is mainly used for BPF tests.
+ * The userspace will override this default value at load time.
+ */
+#define CT_DEFAULT_MAX_ENTRIES 4096
+
 enum ct_dir {
 	CT_EGRESS,
 	CT_INGRESS,

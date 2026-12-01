@@ -273,7 +273,8 @@ static __always_inline int create_ct_entry(struct __ctx_buff *ctx, __be16 client
 	tuple.dport = client_port;
 	__ipv4_ct_tuple_reverse(&tuple);
 
-	return ct_create4(get_ct_map4(&tuple), &cilium_ct_any4_global, &tuple, ctx,
+	return ct_create4(get_ct_map4(&tuple), CT_STATS_LOCAL,
+			 &cilium_ct_any4_global, &tuple, ctx,
 			 CT_EGRESS, &ct_state, NULL);
 }
 
@@ -485,6 +486,7 @@ static __always_inline int create_ct_entry_v6(struct __ctx_buff *ctx, __be16 cli
 	tuple.dport = client_port;
 	__ipv6_ct_tuple_reverse(&tuple);
 
-	return ct_create6(get_ct_map6(&tuple), &cilium_ct_any6_global, &tuple, ctx,
+	return ct_create6(get_ct_map6(&tuple), CT_STATS_LOCAL,
+			  &cilium_ct_any6_global, &tuple, ctx,
 			  CT_EGRESS, &ct_state, NULL);
 }

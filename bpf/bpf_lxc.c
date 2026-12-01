@@ -215,9 +215,9 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 		    unlikely(lb4_svc_is_localredirect(svc)))
 			goto skip_service_lookup;
 
-		ret = lb4_local(get_ct_map4(&tuple), ctx, fraginfo,
-				l4_off, &key, &tuple, svc, &ct_state_new,
-				&backend, NULL, ext_err, NULL);
+		ret = lb4_local(get_ct_map4(&tuple), CT_STATS_LOCAL,
+				ctx, fraginfo, l4_off, &key, &tuple, svc,
+				&ct_state_new, &backend, NULL, ext_err, NULL);
 
 		if (IS_ERR(ret)) {
 			if (ret == DROP_NO_SERVICE) {
@@ -379,9 +379,9 @@ static __always_inline int __per_packet_lb_svc_xlate_6(void *ctx, struct ipv6hdr
 		    unlikely(lb6_svc_is_localredirect(svc)))
 			goto skip_service_lookup;
 
-		ret = lb6_local(get_ct_map6(&tuple), ctx, fraginfo,
-				l4_off, &key, &tuple, svc, &ct_state_new,
-				&backend, NULL, ext_err, NULL);
+		ret = lb6_local(get_ct_map6(&tuple), CT_STATS_LOCAL,
+				ctx, fraginfo, l4_off, &key, &tuple, svc,
+				&ct_state_new, &backend, NULL, ext_err, NULL);
 
 		if (IS_ERR(ret)) {
 			if (ret == DROP_NO_SERVICE) {
@@ -528,7 +528,8 @@ int NAME(struct __ctx_buff *ctx)						\
 			scope = SCOPE_FORWARD;					\
 	}									\
 										\
-	ct_buffer->ret = ct_lookup4(map, tuple, ctx, ip4, ct_buffer->l4_off,	\
+	ct_buffer->ret = ct_lookup4(map, CT_STATS_LOCAL,			\
+				    tuple, ctx, ip4, ct_buffer->l4_off,		\
 				    DIR, scope, ct_state,			\
 				    &ct_buffer->monitor);			\
 	if (ct_buffer->ret < 0)							\
@@ -591,9 +592,11 @@ int NAME(struct __ctx_buff *ctx)						\
 			scope = SCOPE_FORWARD;					\
 	}									\
 										\
-	ct_buffer->ret = ct_lookup6(get_ct_map6(tuple), tuple, ctx, ip6,	\
-				    ct_buffer->fraginfo, ct_buffer->l4_off, DIR,\
-				    scope, ct_state, &ct_buffer->monitor);	\
+	ct_buffer->ret = ct_lookup6(get_ct_map6(tuple),			\
+				    CT_STATS_LOCAL, tuple, ctx,			\
+				    ip6, ct_buffer->fraginfo,			\
+				    ct_buffer->l4_off, DIR, scope, ct_state,	\
+				    &ct_buffer->monitor);			\
 	if (ct_buffer->ret < 0)							\
 		return drop_for_direction(ctx, DIR, ct_buffer->ret, ext_err);	\
 										\
@@ -966,8 +969,9 @@ ct_recreate6:
 		ct_state_new.proxy_redirect = proxy_port > 0;
 		ct_state_new.from_l7lb = from_l7lb;
 
-		ret = ct_create6(get_ct_map6(tuple), &cilium_ct_any6_global, tuple, ctx,
-				 CT_EGRESS, &ct_state_new, ext_err);
+		ret = ct_create6(get_ct_map6(tuple), CT_STATS_LOCAL,
+				 &cilium_ct_any6_global, tuple, ctx, CT_EGRESS,
+				 &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
 		trace.monitor = TRACE_PAYLOAD_LEN;
@@ -1529,8 +1533,8 @@ ct_recreate4:
 		ct_state_new.proxy_redirect = proxy_port > 0;
 		ct_state_new.from_l7lb = from_l7lb;
 
-		ret = ct_create4(ct_map, ct_related_map, tuple, ctx,
-				 CT_EGRESS, &ct_state_new, ext_err);
+		ret = ct_create4(ct_map, CT_STATS_LOCAL, ct_related_map,
+				 tuple, ctx, CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
 		break;
@@ -1910,7 +1914,8 @@ ipv6_policy(struct __ctx_buff *ctx, struct ipv6hdr *ip6, __u32 src_label,
 		ct_state_new.from_tunnel = from_tunnel;
 		ct_state_new.proxy_redirect = *proxy_port > 0;
 
-		ret = ct_create6(get_ct_map6(tuple), &cilium_ct_any6_global, tuple, ctx, CT_INGRESS,
+		ret = ct_create6(get_ct_map6(tuple), CT_STATS_LOCAL,
+				 &cilium_ct_any6_global, tuple, ctx, CT_INGRESS,
 				 &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -2212,7 +2217,8 @@ ipv4_policy(struct __ctx_buff *ctx, struct iphdr *ip4, __u32 src_label,
 		ct_state_new.from_tunnel = from_tunnel;
 		ct_state_new.proxy_redirect = *proxy_port > 0;
 
-		ret = ct_create4(get_ct_map4(tuple), &cilium_ct_any4_global, tuple, ctx, CT_INGRESS,
+		ret = ct_create4(get_ct_map4(tuple), CT_STATS_LOCAL,
+				 &cilium_ct_any4_global, tuple, ctx, CT_INGRESS,
 				 &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
