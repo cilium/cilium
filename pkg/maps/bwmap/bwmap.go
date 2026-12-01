@@ -6,11 +6,9 @@ package bwmap
 import (
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/maps/lxcmap"
-	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/time"
 )
 
@@ -62,7 +60,7 @@ func (tm *throttleMap) IsOpen() bool {
 }
 
 func (tm *throttleMap) NonPrefixedName() string {
-	return strings.TrimPrefix(MapName, metrics.Namespace+"_")
+	return bpf.NonPrefixedMapName(MapName)
 }
 
 func (tm *throttleMap) MaxEntries() uint32 {
