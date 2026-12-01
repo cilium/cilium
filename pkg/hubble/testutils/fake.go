@@ -19,6 +19,7 @@ import (
 	observerpb "github.com/cilium/cilium/api/v1/observer"
 	peerpb "github.com/cilium/cilium/api/v1/peer"
 	cgroupManager "github.com/cilium/cilium/pkg/cgroups/manager"
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/endpointmanager"
 	peerTypes "github.com/cilium/cilium/pkg/hubble/peer/types"
@@ -371,6 +372,7 @@ var NoopLinkGetter = FakeLinkGetter{}
 type FakeIPGetter struct {
 	OnGetK8sMetadata  func(ip netip.Addr) *ipcache.K8sMetadata
 	OnLookupSecIDByIP func(ip netip.Addr) (ipcache.Identity, bool)
+	OnLookupHostIP    func(addr cmtypes.AddrCluster) (netip.Addr, bool)
 }
 
 // GetK8sMetadata implements FakeIPGetter.GetK8sMetadata.
@@ -389,6 +391,14 @@ func (f *FakeIPGetter) LookupSecIDByIP(ip netip.Addr) (ipcache.Identity, bool) {
 	panic("OnLookupByIP not set")
 }
 
+// LookupHostIP implements FakeIPGetter.LookupHostIP.
+func (f *FakeIPGetter) LookupHostIP(addr cmtypes.AddrCluster) (netip.Addr, bool) {
+	if f.OnLookupHostIP != nil {
+		return f.OnLookupHostIP(addr)
+	}
+	return netip.Addr{}, false
+}
+
 // NoopIPGetter always returns an empty response.
 var NoopIPGetter = FakeIPGetter{
 	OnGetK8sMetadata: func(ip netip.Addr) *ipcache.K8sMetadata {
@@ -397,7 +407,26 @@ var NoopIPGetter = FakeIPGetter{
 	OnLookupSecIDByIP: func(ip netip.Addr) (ipcache.Identity, bool) {
 		return ipcache.Identity{}, false
 	},
+	OnLookupHostIP: func(addr cmtypes.AddrCluster) (netip.Addr, bool) {
+		return netip.Addr{}, false
+	},
 }
+
+// FakeNodeLabelsGetter is used for unit tests that need NodeLabelsGetter.
+type FakeNodeLabelsGetter struct {
+	OnGetNodeLabels func(ip netip.Addr, clusterName string) []string
+}
+
+// GetNodeLabels implements resolverTypes.NodeLabelsGetter.
+func (f *FakeNodeLabelsGetter) GetNodeLabels(ip netip.Addr, clusterName string) []string {
+	if f.OnGetNodeLabels != nil {
+		return f.OnGetNodeLabels(ip, clusterName)
+	}
+	return nil
+}
+
+// NoopNodeLabelsGetter always returns nil.
+var NoopNodeLabelsGetter = FakeNodeLabelsGetter{}
 
 // FakeServiceGetter is used for unit tests that need ServiceGetter.
 type FakeServiceGetter struct {
