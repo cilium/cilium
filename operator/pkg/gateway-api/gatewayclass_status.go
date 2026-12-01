@@ -33,6 +33,10 @@ var exemptFeatures = []features.Feature{
 	features.TLSRouteModeTerminateFeature,
 	features.GatewayBackendClientCertificateFeature,
 	features.GatewayHTTPSListenerDetectMisdirectedRequestsFeature,
+	features.GatewayAddressRoutabilityFeature,
+	features.GatewayAddressRoutabilityClusterFeature,
+	features.GatewayListenerFiltersFeature,
+	features.ClusterTrustBundleFeature,
 }
 
 // List of Gateway API features supported by Cilium.

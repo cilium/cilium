@@ -2282,7 +2282,9 @@ func TestToHTTPSessionPersistence(t *testing.T) {
 		{
 			name: "explicit name and exact path",
 			input: &gatewayv1.SessionPersistence{
-				SessionName: ptr.To("custom-session"),
+				Cookie: &gatewayv1.CookieConfig{
+					Name: ptr.To(gatewayv1.CookieName("custom-session")),
+				},
 			},
 			path: model.StringMatch{Exact: "/exact"},
 			want: wantPersistence("custom-session", "/exact"),

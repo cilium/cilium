@@ -1462,12 +1462,14 @@ func toHTTPSessionPersistence(sp *gatewayv1.SessionPersistence, kind, namespace,
 	}
 
 	sessionName := defaultSessionName(kind, namespace, routeName, ruleIndex)
-	if sp.SessionName != nil {
-		sessionName = *sp.SessionName
+	if sp.Cookie != nil && sp.Cookie.Name != nil {
+		sessionName = string(*sp.Cookie.Name)
 	}
 
 	cookiePath := ""
 	switch {
+	case sp.Cookie != nil && sp.Cookie.Path != nil && *sp.Cookie.Path != "":
+		cookiePath = *sp.Cookie.Path
 	case pathMatch.Exact != "":
 		cookiePath = pathMatch.Exact
 	case pathMatch.Prefix != "":
