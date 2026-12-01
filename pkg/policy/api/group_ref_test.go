@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/utils/ptr"
+
+	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 )
 
 func TestGroupRefValidate(t *testing.T) {
@@ -129,6 +131,36 @@ func TestGroupRefValidate(t *testing.T) {
 			} else {
 				require.EqualError(t, err, tt.errStr)
 			}
+		})
+	}
+}
+
+func TestGroupRefSelectorValidation(t *testing.T) {
+	valid := TestGroupRefSelector(GroupRef{
+		Group: ptr.To(TestGroupRefGroup),
+		Kind:  TestGroupRefKind,
+		Name:  "foo",
+	})
+
+	invalidExpr := slim_metav1.LabelSelectorRequirement{
+		Key:      TestGroupRefSource,
+		Operator: "Equals", // Invalid operator
+		Values:   []string{"foo"},
+	}
+
+	tests := []struct {
+		name     string
+		selector EndpointSelector
+		isValid  bool
+	}{
+		{name: "valid", selector: valid, isValid: true},
+		{name: "empty", selector: EndpointSelector{}, isValid: false},
+		{name: "wildcard", selector: WildcardEndpointSelector, isValid: false},
+		{name: "invalid expression", selector: NewESFromMatchRequirements(nil, []slim_metav1.LabelSelectorRequirement{invalidExpr}), isValid: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.isValid, validGroupRefSelector(tt.selector))
 		})
 	}
 }
