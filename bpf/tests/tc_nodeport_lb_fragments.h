@@ -29,6 +29,7 @@ ASSIGN_CONFIG(struct socket_lb_config, socket_lb, { .hostns_only = true })
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_ipv6, true)
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 ASSIGN_CONFIG(bool, enable_ipv4_fragments, true)
 ASSIGN_CONFIG(bool, enable_ipv6_fragments, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
@@ -260,6 +261,14 @@ int nodeport_lb4_fragments_1_check(struct __ctx_buff *ctx)
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
 
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &expected_ct_tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == count);
+	assert(stats4->tx_bytes == bytes);
+
 	test_finish();
 }
 
@@ -338,6 +347,14 @@ int nodeport_lb4_fragments_2_check(struct __ctx_buff *ctx)
 	assert(ct_entry);
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
+
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &expected_ct_tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == count);
+	assert(stats4->tx_bytes == bytes);
 
 	test_finish();
 }
@@ -430,6 +447,14 @@ int nodeport_lb6_fragment1_check(struct __ctx_buff *ctx)
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
 
+	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &expected_ct_tuple);
+
+	if (!stats6)
+		test_fatal("no CT stats entry found");
+
+	assert(stats6->tx_packets == count);
+	assert(stats6->tx_bytes == bytes);
+
 	test_finish();
 }
 
@@ -504,6 +529,14 @@ int nodeport_lb6_fragment2_check(struct __ctx_buff *ctx)
 	assert(ct_entry);
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
+
+	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &expected_ct_tuple);
+
+	if (!stats6)
+		test_fatal("no CT stats entry found");
+
+	assert(stats6->tx_packets == count);
+	assert(stats6->tx_bytes == bytes);
 
 	test_finish();
 }
