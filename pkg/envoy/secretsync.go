@@ -11,7 +11,10 @@ import (
 
 	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_extensions_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 
 	"github.com/cilium/cilium/pkg/crypto/tlsvalidate"
 	"github.com/cilium/cilium/pkg/envoy/xds"
@@ -50,12 +53,14 @@ const (
 type secretSyncer struct {
 	logger         *slog.Logger
 	envoyXdsServer XDSServer
+	recorder       record.EventRecorder
 }
 
-func newSecretSyncer(logger *slog.Logger, envoyXdsServer XDSServer) *secretSyncer {
+func newSecretSyncer(logger *slog.Logger, envoyXdsServer XDSServer, recorder record.EventRecorder) *secretSyncer {
 	return &secretSyncer{
 		logger:         logger,
 		envoyXdsServer: envoyXdsServer,
+		recorder:       recorder,
 	}
 }
 
@@ -101,6 +106,9 @@ func (r *secretSyncer) upsertK8sSecretV1(ctx context.Context, secret *slim_corev
 			logfields.ResourceName, secret.Name,
 			logfields.Error, err,
 		)
+		r.recorder.Eventf(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+			Namespace: secret.Namespace, Name: secret.Name, UID: secret.UID,
+		}}, corev1.EventTypeWarning, "InvalidTLSMaterial", "SDS Secret validation failed: %v", err)
 		// A change to the Secret will enqueue a new event.
 		return nil
 	}
