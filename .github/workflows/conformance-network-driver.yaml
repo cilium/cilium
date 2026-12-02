@@ -47,8 +47,6 @@ permissions:
   pull-requests: read
   # To be able to set commit status
   statuses: write
-  # To be able to request the JWT from GitHub's OIDC provider
-  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.PR-number || github.event.after }}
@@ -171,7 +169,7 @@ jobs:
           echo sha=${{ steps.default_vars.outputs.sha }} >> $GITHUB_OUTPUT
 
       - name: Install Cilium CLI
-        uses: cilium/cilium-cli@1ac7fa66909e3730ab3869c8ba7aa7d68f0197fd # v0.20.2
+        uses: cilium/cilium-cli@310023494d3a086c160282fefb09580a5756b1df # main
         with:
           skip-build: ${{ env.CILIUM_CLI_SKIP_BUILD }}
           image-repo: ${{ env.CILIUM_CLI_IMAGE_REPO }}
