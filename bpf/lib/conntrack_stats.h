@@ -14,7 +14,10 @@ DECLARE_CONFIG(bool, enable_conntrack_dir_accounting, "Enable per flow (conntrac
  * Implemented as side maps keyed by the same tuple as the CT maps.
  *
  * As for CT maps, the same packets can be accounted by two entries at the same time:
- * 1. a TUPLE_F_SERVICE entry and the CT_EGRESS/CT_INGRESS one of the post-DNAT flow;
+ * 1. a TUPLE_F_SERVICE entry and the CT_EGRESS one of the post-DNAT flow, only
+ *    for DSR services with a local backend. TUPLE_F_SERVICE entries are otherwise
+ *    accounted only under DSR, where they are the sole entry tracking the
+ *    connection on the LB node;
  * 2. a TUPLE_F_IN and a TUPLE_F_OUT entry for pod-to-pod traffic within the same
  *    node, with RX and TX swapped.
  */

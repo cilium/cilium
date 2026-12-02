@@ -215,9 +215,10 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 		    unlikely(lb4_svc_is_localredirect(svc)))
 			goto skip_service_lookup;
 
-		ret = lb4_local(get_ct_map4(&tuple), CT_STATS_LOCAL,
-				ctx, fraginfo, l4_off, &key, &tuple, svc,
-				&ct_state_new, &backend, NULL, ext_err, NULL);
+		/* The post-DNAT CT entry already accounts these packets. */
+		ret = lb4_local(get_ct_map4(&tuple), CT_STATS_SKIP, ctx, fraginfo,
+				l4_off, &key, &tuple, svc, &ct_state_new,
+				&backend, NULL, ext_err, NULL);
 
 		if (IS_ERR(ret)) {
 			if (ret == DROP_NO_SERVICE) {
@@ -379,9 +380,10 @@ static __always_inline int __per_packet_lb_svc_xlate_6(void *ctx, struct ipv6hdr
 		    unlikely(lb6_svc_is_localredirect(svc)))
 			goto skip_service_lookup;
 
-		ret = lb6_local(get_ct_map6(&tuple), CT_STATS_LOCAL,
-				ctx, fraginfo, l4_off, &key, &tuple, svc,
-				&ct_state_new, &backend, NULL, ext_err, NULL);
+		/* The post-DNAT CT entry already accounts these packets. */
+		ret = lb6_local(get_ct_map6(&tuple), CT_STATS_SKIP, ctx, fraginfo,
+				l4_off, &key, &tuple, svc, &ct_state_new,
+				&backend, NULL, ext_err, NULL);
 
 		if (IS_ERR(ret)) {
 			if (ret == DROP_NO_SERVICE) {

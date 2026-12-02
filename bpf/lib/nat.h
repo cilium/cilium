@@ -338,6 +338,28 @@ out:
 	return ret;
 }
 
+/* With HostFirewall, bpf_host already tracks connections of host IPs and
+ * accounts them in the CT stats. The SNAT CT lookups below hit the very same
+ * CT entry, so skip the accounting there to avoid counting each packet twice.
+ * This also applies to RevSNAT in XDP, as the packet then goes through
+ * HostFirewall in bpf_host.
+ */
+static __always_inline __u32
+snat_v4_ct_stats_id(__be32 host_addr __maybe_unused)
+{
+#if defined(IS_BPF_HOST) || defined(IS_BPF_XDP)
+	if (CONFIG(enable_host_firewall)) {
+		const struct remote_endpoint_info *info;
+
+		info = lookup_ip4_remote_endpoint(host_addr, 0);
+		if (info && info->sec_identity == HOST_ID)
+			return CT_STATS_SKIP;
+	}
+#endif
+
+	return CT_STATS_LOCAL;
+}
+
 static __always_inline int
 snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 			   const struct ipv4_ct_tuple *tuple,
@@ -360,14 +382,16 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 	if (needs_ct) {
 		struct ipv4_ct_tuple tuple_snat;
+		__u32 stats_id;
 		int ret;
 
 		memcpy(&tuple_snat, tuple, sizeof(tuple_snat));
 		/* Lookup with SCOPE_FORWARD. Ports are already in correct layout: */
 		ipv4_ct_tuple_swap_addrs(&tuple_snat);
 
-		ret = ct_lazy_lookup4(get_ct_map4(&tuple_snat),
-				      CT_STATS_LOCAL,
+		stats_id = snat_v4_ct_stats_id(tuple->saddr);
+
+		ret = ct_lazy_lookup4(get_ct_map4(&tuple_snat), stats_id,
 				      &tuple_snat, ctx,
 				      fraginfo, off, CT_EGRESS, SCOPE_FORWARD,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
@@ -376,8 +400,7 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 		trace->reason = (enum trace_reason)ret;
 		if (ret == CT_NEW) {
-			ret = ct_create4(get_ct_map4(&tuple_snat),
-					 CT_STATS_LOCAL, NULL,
+			ret = ct_create4(get_ct_map4(&tuple_snat), stats_id, NULL,
 					 &tuple_snat, ctx, CT_EGRESS,
 					 NULL, ext_err);
 			if (IS_ERR(ret))
@@ -497,7 +520,7 @@ snat_v4_rev_nat_handle_mapping(const struct __ctx_buff *ctx,
 		ipv4_ct_tuple_swap_ports(&tuple_revsnat);
 
 		ret = ct_lazy_lookup4(get_ct_map4(&tuple_revsnat),
-				      CT_STATS_LOCAL,
+				      snat_v4_ct_stats_id((*state)->to_daddr),
 				      &tuple_revsnat, ctx,
 				      fraginfo, off, CT_INGRESS, SCOPE_REVERSE,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
@@ -1470,6 +1493,24 @@ out:
 }
 
 DEFINE_AUX(struct ipv6_nat_entry, snat_v6_nhm_nat_entry);
+
+/* See snat_v4_ct_stats_id(). */
+static __always_inline __u32
+snat_v6_ct_stats_id(const union v6addr *host_addr __maybe_unused)
+{
+#if defined(IS_BPF_HOST) || defined(IS_BPF_XDP)
+	if (CONFIG(enable_host_firewall)) {
+		const struct remote_endpoint_info *info;
+
+		info = lookup_ip6_remote_endpoint(host_addr, 0);
+		if (info && info->sec_identity == HOST_ID)
+			return CT_STATS_SKIP;
+	}
+#endif
+
+	return CT_STATS_LOCAL;
+}
+
 DEFINE_AUX(struct ipv6_ct_tuple, snat_v6_nhm_tuple);
 
 static __always_inline int
@@ -1488,14 +1529,17 @@ snat_v6_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 	if (needs_ct) {
 		struct ipv6_ct_tuple *tuple_snat = AUX(snat_v6_nhm_tuple);
+		__u32 stats_id;
 		int ret;
 
 		memcpy(tuple_snat, tuple, sizeof(*tuple_snat));
 		/* Lookup with SCOPE_FORWARD. Ports are already in correct layout: */
 		ipv6_ct_tuple_swap_addrs(tuple_snat);
 
+		stats_id = snat_v6_ct_stats_id(&tuple->saddr);
+
 		ret = ct_lazy_lookup6(get_ct_map6(tuple_snat),
-				      CT_STATS_LOCAL,
+				      stats_id,
 				      tuple_snat, ctx,
 				      fraginfo, off, CT_EGRESS, SCOPE_FORWARD,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
@@ -1505,7 +1549,7 @@ snat_v6_nat_handle_mapping(const struct __ctx_buff *ctx,
 		trace->reason = (enum trace_reason)ret;
 		if (ret == CT_NEW) {
 			ret = ct_create6(get_ct_map6(tuple_snat),
-					 CT_STATS_LOCAL, NULL,
+					 stats_id, NULL,
 					 tuple_snat, ctx, CT_EGRESS,
 					 NULL, ext_err);
 			if (IS_ERR(ret))
@@ -1613,7 +1657,7 @@ snat_v6_rev_nat_handle_mapping(const struct __ctx_buff *ctx,
 		ipv6_ct_tuple_swap_ports(&tuple_revsnat);
 
 		ret = ct_lazy_lookup6(get_ct_map6(&tuple_revsnat),
-				      CT_STATS_LOCAL,
+				      snat_v6_ct_stats_id(&(*state)->to_daddr),
 				      &tuple_revsnat, ctx,
 				      fraginfo, off, CT_INGRESS, SCOPE_REVERSE,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);

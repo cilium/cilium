@@ -1439,7 +1439,12 @@ static __always_inline int nodeport_svc_lb6(struct __ctx_buff *ctx,
 			forced_be_p = &forced_be;
 		}
 	}
-	ret = lb6_local(get_ct_map6(tuple), CT_STATS_LOCAL,
+	/* Under DSR the reply bypasses this node, and the SERVICE entry is the
+	 * only one tracking the connection here when the backend is remote.
+	 * Otherwise the post-DNAT CT entry already accounts these packets.
+	 */
+	ret = lb6_local(get_ct_map6(tuple),
+			nodeport_uses_dsr6(svc) ? CT_STATS_LOCAL : CT_STATS_SKIP,
 			ctx, fraginfo, l4_off,
 			key, tuple, svc, &ct_state_svc, &backend, &need_dsr_info,
 			ext_err, forced_be_p);
@@ -2845,7 +2850,8 @@ static __always_inline int nodeport_svc_lb4(struct __ctx_buff *ctx,
 			}
 		}
 		/* See nodeport_svc_lb6(). */
-		ret = lb4_local(get_ct_map4(tuple), CT_STATS_LOCAL,
+		ret = lb4_local(get_ct_map4(tuple),
+				nodeport_uses_dsr4(svc) ? CT_STATS_LOCAL : CT_STATS_SKIP,
 				ctx, fraginfo, l4_off,
 				key, tuple, svc, &ct_state_svc, &backend,
 				&need_dsr_info, ext_err, tmp);

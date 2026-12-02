@@ -105,6 +105,8 @@ ASSIGN_CONFIG(__u32, hash_init6_seed, 0xeb9f)
 
 ASSIGN_CONFIG(__u16, device_mtu, 200);
 
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
+
 ASSIGN_CONFIG(union v4addr, ipv4_direct_routing, { .be32 = v4_node_one })
 
 #include "lib/ipcache.h"
@@ -490,6 +492,17 @@ int kpr_v4_dsr_lb1_syn_check(__maybe_unused const struct __ctx_buff *ctx)
 	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
+
+	/* With DSR, the SERVICE entry is the only one tracking the connection
+	 * on the LB node, so it must be accounted.
+	 */
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry for DSR connection found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 0);
 
 	test_finish();
 }
