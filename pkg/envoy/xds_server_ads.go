@@ -136,15 +136,16 @@ func (o *adsListenerObserver) HasNPDSListeners(nodeID string) bool {
 	return nodeID != localNodeID || o.npdsListenerCount > 0
 }
 
-func newADSCache(logger *slog.Logger) xdsnew.Cache {
+func newADSCache(logger *slog.Logger, metrics xds.Metrics) xdsnew.Cache {
 	return xdsnew.NewCache(logger,
 		xdsnew.WithNodeIDs(localNodeID),
+		xdsnew.WithXDSMetrics(metrics),
 		xdsnew.WithListenerObserver(&adsListenerObserver{}))
 }
 
 // newADSServer creates a new ADS GRPC server.
 func newADSServer(logger *slog.Logger, ipCache IPCacheEventSource, localEndpointStore *LocalEndpointStore, config xdsServerConfig, secretManager certificatemanager.SecretManager, restorerPromise promise.Promise[endpointstate.Restorer]) (*adsServer, error) {
-	return newADSServerWithCache(newADSCache(logger), logger, ipCache, localEndpointStore, config, secretManager, restorerPromise)
+	return newADSServerWithCache(newADSCache(logger, config.metrics), logger, ipCache, localEndpointStore, config, secretManager, restorerPromise)
 }
 
 func (s *adsServer) run(ctx context.Context) error {

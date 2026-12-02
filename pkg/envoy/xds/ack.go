@@ -640,7 +640,6 @@ func (m *AckingResourceMutatorWrapper) handleResourceVersionAck(nodeIP string, a
 						// Complete as NACK without waiting for all the
 						// nodes; it is a NACK if at least one node says so.
 						if isNACK {
-							m.metrics.IncreaseNACK(typeURL)
 							scopedLogger.Warn(fmt.Sprintf("completing NACK: %v", pending))
 							comp.Complete(&ProxyError{Err: ErrNackReceived, Detail: errorDetail})
 							continue
@@ -650,7 +649,6 @@ func (m *AckingResourceMutatorWrapper) handleResourceVersionAck(nodeIP string, a
 					if len(pending.remainingNodesResources) == 0 {
 						// completedComparision. Notify and remove from pending list.
 						if pending.version <= ackVersion {
-							m.metrics.IncreaseACK(typeURL)
 							scopedLogger.Debug(fmt.Sprintf("completing ACK: %v", pending))
 							comp.Complete(nil)
 							continue
@@ -666,4 +664,9 @@ func (m *AckingResourceMutatorWrapper) handleResourceVersionAck(nodeIP string, a
 	}
 
 	m.pendingCompletions = remainingCompletions
+	if isNACK {
+		m.metrics.IncreaseNACK(typeURL)
+	} else {
+		m.metrics.IncreaseACK(typeURL)
+	}
 }
