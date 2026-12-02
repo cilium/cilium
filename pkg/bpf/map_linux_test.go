@@ -252,7 +252,7 @@ func TestPrivilegedBasicManipulation(t *testing.T) {
 		maxEntries,
 		unix.BPF_F_NO_PREALLOC).
 		WithCache().
-		WithEvents(option.BPFEventBufferConfig{Enabled: true, MaxSize: 10})
+		WithEvents(option.BPFEventBufferConfig{Enabled: true, MaxSize: 12})
 
 	err := existingMap.Open()
 	defer existingMap.Close()
@@ -415,19 +415,31 @@ func TestPrivilegedBasicManipulation(t *testing.T) {
 	require.Len(t, dumpEvents(), 10)
 	assertEvent(9, "key=104", "value=204", OK.String(), "update")
 
+	// UpdateNoExist() fails with already-existing key2, Update() does not.
+	// note: the second operation will full the buffer.
+	err = existingMap.UpdateNoExist(key2, value2) // we used key2 again
+	require.Error(t, err)
+	require.Len(t, dumpEvents(), 11)
+	assertEvent(10, "key=104", "value=204", Insert.String(), "update")
+
+	err = existingMap.Update(key2, value2) // we used key2 again
+	require.NoError(t, err)
+	require.Len(t, dumpEvents(), 12) // full buffer
+	assertEvent(11, "key=104", "value=204", OK.String(), "update")
+
 	key3 := &TestKey{Key: 999}
 	err = existingMap.Update(key3, value2)
 	require.NoError(t, err)
-	require.Len(t, dumpEvents(), 10) // full buffer
+	require.Len(t, dumpEvents(), 12)
 	assertEvent(0, "key=103", "value=204", OK.String(), "update")
-	assertEvent(9, "key=999", "value=204", OK.String(), "update")
+	assertEvent(11, "key=999", "value=204", OK.String(), "update")
 
 	key4 := &TestKey{Key: 1000}
 	err = existingMap.Update(key4, value2)
 	require.NoError(t, err)
 	err = existingMap.DeleteAll()
 	require.NoError(t, err)
-	assertEvent(9, "<nil>", "<nil>", OK.String(), MapDeleteAll.String())
+	assertEvent(11, "<nil>", "<nil>", OK.String(), MapDeleteAll.String())
 
 	// cleanup
 	err = existingMap.DeleteAll()
