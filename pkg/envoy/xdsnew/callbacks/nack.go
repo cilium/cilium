@@ -101,6 +101,9 @@ func (cb *CompletionCallbacks) handleNACK(streamID int64, req *discovery.Discove
 	})
 	if recovery != nil {
 		recovery.complete()
+		if cb.metrics != nil {
+			cb.metrics.IncreaseNACK(req.GetTypeUrl())
+		}
 	}
 	if err == nil && watchVersion != "" {
 		// go-control-plane reuses this request to open the next watch. Use the

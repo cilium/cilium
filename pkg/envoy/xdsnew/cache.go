@@ -117,6 +117,13 @@ func WithListenerObserver(observer ListenerObserver) CacheOption {
 	}
 }
 
+// WithXDSMetrics supplies protocol ACK and NACK metrics for ADS streams.
+func WithXDSMetrics(metrics xds.Metrics) CacheOption {
+	return func(c *cacheImpl) {
+		c.xdsMetrics = metrics
+	}
+}
+
 type cacheImpl struct {
 	// cacheImpl overrides cache.SnapShotCache by composition and selective interface function
 	// overrides to synchronize mutating operations by taking 'mutex'.
@@ -139,6 +146,7 @@ type cacheImpl struct {
 	watchRelays   map[chan cache.Response]*watchRelay
 	logger        *slog.Logger
 	completionCbs *callbacks.CompletionCallbacks
+	xdsMetrics    xds.Metrics
 	// resourceGeneration is the latest number reserved from the shared mutation
 	// sequence. Only nextResourceGenerationLocked advances it, under mutex.
 	resourceGeneration callbacks.Generation
@@ -361,10 +369,10 @@ func newCache(logger *slog.Logger, options ...CacheOption) *cacheImpl {
 		watchRelays:   make(map[chan cache.Response]*watchRelay),
 		logger:        logger,
 	}
-	c.completionCbs = callbacks.NewCompletionCallbacks(logger, c)
 	for _, option := range options {
 		option(c)
 	}
+	c.completionCbs = callbacks.NewCompletionCallbacks(logger, c, c.xdsMetrics)
 	return c
 }
 func clusterEndpointName(name string, cluster *envoy_config_cluster.Cluster) string {

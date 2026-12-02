@@ -513,7 +513,6 @@ func (s *Server) processRequestStream(ctx context.Context, streamLog *slog.Logge
 			}
 
 			if isNACK {
-				s.metrics.IncreaseNACK(typeURL)
 				// versions after lastAckedVersion, upto and including lastReceivedVersion are NACKed
 				requestLog.Warn(
 					"NACK received for versions between the reported version up to the response nonce; waiting for a version update before sending again",
@@ -986,8 +985,8 @@ func (s *Server) processDeltaRequestStream(ctx context.Context, streamLog *slog.
 				} else {
 					requestLog.Info("ACK or NACK received but no observers are waiting for ACKs")
 				}
+
 				if errorDetail != nil {
-					s.metrics.IncreaseNACK(typeURL)
 					requestLog.Warn(
 						"delta xDS NACK received; waiting for a version update before sending again",
 						logfields.XDSDetail, detail,

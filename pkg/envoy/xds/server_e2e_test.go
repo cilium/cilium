@@ -441,7 +441,7 @@ func TestRequestAllResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "2", []proto.Message{resources[0]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -450,7 +450,7 @@ func TestRequestAllResources(t *testing.T) {
 	v, mod, _ = cache.Upsert(typeURL, resources[1].Name, resources[1])
 	require.Equal(t, uint64(3), v)
 	require.True(t, mod)
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -470,7 +470,7 @@ func TestRequestAllResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "3", []proto.Message{resources[0], resources[1]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -495,7 +495,7 @@ func TestRequestAllResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "4", []proto.Message{resources[1]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 3, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -703,7 +703,7 @@ func TestRequestSomeResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "2", nil, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -729,7 +729,7 @@ func TestRequestSomeResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "3", []proto.Message{resources[1]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -754,7 +754,7 @@ func TestRequestSomeResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "4", []proto.Message{resources[1], resources[2]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 3, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -793,7 +793,7 @@ func TestRequestSomeResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "6", []proto.Message{resources[2]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 4, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -804,7 +804,7 @@ func TestRequestSomeResources(t *testing.T) {
 	rsrc = cache.Lookup(typeURL, resources[2].Name)
 	require.NotNil(t, rsrc)
 	require.Equal(t, resources[2], rsrc.(*envoy_config_route.RouteConfiguration))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 4, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -912,7 +912,7 @@ func TestUpdateRequestResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "3", []proto.Message{resources[1], resources[2]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -1369,7 +1369,7 @@ func TestRequestStaleNonce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "2", []proto.Message{resources[0]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -1396,7 +1396,7 @@ func TestRequestStaleNonce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "3", []proto.Message{resources[0], resources[1]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -1421,7 +1421,7 @@ func TestRequestStaleNonce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "4", []proto.Message{resources[1]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 3, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -1769,8 +1769,8 @@ func TestDeltaQueuedSubscribeAfterDeletePreservesRemovedResourcesUntilAck(t *tes
 	defer cancel()
 
 	cache := NewCache(logger)
-	mutator := NewAckingResourceMutatorWrapper(logger, cache, metrics)
-	server := NewServer(logger, map[string]*ResourceTypeConfiguration{typeURL: {Source: cache, AckObserver: mutator}}, nil, metrics)
+	observer := newSpyAckObserver()
+	server := NewServer(logger, map[string]*ResourceTypeConfiguration{typeURL: {Source: cache, AckObserver: observer}}, nil, metrics)
 
 	_, updated, _ := cache.Upsert(typeURL, resources[0].Name, resources[0])
 	require.True(t, updated)
@@ -1828,6 +1828,18 @@ func TestDeltaQueuedSubscribeAfterDeletePreservesRemovedResourcesUntilAck(t *tes
 	requireDeltaResponse(t, resp, typeURL, "4", map[string]string{
 		resources[1].Name: "3",
 	}, []string{resources[0].Name})
+
+	// ACK the follow-up response containing an accepted resource and a removal.
+	require.NoError(t, stream.SendRequest(&envoy_service_discovery.DeltaDiscoveryRequest{
+		TypeUrl: typeURL, ResponseNonce: resp.Nonce,
+	}))
+	for range 2 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for delta ACK observer")
+		case <-observer.events:
+		}
+	}
 
 	closeStream()
 
@@ -1938,7 +1950,6 @@ func TestDeltaAckObserverUsesOutstandingResponseResourceNamesBeforeQueuedFollowU
 		require.Equal(t, []string{resources[1].Name}, event.resourceNames)
 		require.Equal(t, "NACKNACK", event.detail)
 	}
-	require.Equal(t, 1, metrics.nack[typeURL])
 
 	closeStream()
 
@@ -2880,7 +2891,7 @@ func TestNAck(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, resp.VersionInfo, resp.Nonce)
 	require.Condition(t, responseCheck(resp, "2", []proto.Message{resources[0]}, false, typeURL))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -2914,8 +2925,8 @@ func TestNAck(t *testing.T) {
 
 	require.Condition(t, doesNotCompleteComparison(comp1))
 	require.Condition(t, doesNotCompleteComparison(comp2))
-	require.Equal(t, 0, metrics.ack[typeURL])
-	require.Equal(t, 2, metrics.nack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
 	// Request the next version of resources.
@@ -2931,8 +2942,8 @@ func TestNAck(t *testing.T) {
 
 	require.Condition(t, doesNotCompleteComparison(comp1))
 	require.Condition(t, completedComparison(comp2))
-	require.Equal(t, 1, metrics.ack[typeURL])
-	require.Equal(t, 2, metrics.nack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
 	// Close the stream.
@@ -3052,7 +3063,7 @@ func TestNAckFromTheStart(t *testing.T) {
 
 	require.Condition(t, doesNotCompleteComparison(comp2))
 	require.Equal(t, 0, metrics.ack[typeURL])
-	require.Equal(t, 3, metrics.nack[typeURL])
+	require.Equal(t, 2, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
 	// Request the next version of resources.
@@ -3069,7 +3080,7 @@ func TestNAckFromTheStart(t *testing.T) {
 	// Version 3 was ACKed by the last request.
 	require.Condition(t, completedComparison(comp2))
 	require.Equal(t, 1, metrics.ack[typeURL])
-	require.Equal(t, 3, metrics.nack[typeURL])
+	require.Equal(t, 2, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
 	// Close the stream.

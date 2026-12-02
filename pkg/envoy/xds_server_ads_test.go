@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -59,6 +60,37 @@ func TestNewADSServer(t *testing.T) {
 	assert.NotEmpty(t, server.accessLogPath)
 	require.True(t, server.cache.HasNode(localNodeID))
 	require.Empty(t, createADSWatchResponse(t, server.cache, ListenerTypeURL, "").GetReturnedResources())
+}
+
+func TestADSResponseACKMetricWithoutCompletion(t *testing.T) {
+	metrics := xds.NewXDSMetric()
+	server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{metrics: metrics}, nil, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	for _, name := range []string{"cluster-a", "cluster-b"} {
+		require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, typeurl.Cluster, name,
+			&envoy_config_cluster.Cluster{Name: name}, nil))
+	}
+	client := newTestADSClient(t, server)
+	stream, err := client.StreamAggregatedResources(ctx)
+	require.NoError(t, err)
+	require.NoError(t, stream.Send(&envoy_service_discovery.DiscoveryRequest{
+		Node: &envoy_config_core_v3.Node{Id: localNodeID}, TypeUrl: ClusterTypeURL,
+	}))
+	response, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, ClusterTypeURL, response.GetTypeUrl())
+	require.Len(t, response.GetResources(), 2)
+
+	require.NoError(t, stream.Send(&envoy_service_discovery.DiscoveryRequest{
+		TypeUrl: ClusterTypeURL, ResponseNonce: response.GetNonce(), VersionInfo: response.GetVersionInfo(),
+	}))
+	require.NoError(t, stream.Send(&envoy_service_discovery.DiscoveryRequest{TypeUrl: ListenerTypeURL}))
+	marker, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, ListenerTypeURL, marker.GetTypeUrl())
+	require.Equal(t, float64(1), testutil.ToFloat64(metrics.EventCount.WithLabelValues(ClusterTypeURL, "ack")))
 }
 
 func TestNewADSServerRequiresKnownLocalNode(t *testing.T) {
@@ -848,7 +880,7 @@ func TestLastNPDSListenerRemovalKeepsSentPolicyNACKRollback(t *testing.T) {
 
 func TestUpdateNetworkPolicyDoesNotWaitForListenerRejectedBeforeRegistration(t *testing.T) {
 	logger := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
-	base := newADSCache(logger)
+	base := newADSCache(logger, nil)
 	cache := &blockingNetworkPolicyADSCache{Cache: base, upsertStarted: make(chan struct{}), continueUpsert: make(chan struct{})}
 	server := newTestADSServerWithCache(t, cache, logger, nil, newLocalEndpointStore(), xdsServerConfig{}, certificatemanager.NewMockSecretManagerInline(), nil)
 	ctx, cancel := context.WithCancel(t.Context())

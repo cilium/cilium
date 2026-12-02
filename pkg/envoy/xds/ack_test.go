@@ -162,7 +162,7 @@ func TestUpsertSingleNode(t *testing.T) {
 	require.Condition(t, isNotCompletedComparison(comp))
 	require.Len(t, acker.ackedVersions, 1)
 	require.Equal(t, uint64(2), acker.ackedVersions[node1])
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -171,7 +171,7 @@ func TestUpsertSingleNode(t *testing.T) {
 	require.Condition(t, isNotCompletedComparison(comp))
 	require.Len(t, acker.ackedVersions, 2)
 	require.Equal(t, uint64(2), acker.ackedVersions[node0])
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -180,7 +180,7 @@ func TestUpsertSingleNode(t *testing.T) {
 	require.Condition(t, isNotCompletedComparison(comp))
 	require.Len(t, acker.ackedVersions, 2)
 	require.Equal(t, uint64(2), acker.ackedVersions[node0])
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 3, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -189,7 +189,7 @@ func TestUpsertSingleNode(t *testing.T) {
 	require.Condition(t, completedComparison(comp))
 	require.Len(t, acker.ackedVersions, 2)
 	require.Equal(t, uint64(2), acker.ackedVersions[node0])
-	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 4, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 }
@@ -328,7 +328,7 @@ func TestUseCurrent(t *testing.T) {
 	require.Len(t, acker.ackedVersions, 1)
 	require.Equal(t, uint64(2), acker.ackedVersions[node1])
 	require.Len(t, acker.pendingCompletions, 1)
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -343,7 +343,7 @@ func TestUseCurrent(t *testing.T) {
 	require.Equal(t, uint64(2), acker.ackedVersions[node0])
 	// useCurrent ignores resource names, so an ack of the same or later version from the right node will complete it
 	require.Len(t, acker.pendingCompletions, 1)
-	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -360,7 +360,7 @@ func TestUseCurrent(t *testing.T) {
 	require.Len(t, acker.ackedVersions, 2)
 	require.Equal(t, uint64(2), acker.ackedVersions[node0])
 	require.Empty(t, acker.pendingCompletions)
-	require.Equal(t, 2, metrics.ack[typeURL])
+	require.Equal(t, 4, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 }
@@ -534,7 +534,7 @@ func TestUpsertMultipleNodes(t *testing.T) {
 	require.False(t, acker.currentVersionAcked([]string{node0}))
 	require.False(t, acker.currentVersionAcked([]string{node1}))
 	require.True(t, acker.currentVersionAcked([]string{node2}))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -547,7 +547,7 @@ func TestUpsertMultipleNodes(t *testing.T) {
 	require.True(t, acker.currentVersionAcked([]string{node2}))
 	require.False(t, acker.currentVersionAcked([]string{node0, node1}))
 	require.True(t, acker.currentVersionAcked([]string{node0, node2}))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -558,7 +558,7 @@ func TestUpsertMultipleNodes(t *testing.T) {
 	require.True(t, acker.currentVersionAcked([]string{node1}))
 	require.True(t, acker.currentVersionAcked([]string{node2}))
 	require.True(t, acker.currentVersionAcked([]string{node0, node1, node2}))
-	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 3, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 }
@@ -583,14 +583,14 @@ func TestUpsertMoreRecentVersion(t *testing.T) {
 	// Ack an older version, for the right resource, from the right node.
 	acker.HandleResourceVersionAck(node0, 1, 1, false, "", typeURL, []string{resources[0].Name})
 	require.Condition(t, isNotCompletedComparison(comp))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
 	// Ack a more recent version, for the right resource, from the right node.
 	acker.HandleResourceVersionAck(node0, 123, 123, false, "", typeURL, []string{resources[0].Name})
 	require.Condition(t, completedComparison(comp))
-	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 }
@@ -615,7 +615,7 @@ func TestUpsertMoreRecentVersionNack(t *testing.T) {
 	// Ack an older version, for the right resource, from the right node.
 	acker.HandleResourceVersionAck(node0, 1, 1, false, "", typeURL, []string{resources[0].Name})
 	require.Condition(t, isNotCompletedComparison(comp))
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -625,7 +625,7 @@ func TestUpsertMoreRecentVersionNack(t *testing.T) {
 	require.Condition(t, doesNotCompleteComparison(comp))
 	require.Error(t, comp.Err())
 	require.EqualValues(t, &ProxyError{Err: ErrNackReceived, Detail: "Detail"}, comp.Err())
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 1, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 }
@@ -656,7 +656,7 @@ func TestUpsertEqualVersionNack(t *testing.T) {
 	acker.HandleResourceVersionAck(node0, 3, 3, true, "Detail", typeURL, []string{resources[0].Name})
 	require.Condition(t, doesNotCompleteComparison(comp))
 	require.EqualValues(t, &ProxyError{Err: ErrNackReceived, Detail: "Detail"}, comp.Err())
-	require.Equal(t, 0, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.ack[typeURL])
 	require.Equal(t, 1, metrics.nack[typeURL])
 }
 
@@ -713,7 +713,7 @@ func TestDeleteSingleNode(t *testing.T) {
 	// Ack the right version, for another resource, from another node.
 	acker.HandleResourceVersionAck(node1, 3, 3, false, "", typeURL, []string{resources[2].Name})
 	require.Condition(t, isNotCompletedComparison(comp))
-	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -721,7 +721,7 @@ func TestDeleteSingleNode(t *testing.T) {
 	acker.HandleResourceVersionAck(node0, 3, 3, false, "", typeURL, []string{resources[2].Name})
 	// The resource name is ignored. For delete, we only consider the version.
 	require.Condition(t, completedComparison(comp))
-	require.Equal(t, 2, metrics.ack[typeURL])
+	require.Equal(t, 3, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 }
@@ -828,7 +828,7 @@ func TestDeleteMultipleNodes(t *testing.T) {
 	// Ack the right version, for another resource, from one of the nodes.
 	acker.HandleResourceVersionAck(node1, 3, 3, false, "", typeURL, []string{resources[2].Name})
 	require.Condition(t, isNotCompletedComparison(comp))
-	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 
@@ -836,7 +836,7 @@ func TestDeleteMultipleNodes(t *testing.T) {
 	acker.HandleResourceVersionAck(node0, 3, 3, false, "", typeURL, []string{resources[2].Name})
 	// The resource name is ignored. For delete, we only consider the version.
 	require.Condition(t, completedComparison(comp))
-	require.Equal(t, 2, metrics.ack[typeURL])
+	require.Equal(t, 3, metrics.ack[typeURL])
 	require.Equal(t, 0, metrics.nack[typeURL])
 	require.Equal(t, 0, metrics.cancel[typeURL])
 }
