@@ -107,7 +107,7 @@ jobs:
     env:
       job_name: "Gateway API Conformance Test"
     needs: [wait-for-images]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.UBUNTU_2404_AMD64_4CPU_16GB || 'ubuntu-24.04' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
