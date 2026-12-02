@@ -171,15 +171,20 @@ func (c *defaultManager) RemoveCEPMapping(cep *cilium_v2a1.CoreCiliumEndpoint, n
 // found, a nil is returned.
 func getLargestAvailableCESForNamespace(mapping CESCacher, ns string, maxCEPsInCES int) CESName {
 	largestCEPCount := -1
-	selectedCES := CESName("")
+	var selectedCES CESName
 	for _, ces := range mapping.getAllCESs() {
+		if mapping.getCESNamespace(ces) != ns {
+			continue
+		}
 		cepCount := mapping.countCEPsInCES(ces)
-		if cepCount < maxCEPsInCES && cepCount > largestCEPCount && mapping.getCESNamespace(ces) == ns {
+		if cepCount >= maxCEPsInCES {
+			continue
+		}
+		// Break ties by name, so that churn in a namespace keeps going to the
+		// same CES.
+		if cepCount > largestCEPCount || (cepCount == largestCEPCount && ces < selectedCES) {
 			selectedCES = ces
 			largestCEPCount = cepCount
-			if largestCEPCount == maxCEPsInCES-1 {
-				break
-			}
 		}
 	}
 	return selectedCES
