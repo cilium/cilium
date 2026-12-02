@@ -254,9 +254,8 @@ func loadAssignAttach(ctx context.Context, logger *slog.Logger, reg *registry.Ma
 
 		err = attachXDPProgram(logger, iface, obj.Entrypoint, symbolFromHostNetdevXDP,
 			bpffsDeviceLinksDir(bpf.CiliumPath(), iface), xdpConfigModeToFlag(xdpMode))
-		if errors.Is(err, unix.EINVAL) {
-			// EINVAL during attachment can have multiple causes. There are two common
-			// cases we can handle:
+		if isXDPAttachRetryable(err) {
+			// There are two common causes we can handle:
 			//
 			// * The configured MTU on the device is so large that the driver
 			// requires loading XDP programs with BPF_F_XDP_HAS_FRAGS. In that case,
@@ -289,6 +288,23 @@ func loadAssignAttach(ctx context.Context, logger *slog.Logger, reg *registry.Ma
 	}
 
 	return nil
+}
+
+// isXDPAttachRetryable reports whether err, returned while attaching an XDP
+// program, may go away when retrying with a different attach type or with
+// BPF_F_XDP_HAS_FRAGS toggled.
+//
+// Drivers don't agree on the error returned when the MTU is too large for a
+// program without BPF_F_XDP_HAS_FRAGS. Most return EINVAL, bnxt and ice return
+// EOPNOTSUPP and veth returns ERANGE.
+//
+// EOPNOTSUPP is also returned when the driver has no native XDP support at
+// all. Retrying is pointless in that case, but harmless: all permutations fail
+// the same way and the last error is returned.
+func isXDPAttachRetryable(err error) bool {
+	return errors.Is(err, unix.EINVAL) ||
+		errors.Is(err, unix.EOPNOTSUPP) ||
+		errors.Is(err, unix.ERANGE)
 }
 
 // attachXDPProgram attaches prog with the given progName to link.
