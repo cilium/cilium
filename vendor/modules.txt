@@ -2870,6 +2870,7 @@ k8s.io/utils/clock/testing
 k8s.io/utils/cpuset
 k8s.io/utils/dump
 k8s.io/utils/exec
+k8s.io/utils/exec/testing
 k8s.io/utils/internal/third_party/forked/golang/golang-lru
 k8s.io/utils/internal/third_party/forked/golang/net
 k8s.io/utils/lru
@@ -3026,6 +3027,9 @@ sigs.k8s.io/gateway-api/conformance/utils/tls
 sigs.k8s.io/gateway-api/conformance/utils/udp
 sigs.k8s.io/gateway-api/conformance/utils/websocket
 sigs.k8s.io/gateway-api/conformance/utils/weight
+# sigs.k8s.io/iptables-wrappers v1.0.0
+## explicit; go 1.26
+sigs.k8s.io/iptables-wrappers/pkg/xtables
 # sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730
 ## explicit; go 1.23
 sigs.k8s.io/json

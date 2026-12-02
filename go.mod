@@ -144,6 +144,7 @@ require (
 	sigs.k8s.io/gateway-api-inference-extension v1.6.2
 	sigs.k8s.io/gateway-api-inference-extension/conformance v1.6.2
 	sigs.k8s.io/gateway-api/conformance v1.6.3
+	sigs.k8s.io/iptables-wrappers v1.0.0
 	sigs.k8s.io/mcs-api v0.5.2
 	sigs.k8s.io/mcs-api/conformance v0.5.2
 	sigs.k8s.io/mcs-api/controllers v0.5.2
