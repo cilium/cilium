@@ -161,7 +161,7 @@ var (
 	k8s2NodeIPv4   = net.ParseIP("192.168.60.12")
 	k8s2NodeIPv4_2 = net.ParseIP("192.168.60.13")
 	k8s2NodeIPv6   = net.ParseIP("fd01::c")
-	k8s2NodeIPv6_2 = net.ParseIP("fd01::c")
+	k8s2NodeIPv6_2 = net.ParseIP("fd01::d")
 
 	pod1IPv4Str = "10.0.0.1"
 	pod1IPv4    = iputil.IPToPrefix(net.ParseIP(pod1IPv4Str))
