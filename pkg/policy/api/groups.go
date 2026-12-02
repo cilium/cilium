@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 
 	"github.com/cilium/cilium/pkg/labels"
 )
@@ -44,6 +45,18 @@ type Groups struct {
 	//
 	// +kubebuilder:validation:Optional
 	GroupRef *GroupRef `json:"groupRef,omitempty"`
+}
+
+// Validate checks that a Groups entry specifies at most one group source.
+func (g Groups) Validate() error {
+	if g.GroupRef == nil {
+		// AWS doesn't have any runtime validation
+		return nil
+	}
+	if g.AWS != nil {
+		return fmt.Errorf("aws and groupRef are mutually exclusive")
+	}
+	return g.GroupRef.Validate()
 }
 
 // IsCIDRGroupMappedGroup reports whether the group is resolved into a CiliumCIDRGroup.
@@ -132,13 +145,19 @@ func (g *Groups) LabelKey() string {
 
 // SelectorKey is a string representation of this selector.
 func (g Groups) SelectorKey() string {
+	if g.GroupRef != nil {
+		return g.GetAsEndpointSelector().SelectorKey()
+	}
 	return labels.LabelSourceCIDRGroup + ":" + g.LabelKey()
 }
 
-// GetAsEndpointSelector converts this Group in to the underlying label selector
-// for CIDRGroups.
-//
-// A separate controller resolves external groups and upserts them to a CiliumCIDRGroup.
+// GetAsEndpointSelector converts this group into its underlying label selector.
 func (g *Groups) GetAsEndpointSelector() EndpointSelector {
+	if g == nil {
+		return EndpointSelectorNone
+	}
+	if g.GroupRef != nil {
+		return g.GroupRef.getAsEndpointSelector()
+	}
 	return NewESFromLabels(labels.NewLabel(g.LabelKey(), "", labels.LabelSourceCIDRGroup))
 }
