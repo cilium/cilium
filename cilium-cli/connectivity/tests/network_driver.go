@@ -300,81 +300,38 @@ type networkDriverClaim struct {
 	InterfaceSysctlIPv6 map[string]string `json:"interfaceSysctlIPv6,omitempty"`
 }
 
-// networkDriverRequest is one device request of a claim.
-type networkDriverRequest struct {
-	Name  string
-	Count int64 // 0 means one device
-}
-
-// networkDriverConfig is one opaque config entry of a claim. Requests empty means the
-// config applies to every request of the claim.
-type networkDriverConfig struct {
-	Requests []string
-	Config   networkDriverClaim
-}
-
-// networkDriverClaimSpec is one claim of a pod: its requests and their configs.
-type networkDriverClaimSpec struct {
-	Requests []networkDriverRequest
-	Configs  []networkDriverConfig
-}
-
-// single returns the claim spec of one request for one device with cfg.
-func single(cfg networkDriverClaim) networkDriverClaimSpec {
-	return networkDriverClaimSpec{
-		Requests: []networkDriverRequest{{Name: "dev"}},
-		Configs:  []networkDriverConfig{{Requests: []string{"dev"}, Config: cfg}},
-	}
-}
-
-// createPod creates a pod with one single-device claim per entry in claims. It returns the pod name.
+// createPod creates a pod with one single-device claim, from its own
+// ResourceClaimTemplate, per entry in claims. The pod claims are named c0,
+// c1, ... It returns the pod name.
 func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDriverClaim) string {
-	specs := make([]networkDriverClaimSpec, 0, len(claims))
-	for _, c := range claims {
-		specs = append(specs, single(c))
-	}
-	return e.createPodWithClaims(ctx, specs...)
-}
-
-// createPodWithClaims creates a pod with one claim, from its own
-// ResourceClaimTemplate, per entry in claims. The pod claims
-// are named c0, c1, ... It returns the pod name.
-func (e *networkDriverEnv) createPodWithClaims(ctx context.Context, claims ...networkDriverClaimSpec) string {
 	client := e.k8sClient().Clientset
 	e.podIndex++
 	name := fmt.Sprintf("%s-%d", e.prefix, e.podIndex)
 
 	var podClaims []corev1.PodResourceClaim
-	for i, c := range claims {
-		var reqs []resourceapi.DeviceRequest
-		for _, r := range c.Requests {
-			ex := &resourceapi.ExactDeviceRequest{DeviceClassName: networkDriverDeviceClassName}
-			if r.Count > 0 {
-				ex.AllocationMode = resourceapi.DeviceAllocationModeExactCount
-				ex.Count = r.Count
-			}
-			reqs = append(reqs, resourceapi.DeviceRequest{Name: r.Name, Exactly: ex})
-		}
-		var cfgs []resourceapi.DeviceClaimConfiguration
-		for _, cfg := range c.Configs {
-			raw, err := json.Marshal(cfg.Config)
-			if err != nil {
-				e.t.Fatalf("Encoding claim config: %s", err)
-			}
-			cfgs = append(cfgs, resourceapi.DeviceClaimConfiguration{
-				Requests: cfg.Requests,
-				DeviceConfiguration: resourceapi.DeviceConfiguration{
-					Opaque: &resourceapi.OpaqueDeviceConfiguration{
-						Driver:     networkDriverName,
-						Parameters: runtime.RawExtension{Raw: raw},
-					},
-				},
-			})
+	for i, claim := range claims {
+		raw, err := json.Marshal(claim)
+		if err != nil {
+			e.t.Fatalf("Encoding claim config: %s", err)
 		}
 		tmpl := &resourceapi.ResourceClaimTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("%s-c%d", name, i), Namespace: e.ns},
 			Spec: resourceapi.ResourceClaimTemplateSpec{Spec: resourceapi.ResourceClaimSpec{
-				Devices: resourceapi.DeviceClaim{Requests: reqs, Config: cfgs},
+				Devices: resourceapi.DeviceClaim{
+					Requests: []resourceapi.DeviceRequest{{
+						Name:    "dev",
+						Exactly: &resourceapi.ExactDeviceRequest{DeviceClassName: networkDriverDeviceClassName},
+					}},
+					Config: []resourceapi.DeviceClaimConfiguration{{
+						Requests: []string{"dev"},
+						DeviceConfiguration: resourceapi.DeviceConfiguration{
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     networkDriverName,
+								Parameters: runtime.RawExtension{Raw: raw},
+							},
+						},
+					}},
+				},
 			}},
 		}
 		if _, err := client.ResourceV1().ResourceClaimTemplates(e.ns).Create(ctx, tmpl, metav1.CreateOptions{}); err != nil {
