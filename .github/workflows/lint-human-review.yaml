@@ -1,0 +1,57 @@
+name: Human Review Checks
+
+on:
+  pull_request: {}
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+cache-mode: none
+
+jobs:
+  human-review:
+    name: Check human review markers
+    if: ${{ github.event_name == 'merge_group' }}
+    runs-on: ubuntu-slim
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check added lines for human review markers
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          # Keep the search string split so it does not match this workflow.
+          marker='This file was not reviewed by a human'
+          marker+=' before submission'
+
+          # Git's -G also matches removals. Check only added lines inside hunks.
+          matches=$(
+            git -c core.quotePath=true diff --no-ext-diff --no-textconv --no-color --no-prefix \
+              --find-renames --unified=0 --text --diff-filter=d -G "$marker" "$BASE_SHA" HEAD \
+              -- ':(top,exclude)AGENTS.md' |
+              awk -v marker="$marker" '
+                /^diff --git / { in_hunk = reported = 0 }
+                !in_hunk && /^\+\+\+ / {
+                  path = substr($0, 5)
+                  sub(/\t$/, "", path)
+                }
+                /^@@ / { in_hunk = 1 }
+                in_hunk && !reported && /^\+/ && index($0, marker) {
+                  print "  " path
+                  reported = 1
+                }
+              '
+          )
+
+          if [[ -n "$matches" ]]; then
+            printf '%s\n' "$matches"
+            echo '::error::Human review markers were added in the files listed above. Review each file and remove its marker.'
+            exit 1
+          fi
