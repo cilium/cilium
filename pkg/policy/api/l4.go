@@ -137,8 +137,7 @@ type TLSContext struct {
 	PrivateKey string `json:"privateKey,omitempty"`
 
 	// TrustBundle references a Secret containing the trusted CA certificates
-	// in the 'ca.crt' item. Its namespace must be set. It must not refer to
-	// the same object as Secret.
+	// in the 'ca.crt' item. It must not refer to the same object as Secret.
 	//
 	// When set, Secret holds the proxy's own certificate and private key
 	// ('tls.crt' and 'tls.key'), and mutual TLS is used:
@@ -148,9 +147,10 @@ type TLSContext struct {
 	//  - For terminatingTLS, the proxy presents the certificate to the client,
 	//    and requires a client certificate validated with the trust bundle.
 	//
-	// In a CiliumNetworkPolicy, the Secret must be in the namespace of the
-	// policy when TrustBundle is set. TrustBundle is not supported in
-	// CiliumClusterwideNetworkPolicy.
+	// When TrustBundle is set, the namespaces of both the Secret and the
+	// TrustBundle must be set. In a CiliumNetworkPolicy, both must be in the
+	// namespace of the policy. In a CiliumClusterwideNetworkPolicy, both may be
+	// in any namespace.
 	//
 	// +kubebuilder:validation:Optional
 	TrustBundle *Secret `json:"trustBundle,omitempty"`

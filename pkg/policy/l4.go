@@ -921,7 +921,7 @@ func (l4 *L4Filter) getCerts(policyCtx PolicyContext, tls *api.TLSContext, direc
 
 	var trustBundle k8sTypes.NamespacedName
 	if tls.TrustBundle != nil {
-		trustBundle, err = getTrustBundle(policyCtx, tls, inlineSecrets)
+		trustBundle, err = getTrustBundle(tls, inlineSecrets)
 		if err != nil {
 			logger.Warn(
 				"policy: Invalid TLS trust bundle",
@@ -962,7 +962,7 @@ func (l4 *L4Filter) getCerts(policyCtx PolicyContext, tls *api.TLSContext, direc
 
 // getTrustBundle validates the trust bundle of the given TLS context and returns its
 // reference.
-func getTrustBundle(policyCtx PolicyContext, tls *api.TLSContext, inlineSecrets bool) (k8sTypes.NamespacedName, error) {
+func getTrustBundle(tls *api.TLSContext, inlineSecrets bool) (k8sTypes.NamespacedName, error) {
 	ref := k8sTypes.NamespacedName(*tls.TrustBundle)
 
 	// Trust bundles are only supported when secrets are synchronized to the proxy via SDS.
@@ -974,12 +974,13 @@ func getTrustBundle(policyCtx PolicyContext, tls *api.TLSContext, inlineSecrets 
 		return k8sTypes.NamespacedName{}, fmt.Errorf("trust bundle must have both namespace and name")
 	}
 
-	// The trust bundle must be separate from the Secret holding the certificate and the
-	// private key, as a single Secret can not be used as both via SDS.
 	secret := k8sTypes.NamespacedName(*tls.Secret)
 	if secret.Namespace == "" {
-		secret.Namespace = policyCtx.GetNamespace()
+		return k8sTypes.NamespacedName{}, fmt.Errorf("TLS secret must have a namespace when trust bundle %s is set", ref)
 	}
+
+	// The trust bundle must be separate from the Secret holding the certificate and the
+	// private key, as a single Secret can not be used as both via SDS.
 	if secret == ref {
 		return k8sTypes.NamespacedName{}, fmt.Errorf("trust bundle %s must not be the same Secret as the TLS secret", ref)
 	}

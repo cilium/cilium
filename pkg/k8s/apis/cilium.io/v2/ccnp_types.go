@@ -96,7 +96,7 @@ func (r *CiliumClusterwideNetworkPolicy) Validate() error {
 		if err := r.Spec.Validate(); err != nil {
 			return NewErrParse(fmt.Sprintf("Invalid CiliumClusterwideNetworkPolicy spec: %s", err))
 		}
-		if err := r.Spec.ValidateNoTrustBundle(); err != nil {
+		if err := r.Spec.ValidateTrustBundle(""); err != nil {
 			return NewErrParse(fmt.Sprintf("Invalid CiliumClusterwideNetworkPolicy spec: %s", err))
 		}
 	}
@@ -105,7 +105,7 @@ func (r *CiliumClusterwideNetworkPolicy) Validate() error {
 			if err := rule.Validate(); err != nil {
 				return NewErrParse(fmt.Sprintf("Invalid CiliumClusterwideNetworkPolicy specs: %s", err))
 			}
-			if err := rule.ValidateNoTrustBundle(); err != nil {
+			if err := rule.ValidateTrustBundle(""); err != nil {
 				return NewErrParse(fmt.Sprintf("Invalid CiliumClusterwideNetworkPolicy specs: %s", err))
 			}
 		}

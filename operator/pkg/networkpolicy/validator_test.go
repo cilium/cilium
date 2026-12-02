@@ -263,7 +263,7 @@ func TestValidateTLSTrustBundle(t *testing.T) {
 				Ports: []api.PortProtocol{{Port: "443", Protocol: api.ProtoTCP}},
 				OriginatingTLS: &api.TLSContext{
 					Secret:      &api.Secret{Namespace: secretNamespace, Name: "identity"},
-					TrustBundle: &api.Secret{Namespace: "shared", Name: "bundle"},
+					TrustBundle: &api.Secret{Namespace: secretNamespace, Name: "bundle"},
 				},
 			}}}},
 		}
@@ -307,6 +307,30 @@ func TestValidateTLSTrustBundle(t *testing.T) {
 			},
 		},
 		{
+			name:    "CNP trust bundle cross namespace",
+			wantErr: "trustBundle other/bundle must be in the policy namespace foo",
+			conditions: func(t *testing.T) []cilium_api_v2.NetworkPolicyCondition {
+				spec := tlsSpec("foo")
+				spec.Egress[0].ToPorts[0].OriginatingTLS.TrustBundle = &api.Secret{Namespace: "other", Name: "bundle"}
+				return runCNPValidation(t, &cilium_api_v2.CiliumNetworkPolicy{
+					ObjectMeta: metav1.ObjectMeta{Name: "tls-policy", Namespace: "foo"},
+					Spec:       spec,
+				})
+			},
+		},
+		{
+			name:    "CNP trust bundle same as secret",
+			wantErr: "trustBundle foo/identity must not be the same Secret as the TLS secret",
+			conditions: func(t *testing.T) []cilium_api_v2.NetworkPolicyCondition {
+				spec := tlsSpec("foo")
+				spec.Egress[0].ToPorts[0].OriginatingTLS.TrustBundle = &api.Secret{Namespace: "foo", Name: "identity"}
+				return runCNPValidation(t, &cilium_api_v2.CiliumNetworkPolicy{
+					ObjectMeta: metav1.ObjectMeta{Name: "tls-policy", Namespace: "foo"},
+					Spec:       spec,
+				})
+			},
+		},
+		{
 			name: "CCNP without trust bundle",
 			conditions: func(t *testing.T) []cilium_api_v2.NetworkPolicyCondition {
 				spec := tlsSpec("foo")
@@ -318,12 +342,23 @@ func TestValidateTLSTrustBundle(t *testing.T) {
 			},
 		},
 		{
-			name:    "CCNP trust bundle",
-			wantErr: "trustBundle is not supported in cluster-scoped policies",
+			name: "CCNP trust bundle",
 			conditions: func(t *testing.T) []cilium_api_v2.NetworkPolicyCondition {
 				return runCCNPValidation(t, &cilium_api_v2.CiliumClusterwideNetworkPolicy{
 					ObjectMeta: metav1.ObjectMeta{Name: "tls-policy"},
 					Specs:      api.Rules{tlsSpec("foo")},
+				})
+			},
+		},
+		{
+			name:    "CCNP trust bundle same as secret",
+			wantErr: "trustBundle foo/identity must not be the same Secret as the TLS secret",
+			conditions: func(t *testing.T) []cilium_api_v2.NetworkPolicyCondition {
+				spec := tlsSpec("foo")
+				spec.Egress[0].ToPorts[0].OriginatingTLS.TrustBundle = &api.Secret{Namespace: "foo", Name: "identity"}
+				return runCCNPValidation(t, &cilium_api_v2.CiliumClusterwideNetworkPolicy{
+					ObjectMeta: metav1.ObjectMeta{Name: "tls-policy"},
+					Spec:       spec,
 				})
 			},
 		},

@@ -170,9 +170,12 @@ For example, the following originates TLS to an upstream server that requires a 
     ``originatingTLS`` without ``trustBundle``) must contain only ``ca.crt``. Secrets that also
     contain ``tls.crt`` or ``tls.key`` are not supported as a source of trusted CA certificates.
 
-    In a CiliumNetworkPolicy, the ``secret`` must be in the namespace of the policy when
-    ``trustBundle`` is set, as its certificate and private key are used as the proxy's
-    identity. ``trustBundle`` is not supported in CiliumClusterwideNetworkPolicy.
+    When ``trustBundle`` is set, the namespaces of both ``secret`` and ``trustBundle`` must be
+    set. In a CiliumNetworkPolicy, both must be in the namespace of the policy, as the
+    certificate and private key from ``secret`` are used as the proxy's identity. In a
+    CiliumClusterwideNetworkPolicy, both may be in any namespace.
+
+    Using ``trustBundle`` without ``secret`` is currently not supported.
 
 Configuring TLS Interception
 ============================

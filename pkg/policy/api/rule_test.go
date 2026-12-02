@@ -48,45 +48,67 @@ func TestRuleTrustBundleValidation(t *testing.T) {
 		port.OriginatingTLS = tls
 		return &Rule{Egress: []EgressRule{{ToPorts: PortRules{port}}}}
 	}
-	bundle := &Secret{Namespace: "shared", Name: "bundle"}
+	bundle := &Secret{Namespace: "ns", Name: "bundle"}
 
 	for _, tc := range []struct {
-		name                 string
-		secretNamespace      string
-		trustBundle          *Secret
-		wantNamespaceErr     string
-		wantNoTrustBundleErr bool
+		name              string
+		secretNamespace   string
+		trustBundle       *Secret
+		wantNamespacedErr string
+		wantClusterErr    string
 	}{
-		{name: "same namespace", secretNamespace: "ns", trustBundle: bundle, wantNoTrustBundleErr: true},
-		{name: "implicit namespace", trustBundle: bundle, wantNoTrustBundleErr: true},
+		{name: "same namespace", secretNamespace: "ns", trustBundle: bundle},
 		{
-			name: "other namespace", secretNamespace: "other", trustBundle: bundle, wantNoTrustBundleErr: true,
-			wantNamespaceErr: "TLS secret other/identity must be in the policy namespace ns when trustBundle is set",
+			name: "secret without namespace", trustBundle: bundle,
+			wantNamespacedErr: "TLS secret identity must have a namespace when trustBundle is set",
+			wantClusterErr:    "TLS secret identity must have a namespace when trustBundle is set",
+		},
+		{
+			name: "other namespace", secretNamespace: "other", trustBundle: bundle,
+			wantNamespacedErr: "TLS secret other/identity must be in the policy namespace ns when trustBundle is set",
+		},
+		{
+			name: "trust bundle from other namespace", secretNamespace: "ns", trustBundle: &Secret{Namespace: "other", Name: "bundle"},
+			wantNamespacedErr: "trustBundle other/bundle must be in the policy namespace ns",
 		},
 		{name: "other namespace without trust bundle", secretNamespace: "other"},
 		{
-			name: "trust bundle without namespace", secretNamespace: "ns", trustBundle: &Secret{Name: "bundle"}, wantNoTrustBundleErr: true,
-			wantNamespaceErr: "trustBundle bundle must have a namespace",
+			name: "trust bundle without namespace", secretNamespace: "ns", trustBundle: &Secret{Name: "bundle"},
+			wantNamespacedErr: "trustBundle bundle must have a namespace",
+			wantClusterErr:    "trustBundle bundle must have a namespace",
+		},
+		{
+			name: "trust bundle same as secret", secretNamespace: "ns", trustBundle: &Secret{Namespace: "ns", Name: "identity"},
+			wantNamespacedErr: "trustBundle ns/identity must not be the same Secret as the TLS secret",
+			wantClusterErr:    "trustBundle ns/identity must not be the same Secret as the TLS secret",
 		},
 	} {
 		for _, ingress := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/ingress=%t", tc.name, ingress), func(t *testing.T) {
 				rule := tlsRule(ingress, tc.secretNamespace, tc.trustBundle)
 
-				err := rule.ValidateTrustBundleNamespace("ns")
-				if tc.wantNamespaceErr != "" {
-					require.EqualError(t, err, tc.wantNamespaceErr)
+				err := rule.ValidateTrustBundle("ns")
+				if tc.wantNamespacedErr != "" {
+					require.EqualError(t, err, tc.wantNamespacedErr)
 				} else {
 					require.NoError(t, err)
 				}
 
-				err = rule.ValidateNoTrustBundle()
-				if tc.wantNoTrustBundleErr {
-					require.EqualError(t, err, "trustBundle is not supported in cluster-scoped policies")
+				err = rule.ValidateTrustBundle("")
+				if tc.wantClusterErr != "" {
+					require.EqualError(t, err, tc.wantClusterErr)
 				} else {
 					require.NoError(t, err)
 				}
 			})
 		}
 	}
+
+	t.Run("trust bundle without secret", func(t *testing.T) {
+		rule := tlsRule(false, "ns", bundle)
+		rule.Egress[0].ToPorts[0].OriginatingTLS.Secret = nil
+		const wantErr = "trustBundle ns/bundle requires a TLS secret"
+		require.EqualError(t, rule.ValidateTrustBundle("ns"), wantErr)
+		require.EqualError(t, rule.ValidateTrustBundle(""), wantErr)
+	})
 }

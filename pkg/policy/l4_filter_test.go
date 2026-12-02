@@ -2811,10 +2811,10 @@ func TestGetCertsTrustBundle(t *testing.T) {
 			wantErr:     "must not be the same Secret",
 		},
 		{
-			name:        "same Secret as the TLS secret in the policy namespace",
+			name:        "TLS secret without namespace",
 			secret:      &api.Secret{Name: "tls-identity"},
 			trustBundle: &api.Secret{Namespace: "policy-ns", Name: "tls-identity"},
-			wantErr:     "must not be the same Secret",
+			wantErr:     "TLS secret must have a namespace",
 		},
 	} {
 		for _, direction := range []TLSDirection{OriginatingTLS, TerminatingTLS} {

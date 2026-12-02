@@ -40,6 +40,10 @@ type policyWatcher struct {
 
 	policyImporter policycell.PolicyImporter
 
+	// policySecretsSyncEnabled is true if policy secrets are synchronized to
+	// the proxy via SDS, which is required for TLS trust bundles.
+	policySecretsSyncEnabled bool
+
 	db       *statedb.DB
 	services statedb.Table[*loadbalancer.Service]
 	backends statedb.Table[*loadbalancer.Backend]

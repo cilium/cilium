@@ -15,6 +15,7 @@ import (
 	policyv1alpha2 "sigs.k8s.io/network-policy-api/apis/v1alpha2"
 
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
+	"github.com/cilium/cilium/pkg/crypto/certificatemanager"
 	cilium_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/k8s/client"
 	"github.com/cilium/cilium/pkg/k8s/resource"
@@ -67,6 +68,7 @@ type PolicyWatcherParams struct {
 
 	IPCache        policycell.IPCacher
 	PolicyImporter policycell.PolicyImporter
+	SecretManager  certificatemanager.SecretManager
 
 	CiliumNetworkPolicies            resource.Resource[*cilium_v2.CiliumNetworkPolicy]
 	CiliumClusterwideNetworkPolicies resource.Resource[*cilium_v2.CiliumClusterwideNetworkPolicy]
@@ -111,6 +113,9 @@ func startK8sPolicyWatcher(params PolicyWatcherParams) {
 		toServicesPolicies: make(map[resource.Key]struct{}),
 		cnpByServiceID:     make(map[loadbalancer.ServiceName]map[resource.Key]struct{}),
 		metricsManager:     params.MetricsManager,
+
+		policySecretsSyncEnabled: params.SecretManager.PolicySecretSyncEnabled() &&
+			params.SecretManager.GetSecretSyncNamespace() != "",
 	}
 
 	// Service notifications are not used if CNPs/CCNPs are disabled.

@@ -584,16 +584,13 @@ func TestValidateTLSTrustBundle(t *testing.T) {
 					Ports: []api.PortProtocol{{Port: "443", Protocol: api.ProtoTCP}},
 					OriginatingTLS: &api.TLSContext{
 						Secret:      &api.Secret{Namespace: secretNamespace, Name: "identity"},
-						TrustBundle: &api.Secret{Namespace: "shared", Name: "bundle"},
+						TrustBundle: &api.Secret{Namespace: secretNamespace, Name: "bundle"},
 					},
 				}},
 			}},
 		}
 	}
-	const (
-		nsErr   = "TLS secret other/identity must be in the policy namespace ns when trustBundle is set"
-		ccnpErr = "trustBundle is not supported in cluster-scoped policies"
-	)
+	const nsErr = "TLS secret other/identity must be in the policy namespace ns when trustBundle is set"
 
 	for _, tc := range []struct {
 		name            string
@@ -617,9 +614,8 @@ func TestValidateTLSTrustBundle(t *testing.T) {
 			},
 		},
 		{
-			name:            "CCNP with trust bundle",
-			secretNamespace: "ns",
-			wantErr:         ccnpErr,
+			name:            "CCNP with Secret from any namespace",
+			secretNamespace: "other",
 			validate: func(rule *api.Rule, useSpecs bool) error {
 				ccnp := &CiliumClusterwideNetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: "rule", UID: uuidRule}}
 				if useSpecs {
@@ -632,9 +628,8 @@ func TestValidateTLSTrustBundle(t *testing.T) {
 		},
 		{
 			// CiliumNetworkPolicy.Validate handles an empty namespace as a CCNP. See #12834.
-			name:            "CCNP converted to CNP with trust bundle",
-			secretNamespace: "ns",
-			wantErr:         ccnpErr,
+			name:            "CCNP converted to CNP with Secret from any namespace",
+			secretNamespace: "other",
 			validate: func(rule *api.Rule, useSpecs bool) error {
 				return newCNP("", rule, useSpecs).Validate()
 			},

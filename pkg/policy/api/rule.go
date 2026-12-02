@@ -4,7 +4,6 @@
 package api
 
 import (
-	"errors"
 	"fmt"
 	"iter"
 
@@ -192,12 +191,13 @@ func (r *Rule) TLSContexts() iter.Seq[*TLSContext] {
 	}
 }
 
-// ValidateTrustBundleNamespace ensures that a TLS context with a trust bundle only
-// references a Secret from the given policy namespace. With a trust bundle, the Secret
-// holds the certificate and private key used as the proxy's identity, which must not be
-// borrowed from namespaces the policy author may have no access to. The namespace of the
-// trust bundle itself must be set.
-func (r *Rule) ValidateTrustBundleNamespace(namespace string) error {
+// ValidateTrustBundle validates TLS contexts that set a trust bundle. namespace is the
+// policy namespace, or empty for cluster-scoped policies.
+//
+// In namespaced policies, both Secrets must be in the policy namespace, as the TLS
+// secret is used as the proxy's identity. The trust bundle must be a separate Secret,
+// as a single Secret can not be used as both via SDS.
+func (r *Rule) ValidateTrustBundle(namespace string) error {
 	for tls := range r.TLSContexts() {
 		if tls.TrustBundle == nil {
 			continue
@@ -206,22 +206,25 @@ func (r *Rule) ValidateTrustBundleNamespace(namespace string) error {
 			return fmt.Errorf("trustBundle %s must have a namespace", tls.TrustBundle.Name)
 		}
 		if tls.Secret == nil {
-			continue
+			return fmt.Errorf("trustBundle %s/%s requires a TLS secret",
+				tls.TrustBundle.Namespace, tls.TrustBundle.Name)
 		}
-		if tls.Secret.Namespace != "" && tls.Secret.Namespace != namespace {
+		// Trust bundles require SDS, and policy secret sync does not resolve an
+		// empty Secret namespace yet.
+		if tls.Secret.Namespace == "" {
+			return fmt.Errorf("TLS secret %s must have a namespace when trustBundle is set", tls.Secret.Name)
+		}
+		if namespace != "" && tls.Secret.Namespace != namespace {
 			return fmt.Errorf("TLS secret %s/%s must be in the policy namespace %s when trustBundle is set",
 				tls.Secret.Namespace, tls.Secret.Name, namespace)
 		}
-	}
-	return nil
-}
-
-// ValidateNoTrustBundle rejects trust bundles in cluster-scoped policies, as there is no
-// policy namespace to restrict the referenced Secrets to.
-func (r *Rule) ValidateNoTrustBundle() error {
-	for tls := range r.TLSContexts() {
-		if tls.TrustBundle != nil {
-			return errors.New("trustBundle is not supported in cluster-scoped policies")
+		if tls.Secret.Namespace == tls.TrustBundle.Namespace && tls.Secret.Name == tls.TrustBundle.Name {
+			return fmt.Errorf("trustBundle %s/%s must not be the same Secret as the TLS secret",
+				tls.TrustBundle.Namespace, tls.TrustBundle.Name)
+		}
+		if namespace != "" && tls.TrustBundle.Namespace != namespace {
+			return fmt.Errorf("trustBundle %s/%s must be in the policy namespace %s",
+				tls.TrustBundle.Namespace, tls.TrustBundle.Name, namespace)
 		}
 	}
 	return nil
