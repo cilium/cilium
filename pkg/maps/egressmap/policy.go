@@ -65,6 +65,16 @@ type EgressPolicyVal6 struct {
 	Reserved2     uint32     `align:"reserved2"`
 }
 
+type PolicyKey interface {
+	GetSourceIP() netip.Addr
+	GetDestCIDR() netip.Prefix
+}
+
+type PolicyMap interface {
+	Update(sourceIP netip.Addr, destCIDR netip.Prefix, egressIP netip.Addr, gatewayIP netip.Addr, egressIfindex uint32) error
+	Delete(sourceIP netip.Addr, destCIDR netip.Prefix) error
+}
+
 type PolicyConfig struct {
 	// EgressGatewayPolicyMapMax is the maximum number of entries
 	// allowed in the BPF egress gateway policy map.

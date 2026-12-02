@@ -627,166 +627,117 @@ func (manager *Manager) relaxRPFilter() error {
 	return manager.sysctl.ApplySettings(sysSettings)
 }
 
-func (manager *Manager) updateEgressRules4() {
-	if manager.policyMap4V2 == nil {
-		return
+func (manager *Manager) updateEgressRules() {
+	map4 := manager.policyMap4V2
+	map6 := manager.policyMap6
+
+	egressPolicies4 := map[egressmap.EgressPolicyKey4]egressmap.EgressPolicyVal4V2{}
+	if map4 != nil {
+		map4.IterateWithCallback(
+			func(key *egressmap.EgressPolicyKey4, val *egressmap.EgressPolicyVal4V2) {
+				egressPolicies4[*key] = *val
+			})
 	}
 
-	egressPolicies := map[egressmap.EgressPolicyKey4]egressmap.EgressPolicyVal4V2{}
-	manager.policyMap4V2.IterateWithCallback(
-		func(key *egressmap.EgressPolicyKey4, val *egressmap.EgressPolicyVal4V2) {
-			egressPolicies[*key] = *val
-		})
-
-	// Start with the assumption that all the entries currently present in the
-	// BPF map are stale. Then as we walk the entries below and discover which
-	// entries are actually still needed, shrink this set down.
-	stale := sets.KeySet(egressPolicies)
-
-	addEgressRule := func(endpointIP netip.Addr, dstCIDR netip.Prefix, excludedCIDR bool, gwc *gatewayConfig) {
-		if !endpointIP.Is4() || !dstCIDR.Addr().Is4() {
-			return
-		}
-
-		policyKey := egressmap.NewEgressPolicyKey4(endpointIP, dstCIDR)
-		// This key needs to be present in the BPF map, hence remove it from
-		// the list of stale ones.
-		stale.Delete(policyKey)
-
-		policyVal, policyPresent := egressPolicies[policyKey]
-
-		gatewayIP := gwc.gatewayIP
-		if excludedCIDR {
-			gatewayIP = ExcludedCIDRIPv4
-		}
-
-		if policyPresent && policyVal.Match(gwc.egressIP4, gatewayIP, gwc.egressIfindex) {
-			return
-		}
-
-		if err := manager.policyMap4V2.Update(endpointIP, dstCIDR, gwc.egressIP4, gatewayIP, gwc.egressIfindex); err != nil {
-			manager.logger.Error(
-				"Error applying IPv4 egress gateway policy",
-				logfields.Error, err,
-				logfields.SourceIP, endpointIP,
-				logfields.DestinationCIDR, dstCIDR,
-				logfields.EgressIP, gwc.egressIP4,
-				logfields.LinkIndex, gwc.egressIfindex,
-				logfields.GatewayIP, gatewayIP,
-			)
-		} else {
-			manager.logger.Debug("IPv4 egress gateway policy applied",
-				logfields.SourceIP, endpointIP,
-				logfields.DestinationCIDR, dstCIDR,
-				logfields.EgressIP, gwc.egressIP4,
-				logfields.GatewayIP, gatewayIP,
-			)
-		}
+	egressPolicies6 := map[egressmap.EgressPolicyKey6]egressmap.EgressPolicyVal6{}
+	if map6 != nil {
+		map6.IterateWithCallback(
+			func(key *egressmap.EgressPolicyKey6, val *egressmap.EgressPolicyVal6) {
+				egressPolicies6[*key] = *val
+			})
 	}
-
-	for _, policyConfig := range manager.policyConfigs {
-		if policyConfig.v4Needed {
-			policyConfig.forEachEndpointAndCIDR(addEgressRule)
-		}
-	}
-
-	// Remove all the entries marked as stale.
-	for policyKey := range stale {
-		if err := manager.policyMap4V2.Delete(policyKey.GetSourceIP(), policyKey.GetDestCIDR()); err != nil {
-			manager.logger.Error(
-				"Error removing IPv4 egress gateway policy",
-				logfields.Error, err,
-				logfields.SourceIP, policyKey.GetSourceIP(),
-				logfields.DestinationCIDR, policyKey.GetDestCIDR(),
-			)
-		} else {
-			manager.logger.Debug(
-				"IPv4 egress gateway policy removed",
-				logfields.SourceIP, policyKey.GetSourceIP(),
-				logfields.DestinationCIDR, policyKey.GetDestCIDR(),
-			)
-		}
-	}
-}
-
-func (manager *Manager) updateEgressRules6() {
-	if manager.policyMap6 == nil {
-		return
-	}
-
-	egressPolicies := map[egressmap.EgressPolicyKey6]egressmap.EgressPolicyVal6{}
-	manager.policyMap6.IterateWithCallback(
-		func(key *egressmap.EgressPolicyKey6, val *egressmap.EgressPolicyVal6) {
-			egressPolicies[*key] = *val
-		})
 
 	// Start with the assumption that all the entries currently present in the
 	// BPF maps are stale. Then as we walk the entries below and discover which
 	// entries are actually still needed, shrink these sets down.
-	stale := sets.KeySet(egressPolicies)
-
-	addEgressRule := func(endpointIP netip.Addr, dstCIDR netip.Prefix, excludedCIDR bool, gwc *gatewayConfig) {
-		if !endpointIP.Is6() || !dstCIDR.Addr().Is6() {
-			return
-		}
-
-		policyKey := egressmap.NewEgressPolicyKey6(endpointIP, dstCIDR)
-		// This key needs to be present in the BPF map, hence remove it from
-		// the list of stale ones.
-		stale.Delete(policyKey)
-
-		policyVal, policyPresent := egressPolicies[policyKey]
-
-		gatewayIP := gwc.gatewayIP
-		if excludedCIDR {
-			gatewayIP = ExcludedCIDRIPv4
-		}
-
-		if policyPresent && policyVal.Match(gwc.egressIP6, gatewayIP, gwc.egressIfindex) {
-			return
-		}
-
-		if err := manager.policyMap6.Update(endpointIP, dstCIDR, gwc.egressIP6, gatewayIP, gwc.egressIfindex); err != nil {
-			manager.logger.Error(
-				"Error applying IPv6 egress gateway policy",
-				logfields.Error, err,
-				logfields.SourceIP, endpointIP,
-				logfields.DestinationCIDR, dstCIDR,
-				logfields.EgressIP, gwc.egressIP6,
-				logfields.LinkIndex, gwc.egressIfindex,
-				logfields.GatewayIP, gatewayIP,
-			)
-		} else {
-			manager.logger.Debug("IPv6 egress gateway policy applied",
-				logfields.SourceIP, endpointIP,
-				logfields.DestinationCIDR, dstCIDR,
-				logfields.EgressIP, gwc.egressIP6,
-				logfields.GatewayIP, gatewayIP,
-			)
-		}
-	}
+	stale4 := sets.KeySet(egressPolicies4)
+	stale6 := sets.KeySet(egressPolicies6)
 
 	for _, policyConfig := range manager.policyConfigs {
-		if policyConfig.v6Needed {
-			policyConfig.forEachEndpointAndCIDR(addEgressRule)
+		reconcile4 := map4 != nil && policyConfig.v4Needed
+		reconcile6 := map6 != nil && policyConfig.v6Needed
+
+		if !reconcile4 && !reconcile6 {
+			continue
 		}
+
+		addEgressRule := func(endpointIP netip.Addr, dstCIDR netip.Prefix, excludedCIDR bool, gwc *gatewayConfig) {
+			gatewayIP := gwc.gatewayIP
+			if excludedCIDR {
+				gatewayIP = ExcludedCIDRIPv4
+			}
+
+			addMapEntry := func(policyMap egressmap.PolicyMap, egressIP netip.Addr) {
+				if err := policyMap.Update(endpointIP, dstCIDR, egressIP, gatewayIP, gwc.egressIfindex); err != nil {
+					manager.logger.Error(
+						"Error applying egress gateway policy",
+						logfields.Error, err,
+						logfields.SourceIP, endpointIP,
+						logfields.DestinationCIDR, dstCIDR,
+						logfields.EgressIP, egressIP,
+						logfields.LinkIndex, gwc.egressIfindex,
+						logfields.GatewayIP, gatewayIP,
+					)
+				} else {
+					manager.logger.Debug("egress gateway policy applied",
+						logfields.SourceIP, endpointIP,
+						logfields.DestinationCIDR, dstCIDR,
+						logfields.EgressIP, egressIP,
+						logfields.LinkIndex, gwc.egressIfindex,
+						logfields.GatewayIP, gatewayIP,
+					)
+				}
+			}
+
+			if reconcile4 && endpointIP.Is4() && dstCIDR.Addr().Is4() {
+				policyKey := egressmap.NewEgressPolicyKey4(endpointIP, dstCIDR)
+				// This key needs to be present in the BPF map, hence remove it from
+				// the list of stale ones.
+				stale4.Delete(policyKey)
+
+				policyVal, policyPresent := egressPolicies4[policyKey]
+
+				if !policyPresent || !policyVal.Match(gwc.egressIP4, gatewayIP, gwc.egressIfindex) {
+					addMapEntry(map4, gwc.egressIP4)
+				}
+			} else if reconcile6 && endpointIP.Is6() && dstCIDR.Addr().Is6() {
+				policyKey := egressmap.NewEgressPolicyKey6(endpointIP, dstCIDR)
+				stale6.Delete(policyKey)
+
+				policyVal, policyPresent := egressPolicies6[policyKey]
+
+				if !policyPresent || !policyVal.Match(gwc.egressIP6, gatewayIP, gwc.egressIfindex) {
+					addMapEntry(map6, gwc.egressIP6)
+				}
+			}
+		}
+
+		policyConfig.forEachEndpointAndCIDR(addEgressRule)
 	}
 
-	for policyKey := range stale {
-		if err := manager.policyMap6.Delete(policyKey.GetSourceIP(), policyKey.GetDestCIDR()); err != nil {
+	deleteMapEntry := func(policyMap egressmap.PolicyMap, policyKey egressmap.PolicyKey) {
+		if err := policyMap.Delete(policyKey.GetSourceIP(), policyKey.GetDestCIDR()); err != nil {
 			manager.logger.Error(
-				"Error removing IPv6 egress gateway policy",
+				"Error removing egress gateway policy",
 				logfields.Error, err,
 				logfields.SourceIP, policyKey.GetSourceIP(),
 				logfields.DestinationCIDR, policyKey.GetDestCIDR(),
 			)
 		} else {
 			manager.logger.Debug(
-				"IPv6 egress gateway policy removed",
+				"egress gateway policy removed",
 				logfields.SourceIP, policyKey.GetSourceIP(),
 				logfields.DestinationCIDR, policyKey.GetDestCIDR(),
 			)
 		}
+	}
+
+	// Remove all the entries marked as stale.
+	for policyKey := range stale4 {
+		deleteMapEntry(map4, &policyKey)
+	}
+	for policyKey := range stale6 {
+		deleteMapEntry(map6, &policyKey)
 	}
 }
 
@@ -830,8 +781,7 @@ func (manager *Manager) reconcileLocked() {
 	}
 
 	// Update the content of the BPF maps.
-	manager.updateEgressRules4()
-	manager.updateEgressRules6()
+	manager.updateEgressRules()
 
 	// clear the events bitmap
 	manager.eventsBitmap = 0
