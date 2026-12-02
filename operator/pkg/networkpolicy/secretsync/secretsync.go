@@ -14,6 +14,7 @@ import (
 
 	operatorOption "github.com/cilium/cilium/operator/option"
 	"github.com/cilium/cilium/operator/pkg/secretsync"
+	"github.com/cilium/cilium/pkg/crypto/tlsvalidate"
 	cilium_api_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -76,6 +77,7 @@ func registerCNPSecretSync(params networkPolicyParams) secretsync.SecretSyncRegi
 			RefObject:            &cilium_api_v2.CiliumNetworkPolicy{},
 			RefObjectEnqueueFunc: EnqueueTLSSecrets(params.CtrlRuntimeManager.GetClient(), params.Logger),
 			RefObjectCheckFunc:   IsReferencedByCiliumNetworkPolicy,
+			ValidateSecretData:   tlsvalidate.SecretData[[]byte],
 			SecretsNamespace:     params.NetworkPolicyConfig.PolicySecretsNamespace,
 		},
 	}
@@ -93,6 +95,7 @@ func registerCCNPSecretSync(params networkPolicyParams) secretsync.SecretSyncReg
 			RefObject:            &cilium_api_v2.CiliumClusterwideNetworkPolicy{},
 			RefObjectEnqueueFunc: EnqueueTLSSecrets(params.CtrlRuntimeManager.GetClient(), params.Logger),
 			RefObjectCheckFunc:   IsReferencedByCiliumClusterwideNetworkPolicy,
+			ValidateSecretData:   tlsvalidate.SecretData[[]byte],
 			SecretsNamespace:     params.NetworkPolicyConfig.PolicySecretsNamespace,
 		},
 	}

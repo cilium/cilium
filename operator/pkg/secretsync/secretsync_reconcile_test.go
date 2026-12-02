@@ -5,6 +5,7 @@ package secretsync_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -364,6 +365,68 @@ func Test_SecretSync_Reconcile(t *testing.T) {
 		err = c.Get(t.Context(), syncedSecretKey(secretsNamespace+"-2", "test", "secret-shared-not-synced"), &corev1.Secret{})
 		require.True(t, k8sErrors.IsNotFound(err))
 	})
+}
+
+func TestSecretSyncReconcileValidation(t *testing.T) {
+	for _, registrations := range [][]string{
+		{"unvalidated", "validated"},
+		{"validated", "unvalidated"},
+	} {
+		t.Run(registrations[0]+" registration first", func(t *testing.T) {
+			original := &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Namespace: "tenant", Name: "cert"},
+				Data:       map[string][]byte{"tls.crt": []byte("invalid")},
+			}
+			c := fake.NewClientBuilder().WithScheme(testScheme()).WithObjects(original).Build()
+
+			var regs []*secretsync.SecretSyncRegistration
+			for _, name := range registrations {
+				reg := &secretsync.SecretSyncRegistration{
+					RefObjectCheckFunc: func(context.Context, client.Client, *slog.Logger, *corev1.Secret) bool {
+						return true
+					},
+					SecretsNamespace: secretsNamespace,
+				}
+				if name == "validated" {
+					reg.ValidateSecretData = func(data map[string][]byte) error {
+						if string(data["tls.crt"]) == "invalid" {
+							return errors.New("invalid data")
+						}
+						return nil
+					}
+				}
+				regs = append(regs, reg)
+			}
+
+			r := secretsync.NewSecretSyncReconciler(c, hivetest.Logger(t), regs, time.Minute, 0)
+			sourceKey := client.ObjectKeyFromObject(original)
+			targetKey := syncedSecretKey(secretsNamespace, sourceKey.Namespace, sourceKey.Name)
+			req := ctrl.Request{NamespacedName: sourceKey}
+
+			_, err := r.Reconcile(t.Context(), req)
+			require.NoError(t, err)
+			require.True(t, k8sErrors.IsNotFound(c.Get(t.Context(), targetKey, &corev1.Secret{})))
+
+			for _, tt := range []struct {
+				source, synced string
+			}{
+				{source: "first valid certificate", synced: "first valid certificate"},
+				{source: "invalid", synced: "first valid certificate"},
+				{source: "second valid certificate", synced: "second valid certificate"},
+			} {
+				require.NoError(t, c.Get(t.Context(), sourceKey, original))
+				original.Data["tls.crt"] = []byte(tt.source)
+				require.NoError(t, c.Update(t.Context(), original))
+
+				_, err := r.Reconcile(t.Context(), req)
+				require.NoError(t, err)
+
+				synced := &corev1.Secret{}
+				require.NoError(t, c.Get(t.Context(), targetKey, synced))
+				require.Equal(t, []byte(tt.synced), synced.Data["tls.crt"])
+			}
+		})
+	}
 }
 
 var secretFixtureTypeChange = []client.Object{
