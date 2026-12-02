@@ -58,15 +58,15 @@ func (s *nameCache) lookupByRegexp(pattern *regexp.Regexp) map[string][]netip.Ad
 }
 
 func (s *nameCache) names() sets.Set[string] {
-	names := sets.New[string]()
+	names := make(sets.Set[string], len(s.entries.byName))
 	for name := range s.entries.byName {
 		names.Insert(name)
 	}
 	return names
 }
 
-func (s *nameCache) addFromCache(cache *fqdn.DNSCache, names sets.Set[string]) {
-	for name := range names {
+func (s *nameCache) addFromCache(cache *fqdn.DNSCache, names []string) {
+	for _, name := range names {
 		s.add(name, cache.Lookup(name)...)
 	}
 }

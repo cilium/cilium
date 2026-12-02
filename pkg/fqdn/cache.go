@@ -260,8 +260,10 @@ func (c *DNSCache) cleanupExpiredEntries(expires time.Time) (affectedNames sets.
 	for name := range toCleanNames {
 		if entries, exists := c.forward[name]; exists {
 			affectedNames.Insert(name)
-			for ip, entry := range c.removeExpired(entries, c.lastCleanup, time.Time{}) {
-				removed[ip] = append(removed[ip], entry)
+			for ip, entry := range entries {
+				if c.removeExpired(ip, entry, c.lastCleanup, time.Time{}) {
+					removed[ip] = append(removed[ip], entry)
+				}
 			}
 		}
 	}
@@ -352,7 +354,11 @@ func (c *DNSCache) GC(now time.Time, zombies *DNSZombieMappings) (affectedNames 
 		}
 	}
 
-	return expiredNames.Union(overLimitNames)
+	if expiredNames == nil {
+		expiredNames = make(sets.Set[string], len(overLimitNames))
+	}
+	maps.Copy(expiredNames, overLimitNames)
+	return expiredNames
 }
 
 // Lookup returns a set of unique IPs that are currently unexpired for name, if
@@ -502,9 +508,8 @@ func (c *DNSCache) updateWithEntryIPs(entries ipEntries, entry *cacheEntry) Upda
 
 }
 
-// removeExpired removes expired (or nil) cacheEntry pointers from entries, an
-// ipEntries instance for a specific name. It returns a boolean if any entry is
-// removed.
+// removeExpired removes the mapping between ip and entry if it has expired,
+// returning whether it was removed.
 // now is the "current time" and entries with ExpirationTime before then are
 // removed.
 // expireLookupsBefore is an optional parameter. It causes any entry with a
@@ -512,17 +517,12 @@ func (c *DNSCache) updateWithEntryIPs(entries ipEntries, entry *cacheEntry) Upda
 // clearing functions like ForceExpire, and does not maintain the cache's
 // guarantees.
 // This needs a write lock
-func (c *DNSCache) removeExpired(entries ipEntries, now time.Time, expireLookupsBefore time.Time) (removed ipEntries) {
-	removed = make(ipEntries)
-	for ip, entry := range entries {
-		if entry == nil || entry.isExpiredBy(now) || entry.LookupTime.Before(expireLookupsBefore) {
-			delete(entries, ip)
-			c.remove(ip, entry)
-			removed[ip] = entry
-		}
+func (c *DNSCache) removeExpired(ip netip.Addr, entry *cacheEntry, now time.Time, expireLookupsBefore time.Time) bool {
+	if entry.isExpiredBy(now) || entry.LookupTime.Before(expireLookupsBefore) {
+		c.remove(ip, entry)
+		return true
 	}
-
-	return removed
+	return false
 }
 
 // upsertReverse updates the reverse DNS cache for ip with entry, if it expires
@@ -603,8 +603,10 @@ func (c *DNSCache) ForceExpire(expireLookupsBefore time.Time, nameMatch *regexp.
 		// because LookupTime must be before ExpirationTime.
 		// The second expireLookupsBefore actually matches lookup times, and will
 		// delete the entries completely.
-		for _, entry := range c.removeExpired(entries, expireLookupsBefore, expireLookupsBefore) {
-			namesAffected.Insert(entry.Name)
+		for ip, entry := range entries {
+			if c.removeExpired(ip, entry, expireLookupsBefore, expireLookupsBefore) {
+				namesAffected.Insert(entry.Name)
+			}
 		}
 	}
 
@@ -644,12 +646,12 @@ func (c *DNSCache) Dump() (lookups []*cacheEntry) {
 	return deduped
 }
 
-func (c *DNSCache) DumpNames() sets.Set[string] {
+func (c *DNSCache) DumpNames() []string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	names := make(sets.Set[string])
+	names := make([]string, 0, len(c.forward))
 	for name := range c.forward {
-		names.Insert(name)
+		names = append(names, name)
 	}
 	return names
 }
