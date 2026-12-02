@@ -22,6 +22,7 @@ import (
 
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/defaults"
+	"github.com/cilium/cilium/cilium-cli/k8s"
 	"github.com/cilium/cilium/cilium-cli/utils/features"
 	ciliumv2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 )
@@ -226,7 +227,6 @@ func (s *networkDriverDummy) Run(ctx context.Context, t *check.Test) {
 // the scheduler places them on a node that publishes enough of them.
 type networkDriverEnv struct {
 	t      *check.Test
-	ct     *check.ConnectivityTest
 	ns     string
 	prefix string
 
@@ -241,13 +241,17 @@ type networkDriverEnv struct {
 	podIndex int
 }
 
+func (e *networkDriverEnv) k8sClient() *k8s.Client {
+	return e.t.Context().K8sClient()
+}
+
 // newNetworkDriverEnv collects the dummy devices published in the cluster and creates
 // a DeviceClass selecting them. It returns nil (after failing the test) when
 // no node publishes dummy devices.
 func newNetworkDriverEnv(ctx context.Context, t *check.Test, scenario string) *networkDriverEnv {
 	ct := t.Context()
 	env := &networkDriverEnv{
-		t: t, ct: ct, ns: ct.Params().TestNamespace, prefix: "nd-" + scenario,
+		t: t, ns: ct.Params().TestNamespace, prefix: "nd-" + scenario,
 		agents: map[string]check.Pod{},
 	}
 
@@ -331,7 +335,7 @@ func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDrive
 // ResourceClaimTemplate, per entry in claims. The pod claims
 // are named c0, c1, ... It returns the pod name.
 func (e *networkDriverEnv) createPodWithClaims(ctx context.Context, claims ...networkDriverClaimSpec) string {
-	client := e.ct.K8sClient().Clientset
+	client := e.k8sClient().Clientset
 	e.podIndex++
 	name := fmt.Sprintf("%s-%d", e.prefix, e.podIndex)
 
@@ -393,7 +397,7 @@ func (e *networkDriverEnv) createPodWithClaims(ctx context.Context, claims ...ne
 			TerminationGracePeriodSeconds: ptr.To[int64](0),
 			Containers: []corev1.Container{{
 				Name:    "c",
-				Image:   e.ct.Params().CurlImage,
+				Image:   e.t.Context().Params().CurlImage,
 				Command: []string{"sleep", "infinity"},
 			}},
 			ResourceClaims: podClaims,
@@ -436,7 +440,7 @@ func (e *networkDriverEnv) expectClaimStatus(ctx context.Context, pod, podClaim 
 	}
 	slices.Sort(wantKeys)
 
-	client := e.ct.K8sClient().Clientset
+	client := e.k8sClient().Clientset
 	var got []string
 	err := wait.PollUntilContextTimeout(ctx, networkDriverPollInterval, networkDriverTimeout, true,
 		func(ctx context.Context) (bool, error) {
@@ -504,7 +508,7 @@ func (e *networkDriverEnv) expectPodLink(ctx context.Context, pod, ifName string
 }
 
 func (e *networkDriverEnv) podPhase(ctx context.Context, name string) corev1.PodPhase {
-	p, err := e.ct.K8sClient().Clientset.CoreV1().Pods(e.ns).Get(ctx, name, metav1.GetOptions{})
+	p, err := e.k8sClient().Clientset.CoreV1().Pods(e.ns).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return ""
 	}
@@ -520,14 +524,14 @@ func (e *networkDriverEnv) waitRunning(ctx context.Context, name string) {
 }
 
 func (e *networkDriverEnv) deletePod(ctx context.Context, name string) {
-	err := e.ct.K8sClient().Clientset.CoreV1().Pods(e.ns).Delete(ctx, name,
+	err := e.k8sClient().Clientset.CoreV1().Pods(e.ns).Delete(ctx, name,
 		metav1.DeleteOptions{GracePeriodSeconds: ptr.To[int64](0)})
 	if err != nil && !k8serrors.IsNotFound(err) {
 		e.t.Fatalf("Deleting pod %s: %s", name, err)
 	}
 	err = wait.PollUntilContextTimeout(ctx, networkDriverPollInterval, networkDriverTimeout, true,
 		func(ctx context.Context) (bool, error) {
-			_, err := e.ct.K8sClient().Clientset.CoreV1().Pods(e.ns).Get(ctx, name, metav1.GetOptions{})
+			_, err := e.k8sClient().Clientset.CoreV1().Pods(e.ns).Get(ctx, name, metav1.GetOptions{})
 			return k8serrors.IsNotFound(err), nil
 		})
 	if err != nil {
@@ -538,7 +542,7 @@ func (e *networkDriverEnv) deletePod(ctx context.Context, name string) {
 func (e *networkDriverEnv) waitPodsGone(ctx context.Context) error {
 	return wait.PollUntilContextTimeout(ctx, networkDriverPollInterval, networkDriverTimeout, true,
 		func(ctx context.Context) (bool, error) {
-			l, err := e.ct.K8sClient().Clientset.CoreV1().Pods(e.ns).List(ctx,
+			l, err := e.k8sClient().Clientset.CoreV1().Pods(e.ns).List(ctx,
 				metav1.ListOptions{LabelSelector: "app=" + e.prefix})
 			return err == nil && len(l.Items) == 0, nil
 		})
@@ -547,7 +551,7 @@ func (e *networkDriverEnv) waitPodsGone(ctx context.Context) error {
 // podEvents returns the events of the pod, one per line, for diagnostics
 // and for asserting on prepare errors.
 func (e *networkDriverEnv) podEvents(ctx context.Context, name string) string {
-	l, err := e.ct.K8sClient().Clientset.CoreV1().Events(e.ns).List(ctx,
+	l, err := e.k8sClient().Clientset.CoreV1().Events(e.ns).List(ctx,
 		metav1.ListOptions{FieldSelector: "involvedObject.name=" + name})
 	if err != nil {
 		return fmt.Sprintf("(listing events: %s)", err)
@@ -561,13 +565,13 @@ func (e *networkDriverEnv) podEvents(ctx context.Context, name string) string {
 
 // podExec runs cmd in the pod's container.
 func (e *networkDriverEnv) podExec(ctx context.Context, name string, cmd ...string) (string, error) {
-	out, err := e.ct.K8sClient().ExecInPod(ctx, e.ns, name, "c", cmd)
+	out, err := e.k8sClient().ExecInPod(ctx, e.ns, name, "c", cmd)
 	return out.String(), err
 }
 
 // podNode returns the node the pod was scheduled to, or "" if none yet.
 func (e *networkDriverEnv) podNode(ctx context.Context, name string) string {
-	p, err := e.ct.K8sClient().Clientset.CoreV1().Pods(e.ns).Get(ctx, name, metav1.GetOptions{})
+	p, err := e.k8sClient().Clientset.CoreV1().Pods(e.ns).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return ""
 	}
