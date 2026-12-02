@@ -52,20 +52,21 @@ notes carefully below to understand what to do during upgrade.
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~
 
-* For Gateway API listeners with route-dependent HTTP filters, Envoy RDS
-  metrics now have a filter-chain hash in the value of the
-  ``envoy_rds_route_config`` label. Each new label value creates new Prometheus
-  time series. These metrics monitor how Envoy receives and applies route
-  configuration.
+* Generated HTTP route configuration names now start with ``routeconfig-``.
+  For listeners with route-dependent HTTP filters, the name also ends with a
+  filter-chain hash. These names appear in the ``envoy_rds_route_config`` label
+  on metrics that track how Envoy receives and applies route configuration.
+  Each new label value creates new Prometheus time series.
 
   If a dashboard or alert matches the old label value exactly, use a regular
-  expression that accepts the name with or without the suffix. For example,
-  this query matches both forms of ``test/demo/listener-insecure``.
+  expression that accepts the old and new names. For example, this query
+  matches ``test/demo/listener-insecure`` and ``test/demo/routeconfig-insecure``
+  with or without a hash on the new name.
 
   .. code-block:: text
 
      envoy_http_rds_update_rejected{
-       envoy_rds_route_config=~"test/demo/listener-insecure(-[0-9a-f]{16})?"
+       envoy_rds_route_config=~"test/demo/(listener-insecure|routeconfig-insecure(-[0-9a-f]{16})?)"
      }
 
   Existing selectors for application metrics do not change. For example,

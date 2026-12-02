@@ -78,7 +78,7 @@ spec:
                     - addressPrefix: ::1
                       prefixLen: 128
                 rds:
-                  routeConfigName: listener-insecure-d97d4d0a7bcc4be9
+                  routeConfigName: routeconfig-insecure-d97d4d0a7bcc4be9
                 statPrefix: listener-insecure
                 streamIdleTimeout: 300s
                 upgradeConfigs:
@@ -107,7 +107,7 @@ spec:
           level: "6"
           name: "6"
     - "@type": type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-      name: listener-insecure-d97d4d0a7bcc4be9
+      name: routeconfig-insecure-d97d4d0a7bcc4be9
       virtualHosts:
         - domains:
             - "*"

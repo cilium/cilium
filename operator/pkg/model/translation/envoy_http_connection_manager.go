@@ -168,9 +168,9 @@ func (i *cecTranslator) getHTTPConnectionManagerHttpFilters(m *model.Model) []*h
 }
 
 // desiredHTTPConnectionManager returns a new HTTP connection manager filter with the given name and route.
-func (i *cecTranslator) desiredHTTPConnectionManager(name, routeName string, m *model.Model) (ciliumv2.XDSResource, error) {
+func (i *cecTranslator) desiredHTTPConnectionManager(name string, m *model.Model, portKey string) (ciliumv2.XDSResource, error) {
 	httpFilters := i.getHTTPConnectionManagerHttpFilters(m)
-	routeName, err := routeConfigurationName(routeName, httpFilters)
+	routeName, err := routeConfigurationName(portKey, httpFilters)
 	if err != nil {
 		return ciliumv2.XDSResource{}, err
 	}
@@ -221,7 +221,8 @@ func (i *cecTranslator) desiredHTTPConnectionManager(name, routeName string, m *
 // change caused unrelated routes to return 403 after an ExternalAuth filter
 // was removed, because existing connections used the old HCM with a new route
 // config that no longer disabled the filter on those routes.
-func routeConfigurationName(name string, httpFilters []*httpConnectionManagerv3.HttpFilter) (string, error) {
+func routeConfigurationName(portKey string, httpFilters []*httpConnectionManagerv3.HttpFilter) (string, error) {
+	name := "routeconfig-" + portKey
 	dynamicFilters := false
 	for _, filter := range httpFilters {
 		if !baseHTTPFilters.Has(filter.Name) {

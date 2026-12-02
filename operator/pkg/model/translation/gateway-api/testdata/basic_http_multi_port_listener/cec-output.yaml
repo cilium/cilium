@@ -59,7 +59,7 @@ spec:
             - addressPrefix: 127.0.0.1
               prefixLen: 32
           rds:
-            routeConfigName: listener-8080-insecure
+            routeConfigName: routeconfig-8080-insecure
           statPrefix: listener-8080-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -124,7 +124,7 @@ spec:
             - addressPrefix: 127.0.0.1
               prefixLen: 32
           rds:
-            routeConfigName: listener-8081-insecure
+            routeConfigName: routeconfig-8081-insecure
           statPrefix: listener-8081-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -189,7 +189,7 @@ spec:
             - addressPrefix: 127.0.0.1
               prefixLen: 32
           rds:
-            routeConfigName: listener-8082-insecure
+            routeConfigName: routeconfig-8082-insecure
           statPrefix: listener-8082-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -218,7 +218,7 @@ spec:
       level: "6"
       name: "6"
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-8080-insecure
+    name: routeconfig-8080-insecure
     virtualHosts:
     - domains:
       - '*'
@@ -231,7 +231,7 @@ spec:
           maxStreamDuration:
             maxStreamDuration: 0s
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-8081-insecure
+    name: routeconfig-8081-insecure
     virtualHosts:
     - domains:
       - '*'
@@ -250,7 +250,7 @@ spec:
           maxStreamDuration:
             maxStreamDuration: 0s
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-8082-insecure
+    name: routeconfig-8082-insecure
   - '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster
     edsClusterConfig:
       serviceName: apps/extra:9090

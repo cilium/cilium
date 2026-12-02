@@ -51,7 +51,7 @@ spec:
               '@type': type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
           internalAddressConfig: {}
           rds:
-            routeConfigName: listener-insecure-8070b006caa6748b
+            routeConfigName: routeconfig-insecure-8070b006caa6748b
           statPrefix: listener-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -80,7 +80,7 @@ spec:
       level: "6"
       name: "6"
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-insecure-8070b006caa6748b
+    name: routeconfig-insecure-8070b006caa6748b
     virtualHosts:
     - domains:
       - '*'

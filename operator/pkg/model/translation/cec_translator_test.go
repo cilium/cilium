@@ -418,14 +418,14 @@ func TestSharedIngressTranslator_getListener(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, "listener-insecure", insecureConnectionManager.StatPrefix)
-	require.Equal(t, "listener-insecure", insecureConnectionManager.GetRds().RouteConfigName)
+	require.Equal(t, "routeconfig-insecure", insecureConnectionManager.GetRds().RouteConfigName)
 
 	secureConnectionManager := &envoy_http_connection_manager_v3.HttpConnectionManager{}
 	err = proto.Unmarshal(listener.FilterChains[1].Filters[0].ConfigType.(*envoy_config_listener.Filter_TypedConfig).TypedConfig.Value, secureConnectionManager)
 	require.NoError(t, err)
 
 	require.Equal(t, "listener-secure", secureConnectionManager.StatPrefix)
-	require.Equal(t, "listener-secure", secureConnectionManager.GetRds().RouteConfigName)
+	require.Equal(t, "routeconfig-secure", secureConnectionManager.GetRds().RouteConfigName)
 
 	// check TLS configuration
 	require.Equal(t, "envoy.transport_sockets.tls", listener.FilterChains[1].TransportSocket.Name)

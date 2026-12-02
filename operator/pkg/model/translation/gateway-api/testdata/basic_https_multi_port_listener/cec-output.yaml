@@ -58,7 +58,7 @@ spec:
             - addressPrefix: ::1
               prefixLen: 128
           rds:
-            routeConfigName: listener-insecure
+            routeConfigName: routeconfig-insecure
           statPrefix: listener-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -123,7 +123,7 @@ spec:
             - addressPrefix: ::1
               prefixLen: 128
           rds:
-            routeConfigName: listener-443
+            routeConfigName: routeconfig-443
           statPrefix: listener-443
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -195,7 +195,7 @@ spec:
             - addressPrefix: ::1
               prefixLen: 128
           rds:
-            routeConfigName: listener-50051
+            routeConfigName: routeconfig-50051
           statPrefix: listener-50051
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -231,7 +231,7 @@ spec:
       level: "6"
       name: "6"
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-insecure
+    name: routeconfig-insecure
     virtualHosts:
     - domains:
       - example.com
@@ -245,7 +245,7 @@ spec:
           maxStreamDuration:
             maxStreamDuration: 0s
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-443
+    name: routeconfig-443
     virtualHosts:
     - domains:
       - example.com
@@ -259,7 +259,7 @@ spec:
           maxStreamDuration:
             maxStreamDuration: 0s
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-50051
+    name: routeconfig-50051
     virtualHosts:
     - domains:
       - example.com
