@@ -80,6 +80,7 @@ Core Agent
    api-rate-limiting
    api-restrictions
    configmap-drift-detection
+   ip-bypass
    per-node-config
    sctp
    vlan-802.1q
