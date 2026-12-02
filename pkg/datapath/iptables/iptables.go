@@ -25,6 +25,8 @@ import (
 	"github.com/vishvananda/netlink"
 	"go4.org/netipx"
 	"k8s.io/utils/clock"
+	utilexec "k8s.io/utils/exec"
+	"sigs.k8s.io/iptables-wrappers/pkg/xtables"
 
 	"github.com/cilium/cilium/daemon/cmd/cni"
 	"github.com/cilium/cilium/pkg/byteorder"
@@ -109,7 +111,7 @@ type iptablesInterface interface {
 
 	getProg() string
 	getIpset() string
-	getMode() string
+	getMode() xtables.Mode
 }
 
 type ipt struct {
@@ -117,7 +119,15 @@ type ipt struct {
 	prog     string
 	ipset    string
 	waitArgs []string
-	mode     string
+	mode     xtables.Mode
+}
+
+// setMode makes ipt run the binary of the given iptables mode, e.g.
+// "iptables-nft" instead of "iptables". With xtables.UnknownMode, ipt runs
+// the plain binary and initArgs detects its mode.
+func (ipt *ipt) setMode(mode xtables.Mode) {
+	ipt.prog = progName(ipt.prog, mode)
+	ipt.mode = mode
 }
 
 func (ipt *ipt) initArgs(ctx context.Context, waitSeconds int) {
@@ -130,10 +140,13 @@ func (ipt *ipt) initArgs(ctx context.Context, waitSeconds int) {
 			ipt.waitArgs = []string{waitString}
 		}
 	}
+	if ipt.mode != xtables.UnknownMode {
+		return
+	}
 	if mode, err := ipt.getIPtablesMode(ctx); err == nil {
 		ipt.mode = mode
 	} else {
-		ipt.mode = "legacy"
+		ipt.mode = xtables.LegacyMode
 	}
 }
 
@@ -145,7 +158,7 @@ func (ipt *ipt) getIpset() string {
 	return ipt.ipset
 }
 
-func (ipt *ipt) getMode() string {
+func (ipt *ipt) getMode() xtables.Mode {
 	return ipt.mode
 }
 
@@ -163,16 +176,16 @@ func (ipt *ipt) getVersion(ctx context.Context) (semver.Version, error) {
 	return versioncheck.Version(vString[1])
 }
 
-func (ipt *ipt) getIPtablesMode(ctx context.Context) (string, error) {
+func (ipt *ipt) getIPtablesMode(ctx context.Context) (xtables.Mode, error) {
 	cmd := exec.CommandContext(ctx, ipt.prog, "--version")
 	b, err := cmd.CombinedOutput()
 	if err = ipt.commandError(ctx, cmd, err); err != nil {
-		return "", err
+		return xtables.UnknownMode, err
 	}
 	if strings.Contains(string(b), "nf_tables") {
-		return "nft", nil
+		return xtables.NFTMode, nil
 	}
-	return "legacy", nil
+	return xtables.LegacyMode, nil
 }
 
 func (ipt *ipt) runProgOutput(args []string) (string, error) {
@@ -482,11 +495,15 @@ func newManager(p params) managerOut {
 		panic("Egress masquerading interfaces cannot be empty when IP masquerading is enabled with IPAM mode other than ClusterPool or Kubernetes")
 	}
 
-	// init iptables/ip6tables wait arguments before using them in the reconciler or in the manager (e.g: GetProxyPorts)
+	// Select the iptables binaries and init their wait arguments before using
+	// them in the reconciler or in the manager (e.g: GetProxyPorts).
 	initDone := iptMgr.argsInit.Add()
 	p.Lifecycle.Append(cell.Hook{
 		OnStart: func(ctx cell.HookContext) error {
 			defer initDone()
+			mode := selectMode(ctx, p.Logger, utilexec.New(), xtables.DetectMode)
+			ip4tables.setMode(mode)
+			ip6tables.setMode(mode)
 			ip4tables.initArgs(ctx, int(p.Cfg.IPTablesLockTimeout/time.Second))
 			if p.SharedCfg.EnableIPv6 {
 				ip6tables.initArgs(ctx, int(p.Cfg.IPTablesLockTimeout/time.Second))
@@ -1553,7 +1570,7 @@ func (m *manager) installMasqueradeRules(
 ) error {
 	devices := nativeDevices
 
-	if prog.getMode() == "nft" && isDefaultRoutePrefix(snatDstExclusionCIDR) {
+	if prog.getMode() == xtables.NFTMode && isDefaultRoutePrefix(snatDstExclusionCIDR) {
 		if prog == m.ip6tables {
 			return fmt.Errorf("nf_tables does not support ::/0 exclusion, set --%s=false", option.EnableIPv6Masquerade)
 		}

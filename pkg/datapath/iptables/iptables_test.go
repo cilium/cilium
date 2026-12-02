@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/vishvananda/netlink"
+	"sigs.k8s.io/iptables-wrappers/pkg/xtables"
 
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	wgTypes "github.com/cilium/cilium/pkg/wireguard/types"
@@ -32,7 +33,7 @@ type mockIptables struct {
 	ipset        string
 	expectations []expectation
 	index        int
-	mode         string
+	mode         xtables.Mode
 }
 
 func (ipt *mockIptables) getProg() string {
@@ -43,7 +44,7 @@ func (ipt *mockIptables) getIpset() string {
 	return ipt.ipset
 }
 
-func (ipt *mockIptables) getMode() string {
+func (ipt *mockIptables) getMode() xtables.Mode {
 	return ipt.mode
 }
 
