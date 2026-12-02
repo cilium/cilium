@@ -259,10 +259,16 @@ func newNetworkDriverEnv(ctx context.Context, t *check.Test, scenario string) *n
 		env.agents[pod.NodeName()] = pod
 	}
 
-	ip4, _ := ct.Feature(features.IPv4)
+	ip4, ok := ct.Feature(features.IPv4)
+	if !ok {
+		t.Fatalf("IPv4 feature not found")
+	}
 	env.ipv4Enabled = ip4.Enabled
 
-	ip6, _ := ct.Feature(features.IPv6)
+	ip6, ok := ct.Feature(features.IPv6)
+	if !ok {
+		t.Fatalf("IPv6 feature not found")
+	}
 	env.ipv6Enabled = ip6.Enabled
 
 	t.Debugf("Network driver %s: (ipv4=%t ipv6=%t)",
