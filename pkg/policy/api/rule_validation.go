@@ -309,6 +309,12 @@ func (i *IngressCommonRule) Validate() error {
 		}
 	}
 
+	for n := range i.FromGroups {
+		if err := i.FromGroups[n].Validate(); err != nil {
+			return errors.Join(err, retErr)
+		}
+	}
+
 	for _, fromEntity := range i.FromEntities {
 		_, ok := EntitySelectorMapping[fromEntity]
 		if !ok {
@@ -535,6 +541,12 @@ func (e *EgressCommonRule) Validate(l3Members map[string]int) error {
 	}
 	for i := range e.ToCIDRSet {
 		if err := e.ToCIDRSet[i].Validate(); err != nil {
+			return errors.Join(err, retErr)
+		}
+	}
+
+	for n := range e.ToGroups {
+		if err := e.ToGroups[n].Validate(); err != nil {
 			return errors.Join(err, retErr)
 		}
 	}
