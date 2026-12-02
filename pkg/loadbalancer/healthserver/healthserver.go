@@ -261,8 +261,12 @@ func (s *healthServer) addListener(svc *lb.Service, port uint16) {
 		bindAddr = s.healthServerAddr.Addr().String() + bindAddr
 	}
 	srv.Server = http.Server{
-		Addr:    bindAddr,
-		Handler: srv,
+		Addr:              bindAddr,
+		Handler:           srv,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 	s.params.Jobs.Add(
 		job.OneShot(
