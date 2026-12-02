@@ -292,12 +292,12 @@ func (manager *Manager) eventBitmapIsSet(events ...eventType) bool {
 
 // getIdentityLabels waits for the global identities to be populated to the cache,
 // then looks up identity by ID from the cached identity allocator and return its labels.
-func (manager *Manager) getIdentityLabels(securityIdentity uint32) (labels.Labels, error) {
-	if err := manager.identityAllocator.WaitForInitialGlobalIdentities(context.Background()); err != nil {
+func (manager *Manager) getIdentityLabels(ctx context.Context, securityIdentity uint32) (labels.Labels, error) {
+	if err := manager.identityAllocator.WaitForInitialGlobalIdentities(ctx); err != nil {
 		return nil, fmt.Errorf("failed to wait for initial global identities: %w", err)
 	}
 
-	identity := manager.identityAllocator.LookupIdentityByID(context.Background(), identity.NumericIdentity(securityIdentity))
+	identity := manager.identityAllocator.LookupIdentityByID(ctx, identity.NumericIdentity(securityIdentity))
 	if identity == nil {
 		return nil, fmt.Errorf("identity %d not found", securityIdentity)
 	}
@@ -379,7 +379,7 @@ func (manager *Manager) processEvents(ctx context.Context) {
 				maybeTriggerReconcile()
 				event.Done(nil)
 			} else {
-				manager.handleEndpointEvent(event)
+				manager.handleEndpointEvent(ctx, event)
 			}
 		}
 	}
@@ -462,7 +462,7 @@ func (manager *Manager) onDeleteEgressPolicy(policy *Policy) {
 	manager.reconciliationTrigger.TriggerWithReason("policy deleted")
 }
 
-func (manager *Manager) addEndpoint(endpoint *k8sTypes.CiliumEndpoint) error {
+func (manager *Manager) addEndpoint(ctx context.Context, endpoint *k8sTypes.CiliumEndpoint) error {
 	var epData *endpointMetadata
 	var err error
 	var identityLabels labels.Labels
@@ -483,7 +483,7 @@ func (manager *Manager) addEndpoint(endpoint *k8sTypes.CiliumEndpoint) error {
 		return nil
 	}
 
-	if identityLabels, err = manager.getIdentityLabels(uint32(endpoint.Identity.ID)); err != nil {
+	if identityLabels, err = manager.getIdentityLabels(ctx, uint32(endpoint.Identity.ID)); err != nil {
 		logger.Warn(
 			"Failed to get identity labels for endpoint",
 			logfields.Error, err,
@@ -533,11 +533,11 @@ func (manager *Manager) deleteEndpoint(endpoint *k8sTypes.CiliumEndpoint) {
 	manager.reconciliationTrigger.TriggerWithReason("endpoint deleted")
 }
 
-func (manager *Manager) handleEndpointEvent(event resource.Event[*k8sTypes.CiliumEndpoint]) {
+func (manager *Manager) handleEndpointEvent(ctx context.Context, event resource.Event[*k8sTypes.CiliumEndpoint]) {
 	endpoint := event.Object
 
 	if event.Kind == resource.Upsert {
-		event.Done(manager.addEndpoint(endpoint))
+		event.Done(manager.addEndpoint(ctx, endpoint))
 	} else {
 		manager.deleteEndpoint(endpoint)
 		event.Done(nil)
