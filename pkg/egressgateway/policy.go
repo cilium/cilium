@@ -170,6 +170,11 @@ func (config *PolicyConfig) regenerateGatewayConfig(manager *Manager) {
 			gatewayIP: GatewayNotFoundIPv4,
 		})
 	}
+
+	// Sort gateways to get consistent assignments across nodes.
+	slices.SortFunc(config.gatewayConfigs, func(a, b gatewayConfig) int {
+		return a.gatewayIP.Compare(b.gatewayIP)
+	})
 }
 
 func deviceGetPrimaryAddresses(manager *Manager, iface string) (netip.Addr, netip.Addr) {
@@ -390,11 +395,6 @@ func computeEndpointHash(endpointUID types.UID) uint32 {
 // For multigateway policies the gateways are ordered by IP and paired with each
 // endpoint using the hash of the endpoint UID.
 func (config *PolicyConfig) forEachEndpointAndCIDR(f func(netip.Addr, netip.Prefix, bool, *gatewayConfig)) {
-	// Sort gateways to get consistent assignments across nodes.
-	slices.SortFunc(config.gatewayConfigs, func(a, b gatewayConfig) int {
-		return a.gatewayIP.Compare(b.gatewayIP)
-	})
-
 	for _, endpoint := range config.matchedEndpoints {
 		var gateway *gatewayConfig
 		if len(config.gatewayConfigs) > 1 {
