@@ -11,10 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/utils/ptr"
 
 	k8sapi "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/policy/api"
+	"github.com/cilium/cilium/pkg/policy/testutils"
 	"github.com/cilium/cilium/pkg/policy/types"
 )
 
@@ -25,6 +27,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 	ls := types.NewLabelSelector(es)
 	nodeEndpointSelector := api.NewESFromLabels(labels.ParseSelectLabel("node=selector"))
 	nodeSelector := types.NewLabelSelector(nodeEndpointSelector)
+	require.NoError(t, testutils.RegisterTestGroupRefProviders())
 
 	trueBool := true
 	falseBool := false
@@ -50,6 +53,13 @@ func TestRulesToPolicyEntries(t *testing.T) {
 							IngressCommonRule: api.IngressCommonRule{
 								FromEndpoints: []api.EndpointSelector{api.NewESFromLabels(labels.ParseSelectLabel("from=endpoint"))},
 								FromCIDR:      []api.CIDR{"192.168.1.0/24"},
+								FromGroups: []api.Groups{{
+									GroupRef: &api.GroupRef{
+										Group: ptr.To(testutils.TestGroupRefGroup),
+										Kind:  testutils.TestGroupRefKind,
+										Name:  "test-group",
+									},
+								}},
 							},
 							ToPorts: []api.PortRule{
 								{
@@ -73,6 +83,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 					L3: types.ToSelectors([]types.APISelector{
 						api.NewESFromLabels(labels.ParseSelectLabel("from=endpoint")),
 						api.CIDR("192.168.1.0/24"),
+						api.NewESFromLabels(labels.ParseSelectLabel("dummygroup:dummy.example.com/group-name=test-group")),
 					}...),
 					L4: []api.PortRule{
 						{
@@ -94,6 +105,13 @@ func TestRulesToPolicyEntries(t *testing.T) {
 						{
 							IngressCommonRule: api.IngressCommonRule{
 								FromEndpoints: []api.EndpointSelector{api.NewESFromLabels(labels.ParseSelectLabel("from=endpoint"))},
+								FromGroups: []api.Groups{{
+									GroupRef: &api.GroupRef{
+										Group: ptr.To(testutils.TestGroupRefGroup),
+										Kind:  testutils.TestGroupRefKind,
+										Name:  "test-group",
+									},
+								}},
 							},
 							ToPorts: []api.PortDenyRule{
 								{
@@ -116,6 +134,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 					Ingress:     true,
 					L3: types.ToSelectors(
 						api.NewESFromLabels(labels.ParseSelectLabel("from=endpoint")),
+						api.NewESFromLabels(labels.ParseSelectLabel("dummygroup:dummy.example.com/group-name=test-group")),
 					),
 					L4: []api.PortRule{
 						{
@@ -138,6 +157,13 @@ func TestRulesToPolicyEntries(t *testing.T) {
 							EgressCommonRule: api.EgressCommonRule{
 								ToEndpoints: []api.EndpointSelector{api.NewESFromLabels(labels.ParseSelectLabel("to=endpoint"))},
 								ToCIDRSet:   []api.CIDRRule{{Cidr: "10.0.0.0/8"}},
+								ToGroups: []api.Groups{{
+									GroupRef: &api.GroupRef{
+										Group: ptr.To(testutils.TestGroupRefGroup),
+										Kind:  testutils.TestGroupRefKind,
+										Name:  "test-group",
+									},
+								}},
 							},
 							ToPorts: []api.PortRule{
 								{
@@ -161,6 +187,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 					L3: types.ToSelectors([]types.APISelector{
 						api.NewESFromLabels(labels.ParseSelectLabel("to=endpoint")),
 						api.CIDRRule{Cidr: "10.0.0.0/8"},
+						api.NewESFromLabels(labels.ParseSelectLabel("dummygroup:dummy.example.com/group-name=test-group")),
 					}...),
 					L4: []api.PortRule{
 						{
@@ -182,6 +209,13 @@ func TestRulesToPolicyEntries(t *testing.T) {
 						{
 							EgressCommonRule: api.EgressCommonRule{
 								ToEndpoints: []api.EndpointSelector{api.NewESFromLabels(labels.ParseSelectLabel("to=endpoint"))},
+								ToGroups: []api.Groups{{
+									GroupRef: &api.GroupRef{
+										Group: ptr.To(testutils.TestGroupRefGroup),
+										Kind:  testutils.TestGroupRefKind,
+										Name:  "test-group",
+									},
+								}},
 							},
 							ToPorts: []api.PortDenyRule{
 								{
@@ -204,6 +238,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 					Ingress:     false,
 					L3: types.ToSelectors(
 						api.NewESFromLabels(labels.ParseSelectLabel("to=endpoint")),
+						api.NewESFromLabels(labels.ParseSelectLabel("dummygroup:dummy.example.com/group-name=test-group")),
 					),
 					L4: []api.PortRule{
 						{
@@ -325,6 +360,117 @@ func TestRulesToPolicyEntries(t *testing.T) {
 					Ingress:     false,
 					L3:          types.Selectors{},
 					L4:          api.PortRules{},
+				},
+			},
+		},
+		{
+			name: "invalid group reference doesn't produce any rule",
+			rules: api.Rules{
+				{
+					EndpointSelector: es,
+					Ingress: []api.IngressRule{{
+						IngressCommonRule: api.IngressCommonRule{
+							FromGroups: []api.Groups{{
+								GroupRef: &api.GroupRef{
+									Group: ptr.To("invalid.example.com"),
+									Kind:  "Invalid",
+									Name:  "invalid",
+								},
+							}},
+						},
+					}},
+				},
+				{
+					EndpointSelector: es,
+					Egress: []api.EgressRule{{
+						EgressCommonRule: api.EgressCommonRule{
+							ToGroups: []api.Groups{{
+								GroupRef: &api.GroupRef{
+									Group: ptr.To("invalid.example.com"),
+									Kind:  "Invalid",
+									Name:  "invalid",
+								},
+							}},
+						},
+					}},
+				},
+				{
+					EndpointSelector: es,
+					IngressDeny: []api.IngressDenyRule{{
+						IngressCommonRule: api.IngressCommonRule{
+							FromGroups: []api.Groups{{
+								GroupRef: &api.GroupRef{
+									Group: ptr.To("invalid.example.com"),
+									Kind:  "Invalid",
+									Name:  "invalid",
+								},
+							}},
+						},
+					}},
+				},
+				{
+					EndpointSelector: es,
+					EgressDeny: []api.EgressDenyRule{{
+						EgressCommonRule: api.EgressCommonRule{
+							ToGroups: []api.Groups{{
+								GroupRef: &api.GroupRef{
+									Group: ptr.To("invalid.example.com"),
+									Kind:  "Invalid",
+									Name:  "invalid",
+								},
+							}},
+						},
+					}},
+				},
+			},
+			want: types.PolicyEntries{
+				{
+					Tier:        types.Normal,
+					Subject:     ls,
+					Labels:      labels.LabelArray{},
+					DefaultDeny: true,
+					Verdict:     types.Allow,
+					Ingress:     true,
+					L3: types.Selectors{
+						types.NewLabelSelector(api.EndpointSelectorNone),
+					},
+					L4: api.PortRules{},
+				},
+				{
+					Tier:        types.Normal,
+					Subject:     ls,
+					Labels:      labels.LabelArray{},
+					DefaultDeny: true,
+					Verdict:     types.Allow,
+					Ingress:     false,
+					L3: types.Selectors{
+						types.NewLabelSelector(api.EndpointSelectorNone),
+					},
+					L4: api.PortRules{},
+				},
+				{
+					Tier:        types.Normal,
+					Subject:     ls,
+					Labels:      labels.LabelArray{},
+					DefaultDeny: true,
+					Verdict:     types.Deny,
+					Ingress:     true,
+					L3: types.Selectors{
+						types.NewLabelSelector(api.EndpointSelectorNone),
+					},
+					L4: api.PortRules{},
+				},
+				{
+					Tier:        types.Normal,
+					Subject:     ls,
+					Labels:      labels.LabelArray{},
+					DefaultDeny: true,
+					Verdict:     types.Deny,
+					Ingress:     false,
+					L3: types.Selectors{
+						types.NewLabelSelector(api.EndpointSelectorNone),
+					},
+					L4: api.PortRules{},
 				},
 			},
 		},
