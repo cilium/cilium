@@ -240,11 +240,10 @@ func TestADSWaitAfterNACK(t *testing.T) {
 		expectNACK         bool
 		changeSubscription bool
 		detail             string
-		wildcard           []string
 	}{
 		{name: "retry initial rejection", firstResponse: true, detail: detail},
 		{name: "NACK before registration", expectNACK: true, detail: detail},
-		{name: "NACK without detail before registration", expectNACK: true, wildcard: []string{"*"}},
+		{name: "NACK without detail before registration", expectNACK: true},
 		{name: "newer version", newer: true, detail: detail},
 		{name: "same version resent", resend: true, detail: detail},
 		{name: "NACK from older stream after resend", lateNACK: true, detail: detail},
@@ -261,11 +260,15 @@ func TestADSWaitAfterNACK(t *testing.T) {
 				require.NoError(t, server.UpdateEnvoyResources(ctx, xds.Resources{}, resources, nil))
 
 				type adsStream = discovery.AggregatedDiscoveryService_StreamAggregatedResourcesClient
-				receive := func(stream adsStream, typeURL string) *discovery.DiscoveryResponse {
+				receive := func(stream adsStream) *discovery.DiscoveryResponse {
 					response, err := stream.Recv()
 					require.NoError(t, err)
-					require.Equal(t, typeURL, response.GetTypeUrl())
+					require.Equal(t, ListenerTypeURL, response.GetTypeUrl())
 					return response
+				}
+				var wildcard []string
+				if tt.expectNACK {
+					wildcard = []string{"*"}
 				}
 				open := func() (adsStream, context.CancelFunc, *discovery.DiscoveryResponse) {
 					streamCtx, closeStream := context.WithCancel(ctx)
@@ -275,23 +278,20 @@ func TestADSWaitAfterNACK(t *testing.T) {
 					require.NoError(t, stream.Send(&discovery.DiscoveryRequest{
 						Node:          &core.Node{Id: localNodeID},
 						TypeUrl:       ListenerTypeURL,
-						ResourceNames: tt.wildcard,
+						ResourceNames: wildcard,
 					}))
-					response := receive(stream, ListenerTypeURL)
+					response := receive(stream)
 					require.NotEmpty(t, response.GetResources())
 					return stream, closeStream, response
 				}
-				reply := func(stream adsStream, response *discovery.DiscoveryResponse, rejection *status.Status, names ...string) {
-					if len(names) == 0 {
-						names = tt.wildcard
-					}
+				var acceptedVersion string
+				reply := func(stream adsStream, response *discovery.DiscoveryResponse, version string, rejection *status.Status, names []string) {
 					request := &discovery.DiscoveryRequest{
-						TypeUrl: ListenerTypeURL, ResponseNonce: response.GetNonce(), ResourceNames: names,
+						TypeUrl: ListenerTypeURL, ResponseNonce: response.GetNonce(),
+						VersionInfo: version, ResourceNames: names,
 					}
 					if rejection != nil {
 						request.ErrorDetail = rejection.Proto()
-					} else {
-						request.VersionInfo = response.GetVersionInfo()
 					}
 					require.NoError(t, stream.Send(request))
 					synctest.Wait()
@@ -302,9 +302,9 @@ func TestADSWaitAfterNACK(t *testing.T) {
 					// ACK the initial update to settle its rollback. Envoy can
 					// reject the same version after reconnecting, leaving the
 					// cached value available for a later no-op update.
-					reply(stream, rejected, nil)
+					acceptedVersion = rejected.GetVersionInfo()
+					reply(stream, rejected, acceptedVersion, nil, wildcard)
 					closeStream()
-					acceptedVersion := rejected.GetVersionInfo()
 					stream, closeStream, rejected = open()
 					require.Equal(t, acceptedVersion, rejected.GetVersionInfo())
 				}
@@ -314,25 +314,25 @@ func TestADSWaitAfterNACK(t *testing.T) {
 					retryStream, _, retry = open()
 					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
 				}
-				var newNames []string
-				if tt.changeSubscription {
-					newNames = []string{"example"}
+				names, nackVersion := wildcard, acceptedVersion
+				switch {
+				case tt.expectNACK:
+					// Unsubscribe from the explicit wildcard with the NACK so the
+					// rejected version remains available to a later waiter.
+					names, nackVersion = nil, ""
+				case tt.changeSubscription:
+					names, nackVersion = []string{"example"}, ""
 				}
-				reply(stream, rejected, status.New(codes.InvalidArgument, tt.detail), newNames...)
+				reply(stream, rejected, nackVersion, status.New(codes.InvalidArgument, tt.detail), names)
 				switch {
 				case tt.firstResponse:
-					corrective := receive(stream, ListenerTypeURL)
+					corrective := receive(stream)
 					require.NotEqual(t, rejected.GetVersionInfo(), corrective.GetVersionInfo())
 					require.Empty(t, corrective.GetResources())
-					reply(stream, corrective, nil)
+					reply(stream, corrective, corrective.GetVersionInfo(), nil, names)
 				case tt.changeSubscription:
-					retry = receive(stream, ListenerTypeURL)
+					retry = receive(stream)
 					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
-				default:
-					// The NACK has been processed. With no cache change, the
-					// next response must be CDS, leaving the LDS watch open.
-					require.NoError(t, stream.Send(&discovery.DiscoveryRequest{TypeUrl: ClusterTypeURL}))
-					receive(stream, ClusterTypeURL)
 				}
 				if tt.resend {
 					closeStream()
@@ -342,6 +342,9 @@ func TestADSWaitAfterNACK(t *testing.T) {
 				if tt.newer {
 					more := xds.Resources{Listeners: map[string]*listener.Listener{"another": {Name: "another"}}}
 					require.NoError(t, server.UpdateEnvoyResources(ctx, xds.NewResources(), more, nil))
+					// Keep the newer response in flight while registering the no-op wait.
+					retry = receive(retryStream)
+					require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
 				}
 				if tt.firstResponse {
 					requireNoCachedResource(t, server.cache, localNodeID, ListenerTypeURL, "example")
@@ -358,10 +361,10 @@ func TestADSWaitAfterNACK(t *testing.T) {
 				synctest.Wait()
 				requireADSCompletionPending(t, done)
 				if retry == nil {
-					retry = receive(retryStream, ListenerTypeURL)
+					retry = receive(retryStream)
 					require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
 				}
-				reply(retryStream, retry, nil, newNames...)
+				reply(retryStream, retry, retry.GetVersionInfo(), nil, names)
 				require.NoError(t, <-done)
 			})
 		})
