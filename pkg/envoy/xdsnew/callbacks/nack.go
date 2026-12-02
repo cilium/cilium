@@ -89,6 +89,9 @@ func (cb *CompletionCallbacks) handleNACK(streamID int64, req *discovery.Discove
 	})
 	if recovery != nil {
 		recovery.complete()
+		if cb.metrics != nil {
+			cb.metrics.IncreaseNACK(req.GetTypeUrl())
+		}
 	}
 	return err
 }

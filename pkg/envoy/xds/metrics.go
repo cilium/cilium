@@ -4,6 +4,8 @@
 package xds
 
 import (
+	envoy_resource "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
+
 	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/metrics/metric"
 )
@@ -26,19 +28,34 @@ type Metrics interface {
 var _ Metrics = (*XDSMetrics)(nil)
 
 type XDSMetrics struct {
-	// EventCount is the number of ACK and NACK responses from envoy.
+	// EventCount records xDS ACK/NACK messages and canceled caller completions.
 	EventCount metric.Vec[metric.Counter]
 }
 
 func NewXDSMetric() *XDSMetrics {
-	return &XDSMetrics{
+	m := &XDSMetrics{
 		EventCount: metric.NewCounterVec(metric.CounterOpts{
 			Namespace: metrics.Namespace,
 			Subsystem: subsystem,
 			Name:      "events_count",
-			Help:      "The number of ACK/NACK/Cancel event responses from Envoy",
+			Help:      "The number of xDS ACK/NACK messages and canceled caller completions",
 		}, []string{typeURLLabel, statusLabel}),
 	}
+	// Export zero-valued series so a scrape can establish the baseline before the first event.
+	for _, typeURL := range [...]string{
+		envoy_resource.EndpointType,
+		envoy_resource.ClusterType,
+		envoy_resource.RouteType,
+		envoy_resource.ListenerType,
+		envoy_resource.SecretType,
+		"type.googleapis.com/cilium.NetworkPolicy",
+		"type.googleapis.com/cilium.NetworkPolicyHosts",
+	} {
+		for _, status := range [...]string{statusACKValue, statusNACKValue, statusCancelValue} {
+			m.EventCount.WithLabelValues(typeURL, status)
+		}
+	}
+	return m
 }
 
 func (x *XDSMetrics) IncreaseNACK(typeURL string) {

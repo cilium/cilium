@@ -20,10 +20,13 @@ import (
 	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	cache_types "github.com/envoyproxy/go-control-plane/pkg/cache/types"
 	cache "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/status"
+	"google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/cilium/cilium/pkg/completion"
+	"github.com/cilium/cilium/pkg/envoy/xds"
 	"github.com/cilium/cilium/pkg/envoy/xdsnew/typeurl"
 	"github.com/cilium/cilium/pkg/revert"
 )
@@ -50,7 +53,7 @@ func (rollback finalizingTestRollback) Finalize() {
 }
 
 func newTestCompletionCallbacks() *CompletionCallbacks {
-	return NewCompletionCallbacks(slog.New(slog.DiscardHandler), testNACKHandler{})
+	return NewCompletionCallbacks(slog.New(slog.DiscardHandler), testNACKHandler{}, nil)
 }
 
 // Callback-only tests supply synthetic inverses, not a resource cache. Cache
@@ -107,6 +110,81 @@ func (stream testEDSStream) respond(t *testing.T, generation Generation, nonce s
 
 func (stream testEDSStream) close() {
 	stream.callbacks.OnStreamClosed(stream.streamID, nil)
+}
+
+func TestCallbackMetrics(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		reject        bool
+		cancel        bool
+		resourceCount int
+		waitCount     int
+	}{
+		{name: "ACK without callers", resourceCount: 1},
+		{name: "NACK without callers", reject: true, resourceCount: 1},
+		{name: "ACK with two resources and two callers", resourceCount: 2, waitCount: 2},
+		{name: "NACK with one resource and two callers", reject: true, resourceCount: 1, waitCount: 2},
+		{name: "NACK with two resources and two callers", reject: true, resourceCount: 2, waitCount: 2},
+		{name: "empty ACK"},
+		{name: "empty NACK", reject: true},
+		{name: "detached canceled waiters", cancel: true, waitCount: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			metrics := xds.NewXDSMetric()
+			cb := NewCompletionCallbacks(slog.New(slog.DiscardHandler), testNACKHandler{}, metrics)
+			var waits []*completion.WaitGroup
+			for range tc.waitCount {
+				wg, comp, pending := cb.newTestCompletion(t, listenerTypeURL, 1)
+				registerTypeGenerationCompletion(t, cb, comp, pending, "version-1")
+				waits = append(waits, wg)
+			}
+			if tc.cancel {
+				detached := cb.TakePendingWaiters("node-1", listenerTypeURL)
+				detached.Complete(nil)
+				detached.Complete(nil)
+			} else {
+				resources := make([]*anypb.Any, tc.resourceCount)
+				for i := range resources {
+					resources[i] = &anypb.Any{TypeUrl: listenerTypeURL.URL()}
+				}
+				cb.OnStreamResponse(WithSnapshotGeneration(t.Context(), 1), 1,
+					&discovery.DiscoveryRequest{Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL()},
+					&discovery.DiscoveryResponse{TypeUrl: listenerTypeURL.URL(), VersionInfo: "version-1", Nonce: "nonce-1", Resources: resources})
+				req := &discovery.DiscoveryRequest{Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL(), ResponseNonce: "nonce-1"}
+				if tc.reject {
+					req.ErrorDetail = &status.Status{Message: "rejected"}
+				} else {
+					req.VersionInfo = "version-1"
+				}
+				require.NoError(t, cb.OnStreamRequest(1, req))
+				require.NoError(t, cb.OnStreamRequest(1, req), "repeated acknowledgment must not count twice")
+			}
+			for _, wg := range waits {
+				if tc.reject {
+					require.Error(t, wg.Wait())
+				} else {
+					require.NoError(t, wg.Wait())
+				}
+			}
+			ackCount := testutil.ToFloat64(metrics.EventCount.WithLabelValues(listenerTypeURL.URL(), "ack"))
+			nackCount := testutil.ToFloat64(metrics.EventCount.WithLabelValues(listenerTypeURL.URL(), "nack"))
+			cancelCount := testutil.ToFloat64(metrics.EventCount.WithLabelValues(listenerTypeURL.URL(), "cancel"))
+			switch {
+			case tc.cancel:
+				require.Zero(t, ackCount)
+				require.Zero(t, nackCount)
+				require.Equal(t, float64(tc.waitCount), cancelCount)
+			case tc.reject:
+				require.Zero(t, ackCount)
+				require.Equal(t, float64(1), nackCount)
+				require.Zero(t, cancelCount)
+			default:
+				require.Equal(t, float64(1), ackCount)
+				require.Zero(t, nackCount)
+				require.Zero(t, cancelCount)
+			}
+		})
+	}
 }
 
 func TestResponseIdentityIncludesStreamID(t *testing.T) {
