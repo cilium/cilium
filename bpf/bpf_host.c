@@ -57,6 +57,7 @@
 #include "lib/vtep.h"
 #include "lib/subnet.h"
 #include "lib/health_check.h"
+#include "lib/ip_bypass.h"
 
  #define host_egress_policy_hook(ctx, src_sec_identity, ext_err) CTX_ACT_OK
  #define host_wg_encrypt_hook(ctx, proto, src_sec_identity)			\
@@ -1286,6 +1287,12 @@ int cil_from_netdev(struct __ctx_buff *ctx)
 		return CTX_ACT_OK;
 	}
 
+	/* Before do_decrypt(), which drops ESP from peers that are not Cilium
+	 * nodes.
+	 */
+	if (unlikely(CONFIG(enable_ip_bypass)) && ip_bypass_ingress(ctx, proto))
+		return CTX_ACT_OK;
+
 	if (CONFIG(enable_ipsec)) {
 		/* do_decrypt() clears the mark of decrypted packets. */
 		decrypted = ctx_is_decrypt(ctx);
@@ -1440,6 +1447,13 @@ int cil_to_netdev(struct __ctx_buff *ctx)
 		ret = tail_call_egress_policy(ctx, (__u16)lxc_id);
 		goto drop_err;
 	}
+
+	/* Without unlikely(), this check changes the code generated for the
+	 * rest of the function, which raises its verifier complexity even
+	 * when the feature is disabled.
+	 */
+	if (unlikely(CONFIG(enable_ip_bypass)) && ip_bypass_egress(ctx, proto))
+		return CTX_ACT_OK;
 
 	if (CONFIG(enable_host_firewall)) {
 		/* This was initially added for Egress GW. There it's no longer needed,
