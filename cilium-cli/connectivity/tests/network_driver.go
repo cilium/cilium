@@ -72,6 +72,14 @@ func NetworkDriverSetup(ctx context.Context, t *check.Test, ct *check.Connectivi
 	if err != nil {
 		return fmt.Errorf("creating ClusterConfig %s: %w", cfg.Name, err)
 	}
+	t.WithFinalizer(func(ctx context.Context) error {
+		err := client.CiliumClientset.CiliumV2alpha1().
+			CiliumNetworkDriverClusterConfigs().Delete(ctx, cfg.Name, metav1.DeleteOptions{})
+		if k8serrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	})
 
 	// Each node should have its network driver node config ready
 	if err := waitForNetworkDriverNodeConfigs(ctx, ct, createdConfig.Spec.Spec); err != nil {
@@ -99,6 +107,13 @@ func NetworkDriverSetup(ctx context.Context, t *check.Test, ct *check.Connectivi
 	if _, err := client.Clientset.ResourceV1().DeviceClasses().Create(ctx, dc, metav1.CreateOptions{}); err != nil {
 		return fmt.Errorf("creating DeviceClass %s: %w", deviceClassName, err)
 	}
+	t.WithFinalizer(func(ctx context.Context) error {
+		err := client.Clientset.ResourceV1().DeviceClasses().Delete(ctx, dc.Name, metav1.DeleteOptions{})
+		if k8serrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	})
 
 	return nil
 }
