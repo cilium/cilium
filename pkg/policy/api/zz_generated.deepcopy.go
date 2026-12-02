@@ -470,6 +470,11 @@ func (in *Groups) DeepCopyInto(out *Groups) {
 		*out = new(AWSGroup)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.GroupRef != nil {
+		in, out := &in.GroupRef, &out.GroupRef
+		*out = new(GroupRef)
+		(*in).DeepCopyInto(*out)
+	}
 	return
 }
 

@@ -612,6 +612,14 @@ func (in *Groups) DeepEqual(other *Groups) bool {
 		}
 	}
 
+	if (in.GroupRef == nil) != (other.GroupRef == nil) {
+		return false
+	} else if in.GroupRef != nil {
+		if !in.GroupRef.DeepEqual(other.GroupRef) {
+			return false
+		}
+	}
+
 	return true
 }
 
