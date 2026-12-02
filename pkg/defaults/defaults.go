@@ -54,7 +54,7 @@ const (
 	RuntimePath = "/var/run/cilium"
 
 	// RuntimePathRights are the default access rights of the RuntimePath directory
-	RuntimePathRights = 0775
+	RuntimePathRights = 0o770
 
 	// StateDirRights are the default access rights of the state directory
 	StateDirRights = 0770
