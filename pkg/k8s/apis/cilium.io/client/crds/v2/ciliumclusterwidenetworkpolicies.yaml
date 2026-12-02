@@ -482,24 +482,27 @@ spec:
                         type: object
                       type: array
                     toGroups:
-                      description: |-
-                        ToGroups allows policies to reference CIDRs provided by external integrations.
-                        Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                        ToGroups entries are functionally equivalent to toCIDR, and have the same
-                        limitiations. They cannot select traffic originating from within the cluster.
-
-                        Example:
-                        toGroups:
-                        - aws:
-                            securityGroupsIds:
-                            - 'sg-XXXXXXXXXXXXX'
+                      description: toGroups selects peers via externally-provided
+                        groups.
                       items:
-                        description: Groups allows referencing CIDRs that are resolved
-                          from an external integration.
+                        description: Groups selects peers from an external integration
+                          or a referenced resource.
                         properties:
                           aws:
-                            description: AWSGroup is an structure that can be used
-                              to whitelisting information from AWS integration
+                            description: |-
+                              aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                              and selects only peers outside the cluster.
+
+                              Example:
+                              toGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
+
+                              fromGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
                             properties:
                               labels:
                                 additionalProperties:
@@ -567,7 +570,39 @@ spec:
                                   type: string
                                 type: array
                             type: object
+                          groupRef:
+                            description: |-
+                              groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                              resource. The actual semantics of the resource reference depends on
+                              the resource. The resource must be cluster-scoped.
+                            properties:
+                              group:
+                                description: |-
+                                  group identifies the API group. If omitted or empty, it denotes the
+                                  core API group.
+                                maxLength: 253
+                                pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                              kind:
+                                description: kind identifies the kind of the resource.
+                                maxLength: 63
+                                minLength: 1
+                                pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                type: string
+                              name:
+                                description: name identifies the name of the resource.
+                                maxLength: 253
+                                minLength: 1
+                                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                            required:
+                            - kind
+                            - name
+                            type: object
                         type: object
+                        x-kubernetes-validations:
+                        - message: aws and groupRef are mutually exclusive
+                          rule: '!(has(self.aws) && has(self.groupRef))'
                       type: array
                     toNodes:
                       description: |-
@@ -1466,24 +1501,27 @@ spec:
                         type: string
                       type: array
                     toGroups:
-                      description: |-
-                        ToGroups allows policies to reference CIDRs provided by external integrations.
-                        Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                        ToGroups entries are functionally equivalent to toCIDR, and have the same
-                        limitiations. They cannot select traffic originating from within the cluster.
-
-                        Example:
-                        toGroups:
-                        - aws:
-                            securityGroupsIds:
-                            - 'sg-XXXXXXXXXXXXX'
+                      description: toGroups selects peers via externally-provided
+                        groups.
                       items:
-                        description: Groups allows referencing CIDRs that are resolved
-                          from an external integration.
+                        description: Groups selects peers from an external integration
+                          or a referenced resource.
                         properties:
                           aws:
-                            description: AWSGroup is an structure that can be used
-                              to whitelisting information from AWS integration
+                            description: |-
+                              aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                              and selects only peers outside the cluster.
+
+                              Example:
+                              toGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
+
+                              fromGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
                             properties:
                               labels:
                                 additionalProperties:
@@ -1551,7 +1589,39 @@ spec:
                                   type: string
                                 type: array
                             type: object
+                          groupRef:
+                            description: |-
+                              groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                              resource. The actual semantics of the resource reference depends on
+                              the resource. The resource must be cluster-scoped.
+                            properties:
+                              group:
+                                description: |-
+                                  group identifies the API group. If omitted or empty, it denotes the
+                                  core API group.
+                                maxLength: 253
+                                pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                              kind:
+                                description: kind identifies the kind of the resource.
+                                maxLength: 63
+                                minLength: 1
+                                pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                type: string
+                              name:
+                                description: name identifies the name of the resource.
+                                maxLength: 253
+                                minLength: 1
+                                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                            required:
+                            - kind
+                            - name
+                            type: object
                         type: object
+                        x-kubernetes-validations:
+                        - message: aws and groupRef are mutually exclusive
+                          rule: '!(has(self.aws) && has(self.groupRef))'
                       type: array
                     toNodes:
                       description: |-
@@ -2144,24 +2214,27 @@ spec:
                         type: string
                       type: array
                     fromGroups:
-                      description: |-
-                        FromGroups allows policies to reference CIDRs provided by external integrations.
-                        Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                        FromGroups entries are functionally equivalent to FromCIDR, and have the same
-                        limitiations. They cannot select traffic originating from within the cluster.
-
-                        Example:
-                        fromGroups:
-                        - aws:
-                            securityGroupsIds:
-                            - 'sg-XXXXXXXXXXXXX'
+                      description: fromGroups selects peers via externally-provided
+                        groups.
                       items:
-                        description: Groups allows referencing CIDRs that are resolved
-                          from an external integration.
+                        description: Groups selects peers from an external integration
+                          or a referenced resource.
                         properties:
                           aws:
-                            description: AWSGroup is an structure that can be used
-                              to whitelisting information from AWS integration
+                            description: |-
+                              aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                              and selects only peers outside the cluster.
+
+                              Example:
+                              toGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
+
+                              fromGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
                             properties:
                               labels:
                                 additionalProperties:
@@ -2229,7 +2302,39 @@ spec:
                                   type: string
                                 type: array
                             type: object
+                          groupRef:
+                            description: |-
+                              groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                              resource. The actual semantics of the resource reference depends on
+                              the resource. The resource must be cluster-scoped.
+                            properties:
+                              group:
+                                description: |-
+                                  group identifies the API group. If omitted or empty, it denotes the
+                                  core API group.
+                                maxLength: 253
+                                pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                              kind:
+                                description: kind identifies the kind of the resource.
+                                maxLength: 63
+                                minLength: 1
+                                pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                type: string
+                              name:
+                                description: name identifies the name of the resource.
+                                maxLength: 253
+                                minLength: 1
+                                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                            required:
+                            - kind
+                            - name
+                            type: object
                         type: object
+                        x-kubernetes-validations:
+                        - message: aws and groupRef are mutually exclusive
+                          rule: '!(has(self.aws) && has(self.groupRef))'
                       type: array
                     fromNodes:
                       description: |-
@@ -3042,24 +3147,27 @@ spec:
                         type: string
                       type: array
                     fromGroups:
-                      description: |-
-                        FromGroups allows policies to reference CIDRs provided by external integrations.
-                        Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                        FromGroups entries are functionally equivalent to FromCIDR, and have the same
-                        limitiations. They cannot select traffic originating from within the cluster.
-
-                        Example:
-                        fromGroups:
-                        - aws:
-                            securityGroupsIds:
-                            - 'sg-XXXXXXXXXXXXX'
+                      description: fromGroups selects peers via externally-provided
+                        groups.
                       items:
-                        description: Groups allows referencing CIDRs that are resolved
-                          from an external integration.
+                        description: Groups selects peers from an external integration
+                          or a referenced resource.
                         properties:
                           aws:
-                            description: AWSGroup is an structure that can be used
-                              to whitelisting information from AWS integration
+                            description: |-
+                              aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                              and selects only peers outside the cluster.
+
+                              Example:
+                              toGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
+
+                              fromGroups:
+                              - aws:
+                                  securityGroupsIds:
+                                  - 'sg-XXXXXXXXXXXXX'
                             properties:
                               labels:
                                 additionalProperties:
@@ -3127,7 +3235,39 @@ spec:
                                   type: string
                                 type: array
                             type: object
+                          groupRef:
+                            description: |-
+                              groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                              resource. The actual semantics of the resource reference depends on
+                              the resource. The resource must be cluster-scoped.
+                            properties:
+                              group:
+                                description: |-
+                                  group identifies the API group. If omitted or empty, it denotes the
+                                  core API group.
+                                maxLength: 253
+                                pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                              kind:
+                                description: kind identifies the kind of the resource.
+                                maxLength: 63
+                                minLength: 1
+                                pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                type: string
+                              name:
+                                description: name identifies the name of the resource.
+                                maxLength: 253
+                                minLength: 1
+                                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                            required:
+                            - kind
+                            - name
+                            type: object
                         type: object
+                        x-kubernetes-validations:
+                        - message: aws and groupRef are mutually exclusive
+                          rule: '!(has(self.aws) && has(self.groupRef))'
                       type: array
                     fromNodes:
                       description: |-
@@ -3863,24 +4003,27 @@ spec:
                           type: object
                         type: array
                       toGroups:
-                        description: |-
-                          ToGroups allows policies to reference CIDRs provided by external integrations.
-                          Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                          ToGroups entries are functionally equivalent to toCIDR, and have the same
-                          limitiations. They cannot select traffic originating from within the cluster.
-
-                          Example:
-                          toGroups:
-                          - aws:
-                              securityGroupsIds:
-                              - 'sg-XXXXXXXXXXXXX'
+                        description: toGroups selects peers via externally-provided
+                          groups.
                         items:
-                          description: Groups allows referencing CIDRs that are resolved
-                            from an external integration.
+                          description: Groups selects peers from an external integration
+                            or a referenced resource.
                           properties:
                             aws:
-                              description: AWSGroup is an structure that can be used
-                                to whitelisting information from AWS integration
+                              description: |-
+                                aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                                and selects only peers outside the cluster.
+
+                                Example:
+                                toGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
+
+                                fromGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
                               properties:
                                 labels:
                                   additionalProperties:
@@ -3948,7 +4091,39 @@ spec:
                                     type: string
                                   type: array
                               type: object
+                            groupRef:
+                              description: |-
+                                groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                                resource. The actual semantics of the resource reference depends on
+                                the resource. The resource must be cluster-scoped.
+                              properties:
+                                group:
+                                  description: |-
+                                    group identifies the API group. If omitted or empty, it denotes the
+                                    core API group.
+                                  maxLength: 253
+                                  pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                                kind:
+                                  description: kind identifies the kind of the resource.
+                                  maxLength: 63
+                                  minLength: 1
+                                  pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                  type: string
+                                name:
+                                  description: name identifies the name of the resource.
+                                  maxLength: 253
+                                  minLength: 1
+                                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
                           type: object
+                          x-kubernetes-validations:
+                          - message: aws and groupRef are mutually exclusive
+                            rule: '!(has(self.aws) && has(self.groupRef))'
                         type: array
                       toNodes:
                         description: |-
@@ -4848,24 +5023,27 @@ spec:
                           type: string
                         type: array
                       toGroups:
-                        description: |-
-                          ToGroups allows policies to reference CIDRs provided by external integrations.
-                          Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                          ToGroups entries are functionally equivalent to toCIDR, and have the same
-                          limitiations. They cannot select traffic originating from within the cluster.
-
-                          Example:
-                          toGroups:
-                          - aws:
-                              securityGroupsIds:
-                              - 'sg-XXXXXXXXXXXXX'
+                        description: toGroups selects peers via externally-provided
+                          groups.
                         items:
-                          description: Groups allows referencing CIDRs that are resolved
-                            from an external integration.
+                          description: Groups selects peers from an external integration
+                            or a referenced resource.
                           properties:
                             aws:
-                              description: AWSGroup is an structure that can be used
-                                to whitelisting information from AWS integration
+                              description: |-
+                                aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                                and selects only peers outside the cluster.
+
+                                Example:
+                                toGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
+
+                                fromGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
                               properties:
                                 labels:
                                   additionalProperties:
@@ -4933,7 +5111,39 @@ spec:
                                     type: string
                                   type: array
                               type: object
+                            groupRef:
+                              description: |-
+                                groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                                resource. The actual semantics of the resource reference depends on
+                                the resource. The resource must be cluster-scoped.
+                              properties:
+                                group:
+                                  description: |-
+                                    group identifies the API group. If omitted or empty, it denotes the
+                                    core API group.
+                                  maxLength: 253
+                                  pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                                kind:
+                                  description: kind identifies the kind of the resource.
+                                  maxLength: 63
+                                  minLength: 1
+                                  pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                  type: string
+                                name:
+                                  description: name identifies the name of the resource.
+                                  maxLength: 253
+                                  minLength: 1
+                                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
                           type: object
+                          x-kubernetes-validations:
+                          - message: aws and groupRef are mutually exclusive
+                            rule: '!(has(self.aws) && has(self.groupRef))'
                         type: array
                       toNodes:
                         description: |-
@@ -5526,24 +5736,27 @@ spec:
                           type: string
                         type: array
                       fromGroups:
-                        description: |-
-                          FromGroups allows policies to reference CIDRs provided by external integrations.
-                          Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                          FromGroups entries are functionally equivalent to FromCIDR, and have the same
-                          limitiations. They cannot select traffic originating from within the cluster.
-
-                          Example:
-                          fromGroups:
-                          - aws:
-                              securityGroupsIds:
-                              - 'sg-XXXXXXXXXXXXX'
+                        description: fromGroups selects peers via externally-provided
+                          groups.
                         items:
-                          description: Groups allows referencing CIDRs that are resolved
-                            from an external integration.
+                          description: Groups selects peers from an external integration
+                            or a referenced resource.
                           properties:
                             aws:
-                              description: AWSGroup is an structure that can be used
-                                to whitelisting information from AWS integration
+                              description: |-
+                                aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                                and selects only peers outside the cluster.
+
+                                Example:
+                                toGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
+
+                                fromGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
                               properties:
                                 labels:
                                   additionalProperties:
@@ -5611,7 +5824,39 @@ spec:
                                     type: string
                                   type: array
                               type: object
+                            groupRef:
+                              description: |-
+                                groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                                resource. The actual semantics of the resource reference depends on
+                                the resource. The resource must be cluster-scoped.
+                              properties:
+                                group:
+                                  description: |-
+                                    group identifies the API group. If omitted or empty, it denotes the
+                                    core API group.
+                                  maxLength: 253
+                                  pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                                kind:
+                                  description: kind identifies the kind of the resource.
+                                  maxLength: 63
+                                  minLength: 1
+                                  pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                  type: string
+                                name:
+                                  description: name identifies the name of the resource.
+                                  maxLength: 253
+                                  minLength: 1
+                                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
                           type: object
+                          x-kubernetes-validations:
+                          - message: aws and groupRef are mutually exclusive
+                            rule: '!(has(self.aws) && has(self.groupRef))'
                         type: array
                       fromNodes:
                         description: |-
@@ -6425,24 +6670,27 @@ spec:
                           type: string
                         type: array
                       fromGroups:
-                        description: |-
-                          FromGroups allows policies to reference CIDRs provided by external integrations.
-                          Currently, only AWS is supported, and the rule can select by multiple sub directives.
-                          FromGroups entries are functionally equivalent to FromCIDR, and have the same
-                          limitiations. They cannot select traffic originating from within the cluster.
-
-                          Example:
-                          fromGroups:
-                          - aws:
-                              securityGroupsIds:
-                              - 'sg-XXXXXXXXXXXXX'
+                        description: fromGroups selects peers via externally-provided
+                          groups.
                         items:
-                          description: Groups allows referencing CIDRs that are resolved
-                            from an external integration.
+                          description: Groups selects peers from an external integration
+                            or a referenced resource.
                           properties:
                             aws:
-                              description: AWSGroup is an structure that can be used
-                                to whitelisting information from AWS integration
+                              description: |-
+                                aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+                                and selects only peers outside the cluster.
+
+                                Example:
+                                toGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
+
+                                fromGroups:
+                                - aws:
+                                    securityGroupsIds:
+                                    - 'sg-XXXXXXXXXXXXX'
                               properties:
                                 labels:
                                   additionalProperties:
@@ -6510,7 +6758,39 @@ spec:
                                     type: string
                                   type: array
                               type: object
+                            groupRef:
+                              description: |-
+                                groupRef selects peers via arbitrary cluster-scoped Kubernetes
+                                resource. The actual semantics of the resource reference depends on
+                                the resource. The resource must be cluster-scoped.
+                              properties:
+                                group:
+                                  description: |-
+                                    group identifies the API group. If omitted or empty, it denotes the
+                                    core API group.
+                                  maxLength: 253
+                                  pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                                kind:
+                                  description: kind identifies the kind of the resource.
+                                  maxLength: 63
+                                  minLength: 1
+                                  pattern: ^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$
+                                  type: string
+                                name:
+                                  description: name identifies the name of the resource.
+                                  maxLength: 253
+                                  minLength: 1
+                                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
                           type: object
+                          x-kubernetes-validations:
+                          - message: aws and groupRef are mutually exclusive
+                            rule: '!(has(self.aws) && has(self.groupRef))'
                         type: array
                       fromNodes:
                         description: |-
