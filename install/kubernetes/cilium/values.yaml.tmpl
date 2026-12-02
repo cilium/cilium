@@ -582,7 +582,8 @@ bpf:
   stats:
     # -- Enable BPF statistics collection
     enabled: false
-  # -- Enable CT accounting for packets and bytes
+  # -- Enable CT accounting for packets and bytes.
+  # Deprecated in favor of bpf.ctDirAccounting. To be removed in v1.22.
   ctAccounting: false
   # -- Enable CT per-direction accounting for packets and bytes
   ctDirAccounting: false
