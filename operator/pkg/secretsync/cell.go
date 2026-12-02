@@ -74,7 +74,8 @@ func initSecretSyncReconciliation(params secretSyncParams) error {
 
 	params.Logger.Debug("Synchronized Secrets and Configmaps will resync", logfields.SyncInterval, resyncInterval)
 
-	reconciler := NewSecretSyncReconciler(params.CtrlRuntimeManager.GetClient(), params.Logger, params.Registrations, resyncInterval, jitterAmount)
+	reconciler := NewSecretSyncReconciler(params.CtrlRuntimeManager.GetClient(), params.Logger,
+		params.CtrlRuntimeManager.GetEventRecorderFor("cilium-operator-secret-sync"), params.Registrations, resyncInterval, jitterAmount)
 
 	if reconciler.hasRegistrations() {
 		if err := reconciler.SetupWithManager(params.CtrlRuntimeManager); err != nil {

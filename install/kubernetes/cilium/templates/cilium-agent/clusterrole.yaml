@@ -49,7 +49,7 @@ rules:
   - get
   - list
   - watch
-{{- if and .Values.hubble.enabled .Values.hubble.dropEventEmitter.enabled }}
+{{- if or (and .Values.hubble.enabled .Values.hubble.dropEventEmitter.enabled) $readSecretsOnlyFromSecretsNamespace .Values.envoyConfig.enabled .Values.ingressController.enabled .Values.gatewayAPI.enabled }}
 - apiGroups:
   - ""
   resources:

@@ -11,6 +11,7 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/client-go/tools/record"
 
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/envoy/xds"
@@ -279,6 +280,7 @@ func TestHandleSecretEvent(t *testing.T) {
 		expectedError        bool
 		expectedUpserts      int
 		expectedDeletions    int
+		expectedWarning      bool
 	}{
 		{
 			name:              "upserted secret should be upserted in xDS",
@@ -313,7 +315,8 @@ func TestHandleSecretEvent(t *testing.T) {
 					"tls.key": []byte("-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n"),
 				},
 			},
-			kind: resource.Upsert,
+			kind:            resource.Upsert,
+			expectedWarning: true,
 		},
 		{
 			name: "malformed CA bundle should be rejected before xDS",
@@ -323,7 +326,8 @@ func TestHandleSecretEvent(t *testing.T) {
 					"ca.crt": []byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"),
 				},
 			},
-			kind: resource.Upsert,
+			kind:            resource.Upsert,
+			expectedWarning: true,
 		},
 		{
 			name:              "deleted secret should be deleted in xDS",
@@ -382,7 +386,8 @@ func TestHandleSecretEvent(t *testing.T) {
 				returnError: tc.xdsShouldReturnError,
 			}
 
-			syncer := newSecretSyncer(hivetest.Logger(t), xdsServer)
+			recorder := record.NewFakeRecorder(1)
+			syncer := newSecretSyncer(hivetest.Logger(t), xdsServer, recorder)
 
 			doneCalled := false
 			var doneError error
@@ -401,6 +406,12 @@ func TestHandleSecretEvent(t *testing.T) {
 			assert.Equal(t, tc.expectedUpserts, xdsServer.nrOfUpserts)
 			assert.Equal(t, tc.expectedDeletions, xdsServer.nrOfDeletions)
 			assert.Equal(t, 0, xdsServer.nrOfUpdates, "Secret sync should never use update functionality")
+			if tc.expectedWarning {
+				require.Len(t, recorder.Events, 1)
+				require.Contains(t, <-recorder.Events, "Warning InvalidTLSMaterial SDS Secret validation failed:")
+			} else {
+				require.Empty(t, recorder.Events)
+			}
 		})
 	}
 }

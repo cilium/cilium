@@ -12,6 +12,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -30,8 +31,9 @@ const (
 
 // secretSyncer syncs secrets to dedicated namespace.
 type secretSyncer struct {
-	client client.Client
-	logger *slog.Logger
+	client   client.Client
+	logger   *slog.Logger
+	recorder record.EventRecorder
 
 	registrations    []*SecretSyncRegistration
 	secretNamespaces []string
@@ -83,7 +85,7 @@ func (r SecretSyncRegistration) IsDefaultSecret(secret *corev1.Secret) bool {
 	return r.DefaultSecret != nil && r.DefaultSecret.Namespace == secret.Namespace && r.DefaultSecret.Name == secret.Name
 }
 
-func NewSecretSyncReconciler(c client.Client, logger *slog.Logger, registrations []*SecretSyncRegistration, resyncInterval time.Duration, jitterAmount float64) *secretSyncer {
+func NewSecretSyncReconciler(c client.Client, logger *slog.Logger, recorder record.EventRecorder, registrations []*SecretSyncRegistration, resyncInterval time.Duration, jitterAmount float64) *secretSyncer {
 	regs := []*SecretSyncRegistration{}
 	secretNamespaces := []string{}
 	for _, r := range registrations {
@@ -94,8 +96,9 @@ func NewSecretSyncReconciler(c client.Client, logger *slog.Logger, registrations
 	}
 
 	return &secretSyncer{
-		client: c,
-		logger: logger,
+		client:   c,
+		logger:   logger,
+		recorder: recorder,
 
 		registrations:    regs,
 		secretNamespaces: secretNamespaces,
