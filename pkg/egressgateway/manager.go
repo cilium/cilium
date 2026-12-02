@@ -467,9 +467,6 @@ func (manager *Manager) addEndpoint(ctx context.Context, endpoint *k8sTypes.Cili
 	var err error
 	var identityLabels labels.Labels
 
-	manager.Lock()
-	defer manager.Unlock()
-
 	logger := manager.logger.With(
 		logfields.K8sEndpointName, endpoint.Name,
 		logfields.K8sNamespace, endpoint.Namespace,
@@ -483,6 +480,7 @@ func (manager *Manager) addEndpoint(ctx context.Context, endpoint *k8sTypes.Cili
 		return nil
 	}
 
+	// This can block, do it outside our internal lock
 	if identityLabels, err = manager.getIdentityLabels(ctx, uint32(endpoint.Identity.ID)); err != nil {
 		logger.Warn(
 			"Failed to get identity labels for endpoint",
@@ -498,6 +496,9 @@ func (manager *Manager) addEndpoint(ctx context.Context, endpoint *k8sTypes.Cili
 		)
 		return nil
 	}
+
+	manager.Lock()
+	defer manager.Unlock()
 
 	if _, ok := manager.epDataStore[epData.id]; ok {
 		logger.Debug(
