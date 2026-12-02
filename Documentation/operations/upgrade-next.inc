@@ -59,8 +59,11 @@ notes carefully below to understand what to do during upgrade.
 * Cilium now validates the encoding of TLS certificates and CA bundles used
   for policy and Envoy Secret Discovery Service (SDS), and checks that private
   keys match their certificates. If a policy Secret rotation contains invalid
-  TLS material, the operator keeps the previous synced copy and logs an error
-  for the source Secret. Correct the source Secret to complete the rotation.
+  TLS material, the operator keeps the previous synced copy, logs an error, and
+  emits a Warning Event on the source Secret. The agent emits a Warning Event on
+  a Secret whose invalid TLS material it cannot publish to Envoy. Correct the
+  source Secret to complete the rotation. See :ref:`tls_secret_rotation` for
+  monitoring and verification steps.
 
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~

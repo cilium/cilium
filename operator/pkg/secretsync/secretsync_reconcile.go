@@ -81,6 +81,8 @@ func (r *secretSyncer) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Re
 				logfields.K8sNamespace, ns,
 				logfields.Error, validationErr,
 			)
+			r.recorder.Eventf(original, corev1.EventTypeWarning, "InvalidTLSMaterial",
+				"Secret validation failed for sync to namespace %s: %v", ns, validationErr)
 			continue
 		}
 

@@ -11,6 +11,10 @@ import (
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/client-go/kubernetes/scheme"
+	typedcorev1 "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/client-go/util/workqueue"
 
 	"github.com/cilium/cilium/pkg/crypto/certificatemanager"
@@ -342,7 +346,14 @@ func registerSecretSyncer(params syncerParams) error {
 
 	secretSyncerLogger := params.Logger.With(logfields.Controller, "secretSyncer")
 
-	secretSyncer := newSecretSyncer(secretSyncerLogger, params.XdsServer)
+	broadcaster := record.NewBroadcaster()
+	broadcaster.StartRecordingToSink(&typedcorev1.EventSinkImpl{Interface: params.K8sClientset.CoreV1().Events("")})
+	params.Lifecycle.Append(cell.Hook{OnStop: func(_ cell.HookContext) error {
+		broadcaster.Shutdown()
+		return nil
+	}})
+	secretSyncer := newSecretSyncer(secretSyncerLogger, params.XdsServer,
+		broadcaster.NewRecorder(scheme.Scheme, corev1.EventSource{Component: "cilium-agent-secret-sync"}))
 
 	secretSyncerLogger.Debug("Watching namespaces for secrets",
 		logfields.K8sNamespace, namespaces,

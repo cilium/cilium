@@ -140,7 +140,7 @@ rules:
   - delete
   - patch
 {{- end }}
-{{- if .Values.clustermesh.enableEndpointSliceSynchronization }}
+{{- if or .Values.clustermesh.enableEndpointSliceSynchronization $secretSyncEnabled (and .Values.ingressController.enabled .Values.ingressController.secretsNamespace.sync) (and .Values.gatewayAPI.enabled .Values.gatewayAPI.secretsNamespace.sync) }}
 - apiGroups:
   - ""
   resources:
