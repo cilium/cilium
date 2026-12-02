@@ -152,7 +152,7 @@ func (c *Controller) getAndResetCESProcessingDelay(ces CESKey) float64 {
 	}
 	if !enqueued.IsZero() {
 		delay := time.Since(enqueued)
-		c.enqueuedAt[ces] = time.Time{}
+		delete(c.enqueuedAt, ces)
 		return delay.Seconds()
 	}
 	return 0
