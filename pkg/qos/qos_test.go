@@ -440,33 +440,6 @@ func TestTableLookup(t *testing.T) {
 			flow: Flow{Dst: netip.MustParseAddr("10.0.0.1"), Proto: api.ProtoTCP, DstPort: 5060},
 		},
 		{
-			name: "source ports are matched too",
-			policies: []*v2alpha1.CiliumQoSPolicy{
-				policy("prod", "src", v2alpha1.QoSEgressRule{
-					FromPorts:    ports(v2alpha1.QoSPortProtocol{Port: "9000", Protocol: api.ProtoTCP}),
-					QoSClassRefs: classRefs("voice"),
-				}),
-			},
-			flow: Flow{Dst: netip.MustParseAddr("10.0.0.1"), Proto: api.ProtoTCP, SrcPort: 9000, DstPort: 80},
-			want: Marking{DSCP: dscp(46)},
-		},
-		{
-			name: "a rule constraining both ends wins over one constraining the destination only",
-			policies: []*v2alpha1.CiliumQoSPolicy{
-				policy("prod", "dst-only", v2alpha1.QoSEgressRule{
-					ToPorts:      ports(v2alpha1.QoSPortProtocol{Port: "80", Protocol: api.ProtoTCP}),
-					QoSClassRefs: classRefs("voice"),
-				}),
-				policy("prod", "both-ends", v2alpha1.QoSEgressRule{
-					ToPorts:      ports(v2alpha1.QoSPortProtocol{Port: "80", Protocol: api.ProtoTCP}),
-					FromPorts:    ports(v2alpha1.QoSPortProtocol{Port: "9000", Protocol: api.ProtoTCP}),
-					QoSClassRefs: classRefs("bulk"),
-				}),
-			},
-			flow: Flow{Dst: netip.MustParseAddr("10.0.0.1"), Proto: api.ProtoTCP, SrcPort: 9000, DstPort: 80},
-			want: Marking{DSCP: dscp(8)},
-		},
-		{
 			name: "IPv6 destinations are matched",
 			policies: []*v2alpha1.CiliumQoSPolicy{
 				policy("prod", "v6", v2alpha1.QoSEgressRule{

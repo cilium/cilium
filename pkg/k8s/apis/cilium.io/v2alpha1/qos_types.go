@@ -284,8 +284,8 @@ type CiliumQoSPolicySpec struct {
 }
 
 // QoSEgressRule assigns QoS classes to the subset of egress traffic it
-// matches. A rule with none of ToCIDR, ToPorts and FromPorts matches all
-// egress traffic of the selected pods.
+// matches. A rule with neither ToCIDR nor ToPorts matches all egress traffic
+// of the selected pods.
 type QoSEgressRule struct {
 	// ToCIDR matches traffic by destination address. If set, a packet has to
 	// fall into one of the prefixes for the rule to apply.
@@ -301,14 +301,6 @@ type QoSEgressRule struct {
 	// +kubebuilder:validation:Optional
 	// +kubebuilder:validation:MaxItems=40
 	ToPorts []QoSPortRule `json:"toPorts,omitempty"`
-
-	// FromPorts matches traffic by the source port it leaves the selected pod
-	// with. If set, a packet has to match one of the entries for the rule to
-	// apply.
-	//
-	// +kubebuilder:validation:Optional
-	// +kubebuilder:validation:MaxItems=40
-	FromPorts []QoSPortRule `json:"fromPorts,omitempty"`
 
 	// QoSClassRefs are the classes applied to the matching traffic. At most
 	// one class per mechanism may take effect for a given packet; conflicts
