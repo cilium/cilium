@@ -11,7 +11,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -793,30 +792,6 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	}
 }
 
-// restoreExecPermissions restores file permissions to 0740 of all files inside
-// `searchDir` with the given regex `patterns`.
-func restoreExecPermissions(searchDir string, patterns ...string) error {
-	fileList := []string{}
-	err := filepath.Walk(searchDir, func(path string, f os.FileInfo, err error) error {
-		for _, pattern := range patterns {
-			if regexp.MustCompile(pattern).MatchString(f.Name()) {
-				fileList = append(fileList, path)
-				break
-			}
-		}
-		return nil
-	})
-	for _, fileToChange := range fileList {
-		// Changing files permissions to -rwx:r--:---, we are only
-		// adding executable permission to the owner and keeping the
-		// same permissions stored by go-bindata.
-		if err := os.Chmod(fileToChange, os.FileMode(0o740)); err != nil {
-			return err
-		}
-	}
-	return err
-}
-
 func initDaemonConfigAndLogging(vp *viper.Viper) {
 	option.Config.SetMapElementSizes(
 		// for the conntrack and NAT element size we assume the largest possible
@@ -911,10 +886,6 @@ func initEnv(logger *slog.Logger, vp *viper.Viper) {
 
 	if err := os.MkdirAll(option.Config.LibDir, defaults.RuntimePathRights); err != nil {
 		logging.Fatal(scopedLog, "Could not create library directory", logfields.Error, err)
-	}
-	// Restore permissions of executable files
-	if err := restoreExecPermissions(option.Config.LibDir, `.*\.sh`); err != nil {
-		logging.Fatal(scopedLog, "Unable to restore agent asset permissions", logfields.Error, err)
 	}
 
 	// Creating Envoy sockets directory for cases which doesn't provide a volume mount
