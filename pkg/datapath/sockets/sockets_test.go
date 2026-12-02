@@ -567,8 +567,8 @@ func TestPrivilegedSocketDestroyers(t *testing.T) {
 	for dName, sockDestroyer := range socketDestroyers {
 		t.Run(dName, func(t *testing.T) {
 			for name, tc := range testCases {
-				t.Run(name, func(t *testing.T) {
-					ns := netns.NewNetNS(t)
+				t.Run(name, func(tcT *testing.T) {
+					ns := netns.NewNetNS(tcT)
 					defer ns.Close()
 					defer sockDestroyer.Reset()
 
@@ -585,7 +585,7 @@ func TestPrivilegedSocketDestroyers(t *testing.T) {
 
 					var conns map[string][]net.Conn
 					require.NoError(t, ns.Do(func() error {
-						conns, err = prepareConnectionsAndMaps(t, servers, sockDestroyer)
+						conns, err = prepareConnectionsAndMaps(tcT, servers, sockDestroyer)
 						return err
 					}))
 
