@@ -508,6 +508,11 @@ qos:
   # -- Enable the QoS API, which installs and watches the CiliumQoSMechanism,
   # CiliumQoSClass and CiliumQoSPolicy CRDs.
   enabled: false
+# -- Configure IP bypass for native devices (beta)
+ipBypass:
+  # -- Skip Cilium processing on native devices for host addresses in the IP
+  # bypass BPF maps.
+  enabled: false
 # -- Configure standalone NAT46/NAT64 gateway
 nat46x64Gateway:
   # -- Enable RFC6052-prefixed translation

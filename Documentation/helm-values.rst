@@ -2992,6 +2992,14 @@
      - Install Iptables rules to skip netfilter connection tracking on all pod traffic. This option is only effective when Cilium is running in direct routing and full KPR mode. Moreover, this option cannot be enabled when Cilium is running in a managed Kubernetes environment or in a chained CNI setup.
      - bool
      - ``false``
+   * - :spelling:ignore:`ipBypass`
+     - Configure IP bypass for native devices (beta)
+     - object
+     - ``{"enabled":false}``
+   * - :spelling:ignore:`ipBypass.enabled`
+     - Skip Cilium processing on native devices for host addresses in the IP bypass BPF maps.
+     - bool
+     - ``false``
    * - :spelling:ignore:`ipMasqAgent`
      - Configure the eBPF-based ip-masq-agent
      - object
