@@ -4,6 +4,8 @@
 package ipbypass
 
 import (
+	"log/slog"
+
 	"github.com/cilium/cilium/pkg/bpf"
 	datapathmaps "github.com/cilium/cilium/pkg/datapath/maps"
 	"github.com/cilium/cilium/pkg/types"
@@ -43,3 +45,15 @@ type Value struct {
 
 func (v *Value) String() string    { return "" }
 func (v *Value) New() bpf.MapValue { return &Value{} }
+
+// OpenMap4 opens the IPv4 IP bypass map created by the Cilium Agent.
+// This should only be used from cilium-dbg.
+func OpenMap4(logger *slog.Logger) (*bpf.Map, error) {
+	return bpf.OpenMap(bpf.MapPath(logger, MapNameV4), &Key4{}, &Value{})
+}
+
+// OpenMap6 opens the IPv6 IP bypass map created by the Cilium Agent.
+// This should only be used from cilium-dbg.
+func OpenMap6(logger *slog.Logger) (*bpf.Map, error) {
+	return bpf.OpenMap(bpf.MapPath(logger, MapNameV6), &Key6{}, &Value{})
+}
