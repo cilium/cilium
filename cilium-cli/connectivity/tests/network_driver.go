@@ -27,12 +27,13 @@ import (
 )
 
 const (
-	networkDriverName         = "networkdriver.cilium.io"
-	networkDriverDummyManager = "dummy"
-	networkDriverPoolName     = "network-driver-dummy-pool"
-	networkDriverDummyCount   = 8
-	networkDriverPollInterval = 5 * time.Second
-	networkDriverTimeout      = 5 * time.Minute
+	networkDriverName            = "networkdriver.cilium.io"
+	networkDriverDummyManager    = "dummy"
+	networkDriverPoolName        = "network-driver-dummy-pool"
+	networkDriverDummyCount      = 8
+	networkDriverPollInterval    = 5 * time.Second
+	networkDriverTimeout         = 5 * time.Minute
+	networkDriverDeviceClassName = "deviceclass-dummy-nd"
 )
 
 // NetworkDriverScenarios returns the scenarios exercising the network driver with
@@ -91,11 +92,9 @@ func NetworkDriverSetup(ctx context.Context, t *check.Test, ct *check.Connectivi
 		return fmt.Errorf("waiting for resource slices: %w", err)
 	}
 
-	deviceClassName := fmt.Sprintf("deviceclass-nd-%s", ct.Params().TestNamespace)
-
 	// Create the DeviceClass for the network driver dummy devices
 	dc := &resourceapi.DeviceClass{
-		ObjectMeta: metav1.ObjectMeta{Name: deviceClassName},
+		ObjectMeta: metav1.ObjectMeta{Name: networkDriverDeviceClassName},
 		Spec: resourceapi.DeviceClassSpec{
 			Selectors: []resourceapi.DeviceSelector{{CEL: &resourceapi.CELDeviceSelector{
 				Expression: fmt.Sprintf(`device.driver == %q && device.attributes[%q].deviceManager == %q`,
@@ -105,7 +104,7 @@ func NetworkDriverSetup(ctx context.Context, t *check.Test, ct *check.Connectivi
 	}
 
 	if _, err := client.Clientset.ResourceV1().DeviceClasses().Create(ctx, dc, metav1.CreateOptions{}); err != nil {
-		return fmt.Errorf("creating DeviceClass %s: %w", deviceClassName, err)
+		return fmt.Errorf("creating DeviceClass %s: %w", networkDriverDeviceClassName, err)
 	}
 	t.WithFinalizer(func(ctx context.Context) error {
 		err := client.Clientset.ResourceV1().DeviceClasses().Delete(ctx, dc.Name, metav1.DeleteOptions{})
@@ -336,13 +335,11 @@ func (e *networkDriverEnv) createPodWithClaims(ctx context.Context, claims ...ne
 	e.podIndex++
 	name := fmt.Sprintf("%s-%d", e.prefix, e.podIndex)
 
-	deviceClassName := fmt.Sprintf("deviceclass-nd-%s", e.ct.Params().TestNamespace)
-
 	var podClaims []corev1.PodResourceClaim
 	for i, c := range claims {
 		var reqs []resourceapi.DeviceRequest
 		for _, r := range c.Requests {
-			ex := &resourceapi.ExactDeviceRequest{DeviceClassName: deviceClassName}
+			ex := &resourceapi.ExactDeviceRequest{DeviceClassName: networkDriverDeviceClassName}
 			if r.Count > 0 {
 				ex.AllocationMode = resourceapi.DeviceAllocationModeExactCount
 				ex.Count = r.Count
