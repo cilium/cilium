@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -636,19 +635,18 @@ func (e *networkDriverEnv) deletePodCheckHost(ctx context.Context, pod string, d
 	}
 }
 
-// networkDriverAddrs returns, for host index i, one static address per address family
-// the driver has enabled, from documentation ranges: subnet 0 is
-// 192.0.2.0/24 and 2001:db8::/64, subnet 1 is 198.51.100.0/24 and
-// 2001:db8:1::/64.
-func (e *networkDriverEnv) networkDriverAddrs(subnet, i int) (v4, v6 string) {
+func (e *networkDriverEnv) networkDriverAddrs() (v4, v6 string) {
+	const (
+		testIPv4Addr = "192.0.2.10/24"
+		testIPv6Addr = "2001:db8::a/64"
+	)
+
 	if e.ipv4Enabled {
-		v4 = netip.MustParsePrefix(fmt.Sprintf("%s.%d/24", []string{"192.0.2", "198.51.100"}[subnet], i)).String()
+		v4 = testIPv4Addr
 	}
-
 	if e.ipv6Enabled {
-		v6 = netip.MustParsePrefix(fmt.Sprintf("2001:db8:%x::%x/64", subnet, i)).String()
+		v6 = testIPv6Addr
 	}
-
 	return v4, v6
 }
 
@@ -663,7 +661,7 @@ func nonEmpty(ss ...string) []string {
 // the pod leaves no dummy device on the host.
 func runNetworkDriverPodInterface(ctx context.Context, t *check.Test, e *networkDriverEnv) {
 	const ifName = "net1"
-	v4, v6 := e.networkDriverAddrs(0, 10)
+	v4, v6 := e.networkDriverAddrs()
 	pod := e.createPod(ctx, networkDriverClaim{PodIfName: ifName, IPv4Addr: v4, IPv6Addr: v6})
 	e.waitRunning(ctx, pod)
 
