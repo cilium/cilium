@@ -5,6 +5,7 @@ package namemanager
 
 import (
 	"context"
+	"maps"
 	"net/netip"
 	"strings"
 
@@ -39,17 +40,21 @@ func (n *manager) doGC(ctx context.Context) error {
 		GCStart           = time.Now()
 		activeConnections = newNameIPSet()
 	)
-	namesToClean := make(sets.Set[string])
 	n.RLock()
-	initialNames := n.cache.names()
+	namesToClean := n.cache.names()
 	n.RUnlock()
 
-	allEndpointNames := make(sets.Set[string])
+	endpoints := n.params.EPMgr.GetEndpoints()
+
+	// Find names not referenced by any endpoint by comparing the full global
+	// list with the per-endpoint lists. Use this as the first basis on what names
+	// to clean.
+	for _, ep := range endpoints {
+		namesToClean.Delete(ep.DNSHistory.DumpNames()...)
+	}
 
 	// Cleanup each endpoint cache, deferring deletions via DNSZombies.
-	endpoints := n.params.EPMgr.GetEndpoints()
 	for _, ep := range endpoints {
-		allEndpointNames.Insert(ep.DNSHistory.DumpNames().UnsortedList()...)
 		epID := ep.StringID()
 		if metrics.FQDNActiveNames.IsEnabled() || metrics.FQDNActiveIPs.IsEnabled() {
 			countFQDNs, countIPs := ep.DNSHistory.Count()
@@ -61,7 +66,7 @@ func (n *manager) doGC(ctx context.Context) error {
 			}
 		}
 		affectedNames := ep.DNSHistory.GC(GCStart, ep.DNSZombies)
-		namesToClean = namesToClean.Union(affectedNames)
+		maps.Copy(namesToClean, affectedNames)
 
 		alive, dead := ep.DNSZombies.GC()
 		if metrics.FQDNAliveZombieConnections.IsEnabled() {
@@ -91,11 +96,6 @@ func (n *manager) doGC(ctx context.Context) error {
 		}
 	}
 
-	leakedNames := initialNames.Difference(allEndpointNames)
-	for name := range leakedNames {
-		namesToClean.Insert(name)
-	}
-
 	if namesToClean.Len() == 0 {
 		return nil
 	}
@@ -110,14 +110,16 @@ func (n *manager) doGC(ctx context.Context) error {
 	n.updatedCaches.Clear()
 	n.Unlock()
 
-	namesToCleanSlice := namesToClean.UnsortedList()
+	namesCount := len(namesToClean)
+	metrics.FQDNGarbageCollectorCleanedTotal.Add(float64(namesCount))
 
-	metrics.FQDNGarbageCollectorCleanedTotal.Add(float64(len(namesToCleanSlice)))
-	namesCount := len(namesToCleanSlice)
 	// Limit the amount of info level logging to some sane amount
-	if namesCount > 20 {
-		// namesToClean is only used for logging after this so we can reslice it in place
-		namesToCleanSlice = namesToCleanSlice[:20]
+	namesToCleanSlice := make([]string, 0, min(namesCount, 20))
+	for name := range namesToClean {
+		namesToCleanSlice = append(namesToCleanSlice, name)
+		if len(namesToCleanSlice) == 20 {
+			break
+		}
 	}
 	n.logger.Info(
 		"FQDN garbage collector work deleted entries",

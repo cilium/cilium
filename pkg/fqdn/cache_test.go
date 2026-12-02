@@ -378,7 +378,11 @@ func BenchmarkUpdateIPs(b *testing.B) {
 
 		for _, entry := range entriesOrig {
 			cache.updateWithEntryIPs(entries, entry)
-			cache.removeExpired(entries, now, time.Time{})
+			for ip, entry := range entries {
+				if cache.removeExpired(ip, entry, now, time.Time{}) {
+					delete(entries, ip)
+				}
+			}
 		}
 	}
 }
@@ -499,6 +503,20 @@ func TestTTLInsertWithZeroValue(t *testing.T) {
 	future := now.Add(time.Second * 11)
 	res = cache.lookupByTime(future, "test.com")
 	require.Empty(t, res)
+}
+
+func TestGCPartiallyExpiredLookup(t *testing.T) {
+	cache := NewDNSCache(0)
+	now := time.Now()
+	liveIP := netip.MustParseAddr("192.0.2.1")
+	expiredIP := netip.MustParseAddr("192.0.2.2")
+	cache.Update(now, "shared.", []netip.Addr{liveIP, expiredIP}, 1)
+	cache.Update(now, "shared.", []netip.Addr{liveIP}, 3600)
+
+	require.Equal(t, sets.New("shared."), cache.GC(now.Add(2*time.Second), nil))
+	require.Equal(t, []netip.Addr{liveIP}, cache.Lookup("shared."))
+	require.Equal(t, []string{"shared."}, cache.LookupIP(liveIP))
+	require.Empty(t, cache.LookupIP(expiredIP))
 }
 
 func TestTTLCleanupEntries(t *testing.T) {
