@@ -274,7 +274,7 @@ int tail_handle_nat_fwd_ipv6(struct __ctx_buff *ctx)
 	__u32 src_id = ctx_load_and_clear_meta(ctx, CB_SRC_LABEL);
 	struct trace_ctx trace = {
 		.reason = TRACE_REASON_UNKNOWN,
-		.monitor = TRACE_PAYLOAD_LEN,
+		.monitor = 0,
 	};
 	int ret;
 	__s8 ext_err = 0;
@@ -597,7 +597,7 @@ int tail_handle_nat_fwd_ipv4(struct __ctx_buff *ctx)
 	__u32 src_id = ctx_load_and_clear_meta(ctx, CB_SRC_LABEL);
 	struct trace_ctx trace = {
 		.reason = TRACE_REASON_UNKNOWN,
-		.monitor = TRACE_PAYLOAD_LEN,
+		.monitor = 0,
 	};
 	int ret;
 	__s8 ext_err = 0;
