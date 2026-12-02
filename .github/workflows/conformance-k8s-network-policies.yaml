@@ -170,7 +170,7 @@ jobs:
 
       - name: Install Cilium CLI
         if: ${{ always() }}
-        uses: cilium/cilium-cli@506c6d8cd165e56a36ce97ed31f67c92d4ae72e1 # v0.20.3
+        uses: cilium/cilium-cli@310023494d3a086c160282fefb09580a5756b1df # main
         with:
           skip-build: ${{ env.CILIUM_CLI_SKIP_BUILD }}
           image-repo: ${{ env.CILIUM_CLI_IMAGE_REPO }}
