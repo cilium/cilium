@@ -289,6 +289,43 @@ func TestHandleSecretEvent(t *testing.T) {
 			expectedDeletions: 0,
 		},
 		{
+			name: "generic secret with empty TLS fields should be upserted in xDS",
+			secret: &slim_corev1.Secret{
+				ObjectMeta: slim_metav1.ObjectMeta{Namespace: "test", Name: "generic"},
+				Type:       slim_corev1.SecretTypeOpaque,
+				Data: map[string]slim_corev1.Bytes{
+					"generic": []byte("value"),
+					"tls.crt": nil,
+					"tls.key": nil,
+					"ca.crt":  nil,
+				},
+			},
+			kind:            resource.Upsert,
+			expectedUpserts: 1,
+		},
+		{
+			name: "malformed TLS key pair should be rejected before xDS",
+			secret: &slim_corev1.Secret{
+				ObjectMeta: slim_metav1.ObjectMeta{Namespace: "test", Name: "bad-key-pair"},
+				Type:       slim_corev1.SecretTypeTLS,
+				Data: map[string]slim_corev1.Bytes{
+					"tls.crt": []byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"),
+					"tls.key": []byte("-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n"),
+				},
+			},
+			kind: resource.Upsert,
+		},
+		{
+			name: "malformed CA bundle should be rejected before xDS",
+			secret: &slim_corev1.Secret{
+				ObjectMeta: slim_metav1.ObjectMeta{Namespace: "test", Name: "bad-ca"},
+				Data: map[string]slim_corev1.Bytes{
+					"ca.crt": []byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"),
+				},
+			},
+			kind: resource.Upsert,
+		},
+		{
 			name:              "deleted secret should be deleted in xDS",
 			secret:            testSecret(),
 			kind:              resource.Delete,
@@ -387,9 +424,9 @@ func testSecret() *slim_corev1.Secret {
 			Name:      "test",
 		},
 		Data: map[string]slim_corev1.Bytes{
-			"tls.crt": []byte("content"),
+			"header-value": []byte("content"),
 		},
-		Type: "kubernetes.io/tls",
+		Type: slim_corev1.SecretTypeOpaque,
 	}
 }
 

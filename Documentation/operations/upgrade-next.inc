@@ -56,6 +56,12 @@ notes carefully below to understand what to do during upgrade.
   that is already used by a host process, set the Helm value
   ``cni.checkHostPortConflict=false``.
 
+* Cilium now validates the encoding of TLS certificates and CA bundles used
+  for policy and Envoy Secret Discovery Service (SDS), and checks that private
+  keys match their certificates. If a policy Secret rotation contains invalid
+  TLS material, the operator keeps the previous synced copy and logs an error
+  for the source Secret. Correct the source Secret to complete the rotation.
+
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~
 

@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/pflag"
 	"k8s.io/apimachinery/pkg/util/validation"
 
+	"github.com/cilium/cilium/pkg/crypto/tlsvalidate"
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/policy/api"
@@ -202,8 +203,7 @@ func (m *manager) GetTLSContext(ctx context.Context, tlsCtx *api.TLSContext, ns 
 		return "", "", "", false, err
 	}
 
-	// If the certificate hasn't been read from a file, we're going to be inserting a reference to an SDS secret instead,
-	// so we don't need to validate the values. Envoy will handle validation.
+	// The Agent's SDS watcher validates the Secret before publishing it to Envoy.
 	if !inlineSecrets {
 		m.Logger.Debug(
 			"Secret being read from Kubernetes via SDS",
@@ -247,6 +247,17 @@ func (m *manager) GetTLSContext(ctx context.Context, tlsCtx *api.TLSContext, ns 
 
 	if caBytes == nil && publicBytes == nil && privateBytes == nil {
 		return "", "", "", false, fmt.Errorf("TLS certificates not found in secret %s ", name)
+	}
+
+	if len(publicBytes) != 0 || len(privateBytes) != 0 {
+		if err := tlsvalidate.KeyPair(publicBytes, privateBytes); err != nil {
+			return "", "", "", false, fmt.Errorf("invalid certificate or private key in Secret %s: %w", name, err)
+		}
+	}
+	if len(caBytes) != 0 {
+		if err := tlsvalidate.CertificateBundle(caBytes); err != nil {
+			return "", "", "", false, fmt.Errorf("invalid trusted CA in Secret %s: %w", name, err)
+		}
 	}
 
 	// TODO(youngnick): Follow up PR that will change this to a deprecation warning once we actually
