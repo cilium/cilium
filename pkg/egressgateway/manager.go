@@ -502,12 +502,10 @@ func (manager *Manager) addEndpoint(endpoint *k8sTypes.CiliumEndpoint) error {
 	if _, ok := manager.epDataStore[epData.id]; ok {
 		logger.Debug(
 			"Updated CiliumEndpoint",
-			logfields.Error, err,
 		)
 	} else {
 		logger.Debug(
 			"Added CiliumEndpoint",
-			logfields.Error, err,
 		)
 	}
 
