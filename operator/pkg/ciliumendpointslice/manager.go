@@ -28,6 +28,7 @@ type Manager interface {
 	getCESNamespace(ces CESName) string
 	getCEPinCES(ces CESName) []CEPName
 	isCEPinCES(cep CEPName, ces CESName) bool
+	dropCESIfEmpty(ces CESName) int
 }
 
 // A cesManager is used to batch CEP into a CES, based on FirstComeFirstServe. If a new CEP
@@ -35,6 +36,9 @@ type Manager interface {
 // inserted into CESs without any preference or any priority. The defaultManager
 // is used when the CES controller is running in default mode.
 type defaultManager struct {
+	// Mutex to protect access to the mapping during multi-step operations.
+	mutex lock.Mutex
+
 	logger *slog.Logger
 
 	// mapping is used to map CESName to CESTracker[i.e. list of CEPs],
@@ -109,6 +113,9 @@ func createCES(name, ns string, cacher CESCacher, logger *slog.Logger) CESName {
 // UpdateCEPMapping is used to insert CEP in local cache, this may result in creating a new
 // CES object or updating an existing CES object.
 func (c *defaultManager) UpdateCEPMapping(cep *cilium_v2a1.CoreCiliumEndpoint, ns string) []CESKey {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
 	cepName := GetCEPNameFromCCEP(cep, ns)
 	c.logger.Debug("Insert CEP in local cache",
 		logfields.CEPName, cepName.string(),
@@ -140,6 +147,9 @@ func (c *defaultManager) UpdateCEPMapping(cep *cilium_v2a1.CoreCiliumEndpoint, n
 }
 
 func (c *defaultManager) RemoveCEPMapping(cep *cilium_v2a1.CoreCiliumEndpoint, ns string) CESKey {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
 	cepName := GetCEPNameFromCCEP(cep, ns)
 	c.logger.Debug("Removing CEP from local cache", logfields.CEPName, cepName.string())
 	cesName, exists := c.mapping.getCESName(cepName)
@@ -148,20 +158,19 @@ func (c *defaultManager) RemoveCEPMapping(cep *cilium_v2a1.CoreCiliumEndpoint, n
 			logfields.CEPName, cepName.string(),
 			logfields.CESName, cesName.string(),
 		)
+		// An emptied CES is dropped once reconciled, see dropCESIfEmpty.
 		c.mapping.deleteCEP(cepName)
-		if c.mapping.countCEPsInCES(cesName) == 0 {
-			c.mapping.deleteCES(cesName)
-		}
 		return NewCESKey(cesName.string(), ns)
 	}
 	return CESKey(resource.Key{})
 }
 
 // getLargestAvailableCESForNamespace returns the largest CES from cache for the
-// specified namespace that has at least 1 CEP and 1 available spot (less than
-// maximum CEPs). If it is not found, a nil is returned.
+// specified namespace that has at least 1 available spot (less than maximum
+// CEPs). An empty CES is only returned if no other CES has a spot. If it is not
+// found, a nil is returned.
 func getLargestAvailableCESForNamespace(mapping CESCacher, ns string, maxCEPsInCES int) CESName {
-	largestCEPCount := 0
+	largestCEPCount := -1
 	selectedCES := CESName("")
 	for _, ces := range mapping.getAllCESs() {
 		cepCount := mapping.countCEPsInCES(ces)
@@ -211,6 +220,31 @@ func (c *slimManager) initializeMappingPodToNode(cepName CEPName, nodeName NodeN
 
 func (c *defaultManager) getCEPCountInCES(ces CESName) int {
 	return c.mapping.countCEPsInCES(ces)
+}
+
+// dropCESIfEmpty removes the CES from the cache if it has no CEPs, and returns
+// the number of CEPs in the CES. An empty CES is kept in the cache while it
+// waits to be reconciled, so that new CEPs in the namespace reuse its name.
+func dropCESIfEmpty(cacher CESCacher, ces CESName) int {
+	count := cacher.countCEPsInCES(ces)
+	if count == 0 {
+		cacher.deleteCES(ces)
+	}
+	return count
+}
+
+func (c *defaultManager) dropCESIfEmpty(ces CESName) int {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	return dropCESIfEmpty(c.mapping, ces)
+}
+
+func (c *slimManager) dropCESIfEmpty(ces CESName) int {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	return dropCESIfEmpty(c.mapping, ces)
 }
 
 func (c *slimManager) getCEPCountInCES(ces CESName) int {
@@ -362,10 +396,8 @@ func (c *slimManager) RemovePodMapping(pod *slim_corev1.Pod) []CESKey {
 			logfields.CEPName, cepName.string(),
 			logfields.CESName, cesName.string(),
 		)
+		// An emptied CES is dropped once reconciled, see dropCESIfEmpty.
 		c.mapping.deleteCEP(cepName)
-		if c.mapping.countCEPsInCES(cesName) == 0 {
-			c.mapping.deleteCES(cesName)
-		}
 		return []CESKey{NewCESKey(cesName.string(), pod.Namespace)}
 	}
 	return nil
