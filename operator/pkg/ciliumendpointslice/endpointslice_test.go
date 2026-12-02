@@ -107,6 +107,9 @@ func TestFCFSModeSyncCESsInLocalCacheDefault(t *testing.T) {
 	recreatedCEP8.OwnerReferences[0].UID = "cep8-new-uid"
 	cepStore.CacheStore().Add(recreatedCEP8)
 
+	// ces4 has no CEPs, e.g. it was emptied before the operator went down.
+	cesStore.CacheStore().Add(tu.CreateStoreEndpointSlice("ces4", "ns", nil))
+
 	// Subscribe after seeding so the replay picks up the objects we injected.
 	cepEvents := ciliumEndpoint.Events(t.Context())
 	cesEvents := ciliumEndpointSlice.Events(t.Context())
@@ -114,8 +117,9 @@ func TestFCFSModeSyncCESsInLocalCacheDefault(t *testing.T) {
 
 	mapping := m.mapping
 
-	// ces2 (stale cep7) and ces3 (stale cep8) must be enqueued for pruning.
-	assertEnqueued(t, cesController.Controller, NewCESKey("ces2", "ns"), NewCESKey("ces3", "ns"))
+	// ces2 (stale cep7), ces3 (stale cep8) and the empty ces4 must be enqueued
+	// for pruning.
+	assertEnqueued(t, cesController.Controller, NewCESKey("ces2", "ns"), NewCESKey("ces3", "ns"), NewCESKey("ces4", "ns"))
 
 	for _, ces := range []*cilium_v2a1.CiliumEndpointSlice{ces1, ces2} {
 		for _, cep := range ces.Endpoints {
