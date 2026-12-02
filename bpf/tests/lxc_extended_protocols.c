@@ -28,6 +28,7 @@ ASSIGN_CONFIG(__u16, endpoint_id, 233)
 ASSIGN_CONFIG(union v4addr, endpoint_ipv4, { .be32 = v4_pod_one})
 ASSIGN_CONFIG(bool, enable_extended_ip_protocols, true);
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 
 #include "lib/endpoint.h"
 #include "lib/ipcache.h"
@@ -130,6 +131,14 @@ int lxc_igmp_egress_check(const struct __ctx_buff *ctx)
 		test_fatal("no CT entry found");
 
 	assert(ct_entry->packets == 1);
+
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 0);
 
 	policy_delete_egress_all_entry();
 

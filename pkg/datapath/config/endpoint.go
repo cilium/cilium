@@ -59,6 +59,7 @@ func Endpoint(ep endpoint.Config, lnc *Config) any {
 	cfg.SNATCollisionRetries = lnc.SNATCollisionRetries
 
 	cfg.EnablePolicyAccounting = lnc.EnablePolicyAccounting
+	cfg.EnableConntrackDirAccounting = option.Config.BPFConntrackDirAccounting
 	cfg.EnableTraceNotify = ep.GetOptions().IsEnabled(option.TraceNotify)
 	cfg.Debug = ep.GetOptions().IsEnabled(option.Debug)
 	cfg.DebugTagged = ep.GetOptions().IsEnabled(option.DebugTagged)

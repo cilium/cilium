@@ -56,6 +56,7 @@ ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(__u32, security_label, 0x10042)
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 
 /* Overlapping PodCIDR depends on tunnel */
 ASSIGN_CONFIG(bool, enable_tunnel_mode, true)
@@ -332,6 +333,14 @@ int overlay_to_lxc_synack_check(struct __ctx_buff *ctx)
 	if (entry->packets != 2)
 		test_fatal("rx packet didn't hit ingress conntrack entry");
 
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 1);
+
 	test_finish();
 }
 
@@ -421,6 +430,14 @@ int lxc_to_overlay_ack_check(struct __ctx_buff *ctx)
 
 	if (entry->packets != 3)
 		test_fatal("tx packet didn't hit egress conntrack entry");
+
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 2);
+	assert(stats4->rx_packets == 1);
 
 	test_finish();
 }

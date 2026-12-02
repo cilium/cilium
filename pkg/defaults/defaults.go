@@ -512,6 +512,9 @@ const (
 	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled
 	BPFConntrackAccounting = false
 
+	// BPFConntrackDirAccounting controls whether per-direction statistics in the CT stats map are enabled
+	BPFConntrackDirAccounting = false
+
 	// EnableEnvoyConfig is the default value for option.EnableEnvoyConfig
 	EnableEnvoyConfig = false
 

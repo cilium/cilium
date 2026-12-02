@@ -122,7 +122,7 @@ setup_v4(struct __ctx_buff *ctx, bool out_closed, enum ingress_entry in)
 	clear_map(&cilium_ct4_global);
 	lb_v4_add_service(FRONTEND_IP, FRONTEND_PORT, IPPROTO_TCP, 1, REVNAT_ID);
 
-	ct_create4(&cilium_ct4_global, NULL, &tuple, ctx, CT_EGRESS, &out_state, NULL);
+	ct_create4(&cilium_ct4_global, CT_STATS_SKIP, NULL, &tuple, ctx, CT_EGRESS, &out_state, NULL);
 	entry = map_lookup_elem(&cilium_ct4_global, &tuple);
 	if (!entry)
 		return TEST_ERROR;
@@ -131,7 +131,7 @@ setup_v4(struct __ctx_buff *ctx, bool out_closed, enum ingress_entry in)
 	entry->rx_closing = out_closed;
 
 	tuple.flags = TUPLE_F_IN;
-	ct_create4(&cilium_ct4_global, NULL, &tuple, ctx, CT_INGRESS, &in_state, NULL);
+	ct_create4(&cilium_ct4_global, CT_STATS_SKIP, NULL, &tuple, ctx, CT_INGRESS, &in_state, NULL);
 	entry = map_lookup_elem(&cilium_ct4_global, &tuple);
 	if (!entry)
 		return TEST_ERROR;
@@ -166,7 +166,7 @@ setup_v6(struct __ctx_buff *ctx, bool out_closed, enum ingress_entry in)
 	lb_v6_add_service((union v6addr *)FRONTEND_IPV6, FRONTEND_PORT, IPPROTO_TCP,
 			  1, REVNAT_ID);
 
-	ct_create6(&cilium_ct6_global, NULL, &tuple, ctx, CT_EGRESS, &out_state, NULL);
+	ct_create6(&cilium_ct6_global, CT_STATS_SKIP, NULL, &tuple, ctx, CT_EGRESS, &out_state, NULL);
 	entry = map_lookup_elem(&cilium_ct6_global, &tuple);
 	if (!entry)
 		return TEST_ERROR;
@@ -175,7 +175,7 @@ setup_v6(struct __ctx_buff *ctx, bool out_closed, enum ingress_entry in)
 	entry->rx_closing = out_closed;
 
 	tuple.flags = TUPLE_F_IN;
-	ct_create6(&cilium_ct6_global, NULL, &tuple, ctx, CT_INGRESS, &in_state, NULL);
+	ct_create6(&cilium_ct6_global, CT_STATS_SKIP, NULL, &tuple, ctx, CT_INGRESS, &in_state, NULL);
 	entry = map_lookup_elem(&cilium_ct6_global, &tuple);
 	if (!entry)
 		return TEST_ERROR;
