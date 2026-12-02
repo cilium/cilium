@@ -243,7 +243,6 @@ func newLocalNodeConfig(
 		EnablePolicyAccounting:         daemon.PolicyAccounting,
 		WireguardIfIndex:               wgIndex,
 		EnableIPSec:                    ipsecCfg.Enabled(),
-		EnableConntrackAccounting:      daemon.BPFConntrackAccounting,
 		IPv4PodSubnets:                 podSubnets(cslices.Map(daemon.IPv4PodSubnets, ip.PrefixFrom), localNode.Local.IPv4PodSubnets),
 		IPv6PodSubnets:                 podSubnets(cslices.Map(daemon.IPv6PodSubnets, ip.PrefixFrom), localNode.Local.IPv6PodSubnets),
 		XDPConfig:                      xdpConfig,

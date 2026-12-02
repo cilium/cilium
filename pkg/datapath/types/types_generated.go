@@ -32,8 +32,8 @@ type CTEntry struct {
 		_    structs.HostLayout
 		Addr [16]uint8
 	}
-	Packets      uint64
-	Bytes        uint64
+	Reserved4    uint64
+	Reserved5    uint64
 	Lifetime     uint32
 	_            [2]byte /* unsupported bitfield */
 	RevNATIndex  uint16

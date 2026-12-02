@@ -509,9 +509,6 @@ const (
 	// BPFEventsTraceEnabled controls whether the Cilium datapath exposes "trace" events to Cilium monitor and Hubble.
 	BPFEventsTraceEnabled = true
 
-	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled
-	BPFConntrackAccounting = false
-
 	// BPFConntrackDirAccounting controls whether per-direction statistics in the CT stats map are enabled
 	BPFConntrackDirAccounting = false
 

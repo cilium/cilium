@@ -49,7 +49,6 @@ struct egressgw_test_ctx {
 	enum ct_dir dir;
 	bool redirect;
 	bool tuple_collision;
-	__u64 packets;
 	__u64 rx_packets;
 	__u64 tx_packets;
 	__u32 status_code;
@@ -214,9 +213,6 @@ static __always_inline int egressgw_snat_check(const struct __ctx_buff *ctx,
 
 		if (!ct_entry)
 			test_fatal("no CT entry found");
-		if (ct_entry->packets != test_ctx.packets)
-			test_fatal("bad packet count (expected %u, actual %u)",
-				   test_ctx.packets, ct_entry->packets)
 
 		struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
 
@@ -454,9 +450,6 @@ static __always_inline int egressgw_snat_check_v6(const struct __ctx_buff *ctx,
 
 		if (!ct_entry)
 			test_fatal("no CT entry found");
-		if (ct_entry->packets != test_ctx.packets)
-			test_fatal("bad packet count (expected %u, actual %u)",
-				   test_ctx.packets, ct_entry->packets);
 
 		struct ct_stats *stats = map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &tuple);
 

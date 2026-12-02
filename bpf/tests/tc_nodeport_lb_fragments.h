@@ -28,7 +28,6 @@ ASSIGN_CONFIG(struct socket_lb_config, socket_lb, { .hostns_only = true })
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_ipv6, true)
-ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 ASSIGN_CONFIG(bool, enable_ipv4_fragments, true)
 ASSIGN_CONFIG(bool, enable_ipv6_fragments, true)
@@ -258,8 +257,6 @@ int nodeport_lb4_fragments_1_check(struct __ctx_buff *ctx)
 	/* Ensure CT entry is updated accordingly (SVC). */
 	ct_entry = map_lookup_elem(get_ct_map4(&expected_ct_tuple), &expected_ct_tuple);
 	assert(ct_entry);
-	assert(ct_entry->packets == count);
-	assert(ct_entry->bytes == bytes);
 
 	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &expected_ct_tuple);
 
@@ -345,8 +342,6 @@ int nodeport_lb4_fragments_2_check(struct __ctx_buff *ctx)
 	/* Ensure CT entry is updated accordingly (SVC). */
 	ct_entry = map_lookup_elem(get_ct_map4(&expected_ct_tuple), &expected_ct_tuple);
 	assert(ct_entry);
-	assert(ct_entry->packets == count);
-	assert(ct_entry->bytes == bytes);
 
 	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &expected_ct_tuple);
 
@@ -444,8 +439,6 @@ int nodeport_lb6_fragment1_check(struct __ctx_buff *ctx)
 	/* Ensure CT entry is updated accordingly (SVC). */
 	ct_entry = map_lookup_elem(get_ct_map6(&expected_ct_tuple), &expected_ct_tuple);
 	assert(ct_entry);
-	assert(ct_entry->packets == count);
-	assert(ct_entry->bytes == bytes);
 
 	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &expected_ct_tuple);
 
@@ -527,8 +520,6 @@ int nodeport_lb6_fragment2_check(struct __ctx_buff *ctx)
 	/* Ensure CT entry is updated accordingly (SVC). */
 	ct_entry = map_lookup_elem(get_ct_map6(&expected_ct_tuple), &expected_ct_tuple);
 	assert(ct_entry);
-	assert(ct_entry->packets == count);
-	assert(ct_entry->bytes == bytes);
 
 	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &expected_ct_tuple);
 

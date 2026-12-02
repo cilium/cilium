@@ -311,10 +311,6 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.Bool(option.BPFDistributedLRU, defaults.BPFDistributedLRU, "Enable per-CPU BPF LRU backend memory")
 	option.BindEnv(vp, option.BPFDistributedLRU)
 
-	flags.Bool(option.BPFConntrackAccounting, defaults.BPFConntrackAccounting, "Enable CT accounting for packets and bytes (default false)")
-	option.BindEnv(vp, option.BPFConntrackAccounting)
-	flags.MarkDeprecated(option.BPFConntrackAccounting, "Use --bpf-conntrack-dir-accounting instead. Will be removed in v1.22.")
-
 	flags.Bool(option.EnableUnreachableRoutes, false, "Add unreachable routes on pod deletion")
 	option.BindEnv(vp, option.EnableUnreachableRoutes)
 

@@ -249,6 +249,10 @@ from Cilium.
   to the multi-pool allocator in v1.20, nor in Azure mode with this release.
 * The deprecated ``cilium.io/v2alpha1`` API version of the BGP CRDs has been
   removed. Use ``cilium.io/v2`` instead, which has been available since Cilium 1.18.
+* The ``--bpf-conntrack-accounting`` agent flag and the corresponding Helm value
+  ``bpf.ctAccounting`` have been removed. Use ``--bpf-conntrack-dir-accounting``
+  (Helm value ``bpf.ctDirAccounting``) instead, which tracks packet and byte
+  counters per direction in the connection tracking stats maps.
 
 Changes to Metrics
 ~~~~~~~~~~~~~~~~~~

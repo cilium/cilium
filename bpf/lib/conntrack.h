@@ -92,8 +92,8 @@ struct ct_entry {
 			__u64 backend_id;
 		};
 	};
-	__u64 packets;
-	__u64 bytes;
+	__u64 reserved4;		/* unused since v1.22 */
+	__u64 reserved5;		/* unused since v1.22 */
 	__u32 lifetime;
 	__u16 rx_closing:1,
 	      tx_closing:1,
@@ -372,11 +372,6 @@ __ct_lookup(const void *map, __u32 stats_id, const struct __ctx_buff *ctx,
 
 		if (ct_entry_alive(entry))
 			*monitor = ct_update_timeout(entry, is_tcp, dir, seen_flags);
-
-		if (CONFIG(enable_conntrack_accounting)) {
-			__sync_fetch_and_add(&entry->packets, 1);
-			__sync_fetch_and_add(&entry->bytes, ctx_full_len(ctx));
-		}
 
 		ct_stats_update(is_ipv6, is_tcp, stats_id, tuple, ctx_full_len(ctx), dir);
 
@@ -1102,11 +1097,6 @@ static __always_inline int ct_create6(const void *map_main,
 			goto drop_err;
 	}
 
-	if (CONFIG(enable_conntrack_accounting)) {
-		entry->packets = 1;
-		entry->bytes = ctx_full_len(ctx);
-	}
-
 	err = map_update_elem(map_main, tuple, entry, 0);
 	if (unlikely(err < 0))
 		goto drop_err;
@@ -1163,11 +1153,6 @@ static __always_inline int ct_create4(const void *map_main,
 		err = map_update_elem(map_related, icmp_tuple, entry, 0);
 		if (unlikely(err < 0))
 			goto drop_err;
-	}
-
-	if (CONFIG(enable_conntrack_accounting)) {
-		entry->packets = 1;
-		entry->bytes = ctx_full_len(ctx);
 	}
 
 	/* Previous map update succeeded, we could delete it in case

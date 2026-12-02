@@ -493,9 +493,6 @@ data:
   bpf-ct-global-any-max: "{{ $bpfCtAnyMax | int }}"
 {{- end }}
 {{- end }}
-{{- if .Values.bpf.ctAccounting }}
-  bpf-conntrack-accounting: "{{ .Values.bpf.ctAccounting | int }}"
-{{- end }}
 {{- if .Values.bpf.ctDirAccounting }}
   bpf-conntrack-dir-accounting: "{{ .Values.bpf.ctDirAccounting | int }}"
 {{- end }}
