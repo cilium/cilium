@@ -108,7 +108,7 @@ jobs:
     needs: [wait-for-images]
     env:
       job_name: "Install and Connectivity Test"
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.UBUNTU_2404_AMD64_4CPU_16GB || 'ubuntu-24.04' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
