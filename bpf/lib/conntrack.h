@@ -135,14 +135,6 @@ static __always_inline enum ct_action ct_tcp_select_action(union tcp_flags flags
 	return ACTION_UNSPEC;
 }
 
-static __always_inline bool ct_entry_seen_both_syns(const struct ct_entry *entry)
-{
-	bool rx_syn = entry->rx_flags_seen & TCP_FLAG_SYN;
-	bool tx_syn = entry->tx_flags_seen & TCP_FLAG_SYN;
-
-	return rx_syn && tx_syn;
-}
-
 /**
  * Update the CT timeout and TCP flags for the specified entry.
  *
@@ -404,11 +396,11 @@ __ct_lookup(const void *map, const struct __ctx_buff *ctx, const void *tuple,
 				entry->tx_closing = 1;
 				break;
 			default:
-				/* If we got an RST and have not seen both SYNs,
-				 * terminate the connection.
+				/* An RST terminates the connection in both
+				 * directions. A FIN only closes the direction
+				 * it was seen in.
 				 */
-				if (!ct_entry_seen_both_syns(entry) &&
-				    (seen_flags.value & TCP_FLAG_RST)) {
+				if (seen_flags.value & TCP_FLAG_RST) {
 					entry->rx_closing = 1;
 					entry->tx_closing = 1;
 				} else if (dir == CT_INGRESS) {
