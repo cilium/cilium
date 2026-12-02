@@ -152,6 +152,7 @@ cilium-agent [flags]
       --enable-hubble-open-metrics[=true|false]                              Enable exporting hubble metrics in OpenMetrics format.
       --enable-identity-mark[=true|false]                                    Enable setting identity mark for local traffic (default true)
       --enable-ingress-controller[=true|false]                               Enables Envoy secret sync for Ingress controller related TLS secrets
+      --enable-ip-bypass[=true|false]                                        Skip processing on native devices for host addresses in the IP bypass BPF maps
       --enable-ip-masq-agent[=true|false]                                    Enable BPF ip-masq-agent
       --enable-ipip-termination[=true|false]                                 Enable plain IPIP/IP6IP6 termination
       --enable-ipsec[=true|false]                                            Enable IPsec

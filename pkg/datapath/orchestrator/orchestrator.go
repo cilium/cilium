@@ -44,6 +44,7 @@ import (
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maglev"
 	"github.com/cilium/cilium/pkg/maps/act"
+	"github.com/cilium/cilium/pkg/maps/ipbypass"
 	"github.com/cilium/cilium/pkg/maps/multicast"
 	"github.com/cilium/cilium/pkg/mtu"
 	"github.com/cilium/cilium/pkg/node"
@@ -148,6 +149,7 @@ type orchestratorParams struct {
 	PluginRegistry      plugin.Registry
 	MulticastConfig     multicast.Config
 	ACTConfig           act.Config
+	IPBypassConfig      ipbypass.Config
 }
 
 func newOrchestrator(params orchestratorParams) *orchestrator {
@@ -439,6 +441,7 @@ func (o *orchestrator) reconcile(
 		o.params.PluginRegistry.Plugins(),
 		o.params.MulticastConfig.MulticastEnabled,
 		o.params.ACTConfig.EnableActiveConnectionTracking,
+		o.params.IPBypassConfig.EnableIPBypass,
 	)
 	watches = append(watches, localNodeConfigWatches...)
 	if err != nil {

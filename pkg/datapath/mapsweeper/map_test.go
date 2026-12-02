@@ -13,6 +13,8 @@ import (
 
 	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/loadbalancer"
+	"github.com/cilium/cilium/pkg/maps/ipbypass"
+	"github.com/cilium/cilium/pkg/option"
 )
 
 type testEPManager struct {
@@ -146,7 +148,7 @@ func TestCollectStaleMapGarbage(t *testing.T) {
 	for _, tt := range testCases {
 		t.Run(tt.name, func(t *testing.T) {
 			testEPManager := newTestEPManager(tt.paths)
-			sweeper := newMapSweeper(hivetest.Logger(t), testEPManager, loadbalancer.DefaultConfig, kpr.KPRConfig{})
+			sweeper := newMapSweeper(hivetest.Logger(t), testEPManager, loadbalancer.DefaultConfig, kpr.KPRConfig{}, ipbypass.Config{})
 
 			for _, ep := range tt.endpoints {
 				testEPManager.addEndpoint(ep)
@@ -183,7 +185,7 @@ func TestRemoveDisabledMaps(t *testing.T) {
 			"cilium_auth_map",
 		}
 
-		sweeper := newMapSweeper(hivetest.Logger(t), testEPManager, loadbalancer.DefaultConfig, kpr.KPRConfig{})
+		sweeper := newMapSweeper(hivetest.Logger(t), testEPManager, loadbalancer.DefaultConfig, kpr.KPRConfig{}, ipbypass.Config{})
 
 		sweeper.RemoveDisabledMaps()
 		require.Equal(t, depricatedMaps, testEPManager.removedPaths)
@@ -200,9 +202,44 @@ func TestRemoveDisabledMaps(t *testing.T) {
 			},
 		)
 
-		sweeper := newMapSweeper(hivetest.Logger(t), testEPManager, loadbalancer.DefaultConfig, kpr.KPRConfig{})
+		sweeper := newMapSweeper(hivetest.Logger(t), testEPManager, loadbalancer.DefaultConfig, kpr.KPRConfig{}, ipbypass.Config{})
 
 		sweeper.RemoveDisabledMaps()
 		require.Empty(t, testEPManager.removedPaths)
+	})
+
+	t.Run("IP bypass maps removed when disabled", func(t *testing.T) {
+		origIPv4, origIPv6 := option.Config.EnableIPv4, option.Config.EnableIPv6
+		t.Cleanup(func() {
+			option.Config.EnableIPv4 = origIPv4
+			option.Config.EnableIPv6 = origIPv6
+		})
+
+		tests := []struct {
+			name         string
+			enabled      bool
+			enableIPv4   bool
+			enableIPv6   bool
+			removedPaths []string
+		}{
+			{"enabled", true, true, true, []string{}},
+			{"disabled", false, true, true, []string{ipbypass.MapNameV4, ipbypass.MapNameV6}},
+			{"ipv4-disabled", true, false, true, []string{ipbypass.MapNameV4}},
+			{"ipv6-disabled", true, true, false, []string{ipbypass.MapNameV6}},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				option.Config.EnableIPv4 = tt.enableIPv4
+				option.Config.EnableIPv6 = tt.enableIPv6
+				testEPManager := newTestEPManager([]string{ipbypass.MapNameV4, ipbypass.MapNameV6})
+
+				sweeper := newMapSweeper(hivetest.Logger(t), testEPManager, loadbalancer.DefaultConfig, kpr.KPRConfig{},
+					ipbypass.Config{EnableIPBypass: tt.enabled})
+
+				sweeper.RemoveDisabledMaps()
+				require.Equal(t, tt.removedPaths, testEPManager.removedPaths)
+			})
+		}
 	})
 }

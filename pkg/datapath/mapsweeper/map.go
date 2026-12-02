@@ -19,6 +19,7 @@ import (
 	lbmaps "github.com/cilium/cilium/pkg/loadbalancer/maps"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/callsmap"
+	"github.com/cilium/cilium/pkg/maps/ipbypass"
 	"github.com/cilium/cilium/pkg/maps/ipmasq"
 	"github.com/cilium/cilium/pkg/maps/policymap"
 	"github.com/cilium/cilium/pkg/option"
@@ -56,17 +57,19 @@ type MapSweeper struct {
 	endpointManager
 	lbConfig          loadbalancer.Config
 	kprCfg            kpr.KPRConfig
+	ipBypassConfig    ipbypass.Config
 	disabledMapsHooks []DisabledMapsHook
 }
 
 // newMapSweeper creates an object that walks map paths and garbage-collects
 // them.
-func newMapSweeper(logger *slog.Logger, g endpointManager, lbConfig loadbalancer.Config, kprCfg kpr.KPRConfig) *MapSweeper {
+func newMapSweeper(logger *slog.Logger, g endpointManager, lbConfig loadbalancer.Config, kprCfg kpr.KPRConfig, ipBypassConfig ipbypass.Config) *MapSweeper {
 	return &MapSweeper{
 		logger:          logger,
 		endpointManager: g,
 		lbConfig:        lbConfig,
 		kprCfg:          kprCfg,
+		ipBypassConfig:  ipBypassConfig,
 	}
 }
 
@@ -225,6 +228,14 @@ func (ms *MapSweeper) RemoveDisabledMaps() {
 
 	if !(option.Config.EnableIPMasqAgent && option.Config.EnableIPv6Masquerade) {
 		maps = append(maps, ipmasq.MapNameIPv6)
+	}
+
+	if !(ms.ipBypassConfig.EnableIPBypass && option.Config.EnableIPv4) {
+		maps = append(maps, ipbypass.MapNameV4)
+	}
+
+	if !(ms.ipBypassConfig.EnableIPBypass && option.Config.EnableIPv6) {
+		maps = append(maps, ipbypass.MapNameV6)
 	}
 
 	if !option.Config.EnableXDPPrefilter {

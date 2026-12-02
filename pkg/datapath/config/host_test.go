@@ -4,6 +4,7 @@
 package config
 
 import (
+	"net"
 	"net/netip"
 	"testing"
 
@@ -140,4 +141,25 @@ func TestNetdevStrictEgressEncryptionCIDRHostBits(t *testing.T) {
 	cfg, ok := Netdev(&ep, lnc, link, netip.Addr{}, netip.Addr{}).(*BPFHost)
 	require.True(t, ok)
 	assert.Equal(t, [4]byte{192, 0, 2, 0}, cfg.StrictEgressEncryption.IPv4Net.Addr)
+}
+
+func TestIPBypassConfig(t *testing.T) {
+	ep := testutils.NewTestEndpoint(t)
+	link := &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{
+		Index:        1,
+		HardwareAddr: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x01},
+	}}
+	lnc := &Config{EnableIPBypass: true}
+
+	netdev, ok := Netdev(&ep, lnc, link, netip.Addr{}, netip.Addr{}).(*BPFHost)
+	require.True(t, ok)
+	assert.True(t, netdev.EnableIPBypass)
+
+	host, ok := CiliumHost(&ep, lnc).(*BPFHost)
+	require.True(t, ok)
+	assert.False(t, host.EnableIPBypass)
+
+	cnet, ok := CiliumNet(&ep, lnc, link).(*BPFHost)
+	require.True(t, ok)
+	assert.False(t, cnet.EnableIPBypass)
 }
