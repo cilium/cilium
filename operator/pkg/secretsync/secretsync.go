@@ -53,6 +53,9 @@ type SecretSyncRegistration struct {
 	// is still referenced by a reference object.
 	// Synced Secrets that origin from K8s Secrets that are no longer referenced by any registration are deleted.
 	RefObjectCheckFunc func(ctx context.Context, c client.Client, logger *slog.Logger, obj *corev1.Secret) bool
+	// ValidateSecretData optionally validates source Secret data before it is synced.
+	// If validation fails, the existing copy in SecretsNamespace is kept.
+	ValidateSecretData func(map[string][]byte) error
 	// SecretsNamespace defines the name of the namespace in which the referenced K8s Secrets are to be synchronized.
 	SecretsNamespace string
 	// AdditionalWatches defines additional watches beside watching the directly referencing Kubernetes Object.

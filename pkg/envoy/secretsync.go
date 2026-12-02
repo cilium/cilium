@@ -13,6 +13,7 @@ import (
 	envoy_extensions_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 	"k8s.io/apimachinery/pkg/types"
 
+	"github.com/cilium/cilium/pkg/crypto/tlsvalidate"
 	"github.com/cilium/cilium/pkg/envoy/xds"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
@@ -72,7 +73,7 @@ func (r *secretSyncer) handleSecretEvent(ctx context.Context, event resource.Eve
 		err = r.upsertK8sSecretV1(ctx, event.Object)
 		if err != nil {
 			scopedLogger.Error("failed to handle Secret upsert", logfields.Error, err)
-			err = fmt.Errorf("failed to handle CEC upsert: %w", err)
+			err = fmt.Errorf("failed to handle Secret upsert: %w", err)
 		}
 	case resource.Delete:
 		scopedLogger.Debug("Received Secret delete event")
@@ -92,6 +93,16 @@ func (r *secretSyncer) handleSecretEvent(ctx context.Context, event resource.Eve
 func (r *secretSyncer) upsertK8sSecretV1(ctx context.Context, secret *slim_corev1.Secret) error {
 	if secret == nil {
 		return errors.New("secret is nil")
+	}
+
+	if err := tlsvalidate.SecretData(secret.Data); err != nil {
+		r.logger.ErrorContext(ctx, "Skipping SDS update for Secret with invalid TLS material",
+			logfields.K8sNamespace, secret.Namespace,
+			logfields.ResourceName, secret.Name,
+			logfields.Error, err,
+		)
+		// A change to the Secret will enqueue a new event.
+		return nil
 	}
 
 	envoySecret := r.k8sToEnvoySecret(secret)
