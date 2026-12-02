@@ -26,7 +26,10 @@ import (
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/shortener"
+	"github.com/cilium/cilium/pkg/time"
 )
+
+const translationExtensionRequeueAfter = 5 * time.Second
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -189,6 +192,16 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		setGatewayAccepted(gw, false, "Unable to translate resources", gatewayv1.GatewayReasonNoResources)
 		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to translate resources", gatewayv1.GatewayReasonListenersNotValid)
 		return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("failed to translate resources: %w", err), original, gw)
+	}
+
+	deferReconcile, err := r.applyTranslationExtensions(ctx, gw, cec)
+	if err != nil {
+		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to apply translation extensions", gatewayv1.GatewayReasonNoResources)
+		return r.handleReconcileErrorWithStatus(ctx, err, original, gw)
+	}
+	if deferReconcile {
+		scopedLog.InfoContext(ctx, "Gateway reconciliation deferred by translation extension")
+		return ctrl.Result{RequeueAfter: translationExtensionRequeueAfter}, nil
 	}
 
 	if err = r.ensureService(ctx, svc); err != nil {

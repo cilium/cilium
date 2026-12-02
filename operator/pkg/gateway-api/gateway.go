@@ -42,6 +42,7 @@ type gatewayReconciler struct {
 	scheme     *runtime.Scheme
 	translator translation.Translator
 
+	translationExtensions         []TranslationExtension
 	inputLoader                   *loading.TranslationInputLoader
 	gatewayStatusManager          *GatewayStatusManager
 	listenerStatusManager         *ListenerStatusManager
@@ -55,16 +56,25 @@ type gatewayReconciler struct {
 	hostNetworkLabel              metav1.LabelSelector
 }
 
-func newGatewayReconciler(mgr ctrl.Manager, translator translation.Translator, logger *slog.Logger, controllerName string, hostNetworkEnabled bool, hostNetworkLabel metav1.LabelSelector) *gatewayReconciler {
+func newGatewayReconciler(
+	mgr ctrl.Manager,
+	translator translation.Translator,
+	logger *slog.Logger,
+	controllerName string,
+	hostNetworkEnabled bool,
+	hostNetworkLabel metav1.LabelSelector,
+	translationExtensions []TranslationExtension,
+) *gatewayReconciler {
 	scopedLog := logger.With(logfields.Controller, gateway)
 	includeTCPRoutes := helpers.HasTCPRouteSupport(mgr.GetScheme())
 	includeUDPRoutes := helpers.HasUDPRouteSupport(mgr.GetScheme())
 	tcpUDPRouteSupport := !hostNetworkEnabled
 
 	return &gatewayReconciler{
-		client:     mgr.GetClient(),
-		scheme:     mgr.GetScheme(),
-		translator: translator,
+		client:                mgr.GetClient(),
+		scheme:                mgr.GetScheme(),
+		translator:            translator,
+		translationExtensions: translationExtensions,
 		inputLoader: loading.NewTranslationInputLoader(mgr.GetClient(), scopedLog, controllerName, loading.TranslationInputLoaderConfig{
 			IncludeTCPRoutes:      includeTCPRoutes,
 			IncludeUDPRoutes:      includeUDPRoutes,
