@@ -48,7 +48,7 @@ spec:
               '@type': type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
           internalAddressConfig: {}
           rds:
-            routeConfigName: listener-80-insecure
+            routeConfigName: routeconfig-80-insecure
           statPrefix: listener-80-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -100,7 +100,7 @@ spec:
               '@type': type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
           internalAddressConfig: {}
           rds:
-            routeConfigName: listener-8080-insecure
+            routeConfigName: routeconfig-8080-insecure
           statPrefix: listener-8080-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -129,7 +129,7 @@ spec:
       level: "6"
       name: "6"
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-80-insecure
+    name: routeconfig-80-insecure
     virtualHosts:
     - domains:
       - '*'
@@ -148,7 +148,7 @@ spec:
           maxStreamDuration:
             maxStreamDuration: 0s
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-8080-insecure
+    name: routeconfig-8080-insecure
     virtualHosts:
     - domains:
       - '*'

@@ -312,7 +312,7 @@ func TestHTTPRoutePrecedenceAcrossListenerPorts(t *testing.T) {
 				}
 				routeConfigs = append(routeConfigs, rc.Name)
 			}
-			require.ElementsMatch(t, []string{"listener-80-insecure", "listener-8080-insecure"}, routeConfigs)
+			require.ElementsMatch(t, []string{"routeconfig-80-insecure", "routeconfig-8080-insecure"}, routeConfigs)
 		})
 	}
 
@@ -348,7 +348,7 @@ func TestHTTPRoutePrecedenceAcrossListenerPorts(t *testing.T) {
 			newerRoute := newer.DeepCopy()
 			newerRoute.Spec.Hostnames = tc.newerHostnames
 			for _, rc := range translate(t, []gatewayv1.HTTPRoute{*newerRoute, *olderRoute}) {
-				if rc.Name != "listener-8080-insecure" {
+				if rc.Name != "routeconfig-8080-insecure" {
 					continue
 				}
 				require.Len(t, rc.VirtualHosts, 1)

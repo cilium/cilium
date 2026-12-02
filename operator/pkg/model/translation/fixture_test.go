@@ -54,7 +54,7 @@ var defaultBackendModel = &model.Model{
 
 var defaultBackendExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "*",
@@ -170,7 +170,7 @@ var hostRulesModel = &model.Model{
 
 var hostRulesExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "*.foo.com",
@@ -195,7 +195,7 @@ var hostRulesExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 		},
 	},
 	{
-		Name: "listener-secure",
+		Name: "routeconfig-secure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "foo.bar.com",
@@ -312,7 +312,7 @@ var hostRulesModelEnforcedHTTPS = &model.Model{
 
 var hostRulesExpectedConfigEnforceHTTPS = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "*.foo.com",
@@ -337,7 +337,7 @@ var hostRulesExpectedConfigEnforceHTTPS = []*envoy_config_route_v3.RouteConfigur
 		},
 	},
 	{
-		Name: "listener-secure",
+		Name: "routeconfig-secure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "foo.bar.com",
@@ -532,7 +532,7 @@ var pathRulesModel = &model.Model{
 
 var pathRulesExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "exact-path-rules",
@@ -950,7 +950,7 @@ var complexIngressModelwithRedirects = &model.Model{
 
 var complexIngressExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "*",
@@ -973,7 +973,7 @@ var complexIngressExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 		},
 	},
 	{
-		Name: "listener-secure",
+		Name: "routeconfig-secure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "another-very-secure.server.com",
@@ -1017,7 +1017,7 @@ var complexIngressExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 
 var complexIngressExpectedConfigEnforceHTTPS = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "*",
@@ -1076,7 +1076,7 @@ var complexIngressExpectedConfigEnforceHTTPS = []*envoy_config_route_v3.RouteCon
 		},
 	},
 	{
-		Name: "listener-secure",
+		Name: "routeconfig-secure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "another-very-secure.server.com",
@@ -1187,7 +1187,7 @@ var multiplePathTypesModel = &model.Model{
 
 var multiplePathTypesExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "*",
@@ -1268,7 +1268,7 @@ var multipleRouteHostnamesModel = &model.Model{
 
 var multipleRouteHostnamesExpectedConfig = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "bar.example.com",
@@ -1388,7 +1388,7 @@ var multiPortHTTPSModel = &model.Model{
 // multiPortHTTPSModel: one RouteConfiguration per listener.
 var multiPortHTTPSExpectedRouteConfigs = []*envoy_config_route_v3.RouteConfiguration{
 	{
-		Name: "listener-insecure",
+		Name: "routeconfig-insecure",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "example.com",
@@ -1403,7 +1403,7 @@ var multiPortHTTPSExpectedRouteConfigs = []*envoy_config_route_v3.RouteConfigura
 		},
 	},
 	{
-		Name: "listener-443",
+		Name: "routeconfig-443",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "example.com",
@@ -1418,7 +1418,7 @@ var multiPortHTTPSExpectedRouteConfigs = []*envoy_config_route_v3.RouteConfigura
 		},
 	},
 	{
-		Name: "listener-50051",
+		Name: "routeconfig-50051",
 		VirtualHosts: []*envoy_config_route_v3.VirtualHost{
 			{
 				Name:    "example.com",

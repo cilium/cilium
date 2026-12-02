@@ -54,7 +54,7 @@ spec:
             - addressPrefix: ::1
               prefixLen: 128
           rds:
-            routeConfigName: listener-insecure
+            routeConfigName: routeconfig-insecure
           statPrefix: listener-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -95,7 +95,7 @@ spec:
             - addressPrefix: ::1
               prefixLen: 128
           rds:
-            routeConfigName: listener-secure
+            routeConfigName: routeconfig-secure
           statPrefix: listener-secure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -131,7 +131,7 @@ spec:
       level: "6"
       name: "6"
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-insecure
+    name: routeconfig-insecure
     virtualHosts:
     - domains:
       - example.com
@@ -152,7 +152,7 @@ spec:
           prefixRewrite: /request-redirect
           responseCode: FOUND
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-secure
+    name: routeconfig-secure
     virtualHosts:
     - domains:
       - example.com

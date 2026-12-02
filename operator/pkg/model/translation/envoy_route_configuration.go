@@ -120,7 +120,7 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 		httpFilters := i.getHTTPConnectionManagerHttpFilters(m)
 		// the route name should match the value in http connection manager
 		// otherwise the request will be dropped by envoy
-		routeName, err := routeConfigurationName(fmt.Sprintf("listener-%s", port), httpFilters)
+		routeName, err := routeConfigurationName(port, httpFilters)
 		if err != nil {
 			return nil, err
 		}
