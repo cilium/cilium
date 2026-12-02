@@ -24,7 +24,7 @@ type mockMetrics struct {
 	nodes                 map[string]int
 	resyncCount           int64
 	nodeIPAvailable       map[string]int
-	nodeIPUsed            map[string]int
+	nodeIPRequested       map[string]int
 	nodeIPNeeded          map[string]int
 }
 
@@ -44,7 +44,7 @@ func NewMockMetrics() *mockMetrics {
 		nodes:                 map[string]int{},
 		availableIPsPerSubnet: map[string]int{},
 		nodeIPAvailable:       map[string]int{},
-		nodeIPUsed:            map[string]int{},
+		nodeIPRequested:       map[string]int{},
 		nodeIPNeeded:          map[string]int{},
 	}
 }
@@ -159,9 +159,9 @@ func (m *mockMetrics) SetIPAvailable(s string, n int) {
 	m.mutex.Unlock()
 }
 
-func (m *mockMetrics) SetIPUsed(s string, n int) {
+func (m *mockMetrics) SetIPRequested(s string, n int) {
 	m.mutex.Lock()
-	m.nodeIPUsed[s] = n
+	m.nodeIPRequested[s] = n
 	m.mutex.Unlock()
 }
 
@@ -174,24 +174,24 @@ func (m *mockMetrics) SetIPNeeded(s string, n int) {
 func (m *mockMetrics) GetPerNodeMetrics(n string) (*int, *int, *int) {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
-	var avail, used, needed *int
+	var avail, requested, needed *int
 	if c, ok := m.nodeIPAvailable[n]; ok {
 		avail = &c
 	}
-	if c, ok := m.nodeIPUsed[n]; ok {
-		used = &c
+	if c, ok := m.nodeIPRequested[n]; ok {
+		requested = &c
 	}
 	if c, ok := m.nodeIPNeeded[n]; ok {
 		needed = &c
 	}
-	return avail, used, needed
+	return avail, requested, needed
 }
 
 func (m *mockMetrics) DeleteNode(n string) {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 	delete(m.nodeIPAvailable, n)
-	delete(m.nodeIPUsed, n)
+	delete(m.nodeIPRequested, n)
 	delete(m.nodeIPNeeded, n)
 }
 

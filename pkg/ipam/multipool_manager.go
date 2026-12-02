@@ -296,8 +296,7 @@ type MultiPoolManagerParams struct {
 
 	// LinearPreAlloc uses a simple inUse + preAlloc formula for demand
 	// computation instead of the multi-pool's neededIPCeil rounding. This
-	// matches the CRD allocator's calculateNeededIPs behavior and allows
-	// the operator to recover exact usage from the demand signal.
+	// matches the CRD allocator's calculateNeededIPs behavior.
 	LinearPreAlloc bool
 
 	Metrics MultiPoolMetrics
@@ -629,8 +628,7 @@ func (m *MultiPoolManager) computeNeededIPsPerPoolLocked() map[Pool]types.IPAMPo
 
 		if m.linearPreAlloc {
 			// Linear pre-allocation: inUse + preAlloc. This matches the
-			// CRD allocator's calculateNeededIPs formula and allows the
-			// operator to recover exact usage as requested - preAllocate.
+			// CRD allocator's calculateNeededIPs formula.
 			if m.ipv4Enabled {
 				ipv4Addrs += preAlloc
 				ipv4Addrs = max(ipv4Addrs, m.minAllocatePerPool[poolName])
