@@ -92,6 +92,23 @@ func TestFCFSManagerDefault(t *testing.T) {
 		m.RemoveCEPMapping(getCEP("c1", 0), "ns")
 		assert.Equal(t, key, m.UpdateCEPMapping(getCEP("c2", 0), "ns"))
 	})
+	t.Run("Test reusing the same CES when several have room", func(*testing.T) {
+		// Leave two CESes empty, then leave them with one spot left each.
+		for _, removed := range [][]int{{0, 1, 2, 3}, {0, 2}} {
+			m := newDefaultManager(2, log)
+			for i := range 4 {
+				m.UpdateCEPMapping(getCEP(fmt.Sprintf("c%d", i), 0), "ns")
+			}
+			for _, i := range removed {
+				m.RemoveCEPMapping(getCEP(fmt.Sprintf("c%d", i), 0), "ns")
+			}
+			key := m.UpdateCEPMapping(getCEP("c4", 0), "ns")
+			for range 10 {
+				m.RemoveCEPMapping(getCEP("c4", 0), "ns")
+				assert.Equal(t, key, m.UpdateCEPMapping(getCEP("c4", 0), "ns"))
+			}
+		}
+	})
 }
 
 func TestSlimManagerReusesEmptiedCES(t *testing.T) {
