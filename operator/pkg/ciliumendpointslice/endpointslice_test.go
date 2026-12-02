@@ -343,6 +343,8 @@ func TestCESManagementDefault(t *testing.T) {
 		assert.Equal(t, 1, cesController.queue.Len())
 	}
 	cesController.processNextWorkItem(t.Context())
+	// CES names are random, so a processed key must not stay in enqueuedAt.
+	assert.Empty(t, cesController.enqueuedAt)
 	//A CEP is enqueued and processed. Then, the same CEP (and CES) is enqueued
 	//to test if the CESStore works properly and if the associated CES can be found in the store
 	cesController.onEndpointUpdate(cep1)
