@@ -32,8 +32,12 @@ func NewServers(address []string, port int) *Server {
 	for _, ip := range address {
 		addr := net.JoinHostPort(ip, fmt.Sprintf("%v", port))
 		hs := http.Server{
-			Addr:    addr,
-			Handler: http.HandlerFunc(serverRequests),
+			Addr:              addr,
+			Handler:           http.HandlerFunc(serverRequests),
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    64 << 10,
 		}
 		server.httpServers = append(server.httpServers, &hs)
 	}
