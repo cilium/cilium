@@ -17,9 +17,33 @@ const (
 	LabelGroupKeyPrefix = "extgrp.cilium.io/"
 )
 
-// Groups allows referencing CIDRs that are resolved from an external integration.
+// Groups selects peers from an external integration or a referenced resource.
+//
+// +kubebuilder:validation:XValidation:rule="!(has(self.aws) && has(self.groupRef))",message="aws and groupRef are mutually exclusive"
 type Groups struct {
+	// aws selects CIDRs resolved from AWS. It is equivalent to to/fromCIDR
+	// and selects only peers outside the cluster.
+	//
+	// Example:
+	// toGroups:
+	// - aws:
+	//     securityGroupsIds:
+	//     - 'sg-XXXXXXXXXXXXX'
+	//
+	// fromGroups:
+	// - aws:
+	//     securityGroupsIds:
+	//     - 'sg-XXXXXXXXXXXXX'
+	//
+	// +kubebuilder:validation:Optional
 	AWS *AWSGroup `json:"aws,omitempty"`
+
+	// groupRef selects peers via arbitrary cluster-scoped Kubernetes
+	// resource. The actual semantics of the resource reference depends on
+	// the resource. The resource must be cluster-scoped.
+	//
+	// +kubebuilder:validation:Optional
+	GroupRef *GroupRef `json:"groupRef,omitempty"`
 }
 
 // IsCIDRGroupMappedGroup reports whether the group is resolved into a
