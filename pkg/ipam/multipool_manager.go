@@ -88,9 +88,9 @@ func (p *poolPair) restoreReleased(cidrs []iputil.Prefix) {
 	}
 }
 
-type preAllocatePerPool map[Pool]int
+type watermarkPerPool map[Pool]int
 
-func ParseMultiPoolPreAllocMap(conf map[string]string) (preAllocatePerPool, error) {
+func ParseMultiPoolPreAllocMap(conf map[string]string) (watermarkPerPool, error) {
 	m := make(map[Pool]int, len(conf))
 	for pool, s := range conf {
 		value, err := strconv.ParseInt(s, 10, 32)
@@ -284,7 +284,7 @@ type MultiPoolManagerParams struct {
 	IPv4Enabled          bool
 	IPv6Enabled          bool
 	CiliumNodeUpdateRate time.Duration
-	PreallocMap          preAllocatePerPool
+	PreallocMap          watermarkPerPool
 
 	Node     agentK8s.LocalCiliumNodeResource
 	CNClient cilium_v2.CiliumNodeInterface
@@ -307,7 +307,8 @@ type MultiPoolManager struct {
 	ipv4Enabled bool
 	ipv6Enabled bool
 
-	preallocatedIPsPerPool preAllocatePerPool
+	preallocatedIPsPerPool watermarkPerPool
+	minAllocatePerPool     watermarkPerPool
 	pendingIPsPerPool      *pendingAllocationsPerPool
 
 	poolsMutex      lock.Mutex
@@ -345,6 +346,7 @@ func NewMultiPoolManager(p MultiPoolManagerParams) *MultiPoolManager {
 		ipv4Enabled:            p.IPv4Enabled,
 		ipv6Enabled:            p.IPv6Enabled,
 		preallocatedIPsPerPool: p.PreallocMap,
+		minAllocatePerPool:     watermarkPerPool{},
 		pendingIPsPerPool:      newPendingAllocationsPerPool(p.Logger),
 		pools:                  map[Pool]*poolPair{},
 		poolsUpdated:           make(chan struct{}, 1),
@@ -517,6 +519,9 @@ func (m *MultiPoolManager) ciliumNodeUpdated(newNode *ciliumv2.CiliumNode) {
 		m.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)] = newNode.Spec.IPAM.PreAllocate
 	}
 
+	// Sync min-allocate value from the CiliumNode spec.
+	m.minAllocatePerPool[Pool(defaults.IPAMDefaultIPPool)] = newNode.Spec.IPAM.MinAllocate
+
 	// node will only be nil the first time this callback is invoked
 	// Note: The job will only run after m.poolsMutex is unlocked
 	oldNode := m.setNode(newNode)
@@ -582,6 +587,10 @@ func neededIPCeil(numIP int, preAlloc int) int {
 //	      preAllocIPs   Minimum number of IPs that we want to pre-allocate as a buffer
 //
 // Rounded up to the next multiple of preAllocIPs.
+//
+// In linear pre-allocation mode (cloud IPAM), the demand is inUseIPs +
+// pendingIPs + preAllocIPs instead, and the IPv4 demand is additionally
+// floored at the min-allocate watermark of the pool, if any.
 func (m *MultiPoolManager) computeNeededIPsPerPoolLocked() map[Pool]types.IPAMPoolDemand {
 	demand := make(map[Pool]types.IPAMPoolDemand, len(m.pools))
 
@@ -624,6 +633,7 @@ func (m *MultiPoolManager) computeNeededIPsPerPoolLocked() map[Pool]types.IPAMPo
 			// operator to recover exact usage as requested - preAllocate.
 			if m.ipv4Enabled {
 				ipv4Addrs += preAlloc
+				ipv4Addrs = max(ipv4Addrs, m.minAllocatePerPool[poolName])
 			}
 			if m.ipv6Enabled {
 				ipv6Addrs += preAlloc
