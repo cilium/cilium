@@ -89,6 +89,9 @@ jobs:
         run: |
           # The trailing slash makes the second entry a retry of proxy.golang.org with its own error cache.
           echo "GOPROXY=https://proxy.golang.org|https://proxy.golang.org/|direct" >> "$GITHUB_ENV"
+      - name: Build BPF datapath objects
+        run: |
+          contrib/scripts/builder.sh make --quiet -C bpf all -j "$(nproc)"
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
