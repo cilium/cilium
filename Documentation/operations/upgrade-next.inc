@@ -114,6 +114,25 @@ Informational Notes
   lose remote endpoints. Cilium's load balancing (including through Cilium
   Gateway API) does not read EndpointSlices synchronized by EndpointSliceSync
   and is therefore not affected by this recreation.
+* The ``spec.ipam.max-above-watermark`` field of the ``CiliumNode`` CRD is
+  deprecated, no longer has any effect, and will be removed in v1.22. The
+  operator no longer allocates additional IPs beyond ``spec.ipam.pre-allocate``
+  and ``spec.ipam.min-allocate``. On nodes where this field was set and excess
+  IP release is enabled, IPs previously kept because of this field are
+  released after the upgrade. Use ``spec.ipam.pre-allocate`` instead to keep a
+  larger buffer of free IPs.
+* The Azure and Alibaba Cloud IPAM modes now use the multi-pool allocator in
+  the agent, as the ENI IPAM mode has since v1.20. Agents report their address
+  demand in ``spec.ipam.pools.requested`` and the prefixes they retain in
+  ``spec.ipam.pools.allocated`` of their ``CiliumNode``, instead of reading
+  ``spec.ipam.pool`` and reporting per-IP usage in ``status.ipam.used``. To
+  support rolling upgrades and rollbacks, the operator detects which protocol
+  each agent uses and keeps publishing ``spec.ipam.pool`` and processing
+  ``status.ipam.used`` for nodes that still run a v1.20 agent. If you inspect
+  these fields to troubleshoot IP allocation, check ``spec.ipam.pools`` on
+  upgraded nodes and ``spec.ipam.pool`` and ``status.ipam.used`` on nodes that
+  have not been upgraded yet. Support for agents using ``status.ipam.used`` in
+  these modes will be removed in v1.22.
 
 Changes to Features
 ~~~~~~~~~~~~~~~~~~~
@@ -299,6 +318,9 @@ Added Metrics
   ``unchanged`` (an upsert event for a CES that already matches its desired
   state) or ``unmapped`` (a delete event for a CES with no mapped
   ``CiliumEndpoint``).
+* ``cilium_operator_ipam_requested_ips`` has been added. It reports the number
+  of IPs requested by each node, including the ``spec.ipam.pre-allocate``
+  buffer and the ``spec.ipam.min-allocate`` floor.
 
 Changed Metrics
 ###############
@@ -318,4 +340,5 @@ Deprecated Metrics
 Removed Metrics
 ###############
 
-* TODO
+* ``cilium_operator_ipam_used_ips`` has been removed. To track the number of
+  IPs in use on a node, use the agent metric ``cilium_ip_addresses`` instead.
