@@ -62,3 +62,18 @@ func (b *Budget) Err() error {
 	}
 	return fmt.Errorf("%w: limit %d", ErrOverBudget, b.limit)
 }
+
+// cheapEntryCost is the cost of one entry of a cheap FlowFilter field. A
+// Cost unit is the time a verdict filter with one entry takes, the cheapest
+// FlowFilter field. A cheap entry takes at most 3 units, to leave room for
+// its own function call overhead, so CheapCost charges 3 units for each
+// entry, the verdict filter's included.
+const cheapEntryCost Cost = 3
+
+// CheapCost returns the cost of a cheap FlowFilter field with the given
+// number of entries: a field whose filter only compares each entry with a
+// value of the flow, such as a number, an enum or a short string. entries is
+// bounded by the size of the request, so the product cannot overflow.
+func CheapCost(entries int) Cost {
+	return Cost(entries) * cheapEntryCost
+}
