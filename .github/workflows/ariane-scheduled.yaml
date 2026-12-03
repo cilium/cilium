@@ -58,13 +58,17 @@ jobs:
           SHA=$(git rev-parse ${REF})
           # /test for 1.18 branch and lower
           # /test\s* for 1.19 branch and higher
-          readarray workflows < <((
+          readarray -t workflows < <((
             yq '.triggers["/test"].workflows[]' .github/ariane-config.yaml
             yq '.triggers["/test\s*"].workflows[]' .github/ariane-config.yaml
             yq '.schedule.nightly.workflows[]' .github/ariane-config.yaml
           ) | sort -u)
 
           for workflow in "${workflows[@]}"; do
+            # Keep these in /test, but do not run them on a schedule.
+            case "$workflow" in
+              conformance-gateway-api.yaml|conformance-ingress.yaml) continue ;;
+            esac
             echo triggering ${workflow}
             gh workflow run ${workflow} \
               --ref ${REF} \

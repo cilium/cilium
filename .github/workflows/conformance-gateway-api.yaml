@@ -21,10 +21,6 @@ on:
         required: false
         default: "{}"
 
-  # Run nightly
-  schedule:
-    - cron: '0 6 * * *'
-
   push:
     branches:
       - main
@@ -52,7 +48,7 @@ concurrency:
   # - Workflow name
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
+  #   - push: SHA
   #   - workflow_dispatch: PR number
   #
   # This structure ensures a unique concurrency group name is generated for each
@@ -62,7 +58,6 @@ concurrency:
     ${{ github.event_name }}
     ${{
       (github.event_name == 'push' && github.sha) ||
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
   cancel-in-progress: true
@@ -121,7 +116,6 @@ jobs:
         id: set-matrix
         run: |
           event_name='${{ github.event_name }}'
-          pr_number='${{ inputs.PR-number }}'
           MATRIX='{
             "include": [
               {
@@ -143,9 +137,8 @@ jobs:
             ]
           }'
 
-          # Use the complete matrix for nightly runs and stable branch scheduled
-          # workflow_dispatch invocations from Ariane. Use the default entry for PRs.
-          if [[ "$event_name" == "push" || "$event_name" == "schedule" || "$pr_number" == v* ]]; then
+          # Use the complete matrix for pushes and the default entry for PRs.
+          if [[ "$event_name" == "push" ]]; then
             RESULT=$(jq -c . <<< "$MATRIX")
           else
             RESULT=$(jq -c '{include: [.include[] | select(.default)]}' <<< "$MATRIX")
