@@ -382,19 +382,50 @@ func (r *gatewayReconciler) reconcileEndpointSlices(ctx context.Context, gw *gat
 		return fmt.Errorf("failed to list managed EndpointSlices: %w", err)
 	}
 
+	var stale []*discoveryv1.EndpointSlice
 	for i := range existing.Items {
-		eps := existing.Items[i]
-		if !metav1.IsControlledBy(&eps, gw) {
+		eps := &existing.Items[i]
+		if !metav1.IsControlledBy(eps, gw) {
 			continue
 		}
 		if _, ok := desiredByName[eps.Name]; ok {
 			continue
 		}
-		if err := client.IgnoreNotFound(r.client.Delete(ctx, &eps)); err != nil {
-			return fmt.Errorf("failed to delete stale EndpointSlice %s/%s: %w", eps.Namespace, eps.Name, err)
+		stale = append(stale, eps)
+	}
+
+	return r.deleteSeedEndpointSlices(ctx, existing.Items, stale)
+}
+
+// deleteSeedEndpointSlices deletes the given seed slices and the per-port
+// slices they control. Per-port slices carry the Gateway Service's
+// service-name label, so leaving them to Kubernetes GC would keep their
+// backends in the datapath until GC runs. Children go first: if a delete
+// fails, the seed still exists and the retry finds its children again.
+func (r *gatewayReconciler) deleteSeedEndpointSlices(ctx context.Context, all []discoveryv1.EndpointSlice, seeds []*discoveryv1.EndpointSlice) error {
+	seedUIDs := make(map[types.UID]struct{}, len(seeds))
+	for _, s := range seeds {
+		seedUIDs[s.UID] = struct{}{}
+	}
+
+	for i := range all {
+		owner := metav1.GetControllerOf(&all[i])
+		if owner == nil || owner.Kind != "EndpointSlice" {
+			continue
+		}
+		if _, ok := seedUIDs[owner.UID]; !ok {
+			continue
+		}
+		if err := client.IgnoreNotFound(r.client.Delete(ctx, &all[i])); err != nil {
+			return fmt.Errorf("failed to delete per-port EndpointSlice %s/%s: %w", all[i].Namespace, all[i].Name, err)
 		}
 	}
 
+	for _, s := range seeds {
+		if err := client.IgnoreNotFound(r.client.Delete(ctx, s)); err != nil {
+			return fmt.Errorf("failed to delete stale EndpointSlice %s/%s: %w", s.Namespace, s.Name, err)
+		}
+	}
 	return nil
 }
 
@@ -493,16 +524,14 @@ func (r *gatewayReconciler) ensureOwnedEndpointSlicesDeleted(ctx context.Context
 		return client.IgnoreNotFound(err)
 	}
 
-	for _, ep := range eps.Items {
-		if !metav1.IsControlledBy(&ep, gw) {
-			continue
-		}
-		if err := client.IgnoreNotFound(r.client.Delete(ctx, &ep)); err != nil {
-			return err
+	var seeds []*discoveryv1.EndpointSlice
+	for i := range eps.Items {
+		if metav1.IsControlledBy(&eps.Items[i], gw) {
+			seeds = append(seeds, &eps.Items[i])
 		}
 	}
 
-	return nil
+	return r.deleteSeedEndpointSlices(ctx, eps.Items, seeds)
 }
 
 func (r *gatewayReconciler) ensureOwnedEnvoyConfigDeleted(ctx context.Context, gw *gatewayv1.Gateway) error {

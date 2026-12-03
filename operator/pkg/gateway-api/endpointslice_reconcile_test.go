@@ -4,6 +4,7 @@
 package gateway_api
 
 import (
+	"context"
 	"log/slog"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -18,6 +20,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers/testhelpers"
@@ -306,6 +309,350 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				gotAddrs = append(gotAddrs, ep.Addresses)
 			}
 			require.Equal(t, tt.wantAddresses, gotAddrs, "endpoint addresses mismatch")
+
+			allManaged := &discoveryv1.EndpointSliceList{}
+			require.NoError(t, c.List(t.Context(), allManaged, client.MatchingLabels{
+				gwModel.EndpointSliceManagedByLabel: gwModel.EndpointSliceManagedByValue,
+			}))
+			for i := range allManaged.Items {
+				require.Nil(t, metav1.GetControllerOf(&allManaged.Items[i]),
+					"unexpected child EndpointSlice %s for numeric targetPort", allManaged.Items[i].Name)
+			}
+		})
+	}
+}
+
+func Test_endpointSliceReconciler_SplitsByTargetPort(t *testing.T) {
+	logger := hivetest.Logger(t)
+	svc := backendService(80, "http", corev1.ProtocolTCP, intstr.FromString("http"))
+	// The fake client sets no UIDs, and ownership checks compare UIDs.
+	seed := func() client.Object {
+		f := frontend("http", corev1.ProtocolTCP, "80")
+		f.UID = "seed-uid"
+		return f
+	}
+	perPortSlice := func(name string, owner types.UID, port int32, addr string) client.Object {
+		f := frontend("http", corev1.ProtocolTCP, "80")
+		f.Name = name
+		f.OwnerReferences = []metav1.OwnerReference{{
+			APIVersion: discoveryv1.SchemeGroupVersion.String(),
+			Kind:       "EndpointSlice",
+			Name:       "some-seed",
+			UID:        owner,
+			Controller: ptr.To(true),
+		}}
+		f.Ports[0].Port = ptr.To(port)
+		f.Endpoints = []discoveryv1.Endpoint{{Addresses: []string{addr}}}
+		return f
+	}
+
+	tests := []struct {
+		name    string
+		objects []client.Object
+		want    map[int32][]string // pod port -> addresses, over every managed slice
+	}{
+		{
+			name: "one child slice per distinct pod port with empty seed stub",
+			objects: []client.Object{
+				seed(),
+				svc,
+				backendEPS("backend-eps-a", "http", corev1.ProtocolTCP, 9090, "10.0.0.3", "10.0.0.4"),
+				backendEPS("backend-eps-b", "http", corev1.ProtocolTCP, 8080, "10.0.0.1", "10.0.0.2"),
+			},
+			want: map[int32][]string{
+				8080: {"10.0.0.1", "10.0.0.2"},
+				9090: {"10.0.0.3", "10.0.0.4"},
+			},
+		},
+		{
+			name: "named targetPort with single pod port still keeps seed as empty stub",
+			objects: []client.Object{
+				seed(),
+				svc,
+				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			},
+			want: map[int32][]string{
+				8080: {"10.0.0.1"},
+			},
+		},
+		{
+			name: "numeric targetPort with multiple backend ports splits into child slices",
+			objects: []client.Object{
+				seed(),
+				backendService(80, "http", corev1.ProtocolTCP, intstr.FromInt(0)),
+				backendEPS("backend-eps-a", "http", corev1.ProtocolTCP, 9090, "10.0.0.3"),
+				backendEPS("backend-eps-b", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			},
+			want: map[int32][]string{
+				8080: {"10.0.0.1"},
+				9090: {"10.0.0.3"},
+			},
+		},
+		{
+			name: "deletes its own stale per-port slice and keeps the per-port slice of another seed",
+			objects: []client.Object{
+				seed(),
+				svc,
+				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+				perPortSlice("stale-port-slice", "seed-uid", 9090, "10.0.0.3"),
+				perPortSlice("other-seed-7070", "other-seed-uid", 7070, "10.0.0.9"),
+			},
+			want: map[int32][]string{8080: {"10.0.0.1"}, 7070: {"10.0.0.9"}},
+		},
+		{
+			name: "backend Service missing deletes owned per-port slice and keeps other seed's",
+			objects: []client.Object{
+				seed(),
+				perPortSlice(perPortSliceName(testFrontendEPS, 9090), "seed-uid", 9090, "10.0.0.3"),
+				perPortSlice("other-seed-7070", "other-seed-uid", 7070, "10.0.0.9"),
+			},
+			want: map[int32][]string{7070: {"10.0.0.9"}},
+		},
+		{
+			name: "terminating seed slice does not create per-port slices",
+			objects: []client.Object{
+				func() client.Object {
+					f := seed().(*discoveryv1.EndpointSlice)
+					now := metav1.Now()
+					f.DeletionTimestamp = &now
+					f.Finalizers = []string{"test.cilium.io/keep"}
+					return f
+				}(),
+				svc,
+				backendEPS("backend-eps-a", "http", corev1.ProtocolTCP, 9090, "10.0.0.3"),
+				backendEPS("backend-eps-b", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			},
+			want: map[int32][]string{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := fake.NewClientBuilder().
+				WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+				WithObjects(tt.objects...).
+				Build()
+			r := &endpointSliceReconciler{Client: c, logger: logger}
+
+			managed := func() []discoveryv1.EndpointSlice {
+				list := &discoveryv1.EndpointSliceList{}
+				require.NoError(t, c.List(t.Context(), list, client.MatchingLabels{
+					gwModel.EndpointSliceManagedByLabel: gwModel.EndpointSliceManagedByValue,
+				}))
+				return list.Items
+			}
+			byPort := func() map[int32][]string {
+				got := map[int32][]string{}
+				for _, s := range managed() {
+					require.Len(t, s.Ports, 1)
+					require.Equal(t, "http", ptr.Deref(s.Ports[0].Name, ""))
+					if s.Name == testFrontendEPS {
+						require.Empty(t, s.Endpoints, "seed slice must remain an empty stub")
+						continue
+					}
+					port := ptr.Deref(s.Ports[0].Port, 0)
+					for _, ep := range s.Endpoints {
+						got[port] = append(got[port], ep.Addresses...)
+					}
+				}
+				return got
+			}
+
+			_, err := r.Reconcile(t.Context(), ctrl.Request{
+				NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
+			})
+			require.NoError(t, err)
+			require.Equal(t, tt.want, byPort())
+
+			// Reconciling every managed slice again, the per-port ones included,
+			// must not change the result.
+			for _, s := range managed() {
+				_, err := r.Reconcile(t.Context(), ctrl.Request{
+					NamespacedName: types.NamespacedName{Namespace: s.Namespace, Name: s.Name},
+				})
+				require.NoError(t, err)
+			}
+			require.Equal(t, tt.want, byPort())
+		})
+	}
+}
+
+func Test_endpointSliceReconciler_PerPortSliceMetadata(t *testing.T) {
+	logger := hivetest.Logger(t)
+	seed := frontend("port-80", corev1.ProtocolTCP, "80")
+	seed.UID = "seed-uid"
+	seed.Labels[gwModel.EndpointSliceServiceNameLabel] = "cilium-gateway-gw"
+	seed.Annotations[gwModel.EndpointSliceWeightAnnotation] = "50"
+	seed.Ports = append(seed.Ports, discoveryv1.EndpointPort{
+		Name:     ptr.To("port-81"),
+		Protocol: ptr.To(corev1.ProtocolTCP),
+		Port:     ptr.To(int32(0)),
+	})
+
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithObjects(
+			seed,
+			backendService(80, "http", corev1.ProtocolTCP, intstr.FromString("http")),
+			backendEPS("backend-eps-a", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			backendEPS("backend-eps-b", "http", corev1.ProtocolTCP, 9090, "10.0.0.2"),
+		).
+		Build()
+	r := &endpointSliceReconciler{Client: c, logger: logger}
+
+	_, err := r.Reconcile(t.Context(), ctrl.Request{
+		NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
+	})
+	require.NoError(t, err)
+
+	gotSeed := &discoveryv1.EndpointSlice{}
+	require.NoError(t, c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: testFrontendEPS}, gotSeed))
+	require.Empty(t, gotSeed.Endpoints)
+	require.Equal(t, int32(0), ptr.Deref(gotSeed.Ports[0].Port, -1))
+	require.Equal(t, int32(0), ptr.Deref(gotSeed.Ports[1].Port, -1))
+
+	gotChild := &discoveryv1.EndpointSlice{}
+	require.NoError(t, c.Get(t.Context(), types.NamespacedName{
+		Namespace: testNS,
+		Name:      perPortSliceName(testFrontendEPS, 9090),
+	}, gotChild))
+	require.Equal(t, map[string]string{
+		gwModel.EndpointSliceManagedByLabel:   gwModel.EndpointSliceManagedByValue,
+		gwModel.EndpointSliceServiceNameLabel: "cilium-gateway-gw",
+	}, gotChild.Labels)
+	require.Equal(t, map[string]string{
+		gwModel.EndpointSliceWeightAnnotation: "50",
+	}, gotChild.Annotations)
+	require.Equal(t, []metav1.OwnerReference{{
+		APIVersion: discoveryv1.SchemeGroupVersion.String(),
+		Kind:       "EndpointSlice",
+		Name:       testFrontendEPS,
+		UID:        "seed-uid",
+		Controller: ptr.To(true),
+	}}, gotChild.OwnerReferences)
+	require.Len(t, gotChild.Ports, 2)
+	require.Equal(t, "port-80", ptr.Deref(gotChild.Ports[0].Name, ""))
+	require.Equal(t, int32(9090), ptr.Deref(gotChild.Ports[0].Port, 0))
+	require.Equal(t, "port-81", ptr.Deref(gotChild.Ports[1].Name, ""))
+	require.Equal(t, int32(9090), ptr.Deref(gotChild.Ports[1].Port, 0))
+
+	// setMergedLabelsAndAnnotations preserves external labels and annotations.
+	gotChild.Labels["example.com/external"] = "keep"
+	gotChild.Annotations["example.com/external"] = "keep"
+	require.NoError(t, c.Update(t.Context(), gotChild))
+
+	_, err = r.Reconcile(t.Context(), ctrl.Request{
+		NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, c.Get(t.Context(), types.NamespacedName{
+		Namespace: testNS,
+		Name:      perPortSliceName(testFrontendEPS, 9090),
+	}, gotChild))
+	require.Equal(t, "keep", gotChild.Labels["example.com/external"])
+	require.Equal(t, "keep", gotChild.Annotations["example.com/external"])
+	require.NotContains(t, gotChild.Annotations, gwModel.BackendServiceAnnotation)
+	require.NotContains(t, gotChild.Annotations, gwModel.BackendPortAnnotation)
+}
+
+func Test_endpointSliceReconciler_TargetPortTypeTransition(t *testing.T) {
+	logger := hivetest.Logger(t)
+	childName := perPortSliceName(testFrontendEPS, 8080)
+
+	tests := []struct {
+		name     string
+		objects  []client.Object
+		wantOps  []string
+		wantSeed bool
+	}{
+		{
+			name: "numeric to named clears seed before creating child",
+			objects: []client.Object{
+				func() client.Object {
+					f := frontend("http", corev1.ProtocolTCP, "80")
+					f.UID = "seed-uid"
+					f.Ports[0].Port = ptr.To(int32(8080))
+					f.Endpoints = []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}
+					return f
+				}(),
+				backendService(80, "http", corev1.ProtocolTCP, intstr.FromString("http")),
+				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			},
+			wantOps:  []string{"patch:" + testFrontendEPS, "create:" + childName},
+			wantSeed: false,
+		},
+		{
+			name: "named to numeric deletes child before populating seed",
+			objects: []client.Object{
+				func() client.Object {
+					f := frontend("http", corev1.ProtocolTCP, "80")
+					f.UID = "seed-uid"
+					return f
+				}(),
+				func() client.Object {
+					f := frontend("http", corev1.ProtocolTCP, "80")
+					f.Name = childName
+					f.OwnerReferences = []metav1.OwnerReference{{
+						APIVersion: discoveryv1.SchemeGroupVersion.String(),
+						Kind:       "EndpointSlice",
+						Name:       testFrontendEPS,
+						UID:        "seed-uid",
+						Controller: ptr.To(true),
+					}}
+					f.Ports[0].Port = ptr.To(int32(8080))
+					f.Endpoints = []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}
+					return f
+				}(),
+				backendService(80, "http", corev1.ProtocolTCP, intstr.FromInt(8080)),
+				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			},
+			wantOps:  []string{"delete:" + childName, "patch:" + testFrontendEPS},
+			wantSeed: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var ops []string
+			c := fake.NewClientBuilder().
+				WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+				WithObjects(tt.objects...).
+				WithInterceptorFuncs(interceptor.Funcs{
+					Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+						ops = append(ops, "create:"+obj.GetName())
+						return c.Create(ctx, obj, opts...)
+					},
+					Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+						ops = append(ops, "patch:"+obj.GetName())
+						return c.Patch(ctx, obj, patch, opts...)
+					},
+					Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+						ops = append(ops, "delete:"+obj.GetName())
+						return c.Delete(ctx, obj, opts...)
+					},
+				}).
+				Build()
+			r := &endpointSliceReconciler{Client: c, logger: logger}
+
+			_, err := r.Reconcile(t.Context(), ctrl.Request{
+				NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
+			})
+			require.NoError(t, err)
+			require.Equal(t, tt.wantOps, ops)
+
+			gotSeed := &discoveryv1.EndpointSlice{}
+			require.NoError(t, c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: testFrontendEPS}, gotSeed))
+			gotChild := &discoveryv1.EndpointSlice{}
+			childErr := c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: childName}, gotChild)
+			if tt.wantSeed {
+				require.True(t, k8serrors.IsNotFound(childErr))
+				require.Equal(t, []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}, gotSeed.Endpoints)
+			} else {
+				require.NoError(t, childErr)
+				require.Empty(t, gotSeed.Endpoints)
+				require.Equal(t, []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}, gotChild.Endpoints)
+			}
 		})
 	}
 }
@@ -421,4 +768,43 @@ func Test_portProtocol(t *testing.T) {
 	require.Equal(t, corev1.ProtocolUDP, portProtocol([]discoveryv1.EndpointPort{
 		{Protocol: ptr.To(corev1.ProtocolUDP)},
 	}))
+}
+
+// If the cache has not observed an existing child slice yet, CreateOrPatch
+// returns AlreadyExists. Reconcile returns no error and waits for the child's
+// Owns() event.
+func Test_endpointSliceReconciler_ChildNotInCache(t *testing.T) {
+	logger := hivetest.Logger(t)
+	seed := frontend("http", corev1.ProtocolTCP, "80")
+	seed.UID = "seed-uid"
+
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithObjects(
+			seed,
+			backendService(80, "http", corev1.ProtocolTCP, intstr.FromString("http")),
+			backendEPS("backend-eps-a", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			backendEPS("backend-eps-b", "http", corev1.ProtocolTCP, 9090, "10.0.0.2"),
+		).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+				if _, ok := obj.(*discoveryv1.EndpointSlice); ok {
+					return k8serrors.NewAlreadyExists(discoveryv1.Resource("endpointslices"), obj.GetName())
+				}
+				return c.Create(ctx, obj, opts...)
+			},
+		}).
+		Build()
+	r := &endpointSliceReconciler{Client: c, logger: logger}
+
+	res, err := r.Reconcile(t.Context(), ctrl.Request{
+		NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
+	})
+	require.NoError(t, err)
+	require.Equal(t, ctrl.Result{}, res)
+
+	gotSeed := &discoveryv1.EndpointSlice{}
+	require.NoError(t, c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: testFrontendEPS}, gotSeed))
+	require.Empty(t, gotSeed.Endpoints)
+	require.Equal(t, int32(0), ptr.Deref(gotSeed.Ports[0].Port, -1))
 }
