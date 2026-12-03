@@ -368,6 +368,7 @@ func extractRoutes(logger *slog.Logger,
 	var httpRoutes []model.HTTPRoute
 	for ruleIndex, rule := range hr.Spec.Rules {
 		var backendHTTPFilters []*model.BackendHTTPFilter
+		var backendRewrite *model.HTTPURLRewriteFilter
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
 			toAppend, svc, ok := resolveBackendRef(hr.GetNamespace(), be.BackendRef, gatewayv1.SchemeGroupVersion.WithKind("HTTPRoute"), services, serviceImports, grants)
@@ -409,6 +410,9 @@ func extractRoutes(logger *slog.Logger,
 							HeadersToRemove: f.ResponseHeaderModifier.Remove,
 						},
 					})
+
+				case gatewayv1.HTTPRouteFilterURLRewrite:
+					backendRewrite = toHTTPRewriteFilter(f.URLRewrite)
 				}
 			}
 		}
@@ -493,7 +497,13 @@ func extractRoutes(logger *slog.Logger,
 				StatusCode: 500,
 			}
 		}
-
+		// Envoy configures a path rewrite on the route (not per-weighted cluster), so
+		// a backend-level URL rewrite can only be applied when the rule has a single backend.
+		// With more than one, it is ignored.
+		// A rule level URL rewrite is combined with it per field, backend's wins on conflict.
+		if len(bes) == 1 && backendRewrite != nil {
+			rewriteFilter = mergeURLRewrite(rewriteFilter, backendRewrite)
+		}
 		if externalAuthInvalid {
 			dr = &model.DirectResponse{
 				StatusCode: 500,
@@ -1543,4 +1553,18 @@ func toHTTPSessionPersistence(sp *gatewayv1.SessionPersistence, kind, namespace,
 func defaultSessionName(kind, namespace, routeName string, ruleIndex int) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s/%s/%s/%d", kind, namespace, routeName, ruleIndex))
 	return fmt.Sprintf("cilium-gw-session-%s", hex.EncodeToString(sum[:8]))
+}
+
+func mergeURLRewrite(rule, backend *model.HTTPURLRewriteFilter) *model.HTTPURLRewriteFilter {
+	if rule == nil {
+		return backend
+	}
+	merged := *rule
+	if backend.HostName != nil {
+		merged.HostName = backend.HostName
+	}
+	if backend.Path != nil {
+		merged.Path = backend.Path
+	}
+	return &merged
 }
