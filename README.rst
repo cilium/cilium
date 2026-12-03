@@ -95,7 +95,7 @@ corresponding image pull tags and their release notes where applicable:
 +----------------------------------------------------------------------------+------------+-----------------------------------------+---------------------------------------------------------------------------------+
 | `main <https://github.com/cilium/cilium/commits/main>`__                   | daily      | ``quay.io/cilium/cilium-ci:latest``     | N/A                                                                             |
 +----------------------------------------------------------------------------+------------+-----------------------------------------+---------------------------------------------------------------------------------+
-| `v1.21.0-pre.4 <https://github.com/cilium/cilium/commits/v1.21.0-pre.4>`__ | 2026-11-02 | ``quay.io/cilium/cilium:v1.21.0-pre.4`` | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.21.0-pre.4>`__ |
+| `v1.21.0-pre.5 <https://github.com/cilium/cilium/commits/v1.21.0-pre.5>`__ | 2026-12-02 | ``quay.io/cilium/cilium:v1.21.0-pre.5`` | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.21.0-pre.5>`__ |
 +----------------------------------------------------------------------------+------------+-----------------------------------------+---------------------------------------------------------------------------------+
 
 Functionality Overview
