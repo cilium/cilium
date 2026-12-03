@@ -24,9 +24,6 @@
 # error "cil_to_container only handles L7 LB traffic with per-endpoint routes"
 #endif
 
-/* Enable code paths under test */
-#define ENABLE_IPV6 1
-
 /* Needed variables for the setup */
 #define CLIENT_IP		v4_pod_one
 #define CLIENT_IP6		v6_pod_one

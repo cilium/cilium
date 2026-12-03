@@ -7,8 +7,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6			1
-
 #define NODE_ONE6 { .addr = v6_node_one_addr }
 #define EXT_IP6 { .addr = v6_ext_node_one_addr }
 #define POD_IP6 { .addr = v6_pod_one_addr }

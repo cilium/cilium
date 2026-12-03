@@ -6,8 +6,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6 1
-
 /*
  * Test constants. Make sure to have a valid src/dst identity by
  * using ids < CIDR_IDENTITY_RANGE_START.

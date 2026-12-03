@@ -5,7 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6 1
 #define IFACE_IFINDEX	44
 
 #define EGRESS_GATEWAY_RT_TBID		3

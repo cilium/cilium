@@ -18,8 +18,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6 1
-
 #define CLIENT_PORT		__bpf_htons(111)
 #define FRONTEND_PORT		tcp_svc_one
 

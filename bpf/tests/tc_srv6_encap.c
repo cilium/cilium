@@ -5,9 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV6 1
-
 #include "lib/bpf_lxc.h"
 #include "lib/ipcache.h"
 #include "lib/policy.h"
