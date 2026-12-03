@@ -44,7 +44,7 @@ const (
 // own DeviceClass, ResourceClaimTemplates and pods, and removes them.
 func NetworkDriverScenarios() []check.Scenario {
 	return []check.Scenario{
-		&networkDriverDummy{ScenarioBase: check.NewScenarioBase(), name: "pod-interface", run: runNetworkDriverPodInterface},
+		newNetworkDriverScenario("pod-interface", runNetworkDriverPodInterface),
 	}
 }
 
@@ -203,6 +203,14 @@ type networkDriverDummy struct {
 
 	name string
 	run  func(ctx context.Context, t *check.Test, env *networkDriverEnv)
+}
+
+func newNetworkDriverScenario(name string, run func(context.Context, *check.Test, *networkDriverEnv)) check.Scenario {
+	return &networkDriverDummy{
+		ScenarioBase: check.NewScenarioBase(),
+		name:         name,
+		run:          run,
+	}
 }
 
 func (s *networkDriverDummy) Name() string { return "network-driver-dummy-" + s.name }
