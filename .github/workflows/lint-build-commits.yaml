@@ -345,7 +345,7 @@ jobs:
             # If these filters are modified, also modify the step:
             # compute-vars: Check bpf code changes
             if ! git diff --quiet HEAD^ bpf/ ; then
-              contrib/scripts/builder.sh make CLANG="${CLANG}" -C bpf build_all -j "$(nproc)" || exit 1
+              contrib/scripts/builder.sh make CLANG="${CLANG}" -C bpf all -j "$(nproc)" || exit 1
             fi
           done
 
