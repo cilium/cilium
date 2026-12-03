@@ -370,6 +370,7 @@ func extractRoutes(logger *slog.Logger,
 	var httpRoutes []model.HTTPRoute
 	for ruleIndex, rule := range hr.Spec.Rules {
 		var backendHTTPFilters []*model.BackendHTTPFilter
+		var backendRewrite *model.HTTPURLRewriteFilter
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
 			toAppend, svc, ok := resolveBackendRef(hr.GetNamespace(), be.BackendRef, gatewayv1.SchemeGroupVersion.WithKind("HTTPRoute"), services, serviceImports, grants)
@@ -411,6 +412,9 @@ func extractRoutes(logger *slog.Logger,
 							HeadersToRemove: f.ResponseHeaderModifier.Remove,
 						},
 					})
+
+				case gatewayv1.HTTPRouteFilterURLRewrite:
+					backendRewrite = toHTTPRewriteFilter(f.URLRewrite)
 				}
 			}
 		}
@@ -490,7 +494,9 @@ func extractRoutes(logger *slog.Logger,
 				StatusCode: 500,
 			}
 		}
-
+		if len(bes) == 1 && backendRewrite != nil {
+			rewriteFilter = backendRewrite
+		}
 		if externalAuthInvalid {
 			dr = &model.DirectResponse{
 				StatusCode: 500,
