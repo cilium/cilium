@@ -236,8 +236,7 @@ type networkDriverEnv struct {
 	ipv4Enabled bool
 	ipv6Enabled bool
 
-	created  []func(context.Context) error
-	podIndex int
+	created []func(context.Context) error
 }
 
 func (e *networkDriverEnv) k8sClient() *k8s.Client {
@@ -305,8 +304,6 @@ type networkDriverClaim struct {
 // c1, ... It returns the pod name.
 func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDriverClaim) string {
 	client := e.k8sClient().Clientset
-	e.podIndex++
-	name := fmt.Sprintf("%s-%d", e.prefix, e.podIndex)
 
 	var podClaims []corev1.PodResourceClaim
 	for i, claim := range claims {
@@ -315,7 +312,7 @@ func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDrive
 			e.t.Fatalf("Encoding claim config: %s", err)
 		}
 		tmpl := &resourceapi.ResourceClaimTemplate{
-			ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("%s-c%d", name, i), Namespace: e.ns},
+			ObjectMeta: metav1.ObjectMeta{GenerateName: e.prefix + "-", Namespace: e.ns},
 			Spec: resourceapi.ResourceClaimTemplateSpec{Spec: resourceapi.ResourceClaimSpec{
 				Devices: resourceapi.DeviceClaim{
 					Requests: []resourceapi.DeviceRequest{{
@@ -334,24 +331,24 @@ func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDrive
 				},
 			}},
 		}
-		if _, err := client.ResourceV1().ResourceClaimTemplates(e.ns).Create(ctx, tmpl, metav1.CreateOptions{}); err != nil {
-			e.t.Fatalf("Creating ResourceClaimTemplate %s: %s", tmpl.Name, err)
+		tmpl, err = client.ResourceV1().ResourceClaimTemplates(e.ns).Create(ctx, tmpl, metav1.CreateOptions{})
+		if err != nil {
+			e.t.Fatalf("Creating ResourceClaimTemplate: %s", err)
 		}
-		tmplName := tmpl.Name
 		e.created = append(e.created, func(ctx context.Context) error {
-			return client.ResourceV1().ResourceClaimTemplates(e.ns).Delete(ctx, tmplName, metav1.DeleteOptions{})
+			return client.ResourceV1().ResourceClaimTemplates(e.ns).Delete(ctx, tmpl.Name, metav1.DeleteOptions{})
 		})
 		podClaims = append(podClaims, corev1.PodResourceClaim{
 			Name:                      fmt.Sprintf("c%d", i),
-			ResourceClaimTemplateName: ptr.To(tmplName),
+			ResourceClaimTemplateName: ptr.To(tmpl.Name),
 		})
 	}
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: e.ns,
-			Labels:    map[string]string{"app": e.prefix},
+			GenerateName: e.prefix + "-",
+			Namespace:    e.ns,
+			Labels:       map[string]string{"app": e.prefix},
 		},
 		Spec: corev1.PodSpec{
 			// No node selection: the scheduler places the pod on a node
@@ -365,13 +362,14 @@ func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDrive
 			ResourceClaims: podClaims,
 		},
 	}
-	if _, err := client.CoreV1().Pods(e.ns).Create(ctx, pod, metav1.CreateOptions{}); err != nil {
-		e.t.Fatalf("Creating pod %s: %s", name, err)
+	pod, err := client.CoreV1().Pods(e.ns).Create(ctx, pod, metav1.CreateOptions{})
+	if err != nil {
+		e.t.Fatalf("Creating pod: %s", err)
 	}
 	e.created = append(e.created, func(ctx context.Context) error {
-		return client.CoreV1().Pods(e.ns).Delete(ctx, name, metav1.DeleteOptions{GracePeriodSeconds: ptr.To[int64](0)})
+		return client.CoreV1().Pods(e.ns).Delete(ctx, pod.Name, metav1.DeleteOptions{GracePeriodSeconds: ptr.To[int64](0)})
 	})
-	return name
+	return pod.Name
 }
 
 // ndDeviceStatus is what the driver is expected to report for one device in
