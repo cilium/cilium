@@ -231,6 +231,8 @@ jobs:
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.client-pool.ipv4.maskSize=27 \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.echo-other-node-pool.ipv4.cidrs='{192.168.16.0/20}' \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.echo-other-node-pool.ipv4.maskSize=27 \
+            --helm-set=ipam.operator.autoCreateCiliumPodIPPools.skip-masq-pool.ipv4.cidrs='{192.168.32.0/20}' \
+            --helm-set=ipam.operator.autoCreateCiliumPodIPPools.skip-masq-pool.ipv4.maskSize=27 \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.default.ipv6.cidrs='{fd00::/120}' \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.default.ipv6.maskSize=122 \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.cilium-test-pool.ipv6.cidrs='{fd00::100/120}' \
@@ -238,7 +240,9 @@ jobs:
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.client-pool.ipv6.cidrs='{fd00::200/120}' \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.client-pool.ipv6.maskSize=122 \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.echo-other-node-pool.ipv6.cidrs='{fd00::300/120}' \
-            --helm-set=ipam.operator.autoCreateCiliumPodIPPools.echo-other-node-pool.ipv6.maskSize=122"
+            --helm-set=ipam.operator.autoCreateCiliumPodIPPools.echo-other-node-pool.ipv6.maskSize=122 \
+            --helm-set=ipam.operator.autoCreateCiliumPodIPPools.skip-masq-pool.ipv6.cidrs='{fd00::400/120}' \
+            --helm-set=ipam.operator.autoCreateCiliumPodIPPools.skip-masq-pool.ipv6.maskSize=122"
           CILIUM_INSTALL_IPFAMILY="--helm-set=ipv4.enabled=true --helm-set=ipv6.enabled=true"
           KIND_SVC_CIDR="10.243.0.0/16,fd00:10:243::/112"
 
@@ -425,6 +429,67 @@ jobs:
 
           for ip in "${{ steps.ips.outputs.echo-other-node }}".split():
             assert ip_address(ip) in ip_network("${{ steps.ips.outputs.echo-other-node-pool }}"), "echo-other-node pool mismatch"
+
+      - name: Start pods taking IPs from skip-masq-pool
+        run: |
+          kubectl annotate ciliumpodippool skip-masq-pool ipam.cilium.io/skip-masquerade=true
+          image=$(kubectl get pod -A -l name=client -o jsonpath='{.items[0].spec.containers[0].image}')
+          kubectl run skip-masq-pod --image="${image}" \
+            --annotations=ipam.cilium.io/ip-pool=skip-masq-pool \
+            --command -- sleep 3600
+          kubectl run skip-v4-pod --image="${image}" \
+            --annotations=ipam.cilium.io/ipv4-pool=skip-masq-pool \
+            --annotations=ipam.cilium.io/ipv6-pool=cilium-test-pool \
+            --command -- sleep 3600
+          kubectl run skip-v6-pod --image="${image}" \
+            --annotations=ipam.cilium.io/ipv4-pool=cilium-test-pool \
+            --annotations=ipam.cilium.io/ipv6-pool=skip-masq-pool \
+            --command -- sleep 3600
+          kubectl wait --for=condition=Ready pod/skip-masq-pod pod/skip-v4-pod pod/skip-v6-pod --timeout=${{ env.timeout }}
+
+      - name: Validate source IPs seen by the external target
+        shell: python
+        run: |
+          import json
+          import re
+          import subprocess
+          from ipaddress import ip_address, ip_network
+
+          def run(*args):
+            return subprocess.check_output(args, text=True)
+
+          pods = {
+            "skip-masq-pod": {4: "skip-masq-pool", 6: "skip-masq-pool"},
+            "skip-v4-pod": {4: "skip-masq-pool", 6: "cilium-test-pool"},
+            "skip-v6-pod": {4: "cilium-test-pool", 6: "skip-masq-pool"},
+          }
+          targets = {
+            4: "${{ steps.external_network.outputs.ipv4_external_target }}",
+            6: "[${{ steps.external_network.outputs.ipv6_external_target }}]",
+          }
+
+          expected = {}
+          for pod, pools in pods.items():
+            status = json.loads(run("kubectl", "get", "pod", pod, "-o", "json"))["status"]
+            pod_ips = {ip_address(ip["ip"]).version: ip["ip"] for ip in status["podIPs"]}
+            node_ips = {ip_address(ip["ip"]).version: ip["ip"] for ip in status["hostIPs"]}
+            for family, pool in pools.items():
+              cidrs = json.loads(run("kubectl", "get", "ciliumpodippool", pool, "-o", "json"))["spec"][f"ipv{family}"]["cidrs"]
+              assert any(ip_address(pod_ips[family]) in ip_network(cidr) for cidr in cidrs), f"{pod} {pod_ips[family]} is not in {pool}"
+              # Replies to a pod IP that is not masqueraded must go back through its node. Both
+              # families get the route, so that a wrong result is a wrong source IP and not a timeout.
+              run("sudo", "ip", f"-{family}", "route", "add", pod_ips[family], "via", node_ips[family])
+              run("kubectl", "exec", pod, "--", "curl", "-sS", "--fail", "--max-time", "10", "-o", "/dev/null",
+                  f"http://{targets[family]}/?{pod}-v{family}")
+              expected[f"{pod}-v{family}"] = str(ip_address(pod_ips[family] if pool == "skip-masq-pool" else node_ips[family]))
+
+          seen = {}
+          for line in run("docker", "logs", "webserver").splitlines():
+            if request := re.search(r'"GET /\?(\S+) ', line):
+              seen[request[1]] = str(ip_address(line.split()[0]))
+
+          wrong = {name: (source, seen.get(name)) for name, source in expected.items() if seen.get(name) != source}
+          assert not wrong, f"source IPs (expected, got): {wrong}"
 
       - name: Fetch artifacts
         if: ${{ !success() && steps.kvstore.outcome == 'success' }}
