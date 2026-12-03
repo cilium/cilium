@@ -209,7 +209,7 @@ func (s *networkDriverDummy) Name() string { return "network-driver-dummy-" + s.
 // Run runs the test scenario. Tests may call t.Fatalf, failing the whole test on
 // the first failure encountered.
 func (s *networkDriverDummy) Run(ctx context.Context, t *check.Test) {
-	env := newNetworkDriverEnv(ctx, t, s.name)
+	env := newNetworkDriverEnv(t, s.name)
 	if env == nil {
 		return
 	}
