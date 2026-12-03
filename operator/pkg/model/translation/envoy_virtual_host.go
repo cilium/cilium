@@ -4,9 +4,12 @@
 package translation
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"net"
 	"regexp"
+	goslices "slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,18 +165,16 @@ type VirtualHostParameter struct {
 // desiredVirtualHost creates a new VirtualHost with the given HTTP routes, set of pre-defined params as well mutator
 // based on global configuration.
 func (i *cecTranslator) desiredVirtualHost(httpRoutes []model.HTTPRoute, param VirtualHostParameter, mutators ...VirtualHostMutator) *envoy_config_route_v3.VirtualHost {
-	var routes SortableRoute
-	if param.HTTPSRedirect {
-		routes = envoyHTTPSRoutes(httpRoutes, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
-	} else {
-		routes = envoyHTTPRoutes(httpRoutes, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.ListenerPort, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
-	}
-
+	routes := buildByHostnamePrecedence(httpRoutes, func(rs []model.HTTPRoute) SortableRoute {
+		if param.HTTPSRedirect {
+			return envoyHTTPSRoutes(rs, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
+		}
+		return envoyHTTPRoutes(rs, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.ListenerPort, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
+	})
 	// This is to make sure that the Exact match is always having higher priority.
 	// Each route entry in the virtual host is checked, in order. If there is a
 	// match, the route is used and no further route checks are made.
 	// Related docs https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_conn_man/route_matching
-	sort.Stable(routes)
 
 	var domains []string
 	for _, host := range param.HostNames {
@@ -974,4 +975,23 @@ func routeEndpointPicker(route model.HTTPRoute) []*model.EndpointPicker {
 		}
 	}
 	return epps
+}
+
+// buildByHostnamePRecedence builds Envoy's routes ranking, with the highest hostname precedence first
+// Within each route ranking, the routes are sorted then by path, method, header, and query results.
+func buildByHostnamePrecedence(rs []model.HTTPRoute, build func([]model.HTTPRoute) SortableRoute) SortableRoute {
+	ranks := map[int][]model.HTTPRoute{}
+	for _, r := range rs {
+		ranks[r.HostnamePrecedence] = append(ranks[r.HostnamePrecedence], r)
+	}
+	keys := goslices.SortedFunc(maps.Keys(ranks), func(a, b int) int { return cmp.Compare(b, a) })
+
+	var res SortableRoute
+
+	for _, k := range keys {
+		rank := build(ranks[k])
+		sort.Stable(rank)
+		res = append(res, rank...)
+	}
+	return res
 }
