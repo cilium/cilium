@@ -97,12 +97,25 @@ this buffer when sizing vSwitches and node pools.
 IP release
 ----------
 
-Releasing excess IP addresses is disabled by default. Enable it with the
-operator option ``--alibaba-cloud-release-excess-ips``. The agent relinquishes
-unused host prefixes by removing them from ``spec.ipam.pools.allocated`` while
-retaining the addresses needed for its allocation buffer. The operator uses
-this information and the allocation watermarks to select excess addresses,
-groups them by secondary ENI, and releases them through the ECS API.
+IP release is decided by the agent and disabled by default. Enable it with the
+Helm value ``ipam.cloudRelease.enabled=true`` (agent option
+``--ipam-cloud-release``). When release is disabled, the agent keeps every
+address assigned to the node and the operator never releases addresses from
+the node's ENIs.
+
+When release is enabled, the agent considers a host prefix for release once it
+is not used by a pod and the remaining addresses still satisfy its allocation
+buffer. The prefix must stay in that state for the delay configured with the
+Helm value ``ipam.cloudRelease.delay`` (agent option
+``--ipam-cloud-release-delay``, default ``3m``). If the prefix is allocated,
+or is needed again for the allocation buffer before the delay has elapsed, it
+is kept and the delay starts over the next time it becomes unused.
+
+Once the delay has elapsed, the agent stops allocating from the prefix,
+removes it from ``spec.ipam.pools.allocated`` and lists it in
+``spec.ipam.pools.released``. The agent does not reclaim a released prefix.
+The operator releases the addresses listed in ``spec.ipam.pools.released``
+without any further delay, grouped by secondary ENI, through the ECS API.
 Primary addresses of ENIs are never released, even when they are not in use
 by pods.
 
@@ -120,9 +133,10 @@ Inspect ``kubectl get ciliumnodes -o yaml`` and the operator logs:
   agent. These include addresses kept as an allocation buffer, so the field
   is not a list of only the IPs currently assigned to pods.
 
-When checking IP release, verify that the operator option is enabled and that
-the agent has relinquished the prefixes. Primary addresses and addresses needed
-to satisfy allocation watermarks are retained.
+When checking IP release, verify that the agent option ``--ipam-cloud-release``
+is enabled and that the agent lists the prefixes in
+``spec.ipam.pools.released``. Primary addresses and addresses needed to satisfy
+allocation watermarks are retained.
 
 If allocation fails, check RAM permissions, instance ENI limits, vSwitch
 capacity, and metadata and API connectivity. If pods have addresses but cannot
