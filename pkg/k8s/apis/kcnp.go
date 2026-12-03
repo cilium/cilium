@@ -34,9 +34,7 @@ const (
 	kcnpChannelAnnotation = "policy.networking.k8s.io/channel"
 )
 
-// kcnpCRDBytes holds the bundled standard-channel ClusterNetworkPolicy CRD,
-// with shortNames changed from "cnp" to "kcnp" to avoid conflicting with
-// CiliumNetworkPolicy.
+// kcnpCRDBytes holds the bundled standard-channel ClusterNetworkPolicy CRD.
 //
 //go:embed crds/policy.networking.k8s.io_clusternetworkpolicies.yaml
 var kcnpCRDBytes []byte
