@@ -5,7 +5,6 @@ package policy
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
@@ -1536,9 +1535,6 @@ func TestRuleLogSpecificAndAggregateEntries(t *testing.T) {
 // negative selector would otherwise match them and its verdict would apply
 // to every peer that aggregates to them.
 func TestRuleNegativeSelectorsDoNotSelectAggregates(t *testing.T) {
-	if os.Getenv("CILIUM_TEST_NEGATIVE_SELECTOR_AGGREGATES") == "" {
-		t.Skip("Known failure: set CILIUM_TEST_NEGATIVE_SELECTOR_AGGREGATES=1 to run")
-	}
 	flowBToA := types.Flow{From: idB, To: idA, Proto: u8proto.TCP, Dport: 80}
 
 	// idB is in namespace "default".
@@ -1656,7 +1652,6 @@ func TestRuleEntitySelectorsSelectAggregates(t *testing.T) {
 
 var (
 	labelsA = labels.LabelArray{
-		
 		labels.NewLabel("id", "a", labels.LabelSourceK8s),
 		labels.NewLabel("name", "idA", labels.LabelSourceK8s),
 		labels.NewLabel("io.kubernetes.pod.namespace", "default", labels.LabelSourceK8s),

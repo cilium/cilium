@@ -19,6 +19,7 @@ import (
 	"github.com/cilium/cilium/pkg/identity"
 	k8sConst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+	"github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/selection"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy/api"
@@ -334,7 +335,56 @@ func (p *LabelSelector) SelectedNamespaces() []string {
 
 // matchesLabels returns true if the CachedSelector matches given labels.
 func (p *LabelSelector) Matches(lbls labels.Labels) bool {
+	if isAggregateLabels(lbls) && !p.selectsAggregates() {
+		return false
+	}
 	return MatchesRequirements(p.requirements, lbls)
+}
+
+// aggregateLabelKeys are the keys of the labels carried by the aggregate
+// identities (see pkg/policy/aggregate.go).
+var aggregateLabelKeys = []string{
+	labels.IDNameAggregateCluster,
+	labels.IDNameAggregateClusterMesh,
+	labels.IDNameAggregateWorld,
+	labels.IDNameAggregateRemoteNode,
+}
+
+// isAggregateLabels returns true if lbls are the labels of an aggregate
+// identity. Each aggregate identity has exactly one reserved:aggregate-* label.
+func isAggregateLabels(lbls labels.Labels) bool {
+	if len(lbls) != 1 {
+		return false
+	}
+	return slices.ContainsFunc(aggregateLabelKeys, func(key string) bool {
+		return lbls.HasReservedLabel(key)
+	})
+}
+
+// selectsAggregates returns true if the selector may select aggregate
+// identities: it is a wildcard, or it positively requires a
+// reserved:aggregate-* label (as the entity selectors do).
+//
+// The aggregate identities lack every label but their own, so negative
+// requirements (NotIn, NotEquals, DoesNotExist) would otherwise match them.
+// The datapath applies a verdict for an aggregate to every identity it
+// aggregates, so such a selector would deny or allow every peer in that
+// aggregate, regardless of the peer's labels.
+func (p *LabelSelector) selectsAggregates() bool {
+	if len(p.requirements) == 0 {
+		return true
+	}
+	for i := range p.requirements {
+		r := &p.requirements[i]
+		if r.key.Source != labels.LabelSourceReserved || !slices.Contains(aggregateLabelKeys, r.key.Key) {
+			continue
+		}
+		switch r.operator {
+		case selection.In, selection.Equals, selection.DoubleEquals, selection.Exists:
+			return true
+		}
+	}
+	return false
 }
 
 func (p *LabelSelector) GetFQDNSelector() (*api.FQDNSelector, bool) {

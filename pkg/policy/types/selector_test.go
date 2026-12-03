@@ -5,7 +5,6 @@ package types
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -481,9 +480,6 @@ func BenchmarkMatchesInvalid1000Parallel(b *testing.B) {
 }
 
 func TestLabelSelectorMatchesAggregates(t *testing.T) {
-	if os.Getenv("CILIUM_TEST_NEGATIVE_SELECTOR_AGGREGATES") == "" {
-		t.Skip("Known failure: set CILIUM_TEST_NEGATIVE_SELECTOR_AGGREGATES=1 to run")
-	}
 	aggregates := map[string]labels.Labels{
 		labels.IDNameAggregateCluster:     labels.LabelsAggregateCluster,
 		labels.IDNameAggregateClusterMesh: labels.LabelsAggregateClusterMesh,
