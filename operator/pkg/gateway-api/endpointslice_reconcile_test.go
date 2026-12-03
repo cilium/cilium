@@ -309,13 +309,19 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				gotAddrs = append(gotAddrs, ep.Addresses)
 			}
 			require.Equal(t, tt.wantAddresses, gotAddrs, "endpoint addresses mismatch")
+
+			allManaged := &discoveryv1.EndpointSliceList{}
+			require.NoError(t, c.List(t.Context(), allManaged, client.MatchingLabels{
+				gwModel.EndpointSliceManagedByLabel: gwModel.EndpointSliceManagedByValue,
+			}))
+			for i := range allManaged.Items {
+				require.Nil(t, metav1.GetControllerOf(&allManaged.Items[i]),
+					"unexpected child EndpointSlice %s for numeric targetPort", allManaged.Items[i].Name)
+			}
 		})
 	}
 }
 
-// Pods behind one Service can map a named targetPort to different numbers. An
-// EndpointSlice has one port list for all of its endpoints, so each distinct
-// pod port needs its own frontend slice.
 func Test_endpointSliceReconciler_SplitsByTargetPort(t *testing.T) {
 	logger := hivetest.Logger(t)
 	svc := backendService(80, "http", corev1.ProtocolTCP, intstr.FromString("http"))
@@ -346,7 +352,7 @@ func Test_endpointSliceReconciler_SplitsByTargetPort(t *testing.T) {
 		want    map[int32][]string // pod port -> addresses, over every managed slice
 	}{
 		{
-			name: "one frontend slice per distinct pod port",
+			name: "one child slice per distinct pod port with empty seed stub",
 			objects: []client.Object{
 				seed(),
 				svc,
@@ -356,6 +362,30 @@ func Test_endpointSliceReconciler_SplitsByTargetPort(t *testing.T) {
 			want: map[int32][]string{
 				8080: {"10.0.0.1", "10.0.0.2"},
 				9090: {"10.0.0.3", "10.0.0.4"},
+			},
+		},
+		{
+			name: "named targetPort with single pod port still keeps seed as empty stub",
+			objects: []client.Object{
+				seed(),
+				svc,
+				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			},
+			want: map[int32][]string{
+				8080: {"10.0.0.1"},
+			},
+		},
+		{
+			name: "numeric targetPort with multiple backend ports splits into child slices",
+			objects: []client.Object{
+				seed(),
+				backendService(80, "http", corev1.ProtocolTCP, intstr.FromInt(0)),
+				backendEPS("backend-eps-a", "http", corev1.ProtocolTCP, 9090, "10.0.0.3"),
+				backendEPS("backend-eps-b", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
+			},
+			want: map[int32][]string{
+				8080: {"10.0.0.1"},
+				9090: {"10.0.0.3"},
 			},
 		},
 		{
@@ -416,6 +446,10 @@ func Test_endpointSliceReconciler_SplitsByTargetPort(t *testing.T) {
 				for _, s := range managed() {
 					require.Len(t, s.Ports, 1)
 					require.Equal(t, "http", ptr.Deref(s.Ports[0].Name, ""))
+					if s.Name == testFrontendEPS {
+						require.Empty(t, s.Endpoints, "seed slice must remain an empty stub")
+						continue
+					}
 					port := ptr.Deref(s.Ports[0].Port, 0)
 					for _, ep := range s.Endpoints {
 						got[port] = append(got[port], ep.Addresses...)
@@ -473,9 +507,9 @@ func Test_endpointSliceReconciler_PerPortSliceMetadata(t *testing.T) {
 
 	gotSeed := &discoveryv1.EndpointSlice{}
 	require.NoError(t, c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: testFrontendEPS}, gotSeed))
-	require.Len(t, gotSeed.Ports, 2)
-	require.Equal(t, int32(8080), ptr.Deref(gotSeed.Ports[0].Port, 0))
-	require.Equal(t, int32(8080), ptr.Deref(gotSeed.Ports[1].Port, 0))
+	require.Empty(t, gotSeed.Endpoints)
+	require.Equal(t, int32(0), ptr.Deref(gotSeed.Ports[0].Port, -1))
+	require.Equal(t, int32(0), ptr.Deref(gotSeed.Ports[1].Port, -1))
 
 	gotChild := &discoveryv1.EndpointSlice{}
 	require.NoError(t, c.Get(t.Context(), types.NamespacedName{
@@ -502,8 +536,7 @@ func Test_endpointSliceReconciler_PerPortSliceMetadata(t *testing.T) {
 	require.Equal(t, "port-81", ptr.Deref(gotChild.Ports[1].Name, ""))
 	require.Equal(t, int32(9090), ptr.Deref(gotChild.Ports[1].Port, 0))
 
-	// External labels/annotations on the child slice are preserved across
-	// reconciles via setMergedLabelsAndAnnotations.
+	// setMergedLabelsAndAnnotations preserves external labels and annotations.
 	gotChild.Labels["example.com/external"] = "keep"
 	gotChild.Annotations["example.com/external"] = "keep"
 	require.NoError(t, c.Update(t.Context(), gotChild))
@@ -523,107 +556,102 @@ func Test_endpointSliceReconciler_PerPortSliceMetadata(t *testing.T) {
 	require.NotContains(t, gotChild.Annotations, gwModel.BackendPortAnnotation)
 }
 
-// During a rollout that changes a named targetPort's pod port, an active
-// endpoint must stay on the same EndpointSlice across reconciles rather than
-// migrating between the seed slice and a per-port slice. Cilium's loadbalancer
-// reflector diffs orphans per EndpointSlice independently, so overlapping or
-// migrating an endpoint across slices risks dropping it from the datapath.
-func Test_endpointSliceReconciler_RolloutStickySliceAssignment(t *testing.T) {
+func Test_endpointSliceReconciler_TargetPortTypeTransition(t *testing.T) {
 	logger := hivetest.Logger(t)
-	type backendState struct {
-		name string
-		port int32
-		addr string
-	}
-	type addrPort struct {
-		addr string
-		port int32
-	}
+	childName := perPortSliceName(testFrontendEPS, 8080)
 
 	tests := []struct {
-		name  string
-		steps [][]backendState
+		name     string
+		objects  []client.Object
+		wantOps  []string
+		wantSeed bool
 	}{
 		{
-			name: "rollout to higher port and back",
-			steps: [][]backendState{
-				{{name: "be-a", port: 8080, addr: "10.0.0.1"}},
-				{{name: "be-a", port: 8080, addr: "10.0.0.1"}, {name: "be-b", port: 9090, addr: "10.0.0.2"}},
-				{{name: "be-b", port: 9090, addr: "10.0.0.2"}},
-				{{name: "be-b", port: 9090, addr: "10.0.0.2"}, {name: "be-c", port: 8080, addr: "10.0.0.3"}},
-				{{name: "be-c", port: 8080, addr: "10.0.0.3"}},
+			name: "numeric to named clears seed before creating child",
+			objects: []client.Object{
+				func() client.Object {
+					f := frontend("http", corev1.ProtocolTCP, "80")
+					f.UID = "seed-uid"
+					f.Ports[0].Port = ptr.To(int32(8080))
+					f.Endpoints = []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}
+					return f
+				}(),
+				backendService(80, "http", corev1.ProtocolTCP, intstr.FromString("http")),
+				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 			},
+			wantOps:  []string{"patch:" + testFrontendEPS, "create:" + childName},
+			wantSeed: false,
 		},
 		{
-			name: "rollout to lower port",
-			steps: [][]backendState{
-				{{name: "be-a", port: 9090, addr: "10.0.0.1"}},
-				{{name: "be-a", port: 9090, addr: "10.0.0.1"}, {name: "be-b", port: 8080, addr: "10.0.0.2"}},
-				{{name: "be-b", port: 8080, addr: "10.0.0.2"}},
+			name: "named to numeric deletes child before populating seed",
+			objects: []client.Object{
+				func() client.Object {
+					f := frontend("http", corev1.ProtocolTCP, "80")
+					f.UID = "seed-uid"
+					return f
+				}(),
+				func() client.Object {
+					f := frontend("http", corev1.ProtocolTCP, "80")
+					f.Name = childName
+					f.OwnerReferences = []metav1.OwnerReference{{
+						APIVersion: discoveryv1.SchemeGroupVersion.String(),
+						Kind:       "EndpointSlice",
+						Name:       testFrontendEPS,
+						UID:        "seed-uid",
+						Controller: ptr.To(true),
+					}}
+					f.Ports[0].Port = ptr.To(int32(8080))
+					f.Endpoints = []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}
+					return f
+				}(),
+				backendService(80, "http", corev1.ProtocolTCP, intstr.FromInt(8080)),
+				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 			},
+			wantOps:  []string{"delete:" + childName, "patch:" + testFrontendEPS},
+			wantSeed: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			seed := frontend("http", corev1.ProtocolTCP, "80")
-			seed.UID = "seed-uid"
-			svc := backendService(80, "http", corev1.ProtocolTCP, intstr.FromString("http"))
-
+			var ops []string
 			c := fake.NewClientBuilder().
 				WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
-				WithObjects(seed, svc).
+				WithObjects(tt.objects...).
+				WithInterceptorFuncs(interceptor.Funcs{
+					Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+						ops = append(ops, "create:"+obj.GetName())
+						return c.Create(ctx, obj, opts...)
+					},
+					Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+						ops = append(ops, "patch:"+obj.GetName())
+						return c.Patch(ctx, obj, patch, opts...)
+					},
+					Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+						ops = append(ops, "delete:"+obj.GetName())
+						return c.Delete(ctx, obj, opts...)
+					},
+				}).
 				Build()
 			r := &endpointSliceReconciler{Client: c, logger: logger}
 
-			prevOwner := map[addrPort]string{}
-			for stepIdx, backends := range tt.steps {
-				// Replace backend EndpointSlices with this step's set.
-				existingBE := &discoveryv1.EndpointSliceList{}
-				require.NoError(t, c.List(t.Context(), existingBE, client.MatchingLabels{
-					gwModel.EndpointSliceServiceNameLabel: testBackendName,
-				}))
-				for i := range existingBE.Items {
-					require.NoError(t, c.Delete(t.Context(), &existingBE.Items[i]))
-				}
-				want := map[addrPort]struct{}{}
-				for _, b := range backends {
-					require.NoError(t, c.Create(t.Context(), backendEPS(b.name, "http", corev1.ProtocolTCP, b.port, b.addr)))
-					want[addrPort{b.addr, b.port}] = struct{}{}
-				}
+			_, err := r.Reconcile(t.Context(), ctrl.Request{
+				NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
+			})
+			require.NoError(t, err)
+			require.Equal(t, tt.wantOps, ops)
 
-				_, err := r.Reconcile(t.Context(), ctrl.Request{
-					NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
-				})
-				require.NoError(t, err, "step %d", stepIdx)
-
-				managed := &discoveryv1.EndpointSliceList{}
-				require.NoError(t, c.List(t.Context(), managed, client.MatchingLabels{
-					gwModel.EndpointSliceManagedByLabel: gwModel.EndpointSliceManagedByValue,
-				}))
-
-				curOwner := map[addrPort]string{}
-				for _, s := range managed.Items {
-					port := ptr.Deref(s.Ports[0].Port, 0)
-					for _, ep := range s.Endpoints {
-						for _, addr := range ep.Addresses {
-							ap := addrPort{addr, port}
-							_, dup := curOwner[ap]
-							require.False(t, dup, "step %d: %v duplicated across EndpointSlices", stepIdx, ap)
-							curOwner[ap] = s.Name
-						}
-					}
-				}
-
-				require.Len(t, curOwner, len(want), "step %d: endpoint count mismatch", stepIdx)
-				for ap := range want {
-					owner, ok := curOwner[ap]
-					require.True(t, ok, "step %d: missing endpoint %v", stepIdx, ap)
-					if prev, existed := prevOwner[ap]; existed {
-						require.Equal(t, prev, owner, "step %d: endpoint %v migrated from %s to %s", stepIdx, ap, prev, owner)
-					}
-				}
-				prevOwner = curOwner
+			gotSeed := &discoveryv1.EndpointSlice{}
+			require.NoError(t, c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: testFrontendEPS}, gotSeed))
+			gotChild := &discoveryv1.EndpointSlice{}
+			childErr := c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: childName}, gotChild)
+			if tt.wantSeed {
+				require.True(t, k8serrors.IsNotFound(childErr))
+				require.Equal(t, []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}, gotSeed.Endpoints)
+			} else {
+				require.NoError(t, childErr)
+				require.Empty(t, gotSeed.Endpoints)
+				require.Equal(t, []discoveryv1.Endpoint{{Addresses: []string{"10.0.0.1"}}}, gotChild.Endpoints)
 			}
 		})
 	}
@@ -742,9 +770,9 @@ func Test_portProtocol(t *testing.T) {
 	}))
 }
 
-// A child slice created by an earlier reconcile may be missing from the cache.
-// Creating it again fails with AlreadyExists; the reconcile must not error or
-// assign ports from that stale view, and waits for the child's Owns() event.
+// If the cache has not observed an existing child slice yet, CreateOrPatch
+// returns AlreadyExists. Reconcile returns no error and waits for the child's
+// Owns() event.
 func Test_endpointSliceReconciler_ChildNotInCache(t *testing.T) {
 	logger := hivetest.Logger(t)
 	seed := frontend("http", corev1.ProtocolTCP, "80")
