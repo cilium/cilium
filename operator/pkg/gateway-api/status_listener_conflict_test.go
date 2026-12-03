@@ -313,19 +313,7 @@ func Test_setListenerStatus_usesCrossSourceConflicts(t *testing.T) {
 		},
 	}
 
-	status, err := reconciler.listenerStatusManager.setGatewayListenerStatus(
-		t.Context(),
-		gw,
-		conflicts,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-	)
-	require.NoError(t, err)
+	status := reconciler.listenerStatusManager.setGatewayListenerStatus(t.Context(), gw, conflicts, nil)
 	assert.Equal(t, ListenersStatusNoneValid, status)
 	require.Len(t, gw.Status.Listeners, 1)
 

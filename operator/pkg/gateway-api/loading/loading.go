@@ -44,6 +44,7 @@ type TranslationInputs struct {
 	Services               []corev1.Service
 	ServiceImports         []mcsapiv1beta1.ServiceImport
 	InferencePools         []gateway_inf_ext.InferencePool
+	ExtProcFilters         []ciliumv2alpha1.CiliumEnvoyExtProcFilter
 }
 
 // The Gateway-level filters only select Routes with an accepted parent belonging
@@ -210,6 +211,20 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 		mergedListeners[i].NamespaceLabels = namespaceLabels
 	}
 
+	var extProcFilters []ciliumv2alpha1.CiliumEnvoyExtProcFilter
+	if l.config.IncludeExtProcFilters {
+		for _, key := range routeCollections.extProcFilterKeys() {
+			var filter ciliumv2alpha1.CiliumEnvoyExtProcFilter
+			if err := l.client.Get(ctx, key, &filter); err != nil {
+				if k8serrors.IsNotFound(err) {
+					continue
+				}
+				return TranslationInputs{}, fmt.Errorf("failed to get CiliumEnvoyExtProcFilter %s: %w", key, err)
+			}
+			extProcFilters = append(extProcFilters, filter)
+		}
+	}
+
 	services, serviceImports, err := l.loadReferencedBackendResources(
 		ctx,
 		routeCollections.httpRoutes,
@@ -217,6 +232,7 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 		routeCollections.tlsRoutes,
 		routeCollections.tcpRoutes,
 		routeCollections.udpRoutes,
+		extProcFilters,
 	)
 	if err != nil {
 		return TranslationInputs{}, fmt.Errorf("failed to load backend resources: %w", err)
@@ -251,6 +267,7 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 		Services:               services,
 		ServiceImports:         serviceImports,
 		InferencePools:         inferencePoolList.Items,
+		ExtProcFilters:         extProcFilters,
 	}, nil
 }
 
@@ -371,7 +388,39 @@ func (l *TranslationInputLoader) collectBackendReferencesFromUDPRoutes(refs back
 	}
 }
 
-func sortedBackendRefKeys(keys map[types.NamespacedName]struct{}) []types.NamespacedName {
+// collectBackendReferencesFromExtProcFilters adds the Services backing ext_proc
+// filters to the reference set. A Route only names the filter; the Service it
+// proxies to is declared on the CiliumEnvoyExtProcFilter, so it is reachable
+// from no Route backend reference and would otherwise never be loaded.
+//
+// The namespace defaults to the filter's own, not the Route's, matching how
+// ingestion resolves the reference. ExtProcBackendRef accepts only core
+// Services, so these never resolve to ServiceImports.
+func (l *TranslationInputLoader) collectBackendReferencesFromExtProcFilters(refs backendReferenceSet, filters []ciliumv2alpha1.CiliumEnvoyExtProcFilter) {
+	for _, filter := range filters {
+		refs.serviceKeys[types.NamespacedName{
+			Namespace: helpers.NamespaceDerefOr(helpers.ExtProcBackendRefNamespace(filter.Spec.BackendRef), filter.Namespace),
+			Name:      filter.Spec.BackendRef.Name,
+		}] = struct{}{}
+	}
+}
+
+func (r *routeCollections) extProcFilterKeys() []types.NamespacedName {
+	keys := make(map[types.NamespacedName]struct{})
+	for i := range r.httpRoutes {
+		for _, key := range helpers.HTTPRouteExtProcFilterKeys(&r.httpRoutes[i]) {
+			keys[key] = struct{}{}
+		}
+	}
+	for i := range r.grpcRoutes {
+		for _, key := range helpers.GRPCRouteExtProcFilterKeys(&r.grpcRoutes[i]) {
+			keys[key] = struct{}{}
+		}
+	}
+	return sortedRefKeys(keys)
+}
+
+func sortedRefKeys(keys map[types.NamespacedName]struct{}) []types.NamespacedName {
 	names := make([]types.NamespacedName, 0, len(keys))
 	for key := range keys {
 		names = append(names, key)
@@ -389,6 +438,7 @@ func (l *TranslationInputLoader) loadReferencedBackendResources(
 	tlsRoutes []gatewayv1.TLSRoute,
 	tcpRoutes []gatewayv1.TCPRoute,
 	udpRoutes []gatewayv1.UDPRoute,
+	extProcFilters []ciliumv2alpha1.CiliumEnvoyExtProcFilter,
 ) ([]corev1.Service, []mcsapiv1beta1.ServiceImport, error) {
 	refs := newBackendReferenceSet()
 	l.collectBackendReferencesFromHTTPRoutes(refs, httpRoutes)
@@ -396,11 +446,12 @@ func (l *TranslationInputLoader) loadReferencedBackendResources(
 	l.collectBackendReferencesFromTLSRoutes(refs, tlsRoutes)
 	l.collectBackendReferencesFromTCPRoutes(refs, tcpRoutes)
 	l.collectBackendReferencesFromUDPRoutes(refs, udpRoutes)
+	l.collectBackendReferencesFromExtProcFilters(refs, extProcFilters)
 
 	var serviceImports []mcsapiv1beta1.ServiceImport
 	if l.config.IncludeServiceImports {
 		serviceImports = make([]mcsapiv1beta1.ServiceImport, 0, len(refs.serviceImportKeys))
-		for _, serviceImportName := range sortedBackendRefKeys(refs.serviceImportKeys) {
+		for _, serviceImportName := range sortedRefKeys(refs.serviceImportKeys) {
 			var svcImport mcsapiv1beta1.ServiceImport
 			if err := l.client.Get(ctx, serviceImportName, &svcImport); err != nil {
 				if k8serrors.IsNotFound(err) {
@@ -423,7 +474,7 @@ func (l *TranslationInputLoader) loadReferencedBackendResources(
 	}
 
 	services := make([]corev1.Service, 0, len(refs.serviceKeys))
-	for _, serviceName := range sortedBackendRefKeys(refs.serviceKeys) {
+	for _, serviceName := range sortedRefKeys(refs.serviceKeys) {
 		var svc corev1.Service
 		if err := l.client.Get(ctx, serviceName, &svc); err != nil {
 			if k8serrors.IsNotFound(err) {

@@ -55,6 +55,7 @@ type gatewayReconciler struct {
 	gatewayAPIInferenceExtensionEnabled bool
 	resourceRegistry                    resource.Registry
 	translationExtensions               []TranslationExtension
+	enableExtensionRefFilters           bool
 }
 
 func newGatewayReconciler(
@@ -65,6 +66,7 @@ func newGatewayReconciler(
 	hostNetworkEnabled bool,
 	hostNetworkLabel metav1.LabelSelector,
 	gatewayAPIInferenceExtensionEnabled bool,
+	enableExtensionRefFilters bool,
 	translationExtensions []TranslationExtension,
 	additionalResources []resource.Resource,
 ) *gatewayReconciler {
@@ -76,6 +78,7 @@ func newGatewayReconciler(
 		IncludeServiceImports:   helpers.HasServiceImportSupport(mgr.GetScheme()),
 		IncludeListenerSets:     helpers.HasListenerSetSupport(mgr.GetScheme()),
 		IncludeInferencePools:   helpers.HasInferencePoolSupport(mgr.GetScheme()),
+		IncludeExtProcFilters:   enableExtensionRefFilters,
 		TCPRouteUDPRouteSupport: !hostNetworkEnabled,
 		TCPUDPUnsupportedReason: hostNetworkTCPUDPRouteUnsupportedReason,
 		OwningGatewayLabel:      owningGatewayLabel,
@@ -107,6 +110,7 @@ func newGatewayReconciler(
 		gatewayAPIInferenceExtensionEnabled: gatewayAPIInferenceExtensionEnabled,
 		resourceRegistry:                    resource.NewGatewayRegistry(resourceConfig, additionalResources...),
 		translationExtensions:               translationExtensions,
+		enableExtensionRefFilters:           enableExtensionRefFilters,
 	}
 }
 
@@ -161,5 +165,6 @@ func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			}
 		}
 	}
+
 	return gatewayBuilder.Complete(r)
 }

@@ -4,10 +4,12 @@
 package helpers
 
 import (
-	"github.com/cilium/cilium/pkg/container/set"
+	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/cilium/cilium/pkg/container/set"
 )
 
 const (
@@ -17,6 +19,27 @@ const (
 	KindTCPRoute  gatewayv1.Kind = "TCPRoute"
 	KindUDPRoute  gatewayv1.Kind = "UDPRoute"
 )
+
+const ExtProcConditionMessagePrefix = "ext_proc: "
+
+// IsExtProcInvalidCondition reports whether a Route condition was set by this
+// controller because an ext_proc filter declaration was rejected. It lets
+// aggregate-scoped status handling recognise its own conditions without
+// disturbing conditions that another aggregate or another feature produced.
+//
+// The message carries the marker either bare, when the whole Route was
+// rejected, or behind the Gateway API rule prefixes used when only some rules
+// were dropped.
+func IsExtProcInvalidCondition(condition metav1.Condition) bool {
+	if condition.Reason != "OrderingConflict" && condition.Reason != string(gatewayv1.RouteReasonIncompatibleFilters) {
+		return false
+	}
+
+	message := condition.Message
+	return strings.HasPrefix(message, ExtProcConditionMessagePrefix) ||
+		strings.HasPrefix(message, "Dropped Rule: "+ExtProcConditionMessagePrefix) ||
+		strings.HasPrefix(message, "Rejected Rule: "+ExtProcConditionMessagePrefix)
+}
 
 func IsParentAttachable(
 	reconcileParent metav1.Object,

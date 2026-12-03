@@ -908,7 +908,7 @@ func qualifyHttpFilters(cecNamespace string, cecName string, hcmConfig *envoy_co
 			case *extprocv3.ExternalProcessor:
 				if eg := httpFilterConfig.GetGrpcService().GetEnvoyGrpc(); eg != nil {
 					var nameUpdated bool
-					eg.ClusterName, nameUpdated = api.ResourceQualifiedName(cecNamespace, cecName, eg.ClusterName)
+					eg.ClusterName, nameUpdated = qualifyClusterName(cecNamespace, cecName, eg.ClusterName)
 					if nameUpdated {
 						updated = true
 						h.TypedConfig = toAny(httpFilterConfig)

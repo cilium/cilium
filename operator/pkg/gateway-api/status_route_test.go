@@ -189,15 +189,17 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 			status := gatewayv1.RouteStatus{Parents: []gatewayv1.RouteParentStatus{*foreign.DeepCopy()}}
 			var route client.Object
 			if tt.httpRule != nil {
-				r := &gatewayv1.HTTPRoute{ObjectMeta: metadata,
-					Spec:   gatewayv1.HTTPRouteSpec{CommonRouteSpec: spec, Rules: []gatewayv1.HTTPRouteRule{*tt.httpRule}},
-					Status: gatewayv1.HTTPRouteStatus{RouteStatus: status},
+				r := &gatewayv1.HTTPRoute{
+					ObjectMeta: metadata,
+					Spec:       gatewayv1.HTTPRouteSpec{CommonRouteSpec: spec, Rules: []gatewayv1.HTTPRouteRule{*tt.httpRule}},
+					Status:     gatewayv1.HTTPRouteStatus{RouteStatus: status},
 				}
 				route = r
 			} else {
-				r := &gatewayv1.GRPCRoute{ObjectMeta: metadata,
-					Spec:   gatewayv1.GRPCRouteSpec{CommonRouteSpec: spec, Rules: []gatewayv1.GRPCRouteRule{*tt.grpcRule}},
-					Status: gatewayv1.GRPCRouteStatus{RouteStatus: status},
+				r := &gatewayv1.GRPCRoute{
+					ObjectMeta: metadata,
+					Spec:       gatewayv1.GRPCRouteSpec{CommonRouteSpec: spec, Rules: []gatewayv1.GRPCRouteRule{*tt.grpcRule}},
+					Status:     gatewayv1.GRPCRouteStatus{RouteStatus: status},
 				}
 				route = r
 			}
@@ -206,11 +208,17 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 				"cilium-gw": defaultControllerName, "other-gw": foreignController,
 			} {
 				objects = append(objects,
-					&gatewayv1.GatewayClass{ObjectMeta: metav1.ObjectMeta{Name: name},
-						Spec: gatewayv1.GatewayClassSpec{ControllerName: controller}},
-					&gatewayv1.Gateway{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: metadata.Namespace},
-						Spec: gatewayv1.GatewaySpec{GatewayClassName: gatewayv1.ObjectName(name),
-							Listeners: []gatewayv1.Listener{{Name: "http", Port: 80, Protocol: gatewayv1.HTTPProtocolType}}}},
+					&gatewayv1.GatewayClass{
+						ObjectMeta: metav1.ObjectMeta{Name: name},
+						Spec:       gatewayv1.GatewayClassSpec{ControllerName: controller},
+					},
+					&gatewayv1.Gateway{
+						ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: metadata.Namespace},
+						Spec: gatewayv1.GatewaySpec{
+							GatewayClassName: gatewayv1.ObjectName(name),
+							Listeners:        []gatewayv1.Listener{{Name: "http", Port: 80, Protocol: gatewayv1.HTTPProtocolType}},
+						},
+					},
 				)
 			}
 			c := fake.NewClientBuilder().
@@ -229,7 +237,9 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 				inputs.GRPCRoutes = []gatewayv1.GRPCRoute{*r}
 			}
 			m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{}, nil)
-			require.NoError(t, m.SetRouteStatuses(t.Context(), slog.Default(), inputs))
+			result, err := m.SetRouteStatuses(t.Context(), slog.Default(), inputs)
+			require.NoError(t, err)
+			require.NoError(t, m.persistExtProcRouteStatuses(t.Context(), slog.Default(), inputs.HTTPRoutes, result.HTTPRoutes, inputs.GRPCRoutes, result.GRPCRoutes))
 			require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), route))
 			var actual []gatewayv1.RouteParentStatus
 			switch r := route.(type) {

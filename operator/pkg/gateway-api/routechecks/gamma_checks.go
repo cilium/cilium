@@ -39,3 +39,18 @@ func CheckGammaServiceAllowedForNamespace(input Input, parentRef gatewayv1.Paren
 	logger.Debug("Gamma Service parent check passed")
 	return true, nil
 }
+
+func CheckGammaExtensionRefs(input Input, parentRef gatewayv1.ParentReference) (bool, error) {
+	for _, rule := range input.GetRules() {
+		if rule, ok := rule.(extensionRefRule); ok && (len(rule.GetExtensionRefs()) > 0 || rule.HasBackendExtProcFilter()) {
+			input.SetParentCondition(parentRef, metav1.Condition{
+				Type:    string(gatewayv1.RouteConditionResolvedRefs),
+				Status:  metav1.ConditionFalse,
+				Reason:  string(gatewayv1.RouteReasonInvalidKind),
+				Message: "ExtensionRef filters are not supported for Service parents",
+			})
+			return false, nil
+		}
+	}
+	return true, nil
+}

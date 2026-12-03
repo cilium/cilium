@@ -10,6 +10,7 @@ import (
 
 	envoy_config_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	ext_procv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	override_hostv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/load_balancing_policies/override_host/v3"
 	envoy_config_tls "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 	envoy_upstreams_http_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/upstreams/http/v3"
@@ -222,6 +223,68 @@ func extAuthModel(protocol model.ExternalAuthProtocol, be model.Backend) *model.
 	}
 }
 
+func Test_desiredEnvoyCluster_extProcSharesPortWithHTTPBackend(t *testing.T) {
+	backend := model.Backend{
+		Namespace: "default",
+		Name:      "shared-service",
+		Port:      &model.BackendPort{Port: 8080},
+	}
+	httpBackend := backend
+	httpBackend.TLS = &model.BackendTLSOrigination{
+		SNI:       "backend.example.com",
+		CACertRef: &model.FullyQualifiedResource{Name: "ca-cert", Namespace: "default"},
+	}
+	m := &model.Model{HTTP: []model.HTTPListener{{Routes: []model.HTTPRoute{{
+		Backends: []model.Backend{httpBackend},
+		ExtensionRefFilters: []model.ExtensionRefFilter{{
+			Name:    "default/processor",
+			Backend: &backend,
+		}},
+	}}}}}
+
+	i := &cecTranslator{}
+	clusters, err := i.desiredEnvoyCluster(m)
+	require.NoError(t, err)
+	require.Len(t, clusters, 2)
+
+	decoded := make(map[string]*envoy_config_cluster_v3.Cluster, len(clusters))
+	for _, resource := range clusters {
+		cluster := &envoy_config_cluster_v3.Cluster{}
+		require.NoError(t, proto.Unmarshal(resource.Value, cluster))
+		decoded[cluster.Name] = cluster
+	}
+
+	httpCluster := decoded[getClusterName(backend.Namespace, backend.Name, backend.Port.GetPort())]
+	require.NotNil(t, httpCluster)
+	require.NotNil(t, httpCluster.GetTransportSocket(), "ordinary backend must retain TLS")
+	httpOptions := &envoy_upstreams_http_v3.HttpProtocolOptions{}
+	require.NoError(t, httpCluster.TypedExtensionProtocolOptions[httpProtocolOptionsType].UnmarshalTo(httpOptions))
+	require.NotNil(t, httpOptions.GetUseDownstreamProtocolConfig(), "ordinary HTTP backend must retain downstream protocol selection")
+	require.Nil(t, httpOptions.GetExplicitHttpConfig())
+
+	extProcClusterName := getExtProcClusterName(backend.Namespace, backend.Name, backend.Port.GetPort())
+	extProcCluster := decoded[extProcClusterName]
+	require.NotNil(t, extProcCluster)
+	extProcOptions := &envoy_upstreams_http_v3.HttpProtocolOptions{}
+	require.NoError(t, extProcCluster.TypedExtensionProtocolOptions[httpProtocolOptionsType].UnmarshalTo(extProcOptions))
+	require.NotNil(t, extProcOptions.GetExplicitHttpConfig(), "ext_proc must use an explicit protocol")
+	require.NotNil(t, extProcOptions.GetExplicitHttpConfig().GetHttp2ProtocolOptions(), "ext_proc must use HTTP/2")
+	require.Nil(t, extProcOptions.GetUseDownstreamProtocolConfig())
+
+	var filterConfig *ext_procv3.ExternalProcessor
+	for _, filter := range i.getHTTPConnectionManagerHttpFilters(m) {
+		if filter.GetName() == "envoy.filters.http.ext_proc/default/processor" {
+			filterConfig = &ext_procv3.ExternalProcessor{}
+			require.NoError(t, filter.GetTypedConfig().UnmarshalTo(filterConfig))
+			break
+		}
+	}
+	require.NotNil(t, filterConfig)
+	require.Equal(t, extProcClusterName, filterConfig.GetGrpcService().GetEnvoyGrpc().GetClusterName())
+	require.Equal(t, "default/shared-service:8080", extProcCluster.GetEdsClusterConfig().GetServiceName())
+	require.Nil(t, extProcCluster.GetTransportSocket(), "ext_proc must not inherit TLS from the ordinary backend")
+}
+
 func Test_desiredEnvoyCluster_grpcExtAuthWithTLS(t *testing.T) {
 	tls := &model.BackendTLSOrigination{
 		SNI:       "authz.example.com",
@@ -332,9 +395,12 @@ func Test_desiredEnvoyCluster_epp(t *testing.T) {
 									Port:        9002,
 									FailureMode: "FailClose",
 								},
-							}},
-					}},
-			}},
+							},
+						},
+					},
+				},
+			},
+		},
 	}
 
 	c := &cecTranslator{}
@@ -362,7 +428,6 @@ func Test_desiredEnvoyCluster_epp(t *testing.T) {
 	require.NoError(t, epp.TypedExtensionProtocolOptions[httpProtocolOptionsType].UnmarshalTo(protocolOptions))
 	require.NotNil(t, protocolOptions.GetExplicitHttpConfig().GetHttp2ProtocolOptions(),
 		"EPP cluster must speak HTTP/2 for ext_proc gRPC")
-
 }
 
 func Test_desiredEnvoyCluster_inferenceDestination(t *testing.T) {

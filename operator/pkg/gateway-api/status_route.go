@@ -19,6 +19,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/routechecks"
+	v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
@@ -45,12 +46,55 @@ type RouteStatusManager struct {
 }
 
 type RouteStatusInputs struct {
-	HTTPRoutes      []gatewayv1.HTTPRoute
-	TLSRoutes       []gatewayv1.TLSRoute
-	GRPCRoutes      []gatewayv1.GRPCRoute
-	TCPRoutes       []gatewayv1.TCPRoute
-	UDPRoutes       []gatewayv1.UDPRoute
-	ReferenceGrants []gatewayv1.ReferenceGrant
+	// Gateway and its ListenerSets scope HTTPRoute and GRPCRoute status updates.
+	Gateway      *gatewayv1.Gateway
+	ListenerSets []gatewayv1.ListenerSet
+
+	HTTPRoutes          []gatewayv1.HTTPRoute
+	TLSRoutes           []gatewayv1.TLSRoute
+	GRPCRoutes          []gatewayv1.GRPCRoute
+	TCPRoutes           []gatewayv1.TCPRoute
+	UDPRoutes           []gatewayv1.UDPRoute
+	ReferenceGrants     []gatewayv1.ReferenceGrant
+	ExtensionRefFilters []v2alpha1.CiliumEnvoyExtProcFilter
+}
+
+func (i RouteStatusInputs) ownsParent(namespace string, parent gatewayv1.ParentReference) bool {
+	if i.Gateway == nil {
+		return true
+	}
+	parentNamespace := helpers.NamespaceDerefOr(parent.Namespace, namespace)
+	if helpers.IsGateway(parent) {
+		return parentNamespace == i.Gateway.Namespace && string(parent.Name) == i.Gateway.Name
+	}
+	if helpers.IsListenerSet(parent) {
+		return slices.ContainsFunc(i.ListenerSets, func(listenerSet gatewayv1.ListenerSet) bool {
+			return parentNamespace == listenerSet.Namespace && string(parent.Name) == listenerSet.Name
+		})
+	}
+	return false
+}
+
+func (i RouteStatusInputs) scopedParentRefs(namespace string, refs []gatewayv1.ParentReference) []gatewayv1.ParentReference {
+	if i.Gateway == nil {
+		return refs
+	}
+	var scoped []gatewayv1.ParentReference
+	for _, ref := range refs {
+		if i.ownsParent(namespace, ref) {
+			scoped = append(scoped, ref)
+		}
+	}
+	return scoped
+}
+
+// RouteStatusResult holds the HTTPRoutes and GRPCRoutes with the parent conditions
+// used to determine attachment. For Routes declaring ext_proc, ingestion can still
+// reveal filter ordering conflicts, so publishing acceptance here would be premature.
+// Other Routes publish status as soon as their own checks finish.
+type RouteStatusResult struct {
+	HTTPRoutes []gatewayv1.HTTPRoute
+	GRPCRoutes []gatewayv1.GRPCRoute
 }
 
 func NewRouteStatusManager(client client.Client, logger *slog.Logger, controllerName string, cfg helpers.ResourceConfig, backendValidator routechecks.BackendValidator) *RouteStatusManager {
@@ -63,28 +107,33 @@ func NewRouteStatusManager(client client.Client, logger *slog.Logger, controller
 	}
 }
 
-func (m *RouteStatusManager) SetRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) error {
-	if err := m.setHTTPRouteStatuses(ctx, scopedLog, inputs.HTTPRoutes, inputs.ReferenceGrants); err != nil {
-		return err
+func (m *RouteStatusManager) SetRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) (*RouteStatusResult, error) {
+	httpRoutes, err := m.setHTTPRouteStatuses(ctx, scopedLog, inputs)
+	if err != nil {
+		return nil, err
 	}
 	if err := m.setTLSRouteStatuses(ctx, scopedLog, inputs.TLSRoutes, inputs.ReferenceGrants); err != nil {
-		return err
+		return nil, err
 	}
 	if m.resourceConfig.IncludeTCPRoutes {
 		if err := m.setTCPRouteStatuses(ctx, scopedLog, inputs.TCPRoutes, inputs.ReferenceGrants); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if m.resourceConfig.IncludeUDPRoutes {
 		if err := m.setUDPRouteStatuses(ctx, scopedLog, inputs.UDPRoutes, inputs.ReferenceGrants); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if err := m.setGRPCRouteStatuses(ctx, scopedLog, inputs.GRPCRoutes, inputs.ReferenceGrants); err != nil {
-		return err
+	grpcRoutes, err := m.setGRPCRouteStatuses(ctx, scopedLog, inputs)
+	if err != nil {
+		return nil, err
 	}
 
-	return nil
+	return &RouteStatusResult{
+		HTTPRoutes: httpRoutes,
+		GRPCRoutes: grpcRoutes,
+	}, nil
 }
 
 // runCommonRouteChecks runs all the checks that are common across all supported Route types.
@@ -150,6 +199,7 @@ var backendCheckFuncs = []routechecks.CheckWithParentFunc{
 	routechecks.CheckHasInferencePoolSupport,
 	routechecks.CheckBackendIsExistingInferencePool,
 	routechecks.CheckBackendIsExistingService,
+	routechecks.CheckExtensionRefs,
 }
 
 func runCheckFuncs(
@@ -250,24 +300,29 @@ func (m *RouteStatusManager) parentIsMatchingGateway(ctx context.Context, parent
 	return hasMatchingControllerFn(gw)
 }
 
-func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog *slog.Logger, httpRoutes []gatewayv1.HTTPRoute, grants []gatewayv1.ReferenceGrant) error {
-	scopedLog.DebugContext(ctx, "Updating HTTPRoute statuses for Gateway", numRoutes, len(httpRoutes))
-	for httpRouteIndex, original := range httpRoutes {
+func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) ([]gatewayv1.HTTPRoute, error) {
+	scopedLog.DebugContext(ctx, "Updating HTTPRoute statuses for Gateway", numRoutes, len(inputs.HTTPRoutes))
+	desiredRoutes := make([]gatewayv1.HTTPRoute, len(inputs.HTTPRoutes))
+	for httpRouteIndex, original := range inputs.HTTPRoutes {
 		hr := original.DeepCopy()
 		hr.Status.Parents = pruneRouteParentStatuses(hr.Status.Parents, hr.Spec.ParentRefs, m.controllerName)
+		ownsParent := func(ref gatewayv1.ParentReference) bool { return inputs.ownsParent(hr.Namespace, ref) }
+		clearExtProcPartiallyInvalidConditions(hr.Status.Parents, m.controllerName, ownsParent)
 
 		i := &routechecks.HTTPRouteInput{
-			Ctx:            ctx,
-			Logger:         scopedLog.With(logfields.HTTPRoute, hr),
-			Client:         m.client,
-			Grants:         grants,
-			HTTPRoute:      hr,
-			ControllerName: m.controllerName,
-			ResourceConfig: m.resourceConfig,
+			Ctx:                        ctx,
+			Logger:                     scopedLog.With(logfields.HTTPRoute, hr),
+			ResourceConfig:             m.resourceConfig,
+			Client:                     m.client,
+			Grants:                     inputs.ReferenceGrants,
+			ExtensionRefFilters:        inputs.ExtensionRefFilters,
+			ExtensionRefFiltersEnabled: m.resourceConfig.IncludeExtProcFilters,
+			HTTPRoute:                  hr,
+			ControllerName:             m.controllerName,
 		}
 
-		if err := m.runCommonRouteChecks(ctx, i, hr.Spec.ParentRefs, hr.Namespace); err != nil {
-			return fmt.Errorf("failure during HTTPRoute checks: %w", err)
+		if err := m.runCommonRouteChecks(ctx, i, inputs.scopedParentRefs(hr.Namespace, hr.Spec.ParentRefs), hr.Namespace); err != nil {
+			return nil, fmt.Errorf("failure during HTTPRoute checks: %w", err)
 		}
 
 		for _, validate := range []func() (metav1.Condition, bool){
@@ -276,7 +331,7 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 		} {
 			if cond, invalid := validate(); invalid {
 				for _, parent := range hr.Status.Parents {
-					if string(parent.ControllerName) != m.controllerName {
+					if string(parent.ControllerName) != m.controllerName || !ownsParent(parent.ParentRef) {
 						continue
 					}
 					i.SetParentCondition(parent.ParentRef, cond)
@@ -284,14 +339,18 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 			}
 		}
 
-		if err := m.updateHTTPRouteStatus(ctx, scopedLog, &original, hr); err != nil {
-			return fmt.Errorf("failed to update HTTPRoute status: %w", err)
+		if !helpers.HTTPRouteUsesExtProc(hr) {
+			if err := m.updateHTTPRouteStatus(ctx, scopedLog, &original, hr); err != nil {
+				return nil, fmt.Errorf("failed to update HTTPRoute status: %w", err)
+			}
 		}
-
-		httpRoutes[httpRouteIndex].Status = hr.Status
+		// A status write can replace the object's type metadata. Keep the loaded
+		// identity for BackendTLSPolicy matching and carry forward only the status.
+		desiredRoutes[httpRouteIndex] = original
+		desiredRoutes[httpRouteIndex].Status = hr.Status
 	}
 
-	return nil
+	return desiredRoutes, nil
 }
 
 func (m *RouteStatusManager) setTLSRouteStatuses(ctx context.Context, scopedLog *slog.Logger, tlsRoutes []gatewayv1.TLSRoute, grants []gatewayv1.ReferenceGrant) error {
@@ -324,24 +383,29 @@ func (m *RouteStatusManager) setTLSRouteStatuses(ctx context.Context, scopedLog 
 	return nil
 }
 
-func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog *slog.Logger, grpcRoutes []gatewayv1.GRPCRoute, grants []gatewayv1.ReferenceGrant) error {
-	scopedLog.Debug("Updating GRPCRoute statuses for Gateway", numRoutes, len(grpcRoutes))
-	for grpcRouteIndex, original := range grpcRoutes {
+func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) ([]gatewayv1.GRPCRoute, error) {
+	scopedLog.Debug("Updating GRPCRoute statuses for Gateway", numRoutes, len(inputs.GRPCRoutes))
+	desiredRoutes := make([]gatewayv1.GRPCRoute, len(inputs.GRPCRoutes))
+	for grpcRouteIndex, original := range inputs.GRPCRoutes {
 		grpcr := original.DeepCopy()
 		grpcr.Status.Parents = pruneRouteParentStatuses(grpcr.Status.Parents, grpcr.Spec.ParentRefs, m.controllerName)
+		ownsParent := func(ref gatewayv1.ParentReference) bool { return inputs.ownsParent(grpcr.Namespace, ref) }
+		clearExtProcPartiallyInvalidConditions(grpcr.Status.Parents, m.controllerName, ownsParent)
 
 		i := &routechecks.GRPCRouteInput{
-			Ctx:            ctx,
-			Logger:         scopedLog.With(logfields.GRPCRoute, grpcr),
-			Client:         m.client,
-			Grants:         grants,
-			GRPCRoute:      grpcr,
-			ControllerName: m.controllerName,
-			ResourceConfig: m.resourceConfig,
+			Ctx:                        ctx,
+			Logger:                     scopedLog.With(logfields.GRPCRoute, grpcr),
+			ResourceConfig:             m.resourceConfig,
+			Client:                     m.client,
+			Grants:                     inputs.ReferenceGrants,
+			ExtensionRefFilters:        inputs.ExtensionRefFilters,
+			ExtensionRefFiltersEnabled: m.resourceConfig.IncludeExtProcFilters,
+			GRPCRoute:                  grpcr,
+			ControllerName:             m.controllerName,
 		}
 
-		if err := m.runCommonRouteChecks(ctx, i, grpcr.Spec.ParentRefs, grpcr.Namespace); err != nil {
-			return fmt.Errorf("failure during GRPCRoute checks: %w", err)
+		if err := m.runCommonRouteChecks(ctx, i, inputs.scopedParentRefs(grpcr.Namespace, grpcr.Spec.ParentRefs), grpcr.Namespace); err != nil {
+			return nil, fmt.Errorf("failure during GRPCRoute checks: %w", err)
 		}
 
 		for _, validate := range []func() (metav1.Condition, bool){
@@ -350,7 +414,7 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 		} {
 			if cond, invalid := validate(); invalid {
 				for _, parent := range grpcr.Status.Parents {
-					if string(parent.ControllerName) != m.controllerName {
+					if string(parent.ControllerName) != m.controllerName || !ownsParent(parent.ParentRef) {
 						continue
 					}
 					i.SetParentCondition(parent.ParentRef, cond)
@@ -358,14 +422,16 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 			}
 		}
 
-		if err := m.updateGRPCRouteStatus(ctx, scopedLog, &original, grpcr); err != nil {
-			return fmt.Errorf("failed to update GRPCRoute status: %w", err)
+		if !helpers.GRPCRouteUsesExtProc(grpcr) {
+			if err := m.updateGRPCRouteStatus(ctx, scopedLog, &original, grpcr); err != nil {
+				return nil, fmt.Errorf("failed to update GRPCRoute status: %w", err)
+			}
 		}
-
-		grpcRoutes[grpcRouteIndex].Status = grpcr.Status
+		desiredRoutes[grpcRouteIndex] = original
+		desiredRoutes[grpcRouteIndex].Status = grpcr.Status
 	}
 
-	return nil
+	return desiredRoutes, nil
 }
 
 func (m *RouteStatusManager) setTCPRouteStatuses(ctx context.Context, scopedLog *slog.Logger, tcpRoutes []gatewayv1.TCPRoute, grants []gatewayv1.ReferenceGrant) error {

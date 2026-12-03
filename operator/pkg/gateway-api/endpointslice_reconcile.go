@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	controllerruntime "github.com/cilium/cilium/operator/pkg/controller-runtime"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 	gwModel "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
@@ -110,7 +111,7 @@ func (r *endpointSliceReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return controllerruntime.Fail(fmt.Errorf("failed to get backend Service %s: %w", backendRef, err))
 	}
 
-	matchedPort := matchServicePort(backendSvc.Spec.Ports, uint16(servicePort), portProtocol(frontend.Ports))
+	matchedPort := helpers.MatchServicePort(backendSvc.Spec.Ports, uint16(servicePort), portProtocol(frontend.Ports))
 	if matchedPort == nil {
 		scopedLog.WarnContext(ctx, "Backend Service does not expose requested port; clearing endpoints",
 			logfields.Backend, backendRef,
@@ -155,22 +156,6 @@ func (r *endpointSliceReconciler) patchFrontend(ctx context.Context, frontend *d
 		return controllerruntime.Fail(fmt.Errorf("failed to patch frontend EndpointSlice: %w", err))
 	}
 	return controllerruntime.Success()
-}
-
-// matchServicePort returns the ServicePort matching the requested port number
-// and protocol, or nil when not found.
-func matchServicePort(ports []corev1.ServicePort, want uint16, proto corev1.Protocol) *corev1.ServicePort {
-	for i := range ports {
-		p := ports[i]
-		if uint16(p.Port) != want {
-			continue
-		}
-		if p.Protocol != "" && p.Protocol != proto {
-			continue
-		}
-		return &p
-	}
-	return nil
 }
 
 // resolveBackendEndpoints returns the resolved target port and endpoint addresses

@@ -12,6 +12,7 @@ type ResourceConfig struct {
 	IncludeServiceImports   bool
 	IncludeListenerSets     bool
 	IncludeInferencePools   bool
+	IncludeExtProcFilters   bool
 	TCPRouteUDPRouteSupport bool
 	TCPUDPUnsupportedReason string
 	OwningGatewayLabel      string
