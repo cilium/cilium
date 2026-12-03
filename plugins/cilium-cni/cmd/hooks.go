@@ -4,6 +4,8 @@
 package cmd
 
 import (
+	"log/slog"
+
 	"github.com/containernetworking/cni/pkg/skel"
 	cniTypesV1 "github.com/containernetworking/cni/pkg/types/100"
 
@@ -14,29 +16,29 @@ import (
 
 // OnConfigReady is invoked at the beginning of [(*Cmd).Add], right after the CNI network
 // configuration, CNI arguments and the Cilium agent configuration were loaded. It may be used to
-// sets up internal state of the hook.
+// set up internal state of the hook.
 type OnConfigReady interface {
-	OnConfigReady(args *skel.CmdArgs, cniArgs *types.ArgsSpec, conf *models.DaemonConfigurationStatus) error
+	OnConfigReady(logger *slog.Logger, args *skel.CmdArgs, cniArgs *types.ArgsSpec, conf *models.DaemonConfigurationStatus) error
 }
 
 // OnIPAMReady is invoked after IPAM configuration was validated. It may be used to derive further
 // endpoint configuration related to IPAM.
 type OnIPAMReady interface {
-	OnIPAMReady(ipam *models.IPAMResponse) error
+	OnIPAMReady(logger *slog.Logger, ipam *models.IPAMResponse) error
 }
 
 // OnLinkConfigReady is invoked before the datapath connectors are called to create the pod's
 // network links (i.e. veth or netkit pairs). It may be used to further modify the link
 // configuration.
 type OnLinkConfigReady interface {
-	OnLinkConfigReady(linkConfig *connector.LinkConfig) error
+	OnLinkConfigReady(logger *slog.Logger, linkConfig *connector.LinkConfig) error
 }
 
 // OnInterfaceConfigReady is invoked right before the pod's network interface pair is configured and
 // the endpoint creation request is sent to the daemon. It may be used to modify the endpoint
 // creation request, the command state and the CNI result accumulated so far.
 type OnInterfaceConfigReady interface {
-	OnInterfaceConfigReady(cmd *CmdState, ep *models.EndpointChangeRequest, res *cniTypesV1.Result) error
+	OnInterfaceConfigReady(logger *slog.Logger, cmd *CmdState, ep *models.EndpointChangeRequest, res *cniTypesV1.Result) error
 }
 
 // WithOnConfigReady adds a new callback to be invoked after the CNI network configuration, CNI
