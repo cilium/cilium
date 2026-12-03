@@ -236,7 +236,7 @@ func (n *Node) PrepareCIDRRelease(releasedCIDRs []netip.Prefix) []*nodemanager.R
 
 			// Never release an ENI's primary IP. AWS rejects the
 			// UnassignPrivateIpAddresses call for primary IPs, which
-			// would leave the CIDR stuck in the release-marked map.
+			// would leave the CIDR stuck in the tracked released set.
 			// Only reachable when UsePrimaryAddress is true, since
 			// otherwise the primary is filtered out of eni.Addresses
 			// at the EC2 layer.
