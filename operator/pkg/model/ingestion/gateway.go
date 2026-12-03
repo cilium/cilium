@@ -835,22 +835,69 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 }
 
 func toTLSRoutes(listener gatewayv1beta1.Listener, listenerHostnames []string, input []gatewayv1.TLSRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant) []model.TLSRoute {
-	var tlsRoutes []model.TLSRoute
-	for _, r := range input {
+	// Oldest first, then namespace and name, so ties in hostname precedence
+	// resolve the same way as for HTTPRoutes.
+	input = slices.Clone(input)
+	sortRoutesByCreationTimeThenNamespacedName(input, func(r gatewayv1.TLSRoute) metav1.ObjectMeta { return r.ObjectMeta })
+
+	type candidate struct {
+		route int
+		host  string // intersected hostname for this listener
+		prec  int    // precedence of the route's original hostnames
+	}
+
+	var candidates []candidate
+	for i, r := range input {
 		if !parentRefsMatchListener(r.Spec.ParentRefs, listener) {
 			continue
 		}
+		routeHosts := toStringSlice(r.Spec.Hostnames)
+		if len(routeHosts) == 0 {
+			// hostnames are required by the API; keep the match-any behaviour for an empty list
+			routeHosts = []string{allHosts}
+		}
+		for _, h := range routeHosts {
+			hosts := model.ComputeHosts([]string{h}, (*string)(listener.Hostname), listenerHostnames)
+			// No matching host, skip this hostname
+			if len(hosts) == 0 {
+				continue
+			}
 
-		computedHost := model.ComputeHosts(toStringSlice(r.Spec.Hostnames), (*string)(listener.Hostname), listenerHostnames)
-		// No matching host, skip this route
-		if len(computedHost) == 0 {
+			candidates = append(candidates, candidate{
+				route: i,
+				host:  hosts[0],
+				prec:  model.HostnamePrecedence(h),
+			})
+		}
+	}
+
+	// Highest hostname precedence first. The sort is stable, so candidates with the
+	// same precedence keep the creation-time order from above.
+	slices.SortStableFunc(candidates, func(a, b candidate) int {
+		return cmp.Compare(b.prec, a.prec)
+	})
+
+	var tlsRoutes []model.TLSRoute
+	// One TLS passthrough filter chain is built per model route, so a hostname
+	// belongs to a single route. TLSRoutes are ranked by their original hostname,
+	// and the highest ranked route claims each hostname
+	claimed := map[string]struct{}{}
+	hostsByRoute := map[int][]string{}
+	for _, c := range candidates {
+		if _, taken := claimed[c.host]; taken {
+			continue // already claimed by a better route
+		}
+		claimed[c.host] = struct{}{}
+		hostsByRoute[c.route] = append(hostsByRoute[c.route], c.host)
+	}
+	for i, r := range input {
+		hosts, ok := hostsByRoute[i]
+		if !ok {
 			continue
 		}
-
-		if len(computedHost) == 1 && computedHost[0] == allHosts {
-			computedHost = nil
+		if len(hosts) == 1 && hosts[0] == allHosts {
+			hosts = nil
 		}
-
 		for _, rule := range r.Spec.Rules {
 			bes := make([]model.Backend, 0, len(rule.BackendRefs))
 			for _, be := range rule.BackendRefs {
@@ -860,10 +907,7 @@ func toTLSRoutes(listener gatewayv1beta1.Listener, listenerHostnames []string, i
 			}
 			// Keep the hostname match when no backend can be resolved so the
 			// listener can reject the connection.
-			tlsRoutes = append(tlsRoutes, model.TLSRoute{
-				Hostnames: computedHost,
-				Backends:  bes,
-			})
+			tlsRoutes = append(tlsRoutes, model.TLSRoute{Hostnames: hosts, Backends: bes})
 		}
 	}
 
