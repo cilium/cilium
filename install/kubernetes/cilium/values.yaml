@@ -1214,7 +1214,8 @@ encryption:
       digest: "sha256:884de5adde400e39f58e36c7a729f7690466ca4a8eb4c2a8daa9c1c025115b24"
       useDigest: true
     # -- CA server address for certificate requests.
-    caAddress: "https://localhost:15012"
+    # If empty, ztunnel connects to the local Cilium agent over the node IP on port 15012.
+    caAddress: ""
     # -- TCP port for the health API.
     healthPort: 15021
     # -- ztunnel resource limits & requests.
