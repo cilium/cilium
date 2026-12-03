@@ -3,21 +3,13 @@
 
 include ../../Makefile.defs
 
+# Importing the loader for its flags would require the BPF objects it embeds.
+# So we include this Makefile to get the necessary compiler flags.
+include ../Makefile.bpf
+
 MAKEFLAGS += -r
 
-CLANG ?= clang
-
-FLAGS := -I$(ROOT_DIR)/bpf -I$(ROOT_DIR)/bpf/include -g
-
-# Base CFLAGS (CLANG_FLAGS) are read from pkg/datapath/loader/compile.go
-# to keep them synced with the loader
-CLANG_FLAGS := $(FLAGS) $(shell $(GO) run $(ROOT_DIR)/pkg/datapath/loader/tools/clang_cflags.go)
-
-# Create dependency files for each .o file.
 CLANG_FLAGS += -MD
-
-# Mimics the mcpu values set by cilium-agent. See GetBPFCPU().
-CLANG_FLAGS += -mcpu=v3
 
 # scapy core components including header generator and all packet definitions.
 # If any of these files change, we need to trigger a header rebuild
@@ -46,7 +38,8 @@ $(SCAPY_HDR): $(SCAPY_CORE)
 	@echo "Generating scapy header $@"
 	$(QUIET) $(ROOT_DIR)/bpf/tests/scapy/scapy_header_gen.py $@
 
-%.o: %.c $(LIB) $(SCAPY_HDR)
+# Makefile.bpf provides a generic `%.o` rule, so we need a test-specific rule.
+$(TEST_OBJECTS): %.o: %.c $(LIB) $(SCAPY_HDR)
 	@$(ECHO_CC)
 	@# Remove the .o file to force recompilation, only rely on make's caching, not clangs
 	@rm -f $@
