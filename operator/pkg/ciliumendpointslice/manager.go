@@ -40,10 +40,6 @@ type defaultManager struct {
 	// mapping is used to map CESName to CESTracker[i.e. list of CEPs],
 	// as well as CEPName to CESName.
 	mapping *CESToCEPMapping
-
-	// maxCEPsInCES is the maximum number of CiliumCoreEndpoint(s) packed in
-	// a CiliumEndpointSlice Resource.
-	maxCEPsInCES int
 }
 
 // The slimManager is the cesManager used when the CES controller is running in slim mode.
@@ -66,9 +62,8 @@ type slimManager struct {
 // manager for when the CES controller is running in default mode.
 func newDefaultManager(maxCEPsInCES int, logger *slog.Logger) *defaultManager {
 	return &defaultManager{
-		logger:       logger,
-		mapping:      newCESToCEPMapping(),
-		maxCEPsInCES: maxCEPsInCES,
+		logger:  logger,
+		mapping: newCESToCEPMapping(maxCEPsInCES),
 	}
 }
 
@@ -177,7 +172,7 @@ func getLargestAvailableCESForNamespace(mapping CESCacher, ns string, maxCEPsInC
 }
 
 func (c *defaultManager) getLargestAvailableCESForNamespace(ns string) CESName {
-	return getLargestAvailableCESForNamespace(c.mapping, ns, c.maxCEPsInCES)
+	return c.mapping.largestAvailableCES(ns)
 }
 
 func (c *slimManager) getLargestAvailableCESForNamespaceLocked(ns string) CESName {

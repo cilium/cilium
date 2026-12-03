@@ -21,6 +21,11 @@ type CESName string
 type CESData struct {
 	ceps sets.Set[CEPName]
 	ns   string
+	// name and pos serve cesCapacityIndex; CESCache does not use them.
+	// CESToCEPMapping.insertCES sets name. The index sets pos, the position
+	// of the CES in its bucket.
+	name CESName
+	pos  int
 }
 
 // Initializes CESData with given namespace
@@ -41,13 +46,16 @@ type CESToCEPMapping struct {
 	// cesNameToData is used to map CiliumEndpointSlice name to all CiliumEndpoints names it contains
 	// and the namespace associated with it
 	cesNameToData map[CESName]*CESData
+	// capacity indexes the CESs that have room for more CEPs, per namespace.
+	capacity cesCapacityIndex
 }
 
 // Creates and initializes the new CESToCEPMapping
-func newCESToCEPMapping() *CESToCEPMapping {
+func newCESToCEPMapping(maxCEPsInCES int) *CESToCEPMapping {
 	return &CESToCEPMapping{
 		cepNameToCESName: make(map[CEPName]CESName),
 		cesNameToData:    make(map[CESName]*CESData),
+		capacity:         newCESCapacityIndex(maxCEPsInCES),
 	}
 }
 
@@ -56,14 +64,20 @@ func (c *CESToCEPMapping) insertCEP(cepName CEPName, cesName CESName) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	c.cepNameToCESName[cepName] = cesName
-	c.cesNameToData[cesName].ceps.Insert(cepName)
+	cesData := c.cesNameToData[cesName]
+	oldCount := cesData.ceps.Len()
+	cesData.ceps.Insert(cepName)
+	c.capacity.countChanged(cesData, oldCount)
 }
 
 // Remove the CEP entry from map
 func (c *CESToCEPMapping) deleteCEP(cepName CEPName) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	c.cesNameToData[c.cepNameToCESName[cepName]].ceps.Delete(cepName)
+	cesData := c.cesNameToData[c.cepNameToCESName[cepName]]
+	oldCount := cesData.ceps.Len()
+	cesData.ceps.Delete(cepName)
+	c.capacity.countChanged(cesData, oldCount)
 	delete(c.cepNameToCESName, cepName)
 }
 
@@ -115,17 +129,26 @@ func (c *CESToCEPMapping) getCEPsInCES(ces CESName) []CEPName {
 func (c *CESToCEPMapping) insertCES(cesName CESName, ns string) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	c.cesNameToData[cesName] = &CESData{
+	if old, ok := c.cesNameToData[cesName]; ok {
+		c.capacity.removeCES(old)
+	}
+	cesData := &CESData{
 		ceps: sets.New[CEPName](),
 		ns:   ns,
+		name: cesName,
 	}
+	c.cesNameToData[cesName] = cesData
+	c.capacity.addCES(cesData)
 }
 
 // Remove mapping structure for CES
 func (c *CESToCEPMapping) deleteCES(cesName CESName) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	delete(c.cesNameToData, cesName)
+	if cesData, ok := c.cesNameToData[cesName]; ok {
+		c.capacity.removeCES(cesData)
+		delete(c.cesNameToData, cesName)
+	}
 }
 
 func (c *CESToCEPMapping) hasCESName(cesName CESName) bool {
@@ -151,6 +174,14 @@ func (c *CESToCEPMapping) getAllCESs() []CESName {
 		cess = append(cess, ces)
 	}
 	return cess
+}
+
+// Return a CES in the given namespace that has the most CEPs among those with
+// room for another CEP, or "" if there is none.
+func (c *CESToCEPMapping) largestAvailableCES(ns string) CESName {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	return c.capacity.largestAvailable(ns)
 }
 
 // Return the namespace of the given CES
