@@ -50,7 +50,7 @@ func (e *networkDriverEnv) k8sClient() *k8s.Client {
 // newNetworkDriverEnv collects the dummy devices published in the cluster and creates
 // a DeviceClass selecting them. It returns nil (after failing the test) when
 // no node publishes dummy devices.
-func newNetworkDriverEnv(ctx context.Context, t *check.Test, scenario string) *networkDriverEnv {
+func newNetworkDriverEnv(t *check.Test, scenario string) *networkDriverEnv {
 	ct := t.Context()
 	env := &networkDriverEnv{
 		t: t, ns: ct.Params().TestNamespace, prefix: "nd-" + scenario,
