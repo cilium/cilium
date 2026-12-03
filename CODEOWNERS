@@ -615,6 +615,7 @@ Makefile* @cilium/build
 /pkg/counter @cilium/sig-datapath
 /pkg/crypto/certificatemanager @cilium/envoy @cilium/sig-servicemesh
 /pkg/crypto/certloader @cilium/sig-hubble
+/pkg/crypto/tlsvalidate @cilium/envoy @cilium/sig-servicemesh
 /pkg/datapath/ @cilium/sig-datapath
 /pkg/datapath/ipcache/ @cilium/ipcache
 /pkg/datapath/linux/config/ @cilium/loader
