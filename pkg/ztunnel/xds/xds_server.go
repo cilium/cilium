@@ -5,6 +5,9 @@ package xds
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"math"
@@ -19,14 +22,13 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/cilium/statedb"
 
-	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/endpointmanager"
-	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/node"
@@ -52,15 +54,18 @@ const (
 	// ztunnel pods for local xDS discovery.
 	defaultXDSUnixAddress = "/var/run/cilium/ztunnel-xds.sock"
 
+	// defaultCATokenPath is the node-local root-only bearer token file used to
+	// authenticate non-hostNetwork ztunnel pods to the node-IP CA service.
+	defaultCATokenPath = "/var/run/cilium/ztunnel-ca.token"
+
 	// defaultTCPPort is the TCP port used for TLS-secured CA and legacy
 	// loopback xDS requests.
 	defaultTCPPort = "15012"
 
+	caTokenNumBytes = 32
+
 	minStreamEndpointEventBufferSize = 64
 	defaultStreamSendTimeout         = 5 * time.Second
-
-	ztunnelPodAppLabel    = "ztunnel-cilium"
-	ztunnelPodPartOfLabel = "cilium"
 )
 
 var _ v3.AggregatedDiscoveryServiceServer = (*Server)(nil)
@@ -74,15 +79,18 @@ type streamSubscriber struct {
 
 // Server is the xDS control plane for the stand-alone ztunnel proxy.
 //
-// It sends workload and service discovery events to ztunnel over a node-local
-// Unix domain socket and also exposes the TLS-secured gRPC service on loopback
-// and node-local internal IP addresses for certificate signing and backward
-// compatibility during rolling upgrades.
+// It serves xDS discovery over a root-only node-local Unix domain socket,
+// preserves a loopback-only TLS gRPC listener (xDS + CA) for legacy
+// host-networked proxies during rolling upgrades, and serves a separate
+// CA-only TLS gRPC listener on node-local internal IP addresses authenticated
+// with a per-node root-only bearer token.
 type Server struct {
-	listeners []net.Listener
-	udsL      net.Listener
-	g         *grpc.Server
-	udsServer *grpc.Server
+	udsL           net.Listener
+	udsServer      *grpc.Server
+	loopbackLs     []net.Listener
+	loopbackServer *grpc.Server
+	nodeCALs       []net.Listener
+	nodeCAServer   *grpc.Server
 
 	log                       *slog.Logger
 	epManager                 endpointmanager.EndpointManager
@@ -90,9 +98,8 @@ type Server struct {
 	k8sCiliumEndpointsWatcher CiliumEndpointsWatcher
 	db                        *statedb.DB
 	enrolledNamespaceTable    statedb.RWTable[*table.EnrolledNamespace]
-	ciliumNamespace           string
 
-	// endpointEventChan receives namespace enrollment/disenrollment events from
+	// endpointEventChan receives namespace enrollment/removal events from
 	// EnrollmentReconciler and fans them out to every active xDS stream.
 	endpointEventChan chan *EndpointEvent
 	streamBufSize     int
@@ -108,21 +115,20 @@ type Server struct {
 	stopCh       chan struct{}
 	wg           sync.WaitGroup
 
+	// Per-node bearer token required by nodeCAServer. Written once in Serve
+	// before nodeCAServer goroutines start.
+	caToken string
+
 	// Overridable fields for unit tests.
-	udsAddr        string
-	tcpListenAddrs []string
-	caServer       pb.IstioCertificateServiceServer
-	tlsCreds       credentials.TransportCredentials
+	udsAddr             string
+	caTokenPath         string
+	loopbackListenAddrs []string
+	nodeCAListenAddrs   []string
+	caServer            pb.IstioCertificateServiceServer
+	tlsCreds            credentials.TransportCredentials
 
 	metrics *Metrics
 	v3.UnimplementedAggregatedDiscoveryServiceServer
-}
-
-func resolveCiliumNamespace() string {
-	if option.Config != nil && option.Config.K8sNamespace != "" {
-		return option.Config.K8sNamespace
-	}
-	return os.Getenv("CILIUM_K8S_NAMESPACE")
 }
 
 func newServer(
@@ -143,13 +149,13 @@ func newServer(
 		localNodeStore:            localNodeStore,
 		db:                        db,
 		enrolledNamespaceTable:    enrolledNamespaceTable,
-		ciliumNamespace:           resolveCiliumNamespace(),
 		endpointEventChan:         make(chan *EndpointEvent, endpointEventChanBufferSize),
 		streamBufSize:             streamBufSize,
 		streamSendTimeout:         defaultStreamSendTimeout,
 		streams:                   make(map[uint64]streamSubscriber),
 		stopCh:                    make(chan struct{}),
 		udsAddr:                   defaultXDSUnixAddress,
+		caTokenPath:               defaultCATokenPath,
 		metrics:                   metrics,
 	}
 }
@@ -323,46 +329,53 @@ func nodeInternalIPs(localNode node.LocalNode, enableIPv4, enableIPv6 bool) []ne
 	return ips
 }
 
-func collectTCPListenAddrs(localNode *node.LocalNode, port string, enableIPv4, enableIPv6 bool) []string {
-	seen := make(map[string]struct{})
+func collectLoopbackListenAddrs(port string, enableIPv4, enableIPv6 bool) []string {
 	var addrs []string
-
-	add := func(addr string) {
-		if _, dup := seen[addr]; dup {
-			return
-		}
-		seen[addr] = struct{}{}
-		addrs = append(addrs, addr)
-	}
-
-	// Preserve loopback listeners for host-networked compatibility during rolling upgrades.
+	// Preserve loopback listeners for legacy host-networked ztunnel pods during rolling upgrades.
 	if enableIPv4 || !enableIPv6 {
-		add(net.JoinHostPort("127.0.0.1", port))
+		addrs = append(addrs, net.JoinHostPort("127.0.0.1", port))
 	}
 	if enableIPv6 {
-		add(net.JoinHostPort("::1", port))
+		addrs = append(addrs, net.JoinHostPort("::1", port))
 	}
-
-	if localNode != nil {
-		for _, ip := range nodeInternalIPs(*localNode, enableIPv4, enableIPv6) {
-			add(net.JoinHostPort(ip.String(), port))
-		}
-	}
-
 	return addrs
 }
 
-func (x *Server) resolveTCPListenAddrs(ctx context.Context) []string {
-	if len(x.tcpListenAddrs) > 0 {
-		return x.tcpListenAddrs
+func collectNodeCAListenAddrs(localNode *node.LocalNode, port string, enableIPv4, enableIPv6 bool) []string {
+	if localNode == nil {
+		return nil
 	}
+	ips := nodeInternalIPs(*localNode, enableIPv4, enableIPv6)
+	addrs := make([]string, 0, len(ips))
+	for _, ip := range ips {
+		addrs = append(addrs, net.JoinHostPort(ip.String(), port))
+	}
+	return addrs
+}
 
-	enableIPv4 := true
-	enableIPv6 := false
+func ipFamiliesFromConfig() (enableIPv4, enableIPv6 bool) {
+	enableIPv4 = true
+	enableIPv6 = false
 	if option.Config != nil {
 		enableIPv4 = option.Config.EnableIPv4
 		enableIPv6 = option.Config.EnableIPv6
 	}
+	return enableIPv4, enableIPv6
+}
+
+func (x *Server) resolveLoopbackListenAddrs() []string {
+	if x.loopbackListenAddrs != nil {
+		return x.loopbackListenAddrs
+	}
+	enableIPv4, enableIPv6 := ipFamiliesFromConfig()
+	return collectLoopbackListenAddrs(defaultTCPPort, enableIPv4, enableIPv6)
+}
+
+func (x *Server) resolveNodeCAListenAddrs(ctx context.Context) []string {
+	if x.nodeCAListenAddrs != nil {
+		return x.nodeCAListenAddrs
+	}
+	enableIPv4, enableIPv6 := ipFamiliesFromConfig()
 
 	var localNode *node.LocalNode
 	if x.localNodeStore != nil {
@@ -374,46 +387,84 @@ func (x *Server) resolveTCPListenAddrs(ctx context.Context) []string {
 		}
 	}
 
-	return collectTCPListenAddrs(localNode, defaultTCPPort, enableIPv4, enableIPv6)
+	return collectNodeCAListenAddrs(localNode, defaultTCPPort, enableIPv4, enableIPv6)
 }
 
-func hasK8sLabel(lbls labels.Labels, key, want string) bool {
-	if _, ok := lbls.LookupLabel(&labels.Label{Key: key, Value: want, Source: labels.LabelSourceK8s}); ok {
-		return true
+func generateCAToken() (string, error) {
+	raw := make([]byte, caTokenNumBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("failed to generate ztunnel CA token: %w", err)
 	}
-	if lbl, ok := lbls[labels.LabelSourceK8s+":"+key]; ok {
-		return lbl.Value == want
-	}
-	return false
+	return hex.EncodeToString(raw), nil
 }
 
-func isAuthorizedZtunnelEndpoint(ep *endpoint.Endpoint, expectedNamespace string) bool {
-	if ep == nil {
-		return false
+func writeCATokenFile(path, token string) error {
+	if path == "" {
+		return fmt.Errorf("ztunnel CA token path must not be empty")
 	}
-	if expectedNamespace != "" && ep.GetK8sNamespace() != expectedNamespace {
-		return false
+	if token == "" {
+		return fmt.Errorf("ztunnel CA token must not be empty")
 	}
 
-	if pod := ep.GetPod(); pod != nil {
-		if expectedNamespace != "" && pod.Namespace != "" && pod.Namespace != expectedNamespace {
-			return false
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("failed to create ztunnel CA token directory %s: %w", dir, err)
+	}
+
+	tmp, err := os.CreateTemp(dir, ".ztunnel-ca.token.*")
+	if err != nil {
+		return fmt.Errorf("failed to create temporary ztunnel CA token file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
 		}
-		return pod.Labels["app"] == ztunnelPodAppLabel &&
-			pod.Labels["app.kubernetes.io/name"] == ztunnelPodAppLabel &&
-			pod.Labels["app.kubernetes.io/part-of"] == ztunnelPodPartOfLabel
+	}()
+
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("failed to set permissions on ztunnel CA token file: %w", err)
+	}
+	if _, err := tmp.WriteString(token); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("failed to write ztunnel CA token file: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("failed to sync ztunnel CA token file: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("failed to close ztunnel CA token file: %w", err)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return fmt.Errorf("failed to replace ztunnel CA token file %s: %w", path, err)
 	}
 
-	lbls := ep.GetLabels()
-	return hasK8sLabel(lbls, "app", ztunnelPodAppLabel) &&
-		hasK8sLabel(lbls, "app.kubernetes.io/name", ztunnelPodAppLabel) &&
-		hasK8sLabel(lbls, "app.kubernetes.io/part-of", ztunnelPodPartOfLabel)
+	cleanup = false
+	return nil
 }
 
-func (x *Server) authorizeTCPPeer(ctx context.Context) error {
+func isTLSPeer(p *peer.Peer) bool {
+	if p == nil || p.AuthInfo == nil {
+		return false
+	}
+	switch p.AuthInfo.(type) {
+	case credentials.TLSInfo, *credentials.TLSInfo:
+		return true
+	default:
+		return false
+	}
+}
+
+func authorizeLoopbackPeer(ctx context.Context) error {
 	p, ok := peer.FromContext(ctx)
 	if !ok || p == nil || p.Addr == nil {
 		return status.Error(codes.PermissionDenied, "missing peer address")
+	}
+	if !isTLSPeer(p) {
+		return status.Error(codes.Unauthenticated, "TLS transport required")
 	}
 
 	addrPort, err := netip.ParseAddrPort(p.Addr.String())
@@ -421,54 +472,96 @@ func (x *Server) authorizeTCPPeer(ctx context.Context) error {
 		return status.Error(codes.PermissionDenied, "invalid peer address")
 	}
 
-	ip := addrPort.Addr().Unmap()
-	if ip.IsLoopback() {
-		return nil
+	if !addrPort.Addr().Unmap().IsLoopback() {
+		return status.Error(codes.PermissionDenied, "loopback peer required")
 	}
-
-	if x.epManager == nil {
-		return status.Error(codes.PermissionDenied, "endpoint manager unavailable")
-	}
-
-	ep := x.epManager.LookupIP(ip)
-	if ep == nil {
-		return status.Error(codes.PermissionDenied, "peer is not a local Cilium endpoint")
-	}
-
-	if !isAuthorizedZtunnelEndpoint(ep, x.ciliumNamespace) {
-		return status.Error(codes.PermissionDenied, "peer endpoint is not an authorized ztunnel pod")
-	}
-
 	return nil
 }
 
-func (x *Server) unaryPeerAuthInterceptor(
+func (x *Server) unaryLoopbackPeerInterceptor(
 	ctx context.Context,
 	req any,
 	_ *grpc.UnaryServerInfo,
 	handler grpc.UnaryHandler,
 ) (any, error) {
-	if err := x.authorizeTCPPeer(ctx); err != nil {
+	if err := authorizeLoopbackPeer(ctx); err != nil {
 		return nil, err
 	}
 	return handler(ctx, req)
 }
 
-func (x *Server) streamPeerAuthInterceptor(
+func (x *Server) streamLoopbackPeerInterceptor(
 	srv any,
 	ss grpc.ServerStream,
 	_ *grpc.StreamServerInfo,
 	handler grpc.StreamHandler,
 ) error {
-	if err := x.authorizeTCPPeer(ss.Context()); err != nil {
+	if err := authorizeLoopbackPeer(ss.Context()); err != nil {
 		return err
 	}
 	return handler(srv, ss)
 }
 
-// Serve creates the listening gRPC services (UDS for node-local xDS and TLS
-// TCP on loopback and node-local internal IPs for CA and legacy compatibility)
-// and launches them in background goroutines.
+func (x *Server) authorizeNodeCAPeer(ctx context.Context) error {
+	p, ok := peer.FromContext(ctx)
+	if !ok || !isTLSPeer(p) {
+		return status.Error(codes.Unauthenticated, "TLS transport required")
+	}
+
+	expected := x.caToken
+	if expected == "" {
+		return status.Error(codes.Unauthenticated, "CA authentication token unavailable")
+	}
+
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return status.Error(codes.Unauthenticated, "missing authentication metadata")
+	}
+
+	authHeaders := md.Get("authorization")
+	if len(authHeaders) != 1 {
+		return status.Error(codes.Unauthenticated, "missing or ambiguous authorization header")
+	}
+
+	token, ok := strings.CutPrefix(authHeaders[0], "Bearer ")
+	if !ok || token == "" {
+		return status.Error(codes.Unauthenticated, "invalid authorization scheme")
+	}
+
+	if subtle.ConstantTimeCompare([]byte(token), []byte(expected)) != 1 {
+		return status.Error(codes.Unauthenticated, "invalid authentication credentials")
+	}
+
+	return nil
+}
+
+func (x *Server) unaryNodeCAAuthInterceptor(
+	ctx context.Context,
+	req any,
+	_ *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (any, error) {
+	if err := x.authorizeNodeCAPeer(ctx); err != nil {
+		return nil, err
+	}
+	return handler(ctx, req)
+}
+
+func (x *Server) streamNodeCAAuthInterceptor(
+	srv any,
+	ss grpc.ServerStream,
+	_ *grpc.StreamServerInfo,
+	handler grpc.StreamHandler,
+) error {
+	if err := x.authorizeNodeCAPeer(ss.Context()); err != nil {
+		return err
+	}
+	return handler(srv, ss)
+}
+
+// Serve creates the listening gRPC services (UDS for node-local xDS, loopback
+// TLS for legacy host-networked compatibility, and bearer-authenticated CA-only
+// TLS on node-local internal IPs) and launches them in background goroutines.
 //
 // Server.GracefulStop() stops all running gRPC servers and closes listeners.
 func (x *Server) Serve(ctx context.Context) error {
@@ -495,6 +588,31 @@ func (x *Server) Serve(ctx context.Context) error {
 		}
 	}
 
+	var (
+		udsL       net.Listener
+		udsSrv     *grpc.Server
+		loopbackLs []net.Listener
+		loopSrv    *grpc.Server
+		nodeCALs   []net.Listener
+		nodeCASrv  *grpc.Server
+	)
+
+	cleanupOnErr := func() {
+		for _, l := range nodeCALs {
+			_ = l.Close()
+		}
+		for _, l := range loopbackLs {
+			_ = l.Close()
+		}
+		if udsL != nil {
+			_ = udsL.Close()
+			if x.udsAddr != "" && !strings.HasPrefix(x.udsAddr, "@") {
+				_ = os.Remove(x.udsAddr)
+			}
+		}
+		x.caToken = ""
+	}
+
 	// Start the UDS plaintext gRPC server for node-local xDS (and forward-compatible CA).
 	if x.udsAddr != "" {
 		if !strings.HasPrefix(x.udsAddr, "@") {
@@ -506,88 +624,144 @@ func (x *Server) Serve(ctx context.Context) error {
 			}
 		}
 
-		udsL, err := net.Listen("unix", x.udsAddr)
+		var err error
+		udsL, err = net.Listen("unix", x.udsAddr)
 		if err != nil {
 			return fmt.Errorf("failed to listen on ztunnel xDS unix socket %s: %w", x.udsAddr, err)
 		}
 		if !strings.HasPrefix(x.udsAddr, "@") {
 			if err := os.Chmod(x.udsAddr, 0o600); err != nil {
-				udsL.Close()
+				cleanupOnErr()
 				return fmt.Errorf("failed to chmod ztunnel xDS unix socket %s: %w", x.udsAddr, err)
 			}
 		}
 
-		x.udsL = udsL
-		x.udsServer = grpc.NewServer(keepaliveServerOptions()...)
-		pb.RegisterIstioCertificateServiceServer(x.udsServer, caSrv)
-		v3.RegisterAggregatedDiscoveryServiceServer(x.udsServer, x)
+		udsSrv = grpc.NewServer(keepaliveServerOptions()...)
+		pb.RegisterIstioCertificateServiceServer(udsSrv, caSrv)
+		v3.RegisterAggregatedDiscoveryServiceServer(udsSrv, x)
 	}
 
-	grpcOptions := append([]grpc.ServerOption{
-		grpc.Creds(creds),
-		grpc.UnaryInterceptor(x.unaryPeerAuthInterceptor),
-		grpc.StreamInterceptor(x.streamPeerAuthInterceptor),
-	}, keepaliveServerOptions()...)
+	// Bind loopback-only TLS gRPC listeners serving CA + xDS for legacy
+	// host-networked ztunnel compatibility during rolling upgrades.
+	loopbackAddrs := x.resolveLoopbackListenAddrs()
+	if len(loopbackAddrs) > 0 {
+		loopOpts := append([]grpc.ServerOption{
+			grpc.Creds(creds),
+			grpc.UnaryInterceptor(x.unaryLoopbackPeerInterceptor),
+			grpc.StreamInterceptor(x.streamLoopbackPeerInterceptor),
+		}, keepaliveServerOptions()...)
+		loopSrv = grpc.NewServer(loopOpts...)
+		pb.RegisterIstioCertificateServiceServer(loopSrv, caSrv)
+		v3.RegisterAggregatedDiscoveryServiceServer(loopSrv, x)
 
-	x.g = grpc.NewServer(grpcOptions...)
-	pb.RegisterIstioCertificateServiceServer(x.g, caSrv)
-	v3.RegisterAggregatedDiscoveryServiceServer(x.g, x)
-
-	listenAddrs := x.resolveTCPListenAddrs(ctx)
-	listeners := make([]net.Listener, 0, len(listenAddrs))
-	for _, addr := range listenAddrs {
-		l, err := net.Listen("tcp", addr)
-		if err != nil {
-			for _, opened := range listeners {
-				opened.Close()
+		for _, addr := range loopbackAddrs {
+			l, err := net.Listen("tcp", addr)
+			if err != nil {
+				cleanupOnErr()
+				return fmt.Errorf("failed to listen on ztunnel loopback gRPC address %s: %w", addr, err)
 			}
-			if x.udsL != nil {
-				x.udsL.Close()
-				x.udsL = nil
-			}
-			x.udsServer = nil
-			x.g = nil
-			return fmt.Errorf("failed to listen on ztunnel gRPC address %s: %w", addr, err)
+			loopbackLs = append(loopbackLs, l)
 		}
-		listeners = append(listeners, l)
 	}
-	x.listeners = listeners
+
+	// Bind node-IP CA-only TLS listeners. Never expose xDS on node internal IPs;
+	// every RPC requires TLS plus a per-node root-only bearer token.
+	nodeCAAddrs := x.resolveNodeCAListenAddrs(ctx)
+	if len(nodeCAAddrs) > 0 {
+		nodeCAOpts := append([]grpc.ServerOption{
+			grpc.Creds(creds),
+			grpc.UnaryInterceptor(x.unaryNodeCAAuthInterceptor),
+			grpc.StreamInterceptor(x.streamNodeCAAuthInterceptor),
+		}, keepaliveServerOptions()...)
+		nodeCASrv = grpc.NewServer(nodeCAOpts...)
+		pb.RegisterIstioCertificateServiceServer(nodeCASrv, caSrv)
+
+		for _, addr := range nodeCAAddrs {
+			l, err := net.Listen("tcp", addr)
+			if err != nil {
+				cleanupOnErr()
+				return fmt.Errorf("failed to listen on ztunnel node-IP CA address %s: %w", addr, err)
+			}
+			nodeCALs = append(nodeCALs, l)
+		}
+
+		token, err := generateCAToken()
+		if err != nil {
+			cleanupOnErr()
+			return err
+		}
+		if err := writeCATokenFile(x.caTokenPath, token); err != nil {
+			cleanupOnErr()
+			return err
+		}
+		x.caToken = token
+	}
+
+	x.udsL = udsL
+	x.udsServer = udsSrv
+	x.loopbackLs = loopbackLs
+	x.loopbackServer = loopSrv
+	x.nodeCALs = nodeCALs
+	x.nodeCAServer = nodeCASrv
 
 	if x.udsServer != nil && x.udsL != nil {
-		udsSrv := x.udsServer
-		udsL := x.udsL
+		srv := x.udsServer
+		listener := x.udsL
 		x.wg.Go(func() {
-			if err := udsSrv.Serve(udsL); err != nil {
+			if err := srv.Serve(listener); err != nil {
 				x.log.Error("UDS gRPC server error", logfields.Error, err)
 			}
 		})
 	}
 
-	for _, l := range x.listeners {
+	for _, l := range x.loopbackLs {
 		listener := l
-		srv := x.g
+		srv := x.loopbackServer
 		x.wg.Go(func() {
 			if err := srv.Serve(listener); err != nil {
-				x.log.Error("gRPC server error", logfields.Address, listener.Addr().String(), logfields.Error, err)
+				x.log.Error("loopback gRPC server error", logfields.Address, listener.Addr().String(), logfields.Error, err)
+			}
+		})
+	}
+
+	for _, l := range x.nodeCALs {
+		listener := l
+		srv := x.nodeCAServer
+		x.wg.Go(func() {
+			if err := srv.Serve(listener); err != nil {
+				x.log.Error("node-IP CA gRPC server error", logfields.Address, listener.Addr().String(), logfields.Error, err)
 			}
 		})
 	}
 
 	x.log.Info("zTunnel xDS server started",
 		logfields.Path, x.udsAddr,
-		logfields.Address, listenAddrs,
+		logfields.Address, loopbackAddrs,
 	)
+	if len(nodeCAAddrs) > 0 {
+		x.log.Info("zTunnel node-IP CA server started",
+			logfields.Address, nodeCAAddrs,
+			logfields.Path, x.caTokenPath,
+		)
+	}
 	return nil
 }
 
 // GracefulStop halts the gRPC servers and event broadcaster cleanly.
+//
+// The node-local CA token file is intentionally left on disk to be atomically
+// replaced on the next agent startup so a restarting ztunnel container does not
+// see a missing AUTH_TOKEN file and fall back to StaticToken mode.
 func (x *Server) GracefulStop() {
 	x.stopOnce.Do(func() {
 		close(x.stopCh)
 	})
 	x.stopStreams()
-	if x.g != nil {
-		x.g.GracefulStop()
+	if x.nodeCAServer != nil {
+		x.nodeCAServer.GracefulStop()
+	}
+	if x.loopbackServer != nil {
+		x.loopbackServer.GracefulStop()
 	}
 	if x.udsServer != nil {
 		x.udsServer.GracefulStop()

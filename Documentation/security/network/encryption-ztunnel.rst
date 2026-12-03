@@ -227,11 +227,12 @@ During a replacement overlap:
 
 * Cilium's ZDS server maintains concurrent connections to both the outgoing and
   replacement ztunnel instances, replays the enrolled pod snapshot to the
-  replacement, and fans out subsequent endpoint enrollments and disenrollments
+  replacement, and fans out subsequent endpoint enrollments and removals
   to all active connections.
 * Cilium's xDS control plane serves workload discovery over the node-local Unix
-  domain socket ``/var/run/cilium/ztunnel-xds.sock`` and fans out updates to
-  each active stream independently.
+  domain socket ``/var/run/cilium/ztunnel-xds.sock`` (mode ``0600``) and fans
+  out updates to each active stream independently. xDS is never exposed on node
+  internal IP addresses.
 * Both ztunnel instances share the in-pod proxy listener ports
   (``15008``/``15006``/``15001``) via ``SO_REUSEPORT`` while keeping newly
   admitted connections mTLS-authenticated.
@@ -266,30 +267,45 @@ Limitations
   ``encryption.ztunnel.terminationGracePeriodSeconds`` window rather than a
   zero-loss handoff: long-lived connections that do not finish within the drain
   deadline are closed before ``SIGKILL``, and new connections racing final
-  listener teardown during proxy exit can still reset.
+  listener shutdown during proxy exit can still reset.
 
 * The released ``cilium/ztunnel`` CA client (``v1.0.0``) only supports HTTPS
-  over TCP (not Unix domain sockets). When using the non-production built-in CA
+  over TCP (not Unix domain sockets) and does not support mutual TLS client
+  certificate authentication. When using the non-production built-in CA
   (``encryption.ztunnel.ca.type=internal``) with the default empty
-  ``encryption.ztunnel.caAddress``, ``ztunnel-cilium`` pods connect to the
-  local Cilium agent over ``https://$(HOST_IP):15012`` (or
-  ``https://[$(HOST_IP)]:15012`` on IPv6-only clusters) using
-  ``ALT_CA_HOSTNAME=localhost``, and Cilium restricts non-loopback access on
-  port ``15012`` to local ``ztunnel-cilium`` pods in Cilium's namespace. If
-  Cilium host firewall or cluster network policies block traffic from
-  ``ztunnel-cilium`` pods to the node IP on TCP port ``15012``, permit that
-  traffic explicitly. On IPv6-primary dual-stack clusters using
-  ``ca.type=internal`` where ``status.hostIP`` is an IPv6 address, set
-  ``encryption.ztunnel.caAddress="https://[$(HOST_IP)]:15012"`` and configure
-  ``ALT_CA_HOSTNAME=localhost`` via ``encryption.ztunnel.extraEnv``.
+  ``encryption.ztunnel.caAddress``, the local Cilium agent serves only the CA
+  service (never xDS) on node internal IP addresses on TCP port ``15012`` over
+  TLS and authenticates every request with a per-node root-only bearer token
+  written to ``/var/run/cilium/ztunnel-ca.token`` (mode ``0600``), rotated on
+  each agent restart. ``ztunnel-cilium`` pods connect to
+  ``https://$(HOST_IP):15012`` (or ``https://[$(HOST_IP)]:15012`` on IPv6-only
+  clusters) with ``ALT_CA_HOSTNAME=localhost`` and
+  ``AUTH_TOKEN=/var/run/cilium/ztunnel-ca.token``, and gate container startup
+  on a read-only ``File`` ``hostPath`` mount of
+  ``/var/run/cilium/ztunnel-ca.token`` so ``cilium/ztunnel`` never falls back
+  to a literal static token string. Access is not granted based on source IP,
+  namespace, or pod labels. If Cilium host firewall or cluster network policies
+  block traffic from ``ztunnel-cilium`` pods to the node IP on TCP port
+  ``15012``, permit that traffic explicitly. On IPv6-primary dual-stack
+  clusters using ``ca.type=internal`` where ``status.hostIP`` is an IPv6
+  address, set ``encryption.ztunnel.caAddress="https://[$(HOST_IP)]:15012"``,
+  configure ``ALT_CA_HOSTNAME=localhost`` and
+  ``AUTH_TOKEN=/var/run/cilium/ztunnel-ca.token`` via
+  ``encryption.ztunnel.extraEnv``, and mount
+  ``/var/run/cilium/ztunnel-ca.token`` (``type: File``, ``readOnly: true``) at
+  ``/run/cilium-ztunnel/ca.token`` via ``encryption.ztunnel.extraVolumeMounts``
+  and ``encryption.ztunnel.extraVolumes``.
 
 * Upgrading from an earlier Cilium ``v1.20`` chart where ``ztunnel-cilium``
   used ``hostNetwork: true`` triggers a one-time DaemonSet rollout of
-  ``ztunnel-cilium``. If ``ztunnel-cilium`` surges on a node before the local
-  ``cilium`` agent has upgraded to serve ``/var/run/cilium/ztunnel-xds.sock``
-  and node-IP port ``15012``, the surging pod stays ``NotReady`` while
-  ``maxUnavailable: 0`` keeps the existing proxy serving until the local
-  ``cilium`` agent completes its upgrade.
+  ``ztunnel-cilium``. Cilium retains its loopback-only TLS listener on port
+  ``15012`` (serving CA and xDS strictly to loopback peers) so existing
+  ``hostNetwork: true`` proxies keep running while nodes upgrade. If
+  ``ztunnel-cilium`` surges on a node before the local ``cilium`` agent has
+  upgraded to create ``/var/run/cilium/ztunnel-ca.token`` and
+  ``/var/run/cilium/ztunnel-xds.sock``, kubelet holds the surging pod from
+  starting while ``maxUnavailable: 0`` keeps the existing proxy serving until
+  the local ``cilium`` agent completes its upgrade.
 
 Known Issues
 ============

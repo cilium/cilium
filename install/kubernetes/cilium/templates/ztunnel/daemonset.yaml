@@ -64,15 +64,15 @@ spec:
               value: "unix:///var/run/cilium/ztunnel-xds.sock"
             - name: CA_ROOT_CA
               value: "/etc/ztunnel/bootstrap-root.crt"
-            {{- if .Values.encryption.ztunnel.caAddress }}
-            - name: CA_ADDRESS
-              value: {{ .Values.encryption.ztunnel.caAddress | quote }}
-            {{- else }}
             - name: HOST_IP
               valueFrom:
                 fieldRef:
                   apiVersion: v1
                   fieldPath: status.hostIP
+            {{- if .Values.encryption.ztunnel.caAddress }}
+            - name: CA_ADDRESS
+              value: {{ .Values.encryption.ztunnel.caAddress | quote }}
+            {{- else }}
             - name: CA_ADDRESS
               {{- if and .Values.ipv6.enabled (not .Values.ipv4.enabled) }}
               value: "https://[$(HOST_IP)]:15012"
@@ -81,6 +81,8 @@ spec:
               {{- end }}
             - name: ALT_CA_HOSTNAME
               value: "localhost"
+            - name: AUTH_TOKEN
+              value: "/var/run/cilium/ztunnel-ca.token"
             {{- end }}
             - name: IPV6_ENABLED
               value: {{ .Values.ipv6.enabled | quote }}
@@ -141,6 +143,11 @@ spec:
             - mountPath: /var/run/cilium
               name: cilium-dir
               readOnly: false
+            {{- if not .Values.encryption.ztunnel.caAddress }}
+            - mountPath: /run/cilium-ztunnel/ca.token
+              name: cilium-ztunnel-ca-token
+              readOnly: true
+            {{- end }}
             - mountPath: /etc/ztunnel
               name: cilium-ztunnel-secrets
               readOnly: true
@@ -173,6 +180,12 @@ spec:
           hostPath:
             path: /var/run/cilium
             type: DirectoryOrCreate
+        {{- if not .Values.encryption.ztunnel.caAddress }}
+        - name: cilium-ztunnel-ca-token
+          hostPath:
+            path: /var/run/cilium/ztunnel-ca.token
+            type: File
+        {{- end }}
         - name: cilium-ztunnel-secrets
           secret:
             secretName: cilium-ztunnel-secrets
