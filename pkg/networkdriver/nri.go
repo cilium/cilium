@@ -322,7 +322,10 @@ func (driver *Driver) StopPodSandbox(ctx context.Context, podSandbox *api.PodSan
 		}
 		defer rootNs.Close()
 
-		if err := podNs.Do(func() error {
+		return podNs.Do(func() error {
+			// Release every device even if one fails, as nothing retries a
+			// failed StopPodSandbox.
+			var errs error
 			for _, a := range podAllocations {
 				if a.Manager == types.DeviceManagerTypeRXQueue {
 					// CNI owns the Pod netkit and tears it down with the sandbox.
@@ -337,15 +340,18 @@ func (driver *Driver) StopPodSandbox(ctx context.Context, podSandbox *api.PodSan
 
 				l, err := podLink(a)
 				if err != nil {
-					return err
+					errs = errors.Join(errs, fmt.Errorf("failed to find device %s in pod netns: %w", a.Device.KernelIfName(), err))
+					continue
 				}
 
+				// Move the device back even if the address removal or the
+				// link down fails: leaving it in the pod is worse.
 				if err := driver.configureIPs(l, addrDel, a.Config.IPv4Addr, a.Config.IPv6Addr); err != nil {
-					return err
+					errs = errors.Join(errs, err)
 				}
 
 				if err := netlink.LinkSetDown(l); err != nil {
-					return err
+					errs = errors.Join(errs, fmt.Errorf("failed to set device %s down: %w", l.Attrs().Name, err))
 				}
 
 				// Rename back to original kernel name before moving to root
@@ -369,12 +375,8 @@ func (driver *Driver) StopPodSandbox(ctx context.Context, podSandbox *api.PodSan
 				}
 			}
 
-			return nil
-		}); err != nil {
-			return err
-		}
-
-		return nil
+			return errs
+		})
 	})
 
 	return err

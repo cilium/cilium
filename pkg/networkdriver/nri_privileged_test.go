@@ -49,8 +49,10 @@ func (d *hostLinkDevice) FindLink() (netlink.Link, error) {
 // privNRIEnv is a driver with one prepared allocation for a device backed by
 // a real link, plus a pod netns pinned under a temp podNetNSPath.
 type privNRIEnv struct {
-	driver  *Driver
-	dev     *hostLinkDevice
+	driver *Driver
+	dev    *hostLinkDevice
+	// devs holds all prepared devices, dev being the first.
+	devs    []*hostLinkDevice
 	sandbox *api.PodSandbox
 	podNs   *netns.NetNS
 	claim   kubeletplugin.NamespacedObject
@@ -63,6 +65,17 @@ func setupPrivNRIEnv(t *testing.T) *privNRIEnv {
 // setupPrivNRIEnvIfName is setupPrivNRIEnv with the claim's podIfName set to
 // podIfName, or unset if empty.
 func setupPrivNRIEnvIfName(t *testing.T, podIfName string) *privNRIEnv {
+	t.Helper()
+	params := map[string]string{}
+	if podIfName != "" {
+		params["podIfName"] = podIfName
+	}
+	return setupPrivNRIEnvDevices(t, params, 1)
+}
+
+// setupPrivNRIEnvDevices is setupPrivNRIEnvIfName with n devices claimed by the
+// pod, named vf0, vf1, ... on the host, and arbitrary claim parameters.
+func setupPrivNRIEnvDevices(t *testing.T, params map[string]string, n int) *privNRIEnv {
 	t.Helper()
 	testutils.PrivilegedTest(t)
 
@@ -86,35 +99,43 @@ func setupPrivNRIEnvIfName(t *testing.T, podIfName string) *privNRIEnv {
 	podNetNSPath, rootNetNSPath = dir, hostPin
 	t.Cleanup(func() { podNetNSPath, rootNetNSPath = oldPod, oldRoot })
 
-	const kernelName = "vf0"
-	require.NoError(t, hostNs.Do(func() error {
-		l := &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Name: kernelName}}
-		if err := netlink.LinkAdd(l); err != nil {
-			return err
+	var (
+		tds         []*trackedDevice
+		devs        []*hostLinkDevice
+		deviceNames []string
+	)
+	for i := range n {
+		kernelName := fmt.Sprintf("vf%d", i)
+		alias := fmt.Sprintf("pci-0000:17:00.%d", i+2)
+		require.NoError(t, hostNs.Do(func() error {
+			l := &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Name: kernelName}}
+			if err := netlink.LinkAdd(l); err != nil {
+				return err
+			}
+			// LinkAdd does not set the alias.
+			return netlink.LinkSetAlias(l, alias)
+		}))
+
+		td := &trackedDevice{name: fmt.Sprintf("dev-%d", i), kernelIfName: kernelName}
+		dev := &hostLinkDevice{trackedDevice: td, alias: alias}
+		td.prepared = dev
+		td.recoverFunc = func(types.DeviceAllocation) (types.Device, error) {
+			t.Error("Recover must not be called: the link exists on the host")
+			return dev, nil
 		}
-		// LinkAdd does not set the alias.
-		return netlink.LinkSetAlias(l, "pci-0000:17:00.2")
-	}))
+		tds = append(tds, td)
+		devs = append(devs, dev)
+		deviceNames = append(deviceNames, td.name)
+	}
 
 	cs, _ := k8sClient.NewFakeClientset(hivetest.Logger(t))
-	td := &trackedDevice{name: prepTestDev0, kernelIfName: kernelName}
-	claim := buildPrepClaim(prepTestDev0)
-	params := map[string]string{}
-	if podIfName != "" {
-		params["podIfName"] = podIfName
-	}
+	claim := buildPrepClaim(deviceNames...)
 	raw, err := json.Marshal(params)
 	require.NoError(t, err)
 	claim.Status.Allocation.Devices.Config[0].Opaque.Parameters.Raw = raw
 	createPrepClaim(t, cs, claim)
 
-	dev := &hostLinkDevice{trackedDevice: td, alias: "pci-0000:17:00.2"}
-	td.prepared = dev
-	td.recoverFunc = func(types.DeviceAllocation) (types.Device, error) {
-		t.Error("Recover must not be called: the link exists on the host")
-		return dev, nil
-	}
-	driver := buildPrepDriver(t, cs, td)
+	driver := buildPrepDriver(t, cs, tds...)
 	clear(driver.podNetns)
 	require.NoError(t, prepOne(t, driver, claim).Err)
 
@@ -127,7 +148,8 @@ func setupPrivNRIEnvIfName(t *testing.T, podIfName string) *privNRIEnv {
 
 	return &privNRIEnv{
 		driver:  driver,
-		dev:     dev,
+		dev:     devs[0],
+		devs:    devs,
 		sandbox: sandbox,
 		podNs:   podNs,
 		claim:   namedObject(prepTestClaimNS, prepTestClaimName, prepTestClaimUID),
@@ -194,6 +216,63 @@ func TestPrivilegedStopPodSandboxRenameBackFails(t *testing.T) {
 	}))
 	require.Equal(t, []string{"vf0"}, linkNames(t, env.podNs))
 	require.Equal(t, []string{"mydevice"}, linkNames(t, hostNs))
+}
+
+// A device that cannot be cleaned up must not leave the pod's other devices in
+// the pod netns.
+func TestPrivilegedStopPodSandboxContinuesAfterDeviceFailure(t *testing.T) {
+	tests := []struct {
+		name string
+		// breakLink makes StopPodSandbox fail for l, in the pod netns.
+		breakLink func(t *testing.T, l netlink.Link)
+	}{
+		{
+			name: "link missing",
+			breakLink: func(t *testing.T, l netlink.Link) {
+				require.NoError(t, netlink.LinkDel(l))
+			},
+		},
+		{
+			name: "address missing",
+			breakLink: func(t *testing.T, l netlink.Link) {
+				addrs, err := netlink.AddrList(l, netlink.FAMILY_V4)
+				require.NoError(t, err)
+				require.NotEmpty(t, addrs)
+				require.NoError(t, netlink.AddrDel(l, &addrs[0]))
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		// The failing device may be handled first or last: try both.
+		for broken := range 2 {
+			t.Run(fmt.Sprintf("%s/vf%d", tt.name, broken), func(t *testing.T) {
+				env := setupPrivNRIEnvDevices(t, map[string]string{"ipv4Addr": "10.0.0.1/24"}, 2)
+				hostNs, err := netns.OpenPinned(rootNetNSPath)
+				require.NoError(t, err)
+				defer hostNs.Close()
+
+				require.NoError(t, hostNs.Do(func() error {
+					return env.driver.RunPodSandbox(t.Context(), env.sandbox)
+				}))
+
+				require.NoError(t, env.podNs.Do(func() error {
+					l, err := env.devs[broken].FindLink()
+					require.NoError(t, err)
+					tt.breakLink(t, l)
+					return nil
+				}))
+
+				// The failure is reported, but the other device is still moved back.
+				require.Error(t, hostNs.Do(func() error {
+					return env.driver.StopPodSandbox(t.Context(), env.sandbox)
+				}))
+				other := fmt.Sprintf("vf%d", 1-broken)
+				require.Contains(t, linkNames(t, hostNs), other)
+				require.NotContains(t, linkNames(t, env.podNs), other)
+			})
+		}
+	}
 }
 
 func TestPrivilegedStopPodSandboxNoPodIfName(t *testing.T) {
