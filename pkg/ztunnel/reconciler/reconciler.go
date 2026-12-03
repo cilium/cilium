@@ -16,6 +16,7 @@ import (
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	"github.com/cilium/cilium/pkg/k8s/types"
+	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/promise"
@@ -187,10 +188,19 @@ func (ops *EnrollmentReconciler) Prune(ctx context.Context, txn statedb.ReadTxn,
 var _ reconciler.Operations[*table.EnrolledNamespace] = &EnrollmentReconciler{}
 
 // isZtunnelPod returns true if the endpoint is a ztunnel pod.
-// This checks for the "app=ztunnel-cilium" label that is set on ztunnel pods.
+// This checks for the "app=ztunnel-cilium" label that is set on ztunnel pods,
+// inspecting both Kubernetes pod metadata and Cilium security identity labels.
 func isZtunnelPod(ep *endpoint.Endpoint) bool {
-	labels := ep.GetLabels()
-	if label, ok := labels["k8s:app"]; ok {
+	if pod := ep.GetPod(); pod != nil {
+		if pod.Labels["app"] == "ztunnel-cilium" {
+			return true
+		}
+	}
+	lbls := ep.GetLabels()
+	if _, ok := lbls.LookupLabel(&labels.Label{Key: "app", Value: "ztunnel-cilium", Source: labels.LabelSourceK8s}); ok {
+		return true
+	}
+	if label, ok := lbls["k8s:app"]; ok {
 		return label.Value == "ztunnel-cilium"
 	}
 	return false
