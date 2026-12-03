@@ -170,7 +170,8 @@ func waitForNetworkDriverResourceSlices(
 			for _, slice := range resourceSlices.Items {
 				spec := slice.Spec
 				if spec.Driver != networkDriverName ||
-					spec.NodeName == nil {
+					spec.NodeName == nil ||
+					*spec.NodeName != spec.Pool.Name {
 					continue
 				}
 				nodeName := *spec.NodeName
@@ -185,9 +186,6 @@ func waitForNetworkDriverResourceSlices(
 				if !ok {
 					ct.Logf("no resource slice found for node %q", node.Name)
 					return false, nil
-				}
-				if node.Name != rs.Spec.Pool.Name {
-					ct.Logf("resourceslice pool name (%s) doesn't match node name (%s)", &rs.Spec.Pool.Name, node.Name)
 				}
 				if len(rs.Spec.Devices) != networkDriverDummyCount {
 					ct.Logf("expected %d devices in resource slice for node %q, found %d",
