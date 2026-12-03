@@ -462,9 +462,11 @@ calculation is performed:
 .. code-block:: go
 
      // availableIPs is the number of IPs across all CIDRs published in
-     // spec.ipam.pools.allocated (default pool); usedIPs is the number
-     // currently assigned to pods.
-     neededIPs = max(spec.ipam.pre-allocate - (availableIPs - usedIPs), spec.ipam.min-allocate - availableIPs)
+     // spec.ipam.pools.allocated (default pool); requestedIPs is the IPv4
+     // demand of the default pool in spec.ipam.pools.requested. The agent
+     // computes spec.ipam.pools.requested as max(spec.ipam.min-allocate, 
+     // usedIPs + pendingIPs + spec.ipam.pre-allocate).
+     neededIPs = max(requestedIPs - availableIPs, spec.ipam.min-allocate - availableIPs)
      if spec.ipam.max-allocate > 0 {
       neededIPs = min(max(spec.ipam.max-allocate - availableIPs, 0), neededIPs)
      }
@@ -473,8 +475,8 @@ For excess IPv4 calculation:
 
 .. code-block:: go
 
-     // availableIPs and usedIPs are as defined above.
-     upperBound := max(spec.ipam.min-allocate, usedIPs + spec.ipam.pre-allocate)
+     // availableIPs and requestedIPs are as defined above.
+     upperBound := max(spec.ipam.min-allocate, requestedIPs)
      excessIPs = max(availableIPs - upperBound, 0)
 
 Upon detection of a deficit, the node is added to the list of nodes which
