@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -26,6 +29,7 @@ import (
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 	gwModel "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	"github.com/cilium/cilium/pkg/logging/logfields"
+	"github.com/cilium/cilium/pkg/shortener"
 )
 
 // endpointSliceReconciler keeps the Endpoints and resolved target port of
@@ -38,6 +42,10 @@ import (
 //     with empty Endpoints.
 //   - endpointSliceReconciler owns the data-plane fields: Endpoints and the
 //     resolved numeric value applied uniformly across every Ports[].Port entry.
+//     When backend pods use several pod ports, it also creates and deletes one
+//     extra slice per extra port. Those are controlled by their seed slice, not
+//     the Gateway. gatewayReconciler deletes them together with their seed so
+//     their backends leave the datapath without waiting for Kubernetes GC.
 //
 // Splitting writes between the two reconcilers prevents update loops.
 type endpointSliceReconciler struct {
@@ -63,7 +71,12 @@ func (r *endpointSliceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.WithPredicates(predicates.NonManagedEndpointSlice())).
 		Watches(&corev1.Service{},
 			watchhandlers.EnqueueFrontendsForBackendService(r.Client, r.logger)).
+		Owns(&discoveryv1.EndpointSlice{}).
 		Complete(r)
+}
+
+func perPortSliceName(seedName string, port int32) string {
+	return shortener.ShortenDNSLabelK8sName(fmt.Sprintf("%s-%d", seedName, port))
 }
 
 // Reconcile populates the endpoints and target port of a managed frontend
@@ -79,6 +92,13 @@ func (r *endpointSliceReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return controllerruntime.Fail(err)
 	}
 	if !predicates.IsManagedFrontendEndpointSlice(frontend) {
+		return controllerruntime.Success()
+	}
+	if predicates.IsPerPortFrontendEndpointSlice(frontend) {
+		// A per-port slice; its seed slice's reconcile writes it.
+		return controllerruntime.Success()
+	}
+	if frontend.DeletionTimestamp != nil {
 		return controllerruntime.Success()
 	}
 
@@ -105,7 +125,7 @@ func (r *endpointSliceReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		if k8serrors.IsNotFound(err) {
 			scopedLog.DebugContext(ctx, "Backend Service not found, clearing endpoints",
 				logfields.Backend, backendRef)
-			return r.patchFrontend(ctx, frontend, nil, nil)
+			return r.patchFrontend(ctx, frontend, nil)
 		}
 		return controllerruntime.Fail(fmt.Errorf("failed to get backend Service %s: %w", backendRef, err))
 	}
@@ -116,43 +136,172 @@ func (r *endpointSliceReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			logfields.Backend, backendRef,
 			logfields.Port, servicePort,
 		)
-		return r.patchFrontend(ctx, frontend, nil, nil)
+		return r.patchFrontend(ctx, frontend, nil)
 	}
 
-	endpointPort, addresses, err := r.resolveBackendEndpoints(ctx, backendNs, backendName, frontend.AddressType, *matchedPort)
+	groups, err := r.resolveBackendEndpoints(ctx, backendNs, backendName, frontend.AddressType, *matchedPort)
 	if err != nil {
 		return controllerruntime.Fail(err)
 	}
-	if endpointPort == nil {
-		// Backend Service exists but no matching EndpointSlice port resolved yet.
-		// Keep frontend port name/proto stable; clear endpoints until backend appears.
-		return r.patchFrontend(ctx, frontend, nil, nil)
-	}
-
-	return r.patchFrontend(ctx, frontend, endpointPort, addresses)
+	return r.patchFrontend(ctx, frontend, groups)
 }
 
-func (r *endpointSliceReconciler) patchFrontend(ctx context.Context, frontend *discoveryv1.EndpointSlice, port *int32, endpoints []discoveryv1.Endpoint) (ctrl.Result, error) {
+// patchFrontend writes each pod port group to either frontend (the seed slice)
+// or a per-port slice controlled by frontend, and deletes child slices of pod
+// ports no longer in groups.
+//
+// Once a port is placed on a slice it stays there until its endpoints disappear:
+//   - a port that already has a child slice stays in that child slice;
+//   - if frontend already holds endpoints for a port still in groups, frontend
+//     keeps that port;
+//   - otherwise, the lowest unassigned port (if any) goes to frontend, and any
+//     remaining ports get their own child slices.
+//
+// Keeping port-to-slice assignment sticky avoids duplicating or migrating an
+// endpoint across two EndpointSlices of the same Service. Cilium's loadbalancer
+// reflector diffs orphans per EndpointSlice independently, so updating or
+// deleting the old slice in a later batch would drop a backend still present in
+// the other slice. With no groups, frontend keeps its Ports and loses its
+// Endpoints.
+func (r *endpointSliceReconciler) patchFrontend(ctx context.Context, frontend *discoveryv1.EndpointSlice, groups map[int32][]discoveryv1.Endpoint) (ctrl.Result, error) {
+	// Per-port slices copy the seed's labels, so the seed's service-name label
+	// narrows the list to the slices of the same Gateway Service.
+	selector := client.MatchingLabels{gwModel.EndpointSliceManagedByLabel: gwModel.EndpointSliceManagedByValue}
+	if svcName := frontend.Labels[gwModel.EndpointSliceServiceNameLabel]; svcName != "" {
+		selector[gwModel.EndpointSliceServiceNameLabel] = svcName
+	}
+	list := &discoveryv1.EndpointSliceList{}
+	if err := r.Client.List(ctx, list, client.InNamespace(frontend.Namespace), selector); err != nil {
+		return controllerruntime.Fail(fmt.Errorf("failed to list managed EndpointSlices: %w", err))
+	}
+
+	existingChildren := make(map[string]*discoveryv1.EndpointSlice)
+	for i := range list.Items {
+		s := &list.Items[i]
+		if metav1.IsControlledBy(s, frontend) {
+			existingChildren[s.Name] = s
+		}
+	}
+
+	inChild := make(map[int32]bool)
+	for p := range groups {
+		if _, ok := existingChildren[perPortSliceName(frontend.Name, p)]; ok {
+			inChild[p] = true
+		}
+	}
+
+	var seedPort *int32
+	if len(frontend.Endpoints) > 0 && len(frontend.Ports) > 0 && frontend.Ports[0].Port != nil {
+		cur := *frontend.Ports[0].Port
+		if _, ok := groups[cur]; ok && !inChild[cur] {
+			seedPort = ptr.To(cur)
+		}
+	}
+
+	var unassigned []int32
+	for p := range groups {
+		if !inChild[p] && (seedPort == nil || p != *seedPort) {
+			unassigned = append(unassigned, p)
+		}
+	}
+	slices.Sort(unassigned)
+	if seedPort == nil && len(unassigned) > 0 {
+		seedPort = ptr.To(unassigned[0])
+		unassigned = unassigned[1:]
+	}
+
+	childPorts := make([]int32, 0, len(inChild)+len(unassigned))
+	for p := range inChild {
+		childPorts = append(childPorts, p)
+	}
+	childPorts = append(childPorts, unassigned...)
+	slices.Sort(childPorts)
+
+	written := make(map[string]struct{}, len(childPorts))
+	for _, p := range childPorts {
+		s := &discoveryv1.EndpointSlice{}
+		s.Name = perPortSliceName(frontend.Name, p)
+		s.Namespace = frontend.Namespace
+		_, err := controllerutil.CreateOrPatch(ctx, r.Client, s, func() error {
+			annotations := maps.Clone(frontend.Annotations)
+			delete(annotations, gwModel.BackendServiceAnnotation)
+			delete(annotations, gwModel.BackendPortAnnotation)
+			if len(annotations) == 0 {
+				annotations = nil
+			}
+			setMergedLabelsAndAnnotations(s, &discoveryv1.EndpointSlice{
+				ObjectMeta: metav1.ObjectMeta{
+					Labels:      maps.Clone(frontend.Labels),
+					Annotations: annotations,
+				},
+			})
+			// No BlockOwnerDeletion: setting it needs extra RBAC on clusters
+			// with OwnerReferencesPermissionEnforcement.
+			s.OwnerReferences = []metav1.OwnerReference{{
+				APIVersion: discoveryv1.SchemeGroupVersion.String(),
+				Kind:       "EndpointSlice",
+				Name:       frontend.Name,
+				UID:        frontend.UID,
+				Controller: ptr.To(true),
+			}}
+			s.AddressType = frontend.AddressType
+			s.Ports = make([]discoveryv1.EndpointPort, len(frontend.Ports))
+			for i := range frontend.Ports {
+				frontend.Ports[i].DeepCopyInto(&s.Ports[i])
+				s.Ports[i].Port = ptr.To(p)
+			}
+			s.Endpoints = groups[p]
+			return nil
+		})
+		if k8serrors.IsAlreadyExists(err) {
+			// The cache has not seen a child slice created by an earlier
+			// reconcile yet. Its create event re-enqueues this seed through
+			// Owns() once the cache catches up, so stop here rather than
+			// assign ports from a stale view of the children.
+			r.logger.DebugContext(ctx, "Per-port EndpointSlice not in cache yet, waiting for its event",
+				logfields.Resource, client.ObjectKeyFromObject(s))
+			return controllerruntime.Success()
+		}
+		if err != nil {
+			return controllerruntime.Fail(fmt.Errorf("failed to patch EndpointSlice %s: %w", s.Name, err))
+		}
+		written[s.Name] = struct{}{}
+	}
+
+	var seedEndpoints []discoveryv1.Endpoint
+	if seedPort != nil {
+		seedEndpoints = groups[*seedPort]
+	}
+
 	updated := &discoveryv1.EndpointSlice{}
 	updated.Name = frontend.Name
 	updated.Namespace = frontend.Namespace
 
 	_, err := controllerutil.CreateOrPatch(ctx, r.Client, updated, func() error {
-		updated.Endpoints = endpoints
-		if port != nil {
+		updated.Endpoints = seedEndpoints
+		if seedPort != nil {
 			// All EndpointPort entries in a managed frontend slice share the
-			// same backend Service port (see toL4EndpointSlices dedup), so they
+			// same backend Service port (see desiredL4EndpointSlices), so they
 			// all resolve to the same target pod port. Apply the resolved port
 			// uniformly so per-listener name lookups in the LB reflector see
 			// matching numeric ports.
 			for i := range updated.Ports {
-				updated.Ports[i].Port = port
+				updated.Ports[i].Port = seedPort
 			}
 		}
 		return nil
 	})
 	if err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to patch frontend EndpointSlice: %w", err))
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(existingChildren)) {
+		if _, ok := written[name]; ok {
+			continue
+		}
+		if err := client.IgnoreNotFound(r.Client.Delete(ctx, existingChildren[name])); err != nil {
+			return controllerruntime.Fail(fmt.Errorf("failed to delete stale EndpointSlice %s: %w", name, err))
+		}
 	}
 	return controllerruntime.Success()
 }
@@ -173,21 +322,24 @@ func matchServicePort(ports []corev1.ServicePort, want uint16, proto corev1.Prot
 	return nil
 }
 
-// resolveBackendEndpoints returns the resolved target port and endpoint addresses
-// for the given backend Service's ServicePort. The target port is determined by
-// matching backend EndpointSlice ports by name (preferred) or by port number.
-func (r *endpointSliceReconciler) resolveBackendEndpoints(ctx context.Context, ns, svcName string, family discoveryv1.AddressType, svcPort corev1.ServicePort) (*int32, []discoveryv1.Endpoint, error) {
+// resolveBackendEndpoints returns the endpoints of the given backend Service's
+// ServicePort, grouped by pod port. Each backend EndpointSlice's pod port is
+// determined by matching its ports by name (preferred) or by port number.
+func (r *endpointSliceReconciler) resolveBackendEndpoints(ctx context.Context, ns, svcName string, family discoveryv1.AddressType, svcPort corev1.ServicePort) (map[int32][]discoveryv1.Endpoint, error) {
 	list := &discoveryv1.EndpointSliceList{}
 	if err := r.Client.List(ctx, list,
 		client.InNamespace(ns),
 		client.MatchingLabels{gwModel.EndpointSliceServiceNameLabel: svcName},
 	); err != nil {
-		return nil, nil, fmt.Errorf("failed to list backend EndpointSlices for %s/%s: %w", ns, svcName, err)
+		return nil, fmt.Errorf("failed to list backend EndpointSlices for %s/%s: %w", ns, svcName, err)
 	}
 
-	var resolvedPort *int32
-	addrSeen := make(map[string]struct{})
-	var endpoints []discoveryv1.Endpoint
+	type seenKey struct {
+		port  int32
+		addrs string
+	}
+	seen := make(map[seenKey]struct{})
+	groups := make(map[int32][]discoveryv1.Endpoint)
 	for i := range list.Items {
 		be := list.Items[i]
 		if be.AddressType != family {
@@ -200,19 +352,16 @@ func (r *endpointSliceReconciler) resolveBackendEndpoints(ctx context.Context, n
 		if bePort == nil {
 			continue
 		}
-		if resolvedPort == nil {
-			resolvedPort = ptr.To(*bePort)
-		}
 		for _, ep := range be.Endpoints {
 			if len(ep.Addresses) == 0 {
 				continue
 			}
-			key := strings.Join(ep.Addresses, ",")
-			if _, ok := addrSeen[key]; ok {
+			key := seenKey{*bePort, strings.Join(ep.Addresses, ",")}
+			if _, ok := seen[key]; ok {
 				continue
 			}
-			addrSeen[key] = struct{}{}
-			endpoints = append(endpoints, discoveryv1.Endpoint{
+			seen[key] = struct{}{}
+			groups[*bePort] = append(groups[*bePort], discoveryv1.Endpoint{
 				Addresses:  append([]string(nil), ep.Addresses...),
 				Conditions: ep.Conditions,
 				Hostname:   ep.Hostname,
@@ -224,10 +373,12 @@ func (r *endpointSliceReconciler) resolveBackendEndpoints(ctx context.Context, n
 		}
 	}
 
-	sort.SliceStable(endpoints, func(i, j int) bool {
-		return strings.Join(endpoints[i].Addresses, ",") < strings.Join(endpoints[j].Addresses, ",")
-	})
-	return resolvedPort, endpoints, nil
+	for _, endpoints := range groups {
+		sort.SliceStable(endpoints, func(i, j int) bool {
+			return strings.Join(endpoints[i].Addresses, ",") < strings.Join(endpoints[j].Addresses, ",")
+		})
+	}
+	return groups, nil
 }
 
 // matchEndpointSlicePort returns the EPS port number whose name matches the
