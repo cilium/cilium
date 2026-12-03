@@ -152,14 +152,19 @@ type Node struct {
 	maxAboveWatermarkWarned bool
 
 	// ExcessIPReleaseDelay controls how long operator would wait before an IP previously marked as excess is released.
+	// It only applies to the CRD allocator release handshake; multi-pool
+	// CIDR releases are driven by the agent's own release delay, and are
+	// not gated by NodeManager.releaseExcessIPs either.
 	excessIPReleaseDelay time.Duration
 
-	// multiPoolCIDRsMarkedForRelease tracks CIDRs the agent reports in
-	// Spec.IPAM.Pools.Released, i.e. CIDRs the agent has released from
-	// its pool and no longer allocates from, with the timestamp they were
-	// first observed. The excessIPReleaseDelay must elapse before the
-	// operator calls the cloud API to detach them.
-	multiPoolCIDRsMarkedForRelease map[netip.Prefix]time.Time
+	// multiPoolReleasedCIDRs tracks IPv4 CIDRs the agent reports in
+	// Spec.IPAM.Pools.Released for the default pool, i.e. CIDRs the agent
+	// has released from its pool and no longer allocates from, restricted
+	// to CIDRs still attached to the node. The agent applies its own
+	// release delay before reporting a CIDR as released and never
+	// reclaims it afterwards, so the operator releases these CIDRs from
+	// the cloud API without any additional delay.
+	multiPoolReleasedCIDRs sets.Set[netip.Prefix]
 }
 
 // ipAllocAttrs represents IP-specific allocation attributes.
@@ -335,6 +340,14 @@ func (n *Node) GetNeededAddresses() int {
 	if stats.IPv4.NeededIPs > 0 {
 		return stats.IPv4.NeededIPs
 	}
+	// Multi-pool releases are driven by the agent and are not gated by
+	// releaseExcessIPs, see handleMultiPoolCIDRRelease. Only the CIDRs the
+	// agent has reported as released can be detached, so rank by those
+	// rather than by ExcessIPs, which excludes them and instead counts
+	// addresses still within the agent's release delay.
+	if n.isMultiPoolNodeLocked() {
+		return len(n.multiPoolReleasedCIDRs) * -1
+	}
 	if n.manager.releaseExcessIPs && stats.IPv4.ExcessIPs > 0 {
 		// Nodes are sorted by needed addresses, return negative values of excessIPs
 		// so that nodes with IP deficit are resolved first
@@ -419,16 +432,17 @@ func (n *Node) isIPv6OnlyNodeLocked() bool {
 	return requestedIPv4 == 0 && requestedIPv6 > 0
 }
 
-// trackMultiPoolReleasedLocked updates multiPoolCIDRsMarkedForRelease
-// from Spec.IPAM.Pools.Released, the snapshot of CIDRs the agent has
-// released from the default pool and no longer allocates from. CIDRs
-// reported as released are marked with the current timestamp, so that
-// the excessIPReleaseDelay elapses before they are detached from the
-// node. CIDRs the agent stops reporting (because they have been
-// unassigned from the node or reclaimed by the agent) are unmarked.
-// Caller must hold n.mutex.
+// trackMultiPoolReleasedLocked updates multiPoolReleasedCIDRs from
+// Spec.IPAM.Pools.Released, the snapshot of CIDRs the agent has released
+// from the default pool and no longer allocates from. The agent applies
+// its own release delay before reporting a CIDR as released and never
+// reclaims it afterwards, so the operator detaches these CIDRs from the
+// node immediately. CIDRs the agent stops reporting (because they have
+// been unassigned from the node) are untracked, as are CIDRs no longer
+// attached to the node. Caller must hold n.mutex.
 func (n *Node) trackMultiPoolReleasedLocked() {
 	if !n.isMultiPoolNodeLocked() {
+		n.multiPoolReleasedCIDRs = nil
 		return
 	}
 
@@ -446,88 +460,51 @@ func (n *Node) trackMultiPoolReleasedLocked() {
 
 	attachedCIDRs := n.ops.GetAttachedCIDRs()
 
-	now := time.Now()
+	if n.multiPoolReleasedCIDRs == nil {
+		n.multiPoolReleasedCIDRs = sets.New[netip.Prefix]()
+	}
 
-	// Mark released CIDRs that are still attached to the node.
+	// Track released CIDRs that are still attached to the node.
 	for cidr := range releasedCIDRs {
-		if _, already := n.multiPoolCIDRsMarkedForRelease[cidr]; already {
-			continue
-		}
-		if slices.Contains(attachedCIDRs, cidr) {
-			n.multiPoolCIDRsMarkedForRelease[cidr] = now
-			n.logger.Load().Debug("Marking CIDR for release", logfields.CIDR, cidr)
+		if slices.Contains(attachedCIDRs, cidr) && !n.multiPoolReleasedCIDRs.Has(cidr) {
+			n.multiPoolReleasedCIDRs.Insert(cidr)
+			n.logger.Load().Debug("Tracking CIDR released by agent", logfields.CIDR, cidr)
 		}
 	}
 
-	// Unmark CIDRs the agent no longer reports as released: either the
-	// agent reclaimed them to serve new allocations, or they have been
-	// unassigned from the node. Also unmark CIDRs no longer attached
-	// at the node level, e.g. detached by a previous release attempt
-	// that returned an error despite succeeding.
-	for cidr := range n.multiPoolCIDRsMarkedForRelease {
+	// Untrack CIDRs the agent no longer reports as released, and CIDRs no
+	// longer attached at the node level, e.g. detached by a previous
+	// release attempt that returned an error despite succeeding.
+	for cidr := range n.multiPoolReleasedCIDRs {
 		if !releasedCIDRs.Has(cidr) || !slices.Contains(attachedCIDRs, cidr) {
-			delete(n.multiPoolCIDRsMarkedForRelease, cidr)
+			delete(n.multiPoolReleasedCIDRs, cidr)
 		}
 	}
 }
 
 // handleMultiPoolCIDRRelease releases CIDRs that the multi-pool agent has
-// reported in Spec.IPAM.Pools.Released and that the operator has marked for
-// release, after the excessIPReleaseDelay has elapsed.
+// reported in Spec.IPAM.Pools.Released. The agent applies its own release
+// delay before reporting a CIDR as released and never reclaims it
+// afterwards, so the operator releases the reported CIDRs immediately.
 func (n *Node) handleMultiPoolCIDRRelease(ctx context.Context) (bool, error) {
 	n.mutex.Lock()
-	if !n.isMultiPoolNodeLocked() || len(n.multiPoolCIDRsMarkedForRelease) == 0 || !n.resyncNeeded.IsZero() {
+	if !n.isMultiPoolNodeLocked() || len(n.multiPoolReleasedCIDRs) == 0 || !n.resyncNeeded.IsZero() {
 		n.mutex.Unlock()
 		return false, nil
 	}
 
-	readyCIDRs := n.readyMultiPoolCIDRsLocked()
+	releasedCIDRs := n.multiPoolReleasedCIDRs.UnsortedList()
+	slices.SortFunc(releasedCIDRs, netip.Prefix.Compare)
 	n.mutex.Unlock()
-
-	if len(readyCIDRs) == 0 {
-		return false, nil
-	}
 
 	scopedLog := n.logger.Load()
-	actions := n.ops.PrepareCIDRRelease(readyCIDRs)
-
-	eligible := sets.New[netip.Prefix]()
-	for _, action := range actions {
-		eligible.Insert(action.CIDRsToRelease...)
-	}
-	n.mutex.Lock()
-	now := time.Now()
-	for _, cidr := range readyCIDRs {
-		if _, ok := n.multiPoolCIDRsMarkedForRelease[cidr]; ok && !eligible.Has(cidr) {
-			n.multiPoolCIDRsMarkedForRelease[cidr] = now
-		}
-	}
-	n.mutex.Unlock()
-
+	actions := n.ops.PrepareCIDRRelease(releasedCIDRs)
 	if len(actions) == 0 {
 		return false, nil
 	}
 
 	mutated := false
-	releasedAddrs := 0
 	for _, action := range actions {
-		// Re-check membership in multiPoolCIDRsMarkedForRelease immediately
-		// before each EC2 release. The agent may have reclaimed a CIDR
-		// (i.e. removed it from Spec.IPAM.Pools.Released) since readyCIDRs
-		// was selected, in which case trackMultiPoolReleasedLocked will
-		// have removed it from the map. Detaching it would leave the
-		// agent's view inconsistent with the ENI state.
-		n.mutex.Lock()
-		releasable := capMultiPoolCIDRs(n.readyMultiPoolCIDRsLocked(), n.stats.IPv4.ExcessIPs-releasedAddrs)
-		filtered := action.CIDRsToRelease[:0]
-		for _, cidr := range action.CIDRsToRelease {
-			if slices.Contains(releasable, cidr) {
-				filtered = append(filtered, cidr)
-			}
-		}
-		action.CIDRsToRelease = filtered
-		n.mutex.Unlock()
-
 		if len(action.CIDRsToRelease) == 0 {
 			continue
 		}
@@ -540,8 +517,7 @@ func (n *Node) handleMultiPoolCIDRRelease(ctx context.Context) (bool, error) {
 		released, err := n.ops.ReleaseCIDRs(ctx, action)
 		n.mutex.Lock()
 		for _, cidr := range released {
-			delete(n.multiPoolCIDRsMarkedForRelease, cidr)
-			releasedAddrs += multiPoolCIDRSize(cidr)
+			delete(n.multiPoolReleasedCIDRs, cidr)
 		}
 		if len(released) > 0 || err != nil {
 			n.resyncNeeded = time.Now()
@@ -561,38 +537,6 @@ func (n *Node) handleMultiPoolCIDRRelease(ctx context.Context) (bool, error) {
 	}
 
 	return mutated, nil
-}
-
-func (n *Node) readyMultiPoolCIDRsLocked() []netip.Prefix {
-	now := time.Now()
-	var ready []netip.Prefix
-	for cidr, ts := range n.multiPoolCIDRsMarkedForRelease {
-		if now.Sub(ts) >= n.excessIPReleaseDelay {
-			ready = append(ready, cidr)
-		}
-	}
-	slices.SortFunc(ready, func(a, b netip.Prefix) int {
-		if c := n.multiPoolCIDRsMarkedForRelease[a].Compare(n.multiPoolCIDRsMarkedForRelease[b]); c != 0 {
-			return c
-		}
-		return a.Compare(b)
-	})
-	return ready
-}
-
-func capMultiPoolCIDRs(cidrs []netip.Prefix, budget int) []netip.Prefix {
-	capped := cidrs[:0]
-	for _, cidr := range cidrs {
-		if size := multiPoolCIDRSize(cidr); size <= budget {
-			budget -= size
-			capped = append(capped, cidr)
-		}
-	}
-	return capped
-}
-
-func multiPoolCIDRSize(cidr netip.Prefix) int {
-	return 1 << (cidr.Addr().BitLen() - cidr.Bits())
 }
 
 func (n *Node) requirePoolMaintenance() {
@@ -708,14 +652,35 @@ func (n *Node) recalculate(ctx context.Context) {
 		n.stats.IPv4.AssignedStaticIP = n.resource.Status.IPAM.AssignedStaticIP.Addr
 	}
 
+	// Re-track the CIDRs released by the multi-pool agent now that the
+	// instance state has been resynced. UpdatedResource only tracks released
+	// CIDRs which are attached at that time, which misses all of them if the
+	// instance state was not synced yet, e.g. right after an operator restart.
+	// Without this, they would stay untracked (neither detached nor excluded
+	// from the available IPs) until the next CiliumNode update.
+	n.trackMultiPoolReleasedLocked()
+
+	// CIDRs the multi-pool agent has released are pending detachment by
+	// the operator: their addresses must not count as available (and
+	// therefore not as excess either) when calculating needed IPs.
+	for addr := range n.ipv4Alloc.available {
+		for cidr := range n.multiPoolReleasedCIDRs {
+			if cidr.Contains(addr.Addr) {
+				delete(n.ipv4Alloc.available, addr)
+				break
+			}
+		}
+	}
+
 	// The AllocationMap lists the addresses available for assignment, but not
 	// the addresses of delegated prefixes, so the IPv4 prefixes reported by
 	// GetAttachedCIDRs are counted on top of it. Single attached addresses
 	// are left to the AllocationMap, since providers may report addresses
-	// that are attached but not available for assignment.
+	// that are attached but not available for assignment. CIDRs released by
+	// the multi-pool agent are skipped for the same reason as above.
 	n.stats.IPv4.AvailableIPs = len(n.ipv4Alloc.available)
 	for _, c := range n.ops.GetAttachedCIDRs() {
-		if c.Addr().Is4() && c.Bits() < 32 {
+		if c.Addr().Is4() && c.Bits() < 32 && !n.multiPoolReleasedCIDRs.Has(c) {
 			n.stats.IPv4.AvailableIPs += 1 << (32 - c.Bits())
 		}
 	}
@@ -790,11 +755,15 @@ func (n *Node) releaseNeeded() (needed bool) {
 	n.mutex.RLock()
 	defer n.mutex.RUnlock()
 
-	canRelease := n.manager.releaseExcessIPs && !n.waitingForPoolMaintenance && n.resyncNeeded.IsZero()
-	if canRelease {
+	if !n.waitingForPoolMaintenance && n.resyncNeeded.IsZero() {
 		if n.isMultiPoolNodeLocked() {
-			needed = len(capMultiPoolCIDRs(n.readyMultiPoolCIDRsLocked(), n.stats.IPv4.ExcessIPs)) > 0
-		} else {
+			// The agent decides whether and when to release (see
+			// --ipam-cloud-release) and reports CIDRs in
+			// Spec.IPAM.Pools.Released once its release delay has elapsed.
+			// The operator always releases them, regardless of
+			// releaseExcessIPs.
+			needed = len(n.multiPoolReleasedCIDRs) > 0
+		} else if n.manager.releaseExcessIPs {
 			needed = n.stats.IPv4.ExcessIPs > 0
 		}
 	}
@@ -1312,12 +1281,12 @@ func (n *Node) maintainIPPool(ctx context.Context) (instanceMutated bool, err er
 		n.removeStaleReleaseIPs()
 	}
 
-	// Multi-pool CIDR release path: release CIDRs that the agent has
-	// removed from Allocated after the excessIPReleaseDelay has elapsed.
-	if n.manager.releaseExcessIPs {
-		if mutated, err := n.handleMultiPoolCIDRRelease(ctx); mutated || err != nil {
-			return mutated, err
-		}
+	// Multi-pool CIDR release path: release CIDRs the agent has reported in
+	// Spec.IPAM.Pools.Released. Release is controlled by the agent, which
+	// also applies its own release delay before reporting them, so they are
+	// released immediately and regardless of releaseExcessIPs.
+	if mutated, err := n.handleMultiPoolCIDRRelease(ctx); mutated || err != nil {
+		return mutated, err
 	}
 
 	if len(n.getStaticIPTags()) > 0 {
