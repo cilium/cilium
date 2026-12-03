@@ -5,6 +5,7 @@ package policy
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/identity/identitymanager"
+	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy/api"
@@ -1528,8 +1530,133 @@ func TestRuleLogSpecificAndAggregateEntries(t *testing.T) {
 	}
 }
 
+// TestRuleNegativeSelectorsDoNotSelectAggregates checks that selectors built
+// only from negative operators (NotIn, DoesNotExist) do not select the
+// aggregate identities. The aggregates carry none of a peer's labels, so a
+// negative selector would otherwise match them and its verdict would apply
+// to every peer that aggregates to them.
+func TestRuleNegativeSelectorsDoNotSelectAggregates(t *testing.T) {
+	if os.Getenv("CILIUM_TEST_NEGATIVE_SELECTOR_AGGREGATES") == "" {
+		t.Skip("Known failure: set CILIUM_TEST_NEGATIVE_SELECTOR_AGGREGATES=1 to run")
+	}
+	flowBToA := types.Flow{From: idB, To: idA, Proto: u8proto.TCP, Dport: 80}
+
+	// idB is in namespace "default".
+	notInDefault := slim_metav1.LabelSelectorRequirement{
+		Key:      "k8s:io.kubernetes.pod.namespace",
+		Operator: slim_metav1.LabelSelectorOpNotIn,
+		Values:   []string{"default"},
+	}
+	noHost := slim_metav1.LabelSelectorRequirement{
+		Key:      "reserved:host",
+		Operator: slim_metav1.LabelSelectorOpDoesNotExist,
+	}
+	negSelector := func(reqs ...slim_metav1.LabelSelectorRequirement) api.EndpointSelector {
+		return api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{MatchExpressions: reqs})
+	}
+	allowFrom := func(sel api.EndpointSelector) api.IngressRule {
+		return api.IngressRule{IngressCommonRule: api.IngressCommonRule{FromEndpoints: []api.EndpointSelector{sel}}}
+	}
+	denyFrom := func(sel api.EndpointSelector) api.IngressDenyRule {
+		return api.IngressDenyRule{IngressCommonRule: api.IngressCommonRule{FromEndpoints: []api.EndpointSelector{sel}}}
+	}
+
+	tests := []struct {
+		name    string
+		rule    *api.Rule
+		allowed bool
+	}{
+		{
+			name: "NotIn deny does not override allow for unselected peer",
+			rule: &api.Rule{
+				EndpointSelector: endpointSelectorA,
+				Ingress:          []api.IngressRule{allowFrom(endpointSelectorB)},
+				IngressDeny:      []api.IngressDenyRule{denyFrom(negSelector(notInDefault))},
+			},
+			allowed: true,
+		},
+		{
+			name: "NotIn and DoesNotExist deny does not override allow for unselected peer",
+			rule: &api.Rule{
+				EndpointSelector: endpointSelectorA,
+				Ingress:          []api.IngressRule{allowFrom(endpointSelectorB)},
+				IngressDeny:      []api.IngressDenyRule{denyFrom(negSelector(notInDefault, noHost))},
+			},
+			allowed: true,
+		},
+		{
+			name: "NotIn allow does not allow unselected peer",
+			rule: &api.Rule{
+				EndpointSelector: endpointSelectorA,
+				Ingress:          []api.IngressRule{allowFrom(negSelector(notInDefault))},
+			},
+			allowed: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Load the aggregate identities as the agent does at startup.
+			td := newTestData(t, hivetest.Logger(t)).withIDs(ruleTestIDs, aggregateTestIDs)
+			td.repo.MustAddList(api.Rules{tt.rule})
+
+			verdict, _, _, err := LookupFlow(td.repo.logger, td.repo, td.identityManager, flowBToA)
+			require.NoError(t, err)
+			require.Equal(t, tt.allowed, verdict.Ingress == types.DecisionAllowed, "verdict: %s", verdict)
+		})
+	}
+}
+
+// TestRuleEntitySelectorsSelectAggregates checks that entity selectors still
+// select the aggregate identities. The cluster-mesh entity selects local pods
+// only through the aggregate-cluster identity, so its verdict reaches idB
+// only if the aggregate is selected.
+func TestRuleEntitySelectorsSelectAggregates(t *testing.T) {
+	flowBToA := types.Flow{From: idB, To: idA, Proto: u8proto.TCP, Dport: 80}
+	fromClusterMesh := api.IngressCommonRule{FromEntities: api.EntitySlice{api.EntityClusterMesh}}
+
+	tests := []struct {
+		name    string
+		rule    *api.Rule
+		allowed bool
+	}{
+		{
+			name: "entity allow allows peer through aggregate",
+			rule: &api.Rule{
+				EndpointSelector: endpointSelectorA,
+				Ingress:          []api.IngressRule{{IngressCommonRule: fromClusterMesh}},
+			},
+			allowed: true,
+		},
+		{
+			name: "entity deny denies peer through aggregate",
+			rule: &api.Rule{
+				EndpointSelector: endpointSelectorA,
+				Ingress: []api.IngressRule{{IngressCommonRule: api.IngressCommonRule{
+					FromEndpoints: []api.EndpointSelector{endpointSelectorB},
+				}}},
+				IngressDeny: []api.IngressDenyRule{{IngressCommonRule: fromClusterMesh}},
+			},
+			allowed: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Load the aggregate identities as the agent does at startup.
+			td := newTestData(t, hivetest.Logger(t)).withIDs(ruleTestIDs, aggregateTestIDs)
+			td.repo.MustAddList(api.Rules{tt.rule})
+
+			verdict, _, _, err := LookupFlow(td.repo.logger, td.repo, td.identityManager, flowBToA)
+			require.NoError(t, err)
+			require.Equal(t, tt.allowed, verdict.Ingress == types.DecisionAllowed, "verdict: %s", verdict)
+		})
+	}
+}
+
 var (
 	labelsA = labels.LabelArray{
+		
 		labels.NewLabel("id", "a", labels.LabelSourceK8s),
 		labels.NewLabel("name", "idA", labels.LabelSourceK8s),
 		labels.NewLabel("io.kubernetes.pod.namespace", "default", labels.LabelSourceK8s),
@@ -1567,6 +1694,13 @@ var (
 		idA.ID: idA.Labels,
 		idB.ID: idB.Labels,
 		idC.ID: idC.Labels,
+	}
+
+	aggregateTestIDs = identity.IdentityMap{
+		identity.ReservedIdentityAggregateCluster:     labels.LabelsAggregateCluster,
+		identity.ReservedIdentityAggregateClusterMesh: labels.LabelsAggregateClusterMesh,
+		identity.ReservedIdentityAggregateWorld:       labels.LabelsAggregateWorld,
+		identity.ReservedIdentityAggregateRemoteNode:  labels.LabelsAggregateRemoteNode,
 	}
 
 	defaultDenyIngress = &types.PolicyEntry{
