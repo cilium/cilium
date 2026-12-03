@@ -35,6 +35,15 @@ func TestSecretData(t *testing.T) {
 	badCert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("invalid certificate")})
 	badKey := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("invalid private key")})
 	badPEM := []byte("-----BEGIN CERTIFICATE-----\ninvalid base64!\n-----END CERTIFICATE-----\n")
+	negativeDER := bytes.Clone(certDER)
+	serialOffset := bytes.Index(negativeDER[:32], []byte{2, 1, 1})
+	require.NotEqual(t, -1, serialOffset)
+	negativeDER[serialOffset+2] = 0xff
+	negativeCert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: negativeDER})
+	malformedNegativeDER := bytes.Clone(negativeDER)
+	require.Equal(t, byte(0x30), malformedNegativeDER[serialOffset+3])
+	malformedNegativeDER[serialOffset+3] = 0x31
+	malformedNegativeCert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: malformedNegativeDER})
 
 	tests := []struct {
 		name      string
@@ -52,6 +61,28 @@ func TestSecretData(t *testing.T) {
 		{
 			name: "CA bundle with preamble and multiple certificates",
 			data: map[string][]byte{"ca.crt": bytes.Join([][]byte{[]byte("CA bundle\n"), cert, cert}, nil)},
+		},
+		{
+			name: "CA bundle with legacy negative serial certificate",
+			data: map[string][]byte{"ca.crt": bytes.Join([][]byte{cert, negativeCert}, nil)},
+		},
+		{
+			name: "key pair with legacy negative serial leaf",
+			data: map[string][]byte{"tls.crt": negativeCert, "tls.key": privateKey},
+		},
+		{
+			name: "key pair with legacy negative serial chain certificate",
+			data: map[string][]byte{"tls.crt": bytes.Join([][]byte{cert, negativeCert}, nil), "tls.key": privateKey},
+		},
+		{
+			name:      "negative serial leaf with unmatched key",
+			data:      map[string][]byte{"tls.crt": negativeCert, "tls.key": unmatchedKey},
+			wantError: "private key does not match public key",
+		},
+		{
+			name:      "malformed negative serial leaf",
+			data:      map[string][]byte{"tls.crt": malformedNegativeCert, "tls.key": privateKey},
+			wantError: "malformed signature algorithm identifier",
 		},
 		{
 			name: "generic and session ticket data",
@@ -114,6 +145,11 @@ func TestSecretData(t *testing.T) {
 			name:      "invalid second certificate in CA bundle",
 			data:      map[string][]byte{"ca.crt": bytes.Join([][]byte{cert, badCert}, nil)},
 			wantError: "ca.crt: certificate 2",
+		},
+		{
+			name:      "malformed certificate with negative serial",
+			data:      map[string][]byte{"ca.crt": malformedNegativeCert},
+			wantError: "malformed signature algorithm identifier",
 		},
 		{
 			name:      "invalid optional CA in key pair Secret",
