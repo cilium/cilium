@@ -90,6 +90,42 @@ since these only have 1 or 2 IPs respectively.
 This setting only applies to blocks specified with ``.spec.blocks[].cidr`` and not to
 blocks specified with ``.spec.blocks[].start`` and ``.spec.blocks[].stop``.
 
+Allocation Strategy
+-------------------
+
+By default, LB IPAM hands out the lowest available IP in a block. When that
+predictability is undesirable, a block can instead allocate pseudo-random IPs
+from its free addresses with the optional ``.spec.blocks[].allocatorType``
+field:
+
+- ``Hash`` (default): allocates the lowest available IP, so addresses are handed
+  out sequentially.
+- ``Random``: allocates a pseudo-random free IP. The returned addresses are not
+  sequential or predictable, but allocations remain unique and freed IPs are
+  reused.
+
+The field applies per block and to both CIDR and ``start``/``stop`` blocks. The
+first and last IPs of CIDRs are still governed by ``.spec.allowFirstLastIPs``
+regardless of the allocator used.
+
+.. code-block:: yaml
+
+    apiVersion: "cilium.io/v2"
+    kind: CiliumLoadBalancerIPPool
+    metadata:
+      name: "random-pool"
+    spec:
+      blocks:
+      - cidr: "10.0.10.0/24"
+        allocatorType: "Random"
+      - start: "20.0.20.100"
+        stop: "20.0.20.200"
+        allocatorType: "Random"
+
+Changing ``allocatorType`` on an existing pool rebuilds the allocator for that
+block. Service IPs that are still inside the block are kept; only new
+allocations use the new strategy.
+
 Service Selectors
 -----------------
 
