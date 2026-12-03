@@ -47,7 +47,7 @@ func TestCepToCESCounts(t *testing.T) {
 			count:   4,
 		},
 	}
-	cmap := newCESToCEPMapping()
+	cmap := newCESToCEPMapping(10)
 
 	// Insert new CEPs in cepCache map and check its total count
 	for _, tc := range testCases {
