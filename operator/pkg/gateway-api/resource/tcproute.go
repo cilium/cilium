@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -68,4 +69,20 @@ func (tcpr *TCPRouteResource) GetWatchHandlers(c client.Client, logger *slog.Log
 
 func (tcpr *TCPRouteResource) HasStatusSubresource() bool {
 	return true
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*TCPRouteResource)(nil)
+
+func (tcpr *TCPRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (tcpr *TCPRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - TCPRoutes are optional.
+func (tcpr *TCPRouteResource) ShouldLoad() bool {
+	return tcpr.registryConfig.IncludeTCPRoutes
 }

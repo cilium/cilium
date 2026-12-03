@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -67,5 +68,21 @@ func (tr *TLSRouteResource) GetWatchHandlers(c client.Client, logger *slog.Logge
 }
 
 func (tr *TLSRouteResource) HasStatusSubresource() bool {
+	return true
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*TLSRouteResource)(nil)
+
+func (tr *TLSRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (tr *TLSRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - TLSRoutes should always be loaded.
+func (tr *TLSRouteResource) ShouldLoad() bool {
 	return true
 }

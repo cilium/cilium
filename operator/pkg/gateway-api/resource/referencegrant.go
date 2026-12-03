@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -51,5 +52,21 @@ func (rg *ReferenceGrantResource) GetWatchHandlers(c client.Client, logger *slog
 }
 
 func (rg *ReferenceGrantResource) HasStatusSubresource() bool {
+	return true
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*ReferenceGrantResource)(nil)
+
+func (rg *ReferenceGrantResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (rg *ReferenceGrantResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - ReferenceGrants should always be loaded.
+func (rg *ReferenceGrantResource) ShouldLoad() bool {
 	return true
 }

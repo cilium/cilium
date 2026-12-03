@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -26,6 +27,12 @@ type Indexable interface {
 type Watchable interface {
 	ShouldWatch() bool
 	GetWatchHandlers(client.Client, *slog.Logger, *runtime.Scheme, string) []handler.EventHandler
+}
+
+type Loadable interface {
+	Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error
+	List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error
+	ShouldLoad() bool
 }
 
 type TrackStatus interface {

@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -60,4 +61,20 @@ func (si *ServiceImportResource) GetWatchHandlers(c client.Client, logger *slog.
 
 func (si *ServiceImportResource) HasStatusSubresource() bool {
 	return false
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*ServiceImportResource)(nil)
+
+func (si *ServiceImportResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (si *ServiceImportResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - ServiceImports are optional.
+func (si *ServiceImportResource) ShouldLoad() bool {
+	return si.registryConfig.IncludeServiceImports
 }

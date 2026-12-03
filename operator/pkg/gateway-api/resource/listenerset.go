@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -60,4 +61,20 @@ func (lsr *ListenerSetResource) GetWatchHandlers(c client.Client, logger *slog.L
 
 func (lsr *ListenerSetResource) HasStatusSubresource() bool {
 	return true
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*ListenerSetResource)(nil)
+
+func (lsr *ListenerSetResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (lsr *ListenerSetResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - ListenerSets are optional.
+func (lsr *ListenerSetResource) ShouldLoad() bool {
+	return lsr.registryConfig.IncludeListenerSets
 }

@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -68,4 +69,20 @@ func (udpr *UDPRouteResource) GetWatchHandlers(c client.Client, logger *slog.Log
 
 func (udpr *UDPRouteResource) HasStatusSubresource() bool {
 	return true
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*UDPRouteResource)(nil)
+
+func (udpr *UDPRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (udpr *UDPRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - UDPRoutes are optional.
+func (udpr *UDPRouteResource) ShouldLoad() bool {
+	return udpr.registryConfig.IncludeUDPRoutes
 }

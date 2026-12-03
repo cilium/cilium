@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -52,4 +53,20 @@ func (ip *InferencePoolResource) GetWatchHandlers(c client.Client, logger *slog.
 
 func (ip *InferencePoolResource) HasStatusSubresource() bool {
 	return true
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*InferencePoolResource)(nil)
+
+func (ip *InferencePoolResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (ip *InferencePoolResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - InferencePools are optional.
+func (ip *InferencePoolResource) ShouldLoad() bool {
+	return ip.registryConfig.IncludeInferencePools
 }

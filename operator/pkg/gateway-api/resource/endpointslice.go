@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	discoveryv1 "k8s.io/api/discovery/v1"
@@ -61,5 +62,21 @@ func (es *EndpointSliceResource) GetWatchHandlers(c client.Client, logger *slog.
 }
 
 func (es *EndpointSliceResource) HasStatusSubresource() bool {
+	return false
+}
+
+// Ensure the Loadable interface is implemented.
+var _ Loadable = (*EndpointSliceResource)(nil)
+
+func (es *EndpointSliceResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return reader.Get(ctx, key, obj, opts...)
+}
+
+func (es *EndpointSliceResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
+	return reader.List(ctx, list, opts...)
+}
+
+// ShouldLoad - EndpointSlices are not loaded as translation inputs.
+func (es *EndpointSliceResource) ShouldLoad() bool {
 	return false
 }

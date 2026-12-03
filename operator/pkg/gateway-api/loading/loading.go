@@ -21,6 +21,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	ciliumv2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
@@ -148,29 +149,35 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 	gatewayClassConfig := l.getGatewayClassConfig(ctx, gatewayClass)
 
 	httpRouteList := &gatewayv1.HTTPRouteList{}
-	if err := l.client.List(ctx, httpRouteList, &client.ListOptions{
-		FieldSelector: fields.OneTermEqualSelector(indexers.GatewayHTTPRouteIndex, client.ObjectKeyFromObject(gw).String()),
-	}); err != nil {
-		return TranslationInputs{}, fmt.Errorf("failed to list HTTPRoutes: %w", err)
+	if r := resource.NewHTTPRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, httpRouteList, &client.ListOptions{
+			FieldSelector: fields.OneTermEqualSelector(indexers.GatewayHTTPRouteIndex, client.ObjectKeyFromObject(gw).String()),
+		}); err != nil {
+			return TranslationInputs{}, fmt.Errorf("failed to list HTTPRoutes: %w", err)
+		}
 	}
 
 	grpcRouteList := &gatewayv1.GRPCRouteList{}
-	if err := l.client.List(ctx, grpcRouteList, &client.ListOptions{
-		FieldSelector: fields.OneTermEqualSelector(indexers.GatewayGRPCRouteIndex, client.ObjectKeyFromObject(gw).String()),
-	}); err != nil {
-		return TranslationInputs{}, fmt.Errorf("failed to list GRPCRoutes: %w", err)
+	if r := resource.NewGRPCRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, grpcRouteList, &client.ListOptions{
+			FieldSelector: fields.OneTermEqualSelector(indexers.GatewayGRPCRouteIndex, client.ObjectKeyFromObject(gw).String()),
+		}); err != nil {
+			return TranslationInputs{}, fmt.Errorf("failed to list GRPCRoutes: %w", err)
+		}
 	}
 
 	tlsRouteList := &gatewayv1.TLSRouteList{}
-	if err := l.client.List(ctx, tlsRouteList, &client.ListOptions{
-		FieldSelector: fields.OneTermEqualSelector(indexers.GatewayTLSRouteIndex, client.ObjectKeyFromObject(gw).String()),
-	}); err != nil {
-		return TranslationInputs{}, fmt.Errorf("failed to list TLSRoutes: %w", err)
+	if r := resource.NewTLSRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, tlsRouteList, &client.ListOptions{
+			FieldSelector: fields.OneTermEqualSelector(indexers.GatewayTLSRouteIndex, client.ObjectKeyFromObject(gw).String()),
+		}); err != nil {
+			return TranslationInputs{}, fmt.Errorf("failed to list TLSRoutes: %w", err)
+		}
 	}
 
 	tcpRouteList := &gatewayv1.TCPRouteList{}
-	if l.config.IncludeTCPRoutes {
-		if err := l.client.List(ctx, tcpRouteList, &client.ListOptions{
+	if r := resource.NewTCPRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, tcpRouteList, &client.ListOptions{
 			FieldSelector: fields.OneTermEqualSelector(indexers.GatewayTCPRouteIndex, client.ObjectKeyFromObject(gw).String()),
 		}); err != nil {
 			return TranslationInputs{}, fmt.Errorf("failed to list TCPRoutes: %w", err)
@@ -178,8 +185,8 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 	}
 
 	udpRouteList := &gatewayv1.UDPRouteList{}
-	if l.config.IncludeUDPRoutes {
-		if err := l.client.List(ctx, udpRouteList, &client.ListOptions{
+	if r := resource.NewUDPRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, udpRouteList, &client.ListOptions{
 			FieldSelector: fields.OneTermEqualSelector(indexers.GatewayUDPRouteIndex, client.ObjectKeyFromObject(gw).String()),
 		}); err != nil {
 			return TranslationInputs{}, fmt.Errorf("failed to list UDPRoutes: %w", err)
@@ -196,7 +203,7 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 	)
 	var attachedListenerSets []gatewayv1.ListenerSet
 	var disallowedListenerSets []gatewayv1.ListenerSet
-	if l.config.IncludeListenerSets {
+	if r := resource.NewListenerSetResource(l.config); r.ShouldLoad() {
 		listenerSetListeners, resolvedAttachedListenerSets, resolvedDisallowedListenerSets, err := l.resolveAllowedListenersFromListenerSets(ctx, scopedLog, gw)
 		if err != nil {
 			return TranslationInputs{}, err
@@ -219,24 +226,6 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 		}
 	}
 
-	btlspList := &gatewayv1.BackendTLSPolicyList{}
-	if err := l.client.List(ctx, btlspList); err != nil {
-		return TranslationInputs{}, fmt.Errorf("failed to list BackendTLSPolicies: %w", err)
-	}
-
-	var namespaces []corev1.Namespace
-	if hasAllowedRoutesNamespaceSelector(gw, attachedListenerSets) {
-		namespaceList := &corev1.NamespaceList{}
-		if err := l.client.List(ctx, namespaceList); err != nil {
-			return TranslationInputs{}, fmt.Errorf("failed to list Namespaces: %w", err)
-		}
-		namespaces = namespaceList.Items
-	}
-	namespaceLabels := helpers.NewNamespaceLabelIndex(namespaces)
-	for i := range mergedListeners {
-		mergedListeners[i].NamespaceLabels = namespaceLabels
-	}
-
 	services, serviceImports, err := l.loadReferencedBackendResources(
 		ctx,
 		routeCollections.httpRoutes,
@@ -249,14 +238,38 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 		return TranslationInputs{}, fmt.Errorf("failed to load backend resources: %w", err)
 	}
 
+	btlspList := &gatewayv1.BackendTLSPolicyList{}
+	if r := resource.NewBackendTLSPolicyResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, btlspList); err != nil {
+			return TranslationInputs{}, fmt.Errorf("failed to list BackendTLSPolicies: %w", err)
+		}
+	}
+
+	var namespaces []corev1.Namespace
+	if hasAllowedRoutesNamespaceSelector(gw, attachedListenerSets) {
+		namespaceList := &corev1.NamespaceList{}
+		if r := resource.NewNamespaceResource(l.config); r.ShouldLoad() {
+			if err := r.List(ctx, l.client, namespaceList); err != nil {
+				return TranslationInputs{}, fmt.Errorf("failed to list Namespaces: %w", err)
+			}
+		}
+		namespaces = namespaceList.Items
+	}
+	namespaceLabels := helpers.NewNamespaceLabelIndex(namespaces)
+	for i := range mergedListeners {
+		mergedListeners[i].NamespaceLabels = namespaceLabels
+	}
+
 	grants := &gatewayv1.ReferenceGrantList{}
-	if err := l.client.List(ctx, grants); err != nil {
-		return TranslationInputs{}, fmt.Errorf("failed to list ReferenceGrants: %w", err)
+	if r := resource.NewReferenceGrantResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, grants); err != nil {
+			return TranslationInputs{}, fmt.Errorf("failed to list ReferenceGrants: %w", err)
+		}
 	}
 
 	inferencePoolList := &gateway_inf_ext.InferencePoolList{}
-	if l.config.IncludeInferencePools {
-		if err := l.client.List(ctx, inferencePoolList); err != nil {
+	if r := resource.NewInferencePoolResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, inferencePoolList); err != nil {
 			return TranslationInputs{}, fmt.Errorf("failed to list Inference Pools: %w", err)
 		}
 	}
@@ -425,11 +438,11 @@ func (l *TranslationInputLoader) loadReferencedBackendResources(
 	l.collectBackendReferencesFromUDPRoutes(refs, udpRoutes)
 
 	var serviceImports []mcsapiv1beta1.ServiceImport
-	if l.config.IncludeServiceImports {
+	if r := resource.NewServiceImportResource(l.config); r.ShouldLoad() {
 		serviceImports = make([]mcsapiv1beta1.ServiceImport, 0, len(refs.serviceImportKeys))
 		for _, serviceImportName := range sortedBackendRefKeys(refs.serviceImportKeys) {
 			var svcImport mcsapiv1beta1.ServiceImport
-			if err := l.client.Get(ctx, serviceImportName, &svcImport); err != nil {
+			if err := r.Get(ctx, l.client, serviceImportName, &svcImport); err != nil {
 				if k8serrors.IsNotFound(err) {
 					continue
 				}
@@ -450,9 +463,10 @@ func (l *TranslationInputLoader) loadReferencedBackendResources(
 	}
 
 	services := make([]corev1.Service, 0, len(refs.serviceKeys))
+	r := resource.NewServiceResource(l.config)
 	for _, serviceName := range sortedBackendRefKeys(refs.serviceKeys) {
 		var svc corev1.Service
-		if err := l.client.Get(ctx, serviceName, &svc); err != nil {
+		if err := r.Get(ctx, l.client, serviceName, &svc); err != nil {
 			if k8serrors.IsNotFound(err) {
 				continue
 			}
@@ -469,53 +483,52 @@ func (l *TranslationInputLoader) loadListenerSetRoutes(
 	ls *gatewayv1.ListenerSet,
 	lsKey string,
 ) ([]gatewayv1.HTTPRoute, []gatewayv1.GRPCRoute, []gatewayv1.TLSRoute, []gatewayv1.TCPRoute, []gatewayv1.UDPRoute, error) {
-	lsHTTPRoutes := &gatewayv1.HTTPRouteList{}
-	if err := l.client.List(ctx, lsHTTPRoutes, &client.ListOptions{
-		FieldSelector: fields.OneTermEqualSelector(indexers.HTTPRouteListenerSetIndex, lsKey),
-	}); err != nil {
-		return nil, nil, nil, nil, nil, fmt.Errorf("failed to list HTTPRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
+	httpRoutes := &gatewayv1.HTTPRouteList{}
+	if r := resource.NewHTTPRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, httpRoutes, &client.ListOptions{
+			FieldSelector: fields.OneTermEqualSelector(indexers.HTTPRouteListenerSetIndex, lsKey),
+		}); err != nil {
+			return nil, nil, nil, nil, nil, fmt.Errorf("failed to list HTTPRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
+		}
 	}
 
-	lsGRPCRoutes := &gatewayv1.GRPCRouteList{}
-	if err := l.client.List(ctx, lsGRPCRoutes, &client.ListOptions{
-		FieldSelector: fields.OneTermEqualSelector(indexers.GRPCRouteListenerSetIndex, lsKey),
-	}); err != nil {
-		return nil, nil, nil, nil, nil, fmt.Errorf("failed to list GRPCRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
+	grpcRoutes := &gatewayv1.GRPCRouteList{}
+	if r := resource.NewGRPCRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, grpcRoutes, &client.ListOptions{
+			FieldSelector: fields.OneTermEqualSelector(indexers.GRPCRouteListenerSetIndex, lsKey),
+		}); err != nil {
+			return nil, nil, nil, nil, nil, fmt.Errorf("failed to list GRPCRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
+		}
 	}
 
-	var tlsRoutes []gatewayv1.TLSRoute
-	var tcpRoutes []gatewayv1.TCPRoute
-	var udpRoutes []gatewayv1.UDPRoute
-
-	lsTLSRoutes := &gatewayv1.TLSRouteList{}
-	if err := l.client.List(ctx, lsTLSRoutes, &client.ListOptions{
-		FieldSelector: fields.OneTermEqualSelector(indexers.TLSRouteListenerSetIndex, lsKey),
-	}); err != nil {
-		return nil, nil, nil, nil, nil, fmt.Errorf("failed to list TLSRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
+	tlsRoutes := &gatewayv1.TLSRouteList{}
+	if r := resource.NewTLSRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, tlsRoutes, &client.ListOptions{
+			FieldSelector: fields.OneTermEqualSelector(indexers.TLSRouteListenerSetIndex, lsKey),
+		}); err != nil {
+			return nil, nil, nil, nil, nil, fmt.Errorf("failed to list TLSRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
+		}
 	}
-	tlsRoutes = lsTLSRoutes.Items
 
-	if l.config.IncludeTCPRoutes {
-		lsTCPRoutes := &gatewayv1.TCPRouteList{}
-		if err := l.client.List(ctx, lsTCPRoutes, &client.ListOptions{
+	tcpRoutes := &gatewayv1.TCPRouteList{}
+	if r := resource.NewTCPRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, tcpRoutes, &client.ListOptions{
 			FieldSelector: fields.OneTermEqualSelector(indexers.TCPRouteListenerSetIndex, lsKey),
 		}); err != nil {
 			return nil, nil, nil, nil, nil, fmt.Errorf("failed to list TCPRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
 		}
-		tcpRoutes = lsTCPRoutes.Items
 	}
 
-	if l.config.IncludeUDPRoutes {
-		lsUDPRoutes := &gatewayv1.UDPRouteList{}
-		if err := l.client.List(ctx, lsUDPRoutes, &client.ListOptions{
+	udpRoutes := &gatewayv1.UDPRouteList{}
+	if r := resource.NewUDPRouteResource(l.config); r.ShouldLoad() {
+		if err := r.List(ctx, l.client, udpRoutes, &client.ListOptions{
 			FieldSelector: fields.OneTermEqualSelector(indexers.UDPRouteListenerSetIndex, lsKey),
 		}); err != nil {
 			return nil, nil, nil, nil, nil, fmt.Errorf("failed to list UDPRoutes for ListenerSet %s/%s: %w", ls.Namespace, ls.Name, err)
 		}
-		udpRoutes = lsUDPRoutes.Items
 	}
 
-	return lsHTTPRoutes.Items, lsGRPCRoutes.Items, tlsRoutes, tcpRoutes, udpRoutes, nil
+	return httpRoutes.Items, grpcRoutes.Items, tlsRoutes.Items, tcpRoutes.Items, udpRoutes.Items, nil
 }
 
 func (l *TranslationInputLoader) getGatewayClassConfig(ctx context.Context, gwc *gatewayv1.GatewayClass) *ciliumv2alpha1.CiliumGatewayClassConfig {
@@ -556,15 +569,15 @@ func (l *TranslationInputLoader) listenerSetsForGateway(
 	ctx context.Context,
 	gw *gatewayv1.Gateway,
 ) ([]gatewayv1.ListenerSet, error) {
-	lsList := &gatewayv1.ListenerSetList{}
-	if err := l.client.List(ctx, lsList, &client.ListOptions{
+	listenerSetList := &gatewayv1.ListenerSetList{}
+	if err := resource.NewListenerSetResource(l.config).List(ctx, l.client, listenerSetList, &client.ListOptions{
 		FieldSelector: fields.OneTermEqualSelector(indexers.ListenerSetGatewayIndex, client.ObjectKeyFromObject(gw).String()),
 	}); err != nil {
 		return nil, fmt.Errorf("failed to list ListenerSets: %w", err)
 	}
 
-	sortListenerSets(lsList.Items)
-	return lsList.Items, nil
+	sortListenerSets(listenerSetList.Items)
+	return listenerSetList.Items, nil
 }
 
 func (l *TranslationInputLoader) filterToAllowedListenerSets(
@@ -645,7 +658,7 @@ func isListenerSetAllowed(
 			logger.ErrorContext(ctx, "Unable to parse namespace selector", logfields.Error, err)
 			return false
 		}
-		if err := c.List(ctx, nsList, client.MatchingLabelsSelector{Selector: selector}); err != nil {
+		if err := resource.NewNamespaceResource(helpers.ResourceConfig{}).List(ctx, c, nsList, client.MatchingLabelsSelector{Selector: selector}); err != nil {
 			logger.ErrorContext(ctx, "Unable to list namespaces", logfields.Error, err)
 			return false
 		}
