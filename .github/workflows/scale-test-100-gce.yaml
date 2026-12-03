@@ -316,11 +316,28 @@ jobs:
           echo "--- gcloud ---"
           gcloud version
 
+      - name: Create imagePullSecret
+        id: registry-secret
+        if: ${{ vars.DOCKER_AUTH_REQUIRED == 'true' }}
+        env:
+          DOCKER_READ_HOST: ${{ vars.DOCKER_READ_HOST }}
+          DOCKER_READ_USERNAME: ${{ vars.DOCKER_READ_USERNAME }}
+          DOCKER_READ_PASSWORD: ${{ secrets.DOCKER_READ_PASSWORD }}
+        run: |
+          kubectl create secret docker-registry cilium-registry \
+            --namespace kube-system \
+            --docker-server="$DOCKER_READ_HOST" \
+            --docker-username="$DOCKER_READ_USERNAME" \
+            --docker-password="$DOCKER_READ_PASSWORD"
+
       - name: Install Cilium
         id: install-cilium
         run: |
           cilium_install_args="${{ steps.vars.outputs.cilium_install_defaults }}"
           if [[ -z "${{ steps.vars.outputs.version }}" ]]; then
+            if [[ "${{ steps.registry-secret.outcome }}" == success ]]; then
+              cilium_install_args+=" --set=imagePullSecrets[0].name=cilium-registry"
+            fi
             helm install -n kube-system cilium "${RUNNER_TEMP}"/untrusted-chart/cilium-*.tgz $cilium_install_args
           else
             helm repo add cilium https://helm.cilium.io/
