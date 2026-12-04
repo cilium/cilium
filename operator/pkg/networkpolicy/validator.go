@@ -103,11 +103,13 @@ func (pv *policyValidator) handleCNPEvent(ctx context.Context, event resource.Ev
 	var errs error
 	if newPol.Spec != nil {
 		errs = errors.Join(errs, newPol.Spec.Validate())
+		errs = errors.Join(errs, validateGroupRefProviders("spec", newPol.Spec))
 		errs = errors.Join(errs, validateCNPEndpointSelectorNamespace(pol.Namespace, newPol.Spec))
 		errs = errors.Join(errs, validateCNPNodeSelector(newPol.Spec))
 	}
-	for _, r := range newPol.Specs {
+	for i, r := range newPol.Specs {
 		errs = errors.Join(errs, r.Validate())
+		errs = errors.Join(errs, validateGroupRefProviders(fmt.Sprintf("specs[%d]", i), r))
 		errs = errors.Join(errs, validateCNPEndpointSelectorNamespace(pol.Namespace, r))
 		errs = errors.Join(errs, validateCNPNodeSelector(r))
 	}
@@ -158,9 +160,11 @@ func (pv *policyValidator) handleCCNPEvent(ctx context.Context, event resource.E
 	var errs error
 	if newPol.Spec != nil {
 		errs = errors.Join(errs, newPol.Spec.Validate())
+		errs = errors.Join(errs, validateGroupRefProviders("spec", newPol.Spec))
 	}
-	for _, r := range newPol.Specs {
+	for i, r := range newPol.Specs {
 		errs = errors.Join(errs, r.Validate())
+		errs = errors.Join(errs, validateGroupRefProviders(fmt.Sprintf("specs[%d]", i), r))
 	}
 
 	newPol.Status.Conditions = updateCondition(event.Object.Status.Conditions, errs)
@@ -187,6 +191,41 @@ func (pv *policyValidator) handleCCNPEvent(ctx context.Context, event resource.E
 	}
 
 	return err
+}
+
+// validateGroupRefProviders reports unsupported kinds without rejecting the
+// policy in the agent's shared structural validation.
+func validateGroupRefProviders(path string, rule *api.Rule) error {
+	if rule == nil {
+		return nil
+	}
+
+	var errs []error
+	check := func(stanza, peers string, index int, groups []api.Groups) {
+		for i, g := range groups {
+			if g.GroupRef == nil {
+				continue
+			}
+			gk := g.GroupRef.GroupKind()
+			if !api.HasGroupRefProvider(gk) {
+				errs = append(errs, fmt.Errorf("%s.%s[%d].%s[%d].groupRef: Unsupported group %q, kind %q",
+					path, stanza, index, peers, i, gk.Group, gk.Kind))
+			}
+		}
+	}
+	for i, r := range rule.Ingress {
+		check("ingress", "fromGroups", i, r.FromGroups)
+	}
+	for i, r := range rule.IngressDeny {
+		check("ingressDeny", "fromGroups", i, r.FromGroups)
+	}
+	for i, r := range rule.Egress {
+		check("egress", "toGroups", i, r.ToGroups)
+	}
+	for i, r := range rule.EgressDeny {
+		check("egressDeny", "toGroups", i, r.ToGroups)
+	}
+	return errors.Join(errs...)
 }
 
 // validateCNPEndpointSelectorNamespace checks that the endpointSelector of a
