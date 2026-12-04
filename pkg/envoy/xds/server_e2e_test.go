@@ -1711,7 +1711,6 @@ func TestDeltaAckObserverUsesOutstandingResponseResourceNamesBeforeQueuedFollowU
 		require.Equal(t, []string{resources[1].Name}, event.resourceNames)
 		require.Equal(t, "NACKNACK", event.detail)
 	}
-	require.Equal(t, 1, metrics.nack[typeURL])
 
 	closeStream()
 
@@ -1719,6 +1718,8 @@ func TestDeltaAckObserverUsesOutstandingResponseResourceNamesBeforeQueuedFollowU
 	case <-ctx.Done():
 		t.Errorf("HandleDeltaRequestStream(%v, %v, %v) took too long to return after stream was closed", "ctx", "stream", AnyTypeURL)
 	case <-streamDone:
+		// The server increments the NACK counter after notifying the observer.
+		require.Equal(t, 1, metrics.nack[typeURL])
 	}
 }
 
