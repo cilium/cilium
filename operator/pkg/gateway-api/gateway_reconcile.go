@@ -368,7 +368,7 @@ func (r *gatewayReconciler) filterHTTPRoutesByListener(ctx context.Context, gw *
 	var filtered []gatewayv1.HTTPRoute
 	for _, route := range routes {
 		if helpers.IsParentAttachable(ctx, gw, &route, route.Status.Parents) &&
-			listenerisAllowed(gw, listener, &route, namespaceLabels) &&
+			helpers.IsRouteAllowedByListener(gw.GetNamespace(), listener, &route, namespaceLabels) &&
 			len(computeHostsForListener(listener, route.Spec.Hostnames, nil)) > 0 &&
 			parentRefMatched(gw, listener, route.GetNamespace(), route.Spec.ParentRefs) {
 			filtered = append(filtered, route)
@@ -381,7 +381,7 @@ func (r *gatewayReconciler) filterGRPCRoutesByListener(ctx context.Context, gw *
 	var filtered []gatewayv1.GRPCRoute
 	for _, route := range routes {
 		if helpers.IsParentAttachable(ctx, gw, &route, route.Status.Parents) &&
-			listenerisAllowed(gw, listener, &route, namespaceLabels) &&
+			helpers.IsRouteAllowedByListener(gw.GetNamespace(), listener, &route, namespaceLabels) &&
 			len(computeHostsForListener(listener, route.Spec.Hostnames, nil)) > 0 &&
 			parentRefMatched(gw, listener, route.GetNamespace(), route.Spec.ParentRefs) {
 			filtered = append(filtered, route)
@@ -450,7 +450,7 @@ func (r *gatewayReconciler) filterTLSRoutesByListener(ctx context.Context, gw *g
 	var filtered []gatewayv1alpha2.TLSRoute
 	for _, route := range routes {
 		if helpers.IsParentAttachable(ctx, gw, &route, route.Status.Parents) &&
-			listenerisAllowed(gw, listener, &route, namespaceLabels) &&
+			helpers.IsRouteAllowedByListener(gw.GetNamespace(), listener, &route, namespaceLabels) &&
 			len(computeHostsForListener(listener, route.Spec.Hostnames, nil)) > 0 &&
 			parentRefMatched(gw, listener, route.GetNamespace(), route.Spec.ParentRefs) {
 			filtered = append(filtered, route)
@@ -739,23 +739,15 @@ func (r *gatewayReconciler) validateListener(
 	var invalidMessages []string
 	var conds []metav1.Condition
 
-	allSupported := getSupportedRouteKinds(listener.Protocol)
-	if allSupported == nil {
+	allSupported := helpers.GetSupportedRouteKindsForProtocol(listener.Protocol)
+	if allSupported.Empty() {
 		invalidMessages = append(invalidMessages, "Unsupported Listener Protocol.")
 		isValid = false
 	}
-	supportedKinds := []gatewayv1.RouteGroupKind{}
+	var supportedKinds []gatewayv1.RouteGroupKind
 
 	if listener.AllowedRoutes != nil && len(listener.AllowedRoutes.Kinds) > 0 {
-		for _, supported := range allSupported {
-			for _, allowed := range listener.AllowedRoutes.Kinds {
-				if supported.Kind == allowed.Kind &&
-					groupDerefOr(allowed.Group, gatewayv1.GroupName) == string(*supported.Group) {
-					supportedKinds = append(supportedKinds, supported)
-					break
-				}
-			}
-		}
+		supportedKinds = helpers.NormalizeAllowedGroupKinds(listener.Protocol, listener.AllowedRoutes.Kinds)
 
 		if len(supportedKinds) != len(listener.AllowedRoutes.Kinds) {
 			conds = merge(conds, gatewayListenerInvalidRouteKinds(gw, "Unsupported Route Kinds in allowedRoutes.kinds"))
@@ -766,7 +758,7 @@ func (r *gatewayReconciler) validateListener(
 			isValid = false
 		}
 	} else {
-		supportedKinds = allSupported
+		supportedKinds = helpers.GetSupportedRouteGroupKindsForProtocol(listener.Protocol)
 	}
 
 	if listener.TLS != nil {
