@@ -576,7 +576,8 @@ cesLoop:
 					stale = true
 				}
 			}
-			if stale {
+			// An empty CES stays in the cache until it is reconciled.
+			if stale || len(ces.Endpoints) == 0 {
 				dirtyCESes = append(dirtyCESes, NewCESKey(ces.Name, ces.Namespace))
 			}
 		case resource.Delete:
@@ -745,7 +746,8 @@ cesLoop:
 				delete(livepods, cepName)
 			}
 
-			if stale {
+			// An empty CES stays in the cache until it is reconciled.
+			if stale || len(ces.Endpoints) == 0 {
 				dirtyCESes = append(dirtyCESes, NewCESKey(ces.Name, ces.Namespace))
 			}
 		case resource.Delete:

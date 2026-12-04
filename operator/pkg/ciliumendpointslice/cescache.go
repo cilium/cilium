@@ -24,6 +24,7 @@ type CESCacher interface {
 	getAllCESs() []CESName
 	countCEPsInCES(ces CESName) int
 	getCESNamespace(name CESName) string
+	deleteCES(cesName CESName)
 }
 
 // NodeData contains information about the node; the set of coreceps on
