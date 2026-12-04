@@ -1663,6 +1663,62 @@ func TestMetadataResolver(t *testing.T) {
 	}
 }
 
+func TestMetadataResolverReconcilesProvisionalMetadata(t *testing.T) {
+	s := setupEndpointSuite(t)
+	oldFIBOption := option.Config.EnableFibTableIDAnnotation
+	option.Config.EnableFibTableIDAnnotation = true
+	t.Cleanup(func() { option.Config.EnableFibTableIDAnnotation = oldFIBOption })
+
+	p := createEndpointParams(t, s.orchestrator, s.repo, s.fetcher)
+	p.KVStoreSynchronizer = ipcache.NewIPIdentitySynchronizer(hivetest.Logger(t), kvstore.SetupDummy(t, kvstore.DisabledBackendName))
+	ep, err := NewEndpointFromChangeModel(p, nil, &FakeEndpointProxy{}, newTestEndpointModel(100, StateWaitingForIdentity), nil)
+	require.NoError(t, err)
+	t.Cleanup(ep.controllers.RemoveAllAndWait)
+	ep.K8sNamespace, ep.K8sPodName, ep.K8sUID = "bar", "foo", "uid"
+
+	pod := func(fibTable string) *corev1.Pod {
+		return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+			Namespace: "bar", Name: "foo", UID: "uid",
+			Annotations: map[string]string{annotation.FIBTableID: fibTable},
+		}}
+	}
+	apiMetadata := &K8sMetadata{IdentityLabels: labels.NewLabelsFromSortedList("k8s:app=api;")}
+	cachedMetadata := &K8sMetadata{IdentityLabels: labels.NewLabelsFromSortedList("k8s:app=cache;")}
+	cacheStillBehind := make(chan struct{})
+	cacheReady := make(chan struct{})
+	var attempts int
+	ep.RunMetadataResolver(false, true, nil, func(_, _, _ string, _ bool) (*corev1.Pod, *K8sMetadata, error) {
+		attempts++
+		if attempts == 1 {
+			return pod("100"), apiMetadata, ErrMetadataPendingCache
+		}
+		select {
+		case <-cacheReady:
+			return pod("200"), cachedMetadata, nil
+		default:
+			if attempts == 2 {
+				close(cacheStillBehind)
+			}
+			return nil, nil, ErrMetadataPendingCache
+		}
+	})
+	require.Equal(t, "api", ep.getK8sPodLabels()["app"].Value)
+	select {
+	case <-cacheStillBehind:
+	case <-time.After(5 * time.Second):
+		t.Fatal("resolver did not retry after applying provisional metadata")
+	}
+	require.Equal(t, "api", ep.getK8sPodLabels()["app"].Value)
+	fibTable, _ := ep.GetRTInfo()
+	require.EqualValues(t, 100, fibTable)
+
+	close(cacheReady)
+	require.Eventually(t, func() bool {
+		fibTable, _ := ep.GetRTInfo()
+		return fibTable == 200 && ep.getK8sPodLabels()["app"].Value == "cache"
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
 func newTestEndpointModel(id int, state State) *models.EndpointChangeRequest {
 	return &models.EndpointChangeRequest{
 		ID:    int64(id),

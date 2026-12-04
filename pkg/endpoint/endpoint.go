@@ -1903,7 +1903,12 @@ func (e *Endpoint) metadataResolver(ctx context.Context,
 	ns, podName := e.GetK8sNamespace(), e.GetK8sPodName()
 
 	pod, k8sMetadata, err := resolveMetadata(ns, podName, e.K8sUID, !restoredEndpoint)
-	if err != nil {
+	provisional := errors.Is(err, ErrMetadataPendingCache)
+	if provisional && k8sMetadata == nil {
+		// Keep the verified metadata already applied while waiting for the cache.
+		return false, err
+	}
+	if err != nil && !provisional {
 		if restoredEndpoint && k8sErrors.IsNotFound(err) {
 			e.Logger(resolveLabels).Info(
 				"Unable to resolve metadata during endpoint restoration. Is the pod still running?",
@@ -1992,8 +1997,16 @@ func (e *Endpoint) metadataResolver(ctx context.Context,
 		}
 	}
 
-	return regenTriggered, nil
+	// Provisional metadata is enough to finish endpoint creation, but the
+	// controller must continue until it has applied cached metadata.
+	return regenTriggered, err
 }
+
+// ErrMetadataPendingCache tells the resolver to retry without resetting the
+// endpoint to init. A callback may return verified Pod metadata alongside this
+// error to apply it before the cache catches up, or return no metadata to keep
+// the metadata already applied.
+var ErrMetadataPendingCache = errors.New("waiting for endpoint metadata in Pod cache")
 
 // K8sMetadata is a collection of Kubernetes-related metadata that are fetched
 // from Kubernetes.
@@ -2025,8 +2038,8 @@ type MetadataResolverCB func(ns, podName, uid string, newPod bool) (pod *slim_co
 // If this is set to false and the resolver is unable to retrieve the endpoint
 // labels from k8s, the endpoint will be set with the 'init' identity.
 //
-// blocking - will block this function until the endpoint receives a new
-// security identity, and it is regenerated. If 'false', this
+// blocking - will block this function until the first metadata resolution
+// attempt and any regeneration it triggers. If 'false', this
 // operation will be done in the background and 'regenTriggered'
 // will always be 'false'.
 //

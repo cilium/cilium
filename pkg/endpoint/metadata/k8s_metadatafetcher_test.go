@@ -6,15 +6,28 @@ package metadata
 import (
 	"testing"
 
+	"github.com/cilium/statedb"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 
 	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+	"github.com/cilium/cilium/pkg/k8s/tables"
 )
 
-func TestIsPodStoreOutdatedForUID(t *testing.T) {
+func TestPodCacheMissIsNotFound(t *testing.T) {
+	db := statedb.New()
+	pods, err := tables.NewPodTable(db)
+	require.NoError(t, err)
+	fetcher := cachedEndpointMetadataFetcher{db: db, pods: pods}
+	_, _, err = fetcher.FetchK8sMetadataForEndpoint("bar", "foo", "uid", false)
+	require.ErrorIs(t, err, ErrPodNotInStore)
+	require.True(t, k8sErrors.IsNotFound(err))
+}
+
+func TestPodUIDMatches(t *testing.T) {
 	storeUID := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 	otherUID := "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 
@@ -25,29 +38,29 @@ func TestIsPodStoreOutdatedForUID(t *testing.T) {
 		want bool
 	}{
 		{
-			name: "empty uid never outdated",
+			name: "empty UID is exempt",
 			uid:  "",
 			pod:  &slim_corev1.Pod{ObjectMeta: slim_metav1.ObjectMeta{UID: types.UID(storeUID)}},
-			want: false,
+			want: true,
 		},
 		{
-			name: "uid match not outdated",
+			name: "matching UID",
 			uid:  storeUID,
 			pod:  &slim_corev1.Pod{ObjectMeta: slim_metav1.ObjectMeta{UID: types.UID(storeUID)}},
-			want: false,
+			want: true,
 		},
 		{
-			name: "uid mismatch without mirror annotation is outdated",
+			name: "mismatched UID",
 			uid:  otherUID,
 			pod: &slim_corev1.Pod{
 				ObjectMeta: slim_metav1.ObjectMeta{
 					UID: types.UID(storeUID),
 				},
 			},
-			want: true,
+			want: false,
 		},
 		{
-			name: "uid mismatch mirror pod not outdated",
+			name: "mirror Pod is exempt",
 			uid:  otherUID,
 			pod: &slim_corev1.Pod{
 				ObjectMeta: slim_metav1.ObjectMeta{
@@ -57,13 +70,13 @@ func TestIsPodStoreOutdatedForUID(t *testing.T) {
 					},
 				},
 			},
-			want: false,
+			want: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := isPodStoreOutdatedForUID(tt.uid, tt.pod)
+			got := PodUIDMatches(tt.uid, tt.pod)
 			require.Equal(t, tt.want, got)
 		})
 	}

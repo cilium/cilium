@@ -11,7 +11,6 @@ import (
 	"maps"
 	"net/netip"
 	"strconv"
-	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -202,35 +201,13 @@ func (m *endpointAPIManager) CreateEndpoint(ctx context.Context, epTemplate *mod
 	defer m.endpointCreations.EndCreateRequest(ep)
 
 	identityLbls := maps.Clone(apiLabels)
+	var resolveMetadata endpoint.MetadataResolverCB
 
 	if ep.K8sNamespaceAndPodNameIsSet() && m.clientset.IsEnabled() {
-		pod, k8sMetadata, err := m.handleOutdatedPodInformer(ctx, ep)
-		if errors.Is(err, endpointmetadata.ErrPodStoreOutdated) {
-			m.logger.Warn("Timeout occurred waiting for Pod store, fetching latest Pod via the apiserver.",
-				logfields.K8sPodName, ep.K8sNamespace+"/"+ep.K8sPodName,
-				logfields.K8sUID, ep.K8sUID,
-			)
-
-			// Fetch the latest instance of the pod because
-			// fetchK8sMetadataForEndpoint() returned a stale pod from the
-			// store. If there's a mismatch in UIDs, this is an indication of a
-			// StatefulSet workload that was restarted on the local node and we
-			// must handle it as a special case. See GH-30409.
-			if newPod, err2 := m.clientset.Slim().CoreV1().Pods(ep.K8sNamespace).Get(
-				ctx, ep.K8sPodName, metav1.GetOptions{},
-			); err2 != nil {
-				ep.Logger("api").Warn(
-					"Failed to fetch Kubernetes Pod during detection of an outdated Pod UID. Endpoint will be created with the 'init' identity. "+
-						"The Endpoint will be updated with a real identity once the Kubernetes can be fetched.",
-					logfields.Error, err2)
-				err = errors.Join(err, err2)
-			} else {
-				pod = newPod
-				// Clear the error so the code can proceed below, if the metadata
-				// retrieval succeeds correctly.
-				k8sMetadata, err = m.endpointMetadata.FetchK8sMetadataForEndpointFromPod(pod)
-			}
-		}
+		var pod *slim_corev1.Pod
+		var k8sMetadata *endpoint.K8sMetadata
+		var err error
+		pod, k8sMetadata, resolveMetadata, err = m.fetchMetadataForEndpointCreation(ctx, ep)
 
 		if err != nil {
 			ep.Logger("api").Warn("Unable to fetch kubernetes labels", logfields.Error, err)
@@ -307,7 +284,7 @@ func (m *endpointAPIManager) CreateEndpoint(ctx context.Context, epTemplate *mod
 		// in the endpoint manager. Thus, we will fetch the labels again
 		// and update the endpoint with these labels.
 		// Wait for the regeneration to be triggered before continuing.
-		regenTriggered = ep.RunMetadataResolver(false, true, apiLabels, m.endpointMetadata.FetchK8sMetadataForEndpoint)
+		regenTriggered = ep.RunMetadataResolver(false, true, apiLabels, resolveMetadata)
 	} else {
 		regenTriggered = ep.UpdateLabels(ctx, labels.LabelSourceAny, identityLbls, infoLabels, true)
 	}
@@ -367,39 +344,79 @@ func (m *endpointAPIManager) CreateEndpoint(ctx context.Context, epTemplate *mod
 	return ep, 0, nil
 }
 
+// fetchMetadataForEndpointCreation also returns the resolver to use after
+// registration, when the cache may have caught up or received a label update.
+func (m *endpointAPIManager) fetchMetadataForEndpointCreation(ctx context.Context, ep *endpoint.Endpoint) (*slim_corev1.Pod, *endpoint.K8sMetadata, endpoint.MetadataResolverCB, error) {
+	fetchCached := m.endpointMetadata.FetchK8sMetadataForEndpoint
+	pod, metadata, err := m.handleOutdatedPodInformer(ctx, ep)
+	if ep.K8sUID == "" || ctx.Err() != nil || !podStoreBehind(err) {
+		return pod, metadata, fetchCached, err
+	}
+
+	m.logger.Warn("Timeout waiting for Pod store, fetching Pod from the API server",
+		logfields.K8sPodName, ep.K8sNamespace+"/"+ep.K8sPodName,
+		logfields.K8sUID, ep.K8sUID,
+		logfields.Error, err,
+	)
+	// The cache may be missing the Pod or holding its predecessor (GH-30409).
+	apiPod, apiErr := m.clientset.Slim().CoreV1().Pods(ep.K8sNamespace).Get(ctx, ep.K8sPodName, metav1.GetOptions{})
+	if apiErr != nil {
+		return nil, nil, fetchCached, errors.Join(err, apiErr)
+	}
+	if !endpointmetadata.PodUIDMatches(ep.K8sUID, apiPod) {
+		return nil, nil, fetchCached, fmt.Errorf("pod UID from API server %q does not match CNI Pod UID %q", apiPod.UID, ep.K8sUID)
+	}
+	apiMetadata, err := m.endpointMetadata.FetchK8sMetadataForEndpointFromPod(apiPod, true)
+	if err != nil {
+		return nil, nil, fetchCached, err
+	}
+
+	// Apply verified API metadata once if the cache is behind. Keep resolving
+	// in the background: the Pod watcher doesn't reconcile endpoint metadata
+	// when it first sees a Pod.
+	var usingAPI bool
+	resolve := func(ns, name, uid string, newPod bool) (*slim_corev1.Pod, *endpoint.K8sMetadata, error) {
+		pod, metadata, err := fetchCached(ns, name, uid, newPod)
+		switch {
+		case err != nil && usingAPI:
+			return nil, nil, errors.Join(endpoint.ErrMetadataPendingCache, err)
+		case apiMetadata != nil && podStoreBehind(err):
+			usingAPI = true
+			pod, metadata = apiPod, apiMetadata
+			err = errors.Join(endpoint.ErrMetadataPendingCache, err)
+		default:
+			usingAPI = false
+		}
+		// Don't retain the API snapshot after the initial refresh.
+		apiPod, apiMetadata = nil, nil
+		return pod, metadata, err
+	}
+	return apiPod, apiMetadata, resolve, nil
+}
+
+func podStoreBehind(err error) bool {
+	return errors.Is(err, endpointmetadata.ErrPodStoreOutdated) || errors.Is(err, endpointmetadata.ErrPodNotInStore)
+}
+
 // handleOutdatedPodInformerRetryPeriod allows to configure the retry period for
 // testing purposes.
 var handleOutdatedPodInformerRetryPeriod = 100 * time.Millisecond
 
 // handleOutdatedPodInformer is only used when creating new Endpoints, never for restored endpoints!
 func (m *endpointAPIManager) handleOutdatedPodInformer(ctx context.Context, ep *endpoint.Endpoint) (pod *slim_corev1.Pod, k8sMetadata *endpoint.K8sMetadata, err error) {
-	var once sync.Once
-
-	// Average attempt is every 100ms.
+	var cacheErr error
+	// Average attempt is every 100ms. With no CNI UID, an API response
+	// cannot be verified, so use the cache result as-is without retrying.
 	err = resiliency.Retry(ctx, handleOutdatedPodInformerRetryPeriod, 20, func(_ context.Context, _ int) (bool, error) {
-		var err2 error
-		pod, k8sMetadata, err2 = m.endpointMetadata.FetchK8sMetadataForEndpoint(ep.K8sNamespace, ep.K8sPodName, ep.K8sUID, true)
-		if ep.K8sUID == "" {
-			// If the CNI did not set the UID, then don't retry and just exit
-			// out of the loop to proceed as normal.
-			return true, err2
-		}
-
-		if errors.Is(err2, endpointmetadata.ErrPodStoreOutdated) {
-			once.Do(func() {
-				m.logger.Warn("Detected outdated Pod UID during Endpoint creation. Endpoint creation cannot proceed with an outdated Pod store. Attempting to fetch latest Pod.",
-					logfields.K8sPodName, ep.K8sNamespace+"/"+ep.K8sPodName,
-					logfields.K8sUID, ep.K8sUID,
-				)
-			})
-
+		pod, k8sMetadata, cacheErr = m.endpointMetadata.FetchK8sMetadataForEndpoint(ep.K8sNamespace, ep.K8sPodName, ep.K8sUID, true)
+		if ep.K8sUID != "" && podStoreBehind(cacheErr) {
 			return false, nil
 		}
-		return true, err2
+		return true, cacheErr
 	})
 
-	if wait.Interrupted(err) {
-		return nil, nil, endpointmetadata.ErrPodStoreOutdated
+	if wait.Interrupted(err) && ctx.Err() == nil && podStoreBehind(cacheErr) {
+		return nil, nil, cacheErr
 	}
 
 	return pod, k8sMetadata, err

@@ -5,6 +5,7 @@ package metadata
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/cilium/statedb"
@@ -22,12 +23,16 @@ import (
 	"github.com/cilium/cilium/pkg/option"
 )
 
-var ErrPodStoreOutdated = errors.New("pod store outdated")
+var (
+	ErrPodStoreOutdated = errors.New("pod store outdated")
+	// ErrPodNotInStore indicates a local Pod cache miss, not a missing namespace.
+	ErrPodNotInStore = errors.New("pod not in local store")
+)
 
 type EndpointMetadataFetcher interface {
 	FetchK8sMetadataForEndpoint(nsName, podName, uid string, isNew bool) (*slim_corev1.Pod, *endpoint.K8sMetadata, error)
 
-	FetchK8sMetadataForEndpointFromPod(p *slim_corev1.Pod) (*endpoint.K8sMetadata, error)
+	FetchK8sMetadataForEndpointFromPod(p *slim_corev1.Pod, newPod bool) (*endpoint.K8sMetadata, error)
 }
 
 type cachedEndpointMetadataFetcher struct {
@@ -56,33 +61,25 @@ func (cemf *cachedEndpointMetadataFetcher) FetchK8sMetadataForEndpoint(nsName, p
 		return nil, nil, err
 	}
 
-	if isPodStoreOutdatedForUID(uid, p) {
+	if !PodUIDMatches(uid, p) {
 		return nil, nil, ErrPodStoreOutdated
 	}
 
-	metadata, err := cemf.FetchK8sMetadataForEndpointFromPod(p)
-
-	// set the named ports identity label on new (non-restored) endpoints
-	if err == nil && newPod {
-		for _, lbl := range k8s.NamedPortsIdentityLabels(metadata.NamedPorts) {
-			metadata.IdentityLabels[lbl.Key] = lbl
-		}
-	}
-
+	metadata, err := cemf.FetchK8sMetadataForEndpointFromPod(p, newPod)
 	return p, metadata, err
 }
 
-// isPodStoreOutdatedForUID returns true when CNI uid disagrees with the store pod uid such
-// that ErrPodStoreOutdated applies. Mirror pods (static pods; corev1.MirrorPodAnnotationKey) are exempt.
-func isPodStoreOutdatedForUID(uid string, pod *slim_corev1.Pod) bool {
+// PodUIDMatches checks the CNI UID against the Pod UID. Mirror pods (static
+// pods) and endpoints without a CNI UID are exempt from the comparison.
+func PodUIDMatches(uid string, pod *slim_corev1.Pod) bool {
 	if uid == "" || uid == string(pod.GetUID()) {
-		return false
+		return true
 	}
 	_, mirrorPod := pod.GetAnnotations()[corev1.MirrorPodAnnotationKey]
-	return !mirrorPod
+	return mirrorPod
 }
 
-func (cemf *cachedEndpointMetadataFetcher) FetchK8sMetadataForEndpointFromPod(p *slim_corev1.Pod) (*endpoint.K8sMetadata, error) {
+func (cemf *cachedEndpointMetadataFetcher) FetchK8sMetadataForEndpointFromPod(p *slim_corev1.Pod, newPod bool) (*endpoint.K8sMetadata, error) {
 	ns, err := cemf.fetchNamespace(p.Namespace)
 	if err != nil {
 		return nil, err
@@ -91,6 +88,12 @@ func (cemf *cachedEndpointMetadataFetcher) FetchK8sMetadataForEndpointFromPod(p 
 	namedPorts, lbls := k8s.GetPodMetadata(cemf.logger, cemf.clusterInfo, ns, p)
 	k8sLbls := labels.Map2Labels(lbls, labels.LabelSourceK8s)
 	identityLabels, infoLabels := labelsfilter.Filter(k8sLbls)
+	// Set the named ports identity label on new (non-restored) endpoints.
+	if newPod {
+		for _, lbl := range k8s.NamedPortsIdentityLabels(namedPorts) {
+			identityLabels[lbl.Key] = lbl
+		}
+	}
 	return &endpoint.K8sMetadata{
 		NamedPorts:           namedPorts,
 		IdentityLabels:       identityLabels,
@@ -116,10 +119,10 @@ func (cemf *cachedEndpointMetadataFetcher) getPod(namespace, name string) (*slim
 
 	pod, _, found := cemf.pods.Get(cemf.db.ReadTxn(), k8sTables.PodByName(namespace, name))
 	if !found {
-		return nil, k8sErrors.NewNotFound(schema.GroupResource{
+		return nil, fmt.Errorf("%w: %w", ErrPodNotInStore, k8sErrors.NewNotFound(schema.GroupResource{
 			Group:    "core",
 			Resource: "pod",
-		}, name)
+		}, name))
 	}
 	return pod.Pod, nil
 }
