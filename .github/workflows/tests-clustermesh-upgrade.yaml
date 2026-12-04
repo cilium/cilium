@@ -203,6 +203,7 @@ jobs:
           #   down the rollout process and highlight possible connection disruption
           #   occurring in the meanwhile.
           CILIUM_INSTALL_DEFAULTS=" \
+            --wait \
             --set=debug.enabled=true \
             --set=hubble.enabled=true \
             --set=routingMode=tunnel \
