@@ -812,7 +812,6 @@ static __always_inline int __lb6_rev_nat(struct __ctx_buff *ctx, int l4_off,
 	cilium_dbg_lb(ctx, DBG_LB6_REVERSE_NAT, nat->address.p4, nat->port);
 
 	ipv6_addr_copy(&old_saddr, &tuple->saddr);
-	ipv6_addr_copy(&tuple->saddr, &nat->address);
 
 #ifdef USE_LOOPBACK_LB
 	if (loopback) {
@@ -844,6 +843,8 @@ static __always_inline int __lb6_rev_nat(struct __ctx_buff *ctx, int l4_off,
 	ret = ipv6_store_saddr(ctx, nat->address.addr, ETH_HLEN);
 	if (IS_ERR(ret))
 		return DROP_WRITE_ERROR;
+
+	ipv6_addr_copy(&tuple->saddr, &nat->address);
 
 	if (has_l4_header) {
 		struct csum_offset csum_off = {};
@@ -1609,8 +1610,6 @@ static __always_inline int __lb4_rev_nat(struct __ctx_buff *ctx, int l3_off, int
 
 	cilium_dbg_lb(ctx, DBG_LB4_REVERSE_NAT, nat->address, nat->port);
 
-	tuple->saddr = nat->address;
-
 #ifdef USE_LOOPBACK_LB
 	if (loopback) {
 		/* The packet was looped back to the sending endpoint on the
@@ -1638,6 +1637,8 @@ static __always_inline int __lb4_rev_nat(struct __ctx_buff *ctx, int l3_off, int
 			      &nat->address, 4, 0);
 	if (IS_ERR(ret))
 		return DROP_WRITE_ERROR;
+
+	tuple->saddr = nat->address;
 
 	sum = csum_diff(&old_sip, 4, &nat->address, 4, sum);
 	if (ipv4_csum_update_by_diff(ctx, l3_off, sum) < 0)
