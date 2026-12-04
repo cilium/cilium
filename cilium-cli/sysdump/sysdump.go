@@ -2280,82 +2280,27 @@ func (c *Collector) networkDriverTask() Task {
 		Description: "Collecting Cilium Network Driver information",
 		Quick:       true,
 		Task: func(ctx context.Context) error {
-			nodeCfgs, err := c.Client.ListUnstructured(ctx, schema.GroupVersionResource{
-				Group:    "cilium.io",
-				Resource: "ciliumnetworkdrivernodeconfigs",
-				Version:  "v2alpha1",
-			}, nil, metav1.ListOptions{})
-			if err != nil && !k8sErrors.IsNotFound(err) {
-				return err
-			}
-
-			if err := c.WriteYAML(fmt.Sprintf(ciliumNetworkDriverFileName, "nodeconfigs"), nodeCfgs); err != nil {
-				return err
-			}
-
-			clusterCfgs, err := c.Client.ListUnstructured(ctx, schema.GroupVersionResource{
-				Group:    "cilium.io",
-				Resource: "ciliumnetworkdriverclusterconfigs",
-				Version:  "v2alpha1",
-			}, nil, metav1.ListOptions{})
-			if err != nil && !k8sErrors.IsNotFound(err) {
-				return err
-			}
-
-			if err := c.WriteYAML(fmt.Sprintf(ciliumNetworkDriverFileName, "clusterconfigs"), clusterCfgs); err != nil {
-				return err
-			}
-
-			resourceSlices, err := c.Client.ListUnstructured(ctx, schema.GroupVersionResource{
-				Group:    "resource.k8s.io",
-				Resource: "resourceslices",
-				Version:  "v1",
-			}, nil, metav1.ListOptions{})
-			if err != nil && !k8sErrors.IsNotFound(err) {
-				return err
-			}
-
-			if err := c.WriteYAML(fmt.Sprintf(ciliumNetworkDriverFileName, "resourceslices"), resourceSlices); err != nil {
-				return err
-			}
-
-			deviceClasses, err := c.Client.ListUnstructured(ctx, schema.GroupVersionResource{
-				Group:    "resource.k8s.io",
-				Resource: "deviceclasses",
-				Version:  "v1",
-			}, nil, metav1.ListOptions{})
-			if err != nil && !k8sErrors.IsNotFound(err) {
-				return err
-			}
-
-			if err := c.WriteYAML(fmt.Sprintf(ciliumNetworkDriverFileName, "deviceclasses"), deviceClasses); err != nil {
-				return err
-			}
-
-			resourceClaims, err := c.Client.ListUnstructured(ctx, schema.GroupVersionResource{
-				Group:    "resource.k8s.io",
-				Resource: "resourceclaims",
-				Version:  "v1",
-			}, nil, metav1.ListOptions{})
-			if err != nil && !k8sErrors.IsNotFound(err) {
-				return err
-			}
-
-			if err := c.WriteYAML(fmt.Sprintf(ciliumNetworkDriverFileName, "resourceclaims"), resourceClaims); err != nil {
-				return err
-			}
-
-			resourceClaimTemplates, err := c.Client.ListUnstructured(ctx, schema.GroupVersionResource{
-				Group:    "resource.k8s.io",
-				Resource: "resourceclaimtemplates",
-				Version:  "v1",
-			}, nil, metav1.ListOptions{})
-			if err != nil && !k8sErrors.IsNotFound(err) {
-				return err
-			}
-
-			if err := c.WriteYAML(fmt.Sprintf(ciliumNetworkDriverFileName, "resourceclaimTemplates"), resourceClaimTemplates); err != nil {
-				return err
+			for _, r := range []struct {
+				gvr  schema.GroupVersionResource
+				name string
+			}{
+				{schema.GroupVersionResource{Group: "cilium.io", Version: "v2alpha1", Resource: "ciliumnetworkdrivernodeconfigs"}, "nodeconfigs"},
+				{schema.GroupVersionResource{Group: "cilium.io", Version: "v2alpha1", Resource: "ciliumnetworkdriverclusterconfigs"}, "clusterconfigs"},
+				{schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceslices"}, "resourceslices"},
+				{schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "deviceclasses"}, "deviceclasses"},
+				{schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaims"}, "resourceclaims"},
+				{schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaimtemplates"}, "resourceclaimTemplates"},
+			} {
+				list, err := c.Client.ListUnstructured(ctx, r.gvr, nil, metav1.ListOptions{})
+				if k8sErrors.IsNotFound(err) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				if err := c.WriteYAML(fmt.Sprintf(ciliumNetworkDriverFileName, r.name), list); err != nil {
+					return err
+				}
 			}
 
 			return nil
