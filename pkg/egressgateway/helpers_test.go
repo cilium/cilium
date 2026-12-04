@@ -259,9 +259,16 @@ func addNodeAndReconcile(tb testing.TB, k *EgressGatewayTestSuite, egressGateway
 }
 
 func waitForReconciliationRun(tb testing.TB, egressGatewayManager *Manager, currentRun uint64) uint64 {
+	tb.Helper()
+
 	for range 100 {
+		// A previous reconciliation can finish between the caller's count snapshot
+		// and event processing. Pending events are cleared only after both maps are updated.
+		egressGatewayManager.Lock()
 		count := egressGatewayManager.reconciliationEventsCount.Load()
-		if count > currentRun {
+		pending := egressGatewayManager.eventsBitmap != 0
+		egressGatewayManager.Unlock()
+		if count > currentRun && !pending {
 			return count
 		}
 
