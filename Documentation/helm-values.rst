@@ -1509,7 +1509,7 @@
      - bool
      - ``false``
    * - :spelling:ignore:`eni.awsReleaseExcessIPs`
-     - Release IPs not used from the ENI (deprecated, please use 'ipam.operator.releaseExcessIPs' instead)
+     - Release IPs not used from the ENI. Deprecated in favor of ipam.cloudRelease.enabled. To be removed in v1.22.
      - bool
      - ``false``
    * - :spelling:ignore:`eni.ec2APIEndpoint`
@@ -3000,6 +3000,18 @@
      - Maximum rate at which the CiliumNode custom resource is updated.
      - string
      - ``"15s"``
+   * - :spelling:ignore:`ipam.cloudRelease`
+     - Release of unused CIDRs by the agent in cloud IPAM modes (eni, azure, alibabacloud).
+     - object
+     - ``{"delay":null,"enabled":null}``
+   * - :spelling:ignore:`ipam.cloudRelease.delay`
+     - How long a CIDR has to stay unused before it is released.
+     - string
+     - ``"3m"``
+   * - :spelling:ignore:`ipam.cloudRelease.enabled`
+     - Release unused CIDRs which are not needed to satisfy the pre-allocation. If disabled, CIDRs assigned to a node are never released. When unset, falls back to 'eni.awsReleaseExcessIPs' in ENI mode.
+     - bool
+     - ``false``
    * - :spelling:ignore:`ipam.installUplinkRoutesForDelegatedIPAM`
      - Install ingress/egress routes through uplink on host for Pods when working with delegated IPAM plugin.
      - bool
@@ -3052,10 +3064,6 @@
      - IPv6 CIDR list range to delegate to individual nodes for IPAM.
      - list
      - ``["fd00::/104"]``
-   * - :spelling:ignore:`ipam.operator.excessIPReleaseDelay`
-     - Number of seconds the operator waits before releasing an IP address previously marked as excess.
-     - int
-     - ``180``
    * - :spelling:ignore:`ipam.operator.externalAPILimitBurstSize`
      - The maximum burst size when rate limiting access to external APIs. Also known as the token bucket capacity.
      - int
@@ -3064,10 +3072,6 @@
      - The maximum queries per second when rate limiting access to external APIs. Also known as the bucket refill rate, which is used to refill the bucket up to the burst size capacity.
      - float
      - ``4.0``
-   * - :spelling:ignore:`ipam.operator.releaseExcessIPs`
-     - Release excess IP addresses from cloud provider interfaces.
-     - bool
-     - ``false``
    * - :spelling:ignore:`iptablesRandomFully`
      - Configure iptables--random-fully. Disabled by default. View https://github.com/cilium/cilium/issues/13037 for more information.
      - bool
