@@ -399,6 +399,11 @@
     - ``"nodes"``
     - Mode to apply CIDR Policies to Nodes
     - gauge
+  * -
+    -
+    - ``"pods"``
+    -
+    -
   * - ``cilium_clusterwide_envoy_config_total``
     - ``action``
     - ``"add"``

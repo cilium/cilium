@@ -105,6 +105,7 @@ const (
 	networkDualStack = "ipv4-ipv6-dual-stack"
 
 	networkCIDRPoliciesNodes = "nodes"
+	networkCIDRPoliciesPods  = "pods"
 
 	advConnNetEncIPSec     = "ipsec"
 	advConnNetEncWireGuard = "wireguard"
@@ -184,6 +185,7 @@ var (
 
 	defaultCIDRPolicies = []string{
 		networkCIDRPoliciesNodes,
+		networkCIDRPoliciesPods,
 	}
 
 	defaultEncryptionModes = []string{
