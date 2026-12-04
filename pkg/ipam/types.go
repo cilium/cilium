@@ -31,6 +31,10 @@ type AllocationResult struct {
 	// IP is the allocated IP
 	IP netip.Addr
 
+	// PrefixLength is the suggested prefix length. It is zero if the allocator doesn't provide such
+	// functionality.
+	PrefixLength int
+
 	// IPPoolName is the IPAM pool from which the above IP was allocated from
 	IPPoolName Pool
 
