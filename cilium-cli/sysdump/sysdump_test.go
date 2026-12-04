@@ -388,6 +388,76 @@ func TestCollectCiliumV2OrV2Alpha1Resource(t *testing.T) {
 	}
 }
 
+func TestNetworkDriverTask(t *testing.T) {
+	nodeConfigs := schema.GroupVersionResource{Group: "cilium.io", Version: "v2alpha1", Resource: "ciliumnetworkdrivernodeconfigs"}
+	gvrs := []schema.GroupVersionResource{
+		nodeConfigs,
+		{Group: "cilium.io", Version: "v2alpha1", Resource: "ciliumnetworkdriverclusterconfigs"},
+		{Group: "resource.k8s.io", Version: "v1", Resource: "resourceslices"},
+		{Group: "resource.k8s.io", Version: "v1", Resource: "deviceclasses"},
+		{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaims"},
+		{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaimtemplates"},
+	}
+	notServed := func() map[schema.GroupVersionResource]listResult {
+		lists := map[schema.GroupVersionResource]listResult{}
+		for _, gvr := range gvrs {
+			lists[gvr] = listResult{err: errors.NewNotFound(gvr.GroupResource(), "")}
+		}
+		return lists
+	}
+
+	tests := []struct {
+		name      string
+		lists     map[schema.GroupVersionResource]listResult
+		wantFiles []string
+	}{
+		{
+			name:  "no resource is served",
+			lists: notServed(),
+		},
+		{
+			name: "only node configs are served",
+			lists: func() map[schema.GroupVersionResource]listResult {
+				lists := notServed()
+				list := &unstructured.UnstructuredList{}
+				list.SetAPIVersion(nodeConfigs.GroupVersion().String())
+				list.SetKind("CiliumNetworkDriverNodeConfigList")
+				lists[nodeConfigs] = listResult{list: list}
+				return lists
+			}(),
+			wantFiles: []string{"ciliumnetworkdriver-nodeconfigs-<ts>.yaml"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeClient{
+				nodeList: &corev1.NodeList{
+					Items: []corev1.Node{{ObjectMeta: metav1.ObjectMeta{Name: "node-a"}}},
+				},
+				lists: tt.lists,
+			}
+			options := Options{
+				OutputFileName: "my-sysdump-<ts>",
+				Writer:         io.Discard,
+			}
+			collector, err := NewCollector(client, options, &nopHooks{}, time.Now())
+			assert.NoError(t, err)
+
+			assert.NoError(t, collector.networkDriverTask().Task(context.Background()))
+
+			for _, name := range []string{"nodeconfigs", "clusterconfigs", "resourceslices", "deviceclasses", "resourceclaims", "resourceclaimTemplates"} {
+				file := fmt.Sprintf(ciliumNetworkDriverFileName, name)
+				if slices.Contains(tt.wantFiles, file) {
+					assert.FileExists(t, collector.AbsoluteTempPath(file))
+				} else {
+					assert.NoFileExists(t, collector.AbsoluteTempPath(file))
+				}
+			}
+		})
+	}
+}
+
 func TestListCiliumEndpointSlices(t *testing.T) {
 	assert := assert.New(t)
 	client := &fakeClient{}
