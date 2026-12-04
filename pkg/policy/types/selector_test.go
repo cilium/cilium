@@ -5,6 +5,7 @@ package types
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -476,4 +477,102 @@ func BenchmarkMatchesInvalid1000Parallel(b *testing.B) {
 			MatchesRequirements(ls.requirements, match)
 		}
 	})
+}
+
+func TestLabelSelectorMatchesAggregates(t *testing.T) {
+	aggregates := map[string]labels.Labels{
+		labels.IDNameAggregateCluster:     labels.LabelsAggregateCluster,
+		labels.IDNameAggregateClusterMesh: labels.LabelsAggregateClusterMesh,
+		labels.IDNameAggregateWorld:       labels.LabelsAggregateWorld,
+		labels.IDNameAggregateRemoteNode:  labels.LabelsAggregateRemoteNode,
+	}
+	pod := labels.NewLabelsFromModel([]string{"k8s:io.kubernetes.pod.namespace=other", "k8s:app=client"})
+
+	reservedKey := func(name string) string {
+		return labels.LabelSourceReservedKeyPrefix + name
+	}
+	selector := func(reqs ...v1.LabelSelectorRequirement) *LabelSelector {
+		return NewLabelSelector(api.NewESFromMatchRequirements(nil, reqs))
+	}
+	exists := func(key string) v1.LabelSelectorRequirement {
+		return v1.LabelSelectorRequirement{Key: key, Operator: v1.LabelSelectorOpExists}
+	}
+	doesNotExist := func(key string) v1.LabelSelectorRequirement {
+		return v1.LabelSelectorRequirement{Key: key, Operator: v1.LabelSelectorOpDoesNotExist}
+	}
+	notInNamespace := v1.LabelSelectorRequirement{
+		Key:      "k8s:io.kubernetes.pod.namespace",
+		Operator: v1.LabelSelectorOpNotIn,
+		Values:   []string{"ingress"},
+	}
+
+	tests := []struct {
+		name     string
+		selector *LabelSelector
+		// aggregates the selector must match; all others must not match.
+		matches  []string
+		matchPod bool
+	}{
+		{
+			name:     "wildcard",
+			selector: WildcardSelector,
+			matches: []string{
+				labels.IDNameAggregateCluster,
+				labels.IDNameAggregateClusterMesh,
+				labels.IDNameAggregateWorld,
+				labels.IDNameAggregateRemoteNode,
+			},
+			matchPod: true,
+		},
+		{
+			name:     "matchLabels on aggregate-cluster",
+			selector: NewLabelSelectorFromLabels(labels.NewLabel(labels.IDNameAggregateCluster, "", labels.LabelSourceReserved)),
+			matches:  []string{labels.IDNameAggregateCluster},
+		},
+		{
+			name:     "world entity aggregate selector",
+			selector: NewLabelSelector(api.EntitySelectorMapping[api.EntityWorld][3]),
+			matches:  []string{labels.IDNameAggregateWorld},
+		},
+		{
+			name:     "remote-node entity aggregate selector",
+			selector: NewLabelSelector(api.EntitySelectorMapping[api.EntityRemoteNode][1]),
+			matches:  []string{labels.IDNameAggregateRemoteNode},
+		},
+		{
+			name:     "Exists on aggregate-cluster-mesh",
+			selector: selector(exists(reservedKey(labels.IDNameAggregateClusterMesh))),
+			matches:  []string{labels.IDNameAggregateClusterMesh},
+		},
+		{
+			name:     "Exists on aggregate-world with a negative requirement",
+			selector: selector(exists(reservedKey(labels.IDNameAggregateWorld)), notInNamespace),
+			matches:  []string{labels.IDNameAggregateWorld},
+		},
+		{
+			name:     "NotIn on namespace",
+			selector: selector(notInNamespace),
+			matchPod: true,
+		},
+		{
+			name:     "DoesNotExist on reserved:host",
+			selector: selector(doesNotExist(reservedKey(labels.IDNameHost))),
+			matchPod: true,
+		},
+		{
+			name:     "DoesNotExist on aggregate-cluster",
+			selector: selector(doesNotExist(reservedKey(labels.IDNameAggregateCluster))),
+			matchPod: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for name, lbls := range aggregates {
+				want := slices.Contains(tt.matches, name)
+				require.Equal(t, want, tt.selector.Matches(lbls), "aggregate %s", name)
+			}
+			require.Equal(t, tt.matchPod, tt.selector.Matches(pod), "pod")
+		})
+	}
 }
