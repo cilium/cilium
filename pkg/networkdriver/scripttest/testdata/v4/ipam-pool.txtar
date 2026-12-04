@@ -12,6 +12,10 @@ driver/ipam/restore-finished
 # The status of the resource claim should be updated with the allocated addresses from the IPAM pool.
 driver/check-claim-addresses default/test-claim test-device test-ip-pool
 
+# Check that the address has the prefix length of the pool CIDR containing it.
+k8s/get resource.k8s.io.v1.resourceclaims default/test-claim -o claim.actual.yaml
+grep --count=1 '^      - 10\.10\.0\.[0-9]+/16$' claim.actual.yaml
+
 # Check CiliumNode resource pools after allocation
 k8s/get cilium.io.v2.ciliumnodes test-local-node -o node.actual.yaml
 * cmp node.actual.yaml node.expected.yaml
