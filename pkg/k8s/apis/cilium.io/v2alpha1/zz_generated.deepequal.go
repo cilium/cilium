@@ -1454,23 +1454,6 @@ func (in *QoSEgressRule) DeepEqual(other *QoSEgressRule) bool {
 		}
 	}
 
-	if ((in.FromPorts != nil) && (other.FromPorts != nil)) || ((in.FromPorts == nil) != (other.FromPorts == nil)) {
-		in, other := &in.FromPorts, &other.FromPorts
-		if other == nil {
-			return false
-		}
-
-		if len(*in) != len(*other) {
-			return false
-		} else {
-			for i, inElement := range *in {
-				if !inElement.DeepEqual(&(*other)[i]) {
-					return false
-				}
-			}
-		}
-	}
-
 	if ((in.QoSClassRefs != nil) && (other.QoSClassRefs != nil)) || ((in.QoSClassRefs == nil) != (other.QoSClassRefs == nil)) {
 		in, other := &in.QoSClassRefs, &other.QoSClassRefs
 		if other == nil {

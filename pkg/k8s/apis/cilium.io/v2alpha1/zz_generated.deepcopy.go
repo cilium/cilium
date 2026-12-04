@@ -2011,13 +2011,6 @@ func (in *QoSEgressRule) DeepCopyInto(out *QoSEgressRule) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
-	if in.FromPorts != nil {
-		in, out := &in.FromPorts, &out.FromPorts
-		*out = make([]QoSPortRule, len(*in))
-		for i := range *in {
-			(*in)[i].DeepCopyInto(&(*out)[i])
-		}
-	}
 	if in.QoSClassRefs != nil {
 		in, out := &in.QoSClassRefs, &out.QoSClassRefs
 		*out = make([]QoSClassReference, len(*in))

@@ -21,7 +21,6 @@ import (
 type Flow struct {
 	Dst     netip.Addr
 	Proto   api.L4Proto
-	SrcPort uint16
 	DstPort uint16
 }
 
@@ -72,9 +71,8 @@ type rule struct {
 	// origin identifies the rule for tie-breaking and error reporting.
 	origin ruleKey
 
-	toCIDR    []netip.Prefix
-	toPorts   []portMatch
-	fromPorts []portMatch
+	toCIDR  []netip.Prefix
+	toPorts []portMatch
 
 	classes []Class
 }
@@ -123,10 +121,6 @@ func NewTable(policies []*v2alpha1.CiliumQoSPolicy, classes map[string]Class, na
 			var err error
 			if r.toPorts, err = parsePortRules(egress.ToPorts); err != nil {
 				errs = append(errs, fmt.Errorf("rule %s: toPorts: %w", origin, err))
-				continue
-			}
-			if r.fromPorts, err = parsePortRules(egress.FromPorts); err != nil {
-				errs = append(errs, fmt.Errorf("rule %s: fromPorts: %w", origin, err))
 				continue
 			}
 
@@ -228,9 +222,8 @@ func (t *Table) Lookup(flow Flow) Marking {
 // match is narrower than any L3 match, and a longer destination prefix is
 // narrower than a shorter one.
 type specificity struct {
-	// dstPorts and srcPorts score the destination and source port matches,
-	// the destination dominating. See matchPorts.
-	dstPorts, srcPorts int
+	// dstPorts scores the destination port match. See matchPorts.
+	dstPorts int
 	// cidr is the length of the matched destination prefix, or -1 when the
 	// rule does not constrain the destination at all.
 	cidr int
@@ -238,9 +231,6 @@ type specificity struct {
 
 func (s specificity) compare(other specificity) int {
 	if c := cmp.Compare(s.dstPorts, other.dstPorts); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(s.srcPorts, other.srcPorts); c != 0 {
 		return c
 	}
 	return cmp.Compare(s.cidr, other.cidr)
@@ -284,11 +274,7 @@ func (r rule) match(flow Flow) (specificity, bool) {
 	if !ok {
 		return specificity{}, false
 	}
-	srcScore, ok := matchPorts(r.fromPorts, flow.Proto, flow.SrcPort)
-	if !ok {
-		return specificity{}, false
-	}
-	spec.dstPorts, spec.srcPorts = dstScore, srcScore
+	spec.dstPorts = dstScore
 
 	return spec, true
 }
