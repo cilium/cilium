@@ -382,6 +382,7 @@ Makefile* @cilium/build
 /cilium-cli/connectivity/builder/cluster_entity_multi_cluster.go @cilium/sig-clustermesh
 /cilium-cli/connectivity/builder/clustermesh_* @cilium/sig-clustermesh
 /cilium-cli/connectivity/builder/manifests/clustermesh-* @cilium/sig-clustermesh
+/cilium-cli/connectivity/builder/manifests/groupref-* @cilium/sig-policy
 /cilium-cli/connectivity/builder/dns_only.go @cilium/fqdn
 /cilium-cli/connectivity/builder/echo_ingress.go @cilium/sig-servicemesh
 /cilium-cli/connectivity/builder/echo_ingress_from_other_client_deny.go @cilium/sig-servicemesh
@@ -392,6 +393,7 @@ Makefile* @cilium/build
 /cilium-cli/connectivity/builder/egress_gateway.go @cilium/egress-gateway
 /cilium-cli/connectivity/builder/egress_gateway_excluded_cidrs.go @cilium/egress-gateway
 /cilium-cli/connectivity/builder/egress_gateway_with_l7_policy.go @cilium/egress-gateway
+/cilium-cli/connectivity/builder/groupref.go @cilium/sig-policy
 /cilium-cli/connectivity/builder/l7_lb.go @cilium/sig-servicemesh
 /cilium-cli/connectivity/builder/local_redirect_policy.go @cilium/sig-lb
 /cilium-cli/connectivity/builder/network_driver_dummy.go @cilium/network-driver
