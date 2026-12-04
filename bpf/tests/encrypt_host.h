@@ -70,6 +70,15 @@ int check(const struct __ctx_buff *ctx, __u32 expected_result)
 
 	test_init();
 
+	/* With strict mode, the expected results rely on the strict CIDR
+	 * populated by encrypt_host_strict.h before any test runs. Fail instead
+	 * of silently testing without it.
+	 */
+	if (CONFIG(strict_egress_encryption).enabled) {
+		assert(strict_egress_lookup4(SRC_POD_V4));
+		assert(strict_egress_lookup4(DST_POD_V4));
+	}
+
 	data = (void *)(long)ctx->data;
 	data_end = (void *)(long)ctx->data_end;
 

@@ -19,6 +19,7 @@ import (
 	lbmaps "github.com/cilium/cilium/pkg/loadbalancer/maps"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/callsmap"
+	"github.com/cilium/cilium/pkg/maps/encrypt"
 	"github.com/cilium/cilium/pkg/maps/ipmasq"
 	"github.com/cilium/cilium/pkg/maps/policymap"
 	"github.com/cilium/cilium/pkg/option"
@@ -193,6 +194,10 @@ func (ms *MapSweeper) RemoveDisabledMaps() {
 			datapathmaps.CiliumCIDRV4Dyn,
 			datapathmaps.CiliumCIDRV4Fix,
 		}...)
+	}
+
+	if !option.Config.EnableEncryptionStrictModeEgress {
+		maps = append(maps, encrypt.StrictEgressMapName)
 	}
 
 	if !ms.kprCfg.KubeProxyReplacement && !option.Config.EnableBPFMasquerade {

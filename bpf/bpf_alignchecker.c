@@ -113,6 +113,10 @@ add_type(struct trace_sock_notify);
 #include "lib/ipsec.h"
 add_type(struct encrypt_config);
 
+#include "lib/encrypt.h"
+add_type(struct strict_egress_key);
+add_type(struct strict_egress_value);
+
 #include "lib/mcast.h"
 add_type(struct mcast_subscriber_v4);
 
