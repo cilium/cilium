@@ -1,0 +1,81 @@
+#
+# Validate reflection and indexing of Table[LocalResourceIPPool]
+#
+
+# Start and wait for reflector to sync up (List & Watch). This is needed
+# as the fake k8s client is dumb and would miss events between the List
+# and Watch calls.
+hive start
+db/initialized
+
+# Start state: empty table
+db/empty k8s-cilium-resource-ippools
+
+# Add pool object
+k8s/add pool.yaml
+
+# Validate table contents and reflector health
+db/cmp k8s-cilium-resource-ippools pools.table
+db/cmp --grep=reflector-k8s-cilium-resource-ippools health health.table
+
+# Verify JSON & YAML exports
+db/show --format=json --out=actual.json k8s-cilium-resource-ippools
+cmp expected.json actual.json
+
+db/show --format=yaml --out=actual.yaml k8s-cilium-resource-ippools
+cmp expected.yaml actual.yaml
+
+# Verify name index
+db/get --index=name --columns=Name --out=actual.table k8s-cilium-resource-ippools pool1
+cmp pools_name.table actual.table
+
+# Remove pool object
+k8s/delete pool.yaml
+
+# Table should be empty
+* db/empty k8s-cilium-resource-ippools
+
+-- health.table --
+Component                                                                                   Level   Message
+job-k8s-reflector-k8s-cilium-resource-ippools-cilium-resource-ip-pool-k8s-reflector         OK      1 upserted, 0 deleted, 1 total objects
+-- pools.table --
+Name    IPv4                         IPv6              Age
+pool1   10.10.0.0/16, 10.20.0.0/16   fd00:200:1::/48   60s
+-- pools_name.table --
+Name
+pool1
+-- expected.json --
+{
+  "name": "pool1",
+  "ipv4Cidrs": [
+    "10.10.0.0/16",
+    "10.20.0.0/16"
+  ],
+  "ipv6Cidrs": [
+    "fd00:200:1::/48"
+  ],
+  "updatedAt": "2000-01-01T10:30:00Z"
+}
+-- expected.yaml --
+name: pool1
+ipv4Cidrs:
+    - 10.10.0.0/16
+    - 10.20.0.0/16
+ipv6Cidrs:
+    - fd00:200:1::/48
+updatedAt: 2000-01-01T10:30:00Z
+-- pool.yaml --
+apiVersion: cilium.io/v2alpha1
+kind: CiliumResourceIPPool
+metadata:
+  name: pool1
+spec:
+  ipv4:
+    cidrs:
+      - 10.10.0.0/16
+      - 10.20.0.0/16
+    maskSize: 24
+  ipv6:
+    cidrs:
+      - fd00:200:1::/48
+    maskSize: 64
