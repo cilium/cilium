@@ -6,6 +6,7 @@ package features
 import (
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -44,6 +45,12 @@ const (
 	EncryptionNode             Feature = "encryption-node"
 	EncryptionStrictMode       Feature = "enable-encryption-strict-mode"
 	EncryptionStrictModeEgress Feature = "enable-encryption-strict-mode-egress"
+
+	// EncryptionStrictModeEgressIPv4 and EncryptionStrictModeEgressIPv6 are
+	// enabled when strict egress encryption is enabled and CIDRs are
+	// configured for the respective address family.
+	EncryptionStrictModeEgressIPv4 Feature = "encryption-strict-mode-egress-ipv4"
+	EncryptionStrictModeEgressIPv6 Feature = "encryption-strict-mode-egress-ipv6"
 
 	IPv4 Feature = "ipv4"
 	IPv6 Feature = "ipv6"
@@ -412,6 +419,19 @@ func (fs Set) ExtractFromConfigMap(cm *v1.ConfigMap) {
 		// is EOL.
 		Enabled: cm.Data[string(EncryptionStrictMode)] == "true" || cm.Data[string(EncryptionStrictModeEgress)] == "true",
 	}
+
+	// Older agents only support a single IPv4 CIDR, configured via
+	// "encryption-strict-egress-cidr" or "encryption-strict-mode-cidr".
+	strictIPv4 := cm.Data["encryption-strict-egress-cidr"] != "" || cm.Data["encryption-strict-mode-cidr"] != ""
+	strictIPv6 := false
+	for cidr := range strings.SplitSeq(cm.Data["encryption-strict-egress-cidrs"], ",") {
+		if prefix, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err == nil {
+			strictIPv4 = strictIPv4 || prefix.Addr().Is4()
+			strictIPv6 = strictIPv6 || prefix.Addr().Is6()
+		}
+	}
+	fs[EncryptionStrictModeEgressIPv4] = Status{Enabled: fs[EncryptionStrictModeEgress].Enabled && strictIPv4}
+	fs[EncryptionStrictModeEgressIPv6] = Status{Enabled: fs[EncryptionStrictModeEgress].Enabled && strictIPv6}
 
 	// This could be enabled via ClusterRole check as well, so only
 	// check if it's false.

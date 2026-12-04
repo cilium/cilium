@@ -119,6 +119,53 @@ func TestFeatureSet_extractTunnelFromConfigMap(t *testing.T) {
 	}
 }
 
+func TestFeatureSet_extractStrictModeEgressFromConfigMap(t *testing.T) {
+	tests := []struct {
+		name string
+		data map[string]string
+
+		ipv4 bool
+		ipv6 bool
+	}{
+		{
+			name: "disabled",
+			data: map[string]string{"encryption-strict-egress-cidrs": "10.0.0.0/16,fd00::/64"},
+		},
+		{
+			name: "legacy CIDR",
+			data: map[string]string{"enable-encryption-strict-mode-egress": "true", "encryption-strict-egress-cidr": "10.0.0.0/16"},
+			ipv4: true,
+		},
+		{
+			name: "legacy strict mode CIDR",
+			data: map[string]string{"enable-encryption-strict-mode": "true", "encryption-strict-mode-cidr": "10.0.0.0/16"},
+			ipv4: true,
+		},
+		{
+			name: "IPv6 CIDRs",
+			data: map[string]string{"enable-encryption-strict-mode-egress": "true", "encryption-strict-egress-cidrs": "fd00::/64,fd01::/64"},
+			ipv6: true,
+		},
+		{
+			name: "both address families",
+			data: map[string]string{"enable-encryption-strict-mode-egress": "true", "encryption-strict-egress-cidrs": "10.0.0.0/16, fd00::/64"},
+			ipv4: true,
+			ipv6: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fs := Set{}
+			cm := corev1.ConfigMap{Data: tt.data}
+			fs.ExtractFromConfigMap(&cm)
+
+			assert.Equal(t, tt.ipv4, fs[EncryptionStrictModeEgressIPv4].Enabled)
+			assert.Equal(t, tt.ipv6, fs[EncryptionStrictModeEgressIPv6].Enabled)
+		})
+	}
+}
+
 func TestFeatureSet_extractFromConfigMap(t *testing.T) {
 	fs := Set{}
 	cm := corev1.ConfigMap{}
