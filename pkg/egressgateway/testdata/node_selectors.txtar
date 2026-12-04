@@ -1,4 +1,3 @@
-
 hive start
 db/initialized
 db/insert devices device-eth0.yaml
