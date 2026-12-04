@@ -10,10 +10,7 @@ ipam/start
 
 # Wait for the production ENI device configurator before reconciling routing.
 link/list
-* stdout 'addr: 192[.]0[.]2[.]5/24'
-stdout 'cilium-rr-test dummy <up[|>]'
-stdout 'mtu: 1500'
-stdout 'hwaddr: 02:ca:fe:00:00:01'
+* stdout 'cilium-rr-test dummy <up(?:[|][^>]*)?>\n +mtu: 1500, [^\n]*\n +hwaddr: 02:ca:fe:00:00:01\n(?: +addr: [^\n]*\n)* +addr: 192[.]0[.]2[.]5/24(?: |$)'
 
 # Endpoint creation installs both endpoint rules and the shared ENI routes.
 endpoint/add pod-a 192.0.2.10
