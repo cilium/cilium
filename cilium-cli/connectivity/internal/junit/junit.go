@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // TestSuites represents collection of test suites.
@@ -106,13 +107,25 @@ type Error struct {
 	Value string `xml:",chardata"`
 }
 
+// FailureMessages joins multiple failure messages into a single XML attribute
+// to avoid emitting duplicate failureMessage attributes.
+type FailureMessages []string
+
+// MarshalXMLAttr renders all failure messages into a single XML attribute.
+func (f FailureMessages) MarshalXMLAttr(name xml.Name) (xml.Attr, error) {
+	if len(f) == 0 {
+		return xml.Attr{}, nil
+	}
+	return xml.Attr{Name: name, Value: strings.Join(f, "; ")}, nil
+}
+
 // Failure represents a failure information in a test case.
 type Failure struct {
 	XMLName xml.Name `xml:"failure"`
 
-	Message         string   `xml:"message,attr,omitempty"`
-	FailureMessages []string `xml:"failureMessage,attr,omitempty"`
-	Type            string   `xml:"type,attr"`
+	Message         string          `xml:"message,attr,omitempty"`
+	FailureMessages FailureMessages `xml:"failureMessage,attr,omitempty"`
+	Type            string          `xml:"type,attr"`
 
 	Value string `xml:",chardata"`
 }
