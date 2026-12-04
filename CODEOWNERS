@@ -733,6 +733,7 @@ Makefile* @cilium/build
 /pkg/svcrouteconfig/ @cilium/sig-datapath @cilium/sig-bgp
 /pkg/testutils/ @cilium/ci-structure
 /pkg/testutils/scriptnet @cilium/sig-foundations
+/pkg/testutils/sockets/ @cilium/sig-lb
 /pkg/time @cilium/sig-agent
 /pkg/trigger/ @cilium/sig-agent
 /pkg/tuple @cilium/sig-datapath
