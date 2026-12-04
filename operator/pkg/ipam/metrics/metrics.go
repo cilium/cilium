@@ -20,7 +20,7 @@ const LabelTargetNodeName = "target_node"
 type Metrics struct {
 	// Per-node IP metrics
 	AvailableIPs metric.DeletableVec[metric.Gauge]
-	UsedIPs      metric.DeletableVec[metric.Gauge]
+	RequestedIPs metric.DeletableVec[metric.Gauge]
 	NeededIPs    metric.DeletableVec[metric.Gauge]
 
 	// IP and interface allocation counters
@@ -76,11 +76,11 @@ func NewMetrics() *Metrics {
 			Help:      "Total available IPs on Node for IPAM allocation",
 		}, []string{LabelTargetNodeName}),
 
-		UsedIPs: metric.NewGaugeVec(metric.GaugeOpts{
+		RequestedIPs: metric.NewGaugeVec(metric.GaugeOpts{
 			Namespace: ns,
 			Subsystem: ipamSubsystem,
-			Name:      "used_ips",
-			Help:      "Total used IPs on Node for IPAM allocation",
+			Name:      "requested_ips",
+			Help:      "Total requested IPs on Node for IPAM allocation",
 		}, []string{LabelTargetNodeName}),
 
 		NeededIPs: metric.NewGaugeVec(metric.GaugeOpts{
@@ -136,7 +136,7 @@ func NewMetrics() *Metrics {
 			Namespace: ns,
 			Subsystem: ipamSubsystem,
 			Name:      "nodes",
-			Help:      "Number of nodes by category { total | in-deficit | at-capacity }",
+			Help:      "Number of nodes by category { total | in-deficit }",
 		}, []string{"category"}),
 
 		ResyncTotal: metric.NewCounter(metric.CounterOpts{
@@ -202,8 +202,8 @@ func (m *Metrics) SetIPAvailable(node string, cap int) {
 	m.AvailableIPs.WithLabelValues(node).Set(float64(cap))
 }
 
-func (m *Metrics) SetIPUsed(node string, usage int) {
-	m.UsedIPs.WithLabelValues(node).Set(float64(usage))
+func (m *Metrics) SetIPRequested(node string, req int) {
+	m.RequestedIPs.WithLabelValues(node).Set(float64(req))
 }
 
 func (m *Metrics) SetIPNeeded(node string, usage int) {
@@ -213,7 +213,7 @@ func (m *Metrics) SetIPNeeded(node string, usage int) {
 // DeleteNode removes all per-node metrics for the given node.
 func (m *Metrics) DeleteNode(node string) {
 	m.AvailableIPs.DeleteLabelValues(node)
-	m.UsedIPs.DeleteLabelValues(node)
+	m.RequestedIPs.DeleteLabelValues(node)
 	m.NeededIPs.DeleteLabelValues(node)
 }
 

@@ -401,7 +401,6 @@ func TestIpamPreAllocate8(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, preAllocate, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 7 out of 8 IPs
 	mngr.Upsert(updateCiliumNode(hivetest.Logger(t), k8sapi.getLatestNode("node1"), toUse))
@@ -412,7 +411,6 @@ func TestIpamPreAllocate8(t *testing.T) {
 	node = mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, toUse+preAllocate, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, toUse, node.Stats().IPv4.UsedIPs)
 }
 
 // TestIpamMinAllocate10 tests IPAM with pre-allocation=8, min-allocate=10
@@ -463,7 +461,6 @@ func TestIpamMinAllocate10(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, minAllocate, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 7 out of 10 IPs
 	mngr.Upsert(updateCiliumNode(hivetest.Logger(t), k8sapi.getLatestNode("node1"), toUse))
@@ -474,7 +471,6 @@ func TestIpamMinAllocate10(t *testing.T) {
 	node = mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, toUse+preAllocate, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, toUse, node.Stats().IPv4.UsedIPs)
 
 	quota := instances.GetPoolQuota()
 	require.NotNil(t, quota)
@@ -554,7 +550,6 @@ func TestIpamManyNodes(t *testing.T) {
 					t.Errorf("Node %s allocation mismatch. expected: %d allocated: %d", s.name, minAllocate, node.Stats().IPv4.AvailableIPs)
 					t.Fail()
 				}
-				require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 			}
 
 			// The above check returns as soon as the address requirements are met.

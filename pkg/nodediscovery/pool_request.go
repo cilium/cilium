@@ -26,7 +26,7 @@ func SeedPoolRequest(spec *ciliumv2.NodeSpec, ipv4Enabled, ipv6Enabled bool) {
 
 	var demand ipamTypes.IPAMPoolDemand
 	if ipv4Enabled {
-		demand.IPv4Addrs = preAllocate
+		demand.IPv4Addrs = max(preAllocate, spec.IPAM.MinAllocate)
 	}
 	if ipv6Enabled {
 		demand.IPv6Addrs = preAllocate
