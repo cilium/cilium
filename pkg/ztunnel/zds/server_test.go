@@ -4,11 +4,13 @@
 package zds
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
@@ -234,13 +236,13 @@ func TestPrivilegedZDSConnHandlerEndpointUpdate(t *testing.T) {
 }
 
 // TestPrivilegedZDSRollingUpdate tests the scenario where a ztunnel pod is rolling updated.
-// This simulates the following:
+// This simulates graceful same-node overlap:
 // 1. Old ztunnel connects and receives the current state
-// 2. Some workload updates are sent to old ztunnel via EnrollEndpoint, and they're added to the cache
-// 3. New ztunnel connects (during rolling update)
-// 4. Old ztunnel connection should be cancelled
-// 5. New ztunnel should receive full snapshot of current state from cache
-// 6. New updates should only go to new ztunnel
+// 2. Workload updates are sent to old ztunnel via EnrollEndpoint, and cached
+// 3. New ztunnel connects while old ztunnel is still serving
+// 4. Both connections stay active concurrently and new ztunnel receives the full snapshot
+// 5. Subsequent enrollments and disenrollments are delivered to both connections during overlap
+// 6. Old ztunnel closes cleanly after draining; server cleans it up while new ztunnel keeps serving
 func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	server := setupZDSTestSuite(t)
 
@@ -256,14 +258,11 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	ep1, cleanup1 := createTestEndpoint(t, "workload-1", 1)
 	defer cleanup1()
 
-	// Enroll the first endpoint in a goroutine to avoid deadlock
-	// (EnrollEndpoint waits for ACK, but we need to read the message first)
 	enrollDone := make(chan error, 1)
 	go func() {
 		enrollDone <- server.EnrollEndpoint(ep1)
 	}()
 
-	// Read and ACK the enrollment message
 	req := &pb.WorkloadRequest{}
 	err := oldClientZC.readMsg(req)
 	require.NoError(t, err)
@@ -280,7 +279,6 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	_, err = oldConn.Write(ackData)
 	require.NoError(t, err)
 
-	// Wait for enrollment to complete
 	err = <-enrollDone
 	require.NoError(t, err)
 
@@ -302,14 +300,13 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	err = <-enrollDone
 	require.NoError(t, err)
 
-	// Now simulate a rolling update: new ztunnel connects
+	// Now simulate a rolling update: new ztunnel connects while old ztunnel stays active
 	newConn, newClientZC := dialZDSClient(t)
 	defer newConn.Close()
 
 	sendHello(t, newConn)
 
 	// New ztunnel should receive the snapshot which includes BOTH workloads
-	// Note: The order may not be deterministic due to map iteration
 	receivedUIDs := make(map[string]bool)
 
 	err = newClientZC.readMsg(req)
@@ -326,7 +323,6 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	_, err = newConn.Write(ackData)
 	require.NoError(t, err)
 
-	// Verify we received both workloads
 	require.True(t, receivedUIDs["workload-1"], "Expected to receive workload-1 in snapshot")
 	require.True(t, receivedUIDs["workload-2"], "Expected to receive workload-2 in snapshot")
 
@@ -337,6 +333,9 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	_, err = newConn.Write(ackData)
 	require.NoError(t, err)
 
+	require.Equal(t, 2, server.activeConnCount(), "Both old and new ztunnel should coexist during overlap")
+
+	// Enrolling a new workload during overlap must notify BOTH connections.
 	ep3, cleanup3 := createTestEndpoint(t, "workload-3", 3)
 	defer cleanup3()
 
@@ -344,19 +343,251 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 		enrollDone <- server.EnrollEndpoint(ep3)
 	}()
 
-	err = newClientZC.readMsg(req)
+	reqOld := &pb.WorkloadRequest{}
+	err = oldClientZC.readMsg(reqOld)
 	require.NoError(t, err)
-	require.NotNil(t, req.GetAdd(), "Expected Add, got %T", req.Payload)
-	require.Equal(t, "workload-3", req.GetAdd().GetUid())
+	require.NotNil(t, reqOld.GetAdd(), "Expected Add on old ztunnel, got %T", reqOld.Payload)
+	require.Equal(t, "workload-3", reqOld.GetAdd().GetUid())
+	_, err = oldConn.Write(ackData)
+	require.NoError(t, err)
+
+	reqNew := &pb.WorkloadRequest{}
+	err = newClientZC.readMsg(reqNew)
+	require.NoError(t, err)
+	require.NotNil(t, reqNew.GetAdd(), "Expected Add on new ztunnel, got %T", reqNew.Payload)
+	require.Equal(t, "workload-3", reqNew.GetAdd().GetUid())
 	_, err = newConn.Write(ackData)
 	require.NoError(t, err)
 
 	err = <-enrollDone
 	require.NoError(t, err)
 
-	// Old connection should be cancelled and return an error when trying to read
-	// Note: the old connection may already be closed by the time we try to read
-	// This is expected behavior during a rolling update
-	err = oldClientZC.readMsg(req)
-	require.Error(t, err)
+	// Disenrolling during overlap must notify BOTH connections.
+	go func() {
+		enrollDone <- server.DisenrollEndpoint(ep1)
+	}()
+
+	err = oldClientZC.readMsg(reqOld)
+	require.NoError(t, err)
+	require.Equal(t, "workload-1", reqOld.GetDel().GetUid())
+	_, err = oldConn.Write(ackData)
+	require.NoError(t, err)
+
+	err = newClientZC.readMsg(reqNew)
+	require.NoError(t, err)
+	require.Equal(t, "workload-1", reqNew.GetDel().GetUid())
+	_, err = newConn.Write(ackData)
+	require.NoError(t, err)
+
+	err = <-enrollDone
+	require.NoError(t, err)
+
+	// Old ztunnel finishes draining and closes its connection cleanly.
+	require.NoError(t, oldConn.Close())
+	require.Eventually(t, func() bool {
+		return server.activeConnCount() == 1
+	}, 3*time.Second, 25*time.Millisecond)
+
+	// Subsequent enrollment continues to succeed on the replacement connection.
+	ep4, cleanup4 := createTestEndpoint(t, "workload-4", 4)
+	defer cleanup4()
+
+	go func() {
+		enrollDone <- server.EnrollEndpoint(ep4)
+	}()
+
+	err = newClientZC.readMsg(reqNew)
+	require.NoError(t, err)
+	require.Equal(t, "workload-4", reqNew.GetAdd().GetUid())
+	_, err = newConn.Write(ackData)
+	require.NoError(t, err)
+
+	err = <-enrollDone
+	require.NoError(t, err)
+}
+
+func setupUnprivilegedZDSTestServer(t *testing.T, keepaliveInterval time.Duration) (*Server, string) {
+	t.Helper()
+
+	sockPath := filepath.Join(t.TempDir(), "ztunnel.sock")
+	resolvedAddr, err := net.ResolveUnixAddr("unixpacket", sockPath)
+	require.NoError(t, err)
+	l, err := net.ListenUnix("unixpacket", resolvedAddr)
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(sockPath, 0o600))
+
+	metrics := NewMetrics()
+	metrics.Enable()
+	srv := &Server{
+		l:                     l,
+		logger:                hivetest.Logger(t),
+		endpointCache:         make(map[uint16]*endpoint.Endpoint),
+		conns:                 make(map[uint64]*ztunnelConn),
+		initialSnapshotSeeded: make(chan struct{}),
+		metrics:               metrics,
+		readWriteDeadline:     2 * time.Second,
+		keepaliveInterval:     keepaliveInterval,
+		checkAliveTimeout:     5 * time.Millisecond,
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.Serve(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+
+	return srv, sockPath
+}
+
+func dialZDSAt(t *testing.T, addr string) (net.Conn, *ztunnelConn) {
+	t.Helper()
+
+	conn, err := net.Dial("unixpacket", addr)
+	require.NoError(t, err)
+	uc, ok := conn.(*net.UnixConn)
+	require.True(t, ok)
+	return conn, &ztunnelConn{conn: uc}
+}
+
+func newMockPodEndpoint(id uint16, uid, netnsPath string) *endpoint.Endpoint {
+	ep := &endpoint.Endpoint{
+		ID:           id,
+		K8sUID:       uid,
+		K8sPodName:   "pod-" + uid,
+		K8sNamespace: "default",
+	}
+	ep.SetPod(&slim_corev1.Pod{
+		ObjectMeta: slim_metav1.ObjectMeta{
+			Name:      ep.K8sPodName,
+			Namespace: ep.K8sNamespace,
+			UID:       apimachineryTypes.UID(uid),
+		},
+		Spec: slim_corev1.PodSpec{
+			NodeName:           "node-1",
+			ServiceAccountName: "default",
+		},
+	})
+	ep.SetContainerNetnsPath(netnsPath)
+	return ep
+}
+
+func TestZDSOverlappingConnections(t *testing.T) {
+	server, sockPath := setupUnprivilegedZDSTestServer(t, 30*time.Millisecond)
+
+	// Verify socket permissions are restricted to owner.
+	fi, err := os.Stat(sockPath)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), fi.Mode().Perm())
+
+	server.SeedInitialSnapshot()
+
+	oldConn, oldZC := dialZDSAt(t, sockPath)
+	defer oldConn.Close()
+	sendHello(t, oldConn)
+	expectSnapshotAndAck(t, oldZC, oldConn, "")
+
+	newConn, newZC := dialZDSAt(t, sockPath)
+	defer newConn.Close()
+	sendHello(t, newConn)
+	expectSnapshotAndAck(t, newZC, newConn, "")
+
+	require.Equal(t, 2, server.activeConnCount())
+
+	// Disenrolling an endpoint whose netns already vanished skips iptables
+	// and fans out DelWorkload to both overlapping connections.
+	vanished := newMockPodEndpoint(42, "uid-vanished", filepath.Join(t.TempDir(), "missing-netns"))
+	server.endpointCacheMutex.Lock()
+	server.endpointCache[vanished.GetID16()] = vanished
+	server.endpointCacheMutex.Unlock()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- server.DisenrollEndpoint(vanished)
+	}()
+
+	ackData, err := proto.Marshal(&pb.WorkloadResponse{
+		Payload: &pb.WorkloadResponse_Ack{Ack: &pb.Ack{}},
+	})
+	require.NoError(t, err)
+
+	reqOld := &pb.WorkloadRequest{}
+	require.NoError(t, oldZC.readMsg(reqOld))
+	require.Equal(t, "uid-vanished", reqOld.GetDel().GetUid())
+	_, err = oldConn.Write(ackData)
+	require.NoError(t, err)
+
+	reqNew := &pb.WorkloadRequest{}
+	require.NoError(t, newZC.readMsg(reqNew))
+	require.Equal(t, "uid-vanished", reqNew.GetDel().GetUid())
+	_, err = newConn.Write(ackData)
+	require.NoError(t, err)
+
+	require.NoError(t, <-done)
+
+	// Closing the old connection is detected via keepalive without needing another event.
+	require.NoError(t, oldConn.Close())
+	require.Eventually(t, func() bool {
+		return server.activeConnCount() == 1
+	}, 2*time.Second, 15*time.Millisecond)
+}
+
+func TestZDSOverlapSurvivesOutgoingDisconnect(t *testing.T) {
+	server, sockPath := setupUnprivilegedZDSTestServer(t, 5*time.Second) // keep oldConn registered until broadcast hits it
+
+	server.SeedInitialSnapshot()
+
+	oldConn, oldZC := dialZDSAt(t, sockPath)
+	sendHello(t, oldConn)
+	expectSnapshotAndAck(t, oldZC, oldConn, "")
+
+	newConn, newZC := dialZDSAt(t, sockPath)
+	defer newConn.Close()
+	sendHello(t, newConn)
+	expectSnapshotAndAck(t, newZC, newConn, "")
+
+	// Close the outgoing peer immediately before broadcasting a disenrollment.
+	require.NoError(t, oldConn.Close())
+
+	ep := newMockPodEndpoint(99, "uid-closing", filepath.Join(t.TempDir(), "missing-netns"))
+	done := make(chan error, 1)
+	go func() {
+		done <- server.DisenrollEndpoint(ep)
+	}()
+
+	ackData, err := proto.Marshal(&pb.WorkloadResponse{
+		Payload: &pb.WorkloadResponse_Ack{Ack: &pb.Ack{}},
+	})
+	require.NoError(t, err)
+
+	reqNew := &pb.WorkloadRequest{}
+	require.NoError(t, newZC.readMsg(reqNew))
+	require.Equal(t, "uid-closing", reqNew.GetDel().GetUid())
+	_, err = newConn.Write(ackData)
+	require.NoError(t, err)
+
+	// Must succeed because the replacement connection ACKed cleanly.
+	require.NoError(t, <-done)
+
+	require.Eventually(t, func() bool {
+		return server.activeConnCount() == 1
+	}, 2*time.Second, 15*time.Millisecond)
+}
+
+func TestZDSInitialSnapshotSkipsVanishedNetns(t *testing.T) {
+	server, sockPath := setupUnprivilegedZDSTestServer(t, 30*time.Millisecond)
+
+	vanished := newMockPodEndpoint(7, "uid-stale", filepath.Join(t.TempDir(), "gone-netns"))
+	server.SeedInitialSnapshot(vanished)
+
+	conn, clientZC := dialZDSAt(t, sockPath)
+	defer conn.Close()
+	sendHello(t, conn)
+
+	// Replacement ztunnel still receives SnapshotSent instead of failing readiness.
+	expectSnapshotAndAck(t, clientZC, conn, "")
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/cilium/cilium/pkg/k8s/watchers"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/metrics"
+	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/ztunnel/config"
 	"github.com/cilium/cilium/pkg/ztunnel/table"
 )
@@ -37,6 +38,7 @@ type xdsServerParams struct {
 	DB                     *statedb.DB
 	Logger                 *slog.Logger
 	EPManager              endpointmanager.EndpointManager
+	LocalNodeStore         *node.LocalNodeStore
 	K8sWatcher             *watchers.K8sWatcher
 	Config                 config.Config
 	EnrolledNamespaceTable statedb.RWTable[*table.EnrolledNamespace]
@@ -53,6 +55,7 @@ func NewServer(params xdsServerParams) *Server {
 		params.Logger,
 		params.DB,
 		params.EPManager,
+		params.LocalNodeStore,
 		params.K8sWatcher.GetK8sCiliumEndpointsWatcher(),
 		params.EnrolledNamespaceTable,
 		params.Config.EndpointEventChannelBufferSize,
@@ -60,8 +63,8 @@ func NewServer(params xdsServerParams) *Server {
 	)
 
 	params.Lifecycle.Append(cell.Hook{
-		OnStart: func(_ cell.HookContext) error {
-			if err := server.Serve(); err != nil {
+		OnStart: func(hc cell.HookContext) error {
+			if err := server.Serve(hc); err != nil {
 				params.Logger.Error("failed to start ztunnel gRPC server", logfields.Error, err)
 			}
 			return nil
