@@ -878,6 +878,11 @@ cni:
   # -- Configure the path to where the CNI configuration directory is mounted
   # inside the agent pod.
   hostConfDirMountPath: /host/etc/cni/net.d
+  # -- Configure the path to where the CNI binary directory is mounted
+  # inside the agent pod. Used when Cilium allocates infrastructure IPs,
+  # such as the ingress IP, from the delegated IPAM plugin, to run the
+  # plugin binary from this path.
+  hostBinDirMountPath: /host/opt/cni/bin
   # -- Specifies the resources for the cni initContainer
   resources:
     requests:

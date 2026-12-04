@@ -1032,6 +1032,9 @@ data:
   k8s-cluster-network-policy-install-crds: {{ .Values.k8sClusterNetworkPolicy.installCRDs | quote }}
 {{- end }}
   enable-endpoint-lockdown-on-policy-overflow: {{ .Values.endpointLockdownOnMapOverflow | quote }}
+{{- if eq (include "mountCNIBinDir" .) "true" }}
+  delegated-ipam-cni-bin-path: {{ .Values.cni.hostBinDirMountPath | quote }}
+{{- end }}
 {{- if .Values.cni.configMap }}
   read-cni-conf: {{ .Values.cni.confFileMountPath }}/{{ .Values.cni.configMapKey }}
 {{- if .Values.cni.customConf  }}
