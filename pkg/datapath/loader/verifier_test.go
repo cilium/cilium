@@ -554,38 +554,6 @@ func kernelVersionFromString(s string) (kernelVersion, error) {
 	}
 }
 
-type buildPermutation struct {
-	options          []string
-	loadPermutations iter.Seq[[]any]
-}
-
-func buildPermutations(progDir string, kernel kernelVersion, loadPerm *loadPermutationBuilder) iter.Seq[buildPermutation] {
-	return func(yield func(buildPermutation) bool) {
-		dir := path.Join(*flagCiliumBasePath, "bpf", "complexity-tests", kernel.String(), progDir)
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-
-		for _, file := range entries {
-			filePath := path.Join(dir, file.Name())
-			contents, err := os.ReadFile(filePath)
-			if err != nil {
-				continue
-			}
-
-			optionsSlice := strings.Split(string(contents), "\n")
-
-			if !yield(buildPermutation{
-				options:          optionsSlice,
-				loadPermutations: loadPerm.build(),
-			}) {
-				return
-			}
-		}
-	}
-}
-
 type loadPermutationBuilder struct {
 	constructors []func() any
 	options      []configOption

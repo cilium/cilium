@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
-// This file was not reviewed by a human before submission
 
 package endpoint
 
@@ -362,13 +361,11 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	if err := e.lockAlive(); err != nil {
 		return 0, err
 	}
-	dir := datapathRegenCtxt.currentDir
 	if err := e.writeConfigFile(datapathRegenCtxt.nextDir); err != nil {
 		e.unlock()
 		return 0, newRegenerationErrorf(regenerationFailureReasonDatapathOrchestrationError, "write endpoint header file: %w", err)
 	}
-	dir = datapathRegenCtxt.nextDir
-	datapathRegenCtxt.epInfoCache = e.createEpInfoCache(dir)
+	datapathRegenCtxt.epInfoCache = e.createEpInfoCache(datapathRegenCtxt.nextDir)
 	// The build mutex preserves these redirects through the post-Wait ACK,
 	// including restored redirects when this build did not recompute policy.
 	proxyRedirects := e.desiredPolicy.Redirects

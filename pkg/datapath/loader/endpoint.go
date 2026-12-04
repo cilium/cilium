@@ -119,18 +119,6 @@ func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *
 	return err
 }
 
-// defaultWorkloadConfig is the compile time configuration of the workload endpoints, whose options
-// do not affect the bpf_lxc template.
-type defaultWorkloadConfig struct{}
-
-func (*defaultWorkloadConfig) GetOptions() *option.IntOptions {
-	return option.NewIntOptions(&option.OptionLibrary{})
-}
-func (*defaultWorkloadConfig) RequireEgressProg() bool    { return false }
-func (*defaultWorkloadConfig) RequireBPFRouting() bool    { return false }
-func (*defaultWorkloadConfig) RequireEndpointRoute() bool { return false }
-func (*defaultWorkloadConfig) IsHost() bool               { return false }
-
 // Unload removes the datapath specific program aspects
 func (l *loader) Unload(ep endpoint.Endpoint) {
 	if ep.RequireEndpointRoute() {

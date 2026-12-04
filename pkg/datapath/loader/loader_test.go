@@ -31,7 +31,6 @@ import (
 var (
 	// FIXME(#49861): 60 s hides BPF compile-time regressions.
 	contextTimeout = 60 * time.Second
-	benchTimeout   = 5*time.Minute + 5*time.Second
 
 	bpfDir = filepath.Join("..", "..", "..", "bpf")
 )
