@@ -129,6 +129,7 @@ func TestCiliumHostConfig(t *testing.T) {
 
 	assert.Equal(t, uint16(9000), hc.DeviceMTU)
 	assert.Equal(t, uint16(4242), hc.HostEPID)
+	assert.True(t, hc.EnableExtendedIPProtocols)
 	assert.True(t, hc.EnableNetkit)
 	assert.True(t, hc.EnableNodeEncryption)
 	assert.Equal(t, uint16(1024), hc.EphemeralMin)
