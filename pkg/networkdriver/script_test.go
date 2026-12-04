@@ -100,6 +100,7 @@ func TestScript(t *testing.T) {
 						networkdriverIPAM.Cell,
 						cell.Provide(
 							podResource,
+							resolvedCRDSync,
 							func() *option.DaemonConfig {
 								return &option.DaemonConfig{
 									IPAMCiliumNodeUpdateRate: time.Nanosecond,
