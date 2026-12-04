@@ -13,6 +13,7 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/util/sets"
 
 	"github.com/cilium/cilium/pkg/lock"
 )
@@ -21,32 +22,31 @@ type ipMasqMapMock struct {
 	lock.RWMutex
 	ipv4Enabled bool
 	ipv6Enabled bool
-	cidrsIPv4   map[string]netip.Prefix
-	cidrsIPv6   map[string]netip.Prefix
+	cidrsIPv4   sets.Set[netip.Prefix]
+	cidrsIPv6   sets.Set[netip.Prefix]
 }
 
 func (m *ipMasqMapMock) Update(cidr netip.Prefix) error {
 	m.Lock()
 	defer m.Unlock()
 
-	cidrStr := cidr.String()
 	if cidr.Addr().Is4() {
 		if m.ipv4Enabled {
-			if _, ok := m.cidrsIPv4[cidrStr]; ok {
-				return fmt.Errorf("CIDR already exists: %s", cidrStr)
+			if m.cidrsIPv4.Has(cidr) {
+				return fmt.Errorf("CIDR already exists: %s", cidr)
 			}
-			m.cidrsIPv4[cidrStr] = cidr
+			m.cidrsIPv4.Insert(cidr)
 		} else {
-			return fmt.Errorf("IPv4 disabled, but required for this CIDR: %s", cidrStr)
+			return fmt.Errorf("IPv4 disabled, but required for this CIDR: %s", cidr)
 		}
 	} else {
 		if m.ipv6Enabled {
-			if _, ok := m.cidrsIPv6[cidrStr]; ok {
-				return fmt.Errorf("CIDR already exists: %s", cidrStr)
+			if m.cidrsIPv6.Has(cidr) {
+				return fmt.Errorf("CIDR already exists: %s", cidr)
 			}
-			m.cidrsIPv6[cidrStr] = cidr
+			m.cidrsIPv6.Insert(cidr)
 		} else {
-			return fmt.Errorf("IPv6 disabled, but required for this CIDR: %s", cidrStr)
+			return fmt.Errorf("IPv6 disabled, but required for this CIDR: %s", cidr)
 		}
 	}
 
@@ -57,24 +57,23 @@ func (m *ipMasqMapMock) Delete(cidr netip.Prefix) error {
 	m.Lock()
 	defer m.Unlock()
 
-	cidrStr := cidr.String()
 	if cidr.Addr().Is4() {
 		if m.ipv4Enabled {
-			if _, ok := m.cidrsIPv4[cidrStr]; !ok {
-				return fmt.Errorf("CIDR not found: %s", cidrStr)
+			if !m.cidrsIPv4.Has(cidr) {
+				return fmt.Errorf("CIDR not found: %s", cidr)
 			}
-			delete(m.cidrsIPv4, cidrStr)
+			m.cidrsIPv4.Delete(cidr)
 		} else {
-			return fmt.Errorf("IPv4 disabled, but required for this CIDR: %s", cidrStr)
+			return fmt.Errorf("IPv4 disabled, but required for this CIDR: %s", cidr)
 		}
 	} else {
 		if m.ipv6Enabled {
-			if _, ok := m.cidrsIPv6[cidrStr]; !ok {
-				return fmt.Errorf("CIDR not found: %s", cidrStr)
+			if !m.cidrsIPv6.Has(cidr) {
+				return fmt.Errorf("CIDR not found: %s", cidr)
 			}
-			delete(m.cidrsIPv6, cidrStr)
+			m.cidrsIPv6.Delete(cidr)
 		} else {
-			return fmt.Errorf("IPv6 disabled, but required for this CIDR: %s", cidrStr)
+			return fmt.Errorf("IPv6 disabled, but required for this CIDR: %s", cidr)
 		}
 	}
 
@@ -87,12 +86,12 @@ func (m *ipMasqMapMock) Dump() ([]netip.Prefix, error) {
 
 	cidrs := make([]netip.Prefix, 0, len(m.cidrsIPv4)+len(m.cidrsIPv6))
 	if m.ipv4Enabled {
-		for _, cidr := range m.cidrsIPv4 {
+		for cidr := range m.cidrsIPv4 {
 			cidrs = append(cidrs, cidr)
 		}
 	}
 	if m.ipv6Enabled {
-		for _, cidr := range m.cidrsIPv6 {
+		for cidr := range m.cidrsIPv6 {
 			cidrs = append(cidrs, cidr)
 		}
 	}
@@ -100,28 +99,16 @@ func (m *ipMasqMapMock) Dump() ([]netip.Prefix, error) {
 	return cidrs, nil
 }
 
-func (m *ipMasqMapMock) dumpToSet() map[string]struct{} {
+func (m *ipMasqMapMock) dumpToSet() sets.Set[netip.Prefix] {
 	m.RLock()
 	defer m.RUnlock()
 
-	length := 0
+	cidrs := sets.New[netip.Prefix]()
 	if m.ipv4Enabled {
-		length += len(m.cidrsIPv4)
+		cidrs = cidrs.Union(m.cidrsIPv4)
 	}
 	if m.ipv6Enabled {
-		length += len(m.cidrsIPv6)
-	}
-
-	cidrs := make(map[string]struct{}, length)
-	if m.ipv4Enabled {
-		for cidrStr := range m.cidrsIPv4 {
-			cidrs[cidrStr] = struct{}{}
-		}
-	}
-	if m.ipv6Enabled {
-		for cidrStr := range m.cidrsIPv6 {
-			cidrs[cidrStr] = struct{}{}
-		}
+		cidrs = cidrs.Union(m.cidrsIPv6)
 	}
 
 	return cidrs
@@ -137,8 +124,8 @@ func setUpTest(tb testing.TB) *IPMasqTestSuite {
 	logger := hivetest.Logger(tb)
 	i := &IPMasqTestSuite{}
 	i.ipMasqMap = &ipMasqMapMock{
-		cidrsIPv4: map[string]netip.Prefix{},
-		cidrsIPv6: map[string]netip.Prefix{},
+		cidrsIPv4: sets.New[netip.Prefix](),
+		cidrsIPv6: sets.New[netip.Prefix](),
 	}
 
 	configFile, err := os.CreateTemp("", "ipmasq-test")
@@ -170,62 +157,51 @@ func TestUpdateIPv4(t *testing.T) {
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 1.1.1.1/32\n- 2.2.2.2/16")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets := i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 3)
+	cidrs := i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 3)
 
-	_, ok := ipnets["1.1.1.1/32"]
-	require.True(t, ok)
-	_, ok = ipnets["2.2.0.0/16"]
-	require.True(t, ok)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("1.1.1.1/32")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("2.2.0.0/16")))
 
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
 
 	// Write new config
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 8.8.0.0/16\n- 2.2.2.2/16")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 3)
-	_, ok = ipnets["8.8.0.0/16"]
-	require.True(t, ok)
-	_, ok = ipnets["2.2.0.0/16"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 3)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("8.8.0.0/16")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("2.2.0.0/16")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
 
 	// Write config with no CIDRs
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 1)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 1)
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
 
 	// Write new config in JSON
 	i.writeConfig(t, `{"nonMasqueradeCIDRs": ["8.8.0.0/16", "1.1.2.3/16"], "masqLinkLocal": true}`)
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 2)
-	_, ok = ipnets["8.8.0.0/16"]
-	require.True(t, ok)
-	_, ok = ipnets["1.1.0.0/16"]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 2)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("8.8.0.0/16")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("1.1.0.0/16")))
 
 	// Delete file, should remove the CIDRs and add default nonMasq CIDRs
 	err = os.Remove(i.configFilePath)
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, len(defaultNonMasqCIDRs)+1)
-	for cidrStr := range defaultNonMasqCIDRs {
-		_, ok := ipnets[cidrStr]
-		require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, len(defaultNonMasqCIDRs)+1)
+	for _, cidr := range defaultNonMasqCIDRs {
+		require.True(t, cidrs.Has(cidr))
 	}
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
 }
 
 func TestUpdateIPv6(t *testing.T) {
@@ -238,56 +214,46 @@ func TestUpdateIPv6(t *testing.T) {
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 1:1:1:1::/64\n- 2:2::/32")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets := i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 3)
-	_, ok := ipnets["1:1:1:1::/64"]
-	require.True(t, ok)
-	_, ok = ipnets["2:2::/32"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs := i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 3)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("1:1:1:1::/64")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("2:2::/32")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Write new config
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 8:8:8:8::/64\n- 2:2::/32")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 3)
-	_, ok = ipnets["8:8:8:8::/64"]
-	require.True(t, ok)
-	_, ok = ipnets["2:2::/32"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 3)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("8:8:8:8::/64")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("2:2::/32")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Write config with no CIDRs
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 1)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 1)
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Write new config in JSON
 	i.writeConfig(t, `{"nonMasqueradeCIDRs": ["8:8:8:8::/64", "1:2:3:4::/64"], "masqLinkLocalIPv6": true}`)
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 2)
-	_, ok = ipnets["8:8:8:8::/64"]
-	require.True(t, ok)
-	_, ok = ipnets["1:2:3:4::/64"]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 2)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("8:8:8:8::/64")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("1:2:3:4::/64")))
 
 	// Delete file, should remove the CIDRs and add default nonMasq CIDRs
 	err = os.Remove(i.configFilePath)
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 1)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 1)
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 }
 
 func TestUpdate(t *testing.T) {
@@ -299,66 +265,51 @@ func TestUpdate(t *testing.T) {
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 1.1.1.1/32\n- 2:2::/32")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets := i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 4)
-	_, ok := ipnets["1.1.1.1/32"]
-	require.True(t, ok)
-	_, ok = ipnets["2:2::/32"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs := i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 4)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("1.1.1.1/32")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("2:2::/32")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Write new config
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 8:8:8:8::/64\n- 2.2.0.0/16")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 4)
-	_, ok = ipnets["8:8:8:8::/64"]
-	require.True(t, ok)
-	_, ok = ipnets["2.2.0.0/16"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 4)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("8:8:8:8::/64")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("2.2.0.0/16")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Write config with no CIDRs
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n")
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 2)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 2)
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Write new config in JSON
 	i.writeConfig(t, `{"nonMasqueradeCIDRs": ["1.2.3.4/32", "1:2:3:4::/64"], "masqLinkLocalIPv6": true}`)
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 3)
-	_, ok = ipnets["1.2.3.4/32"]
-	require.True(t, ok)
-	_, ok = ipnets["1:2:3:4::/64"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 3)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("1.2.3.4/32")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("1:2:3:4::/64")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
 
 	// Delete file, should remove the CIDRs and add default nonMasq CIDRs
 	err = os.Remove(i.configFilePath)
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, len(defaultNonMasqCIDRs)+1+1)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, len(defaultNonMasqCIDRs)+1+1)
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 }
 
 func TestRestoreIPv4(t *testing.T) {
@@ -374,9 +325,9 @@ func TestRestoreIPv4(t *testing.T) {
 	i.ipMasqAgent.Stop()
 
 	cidr := netip.MustParsePrefix("3.3.3.0/24")
-	i.ipMasqMap.cidrsIPv4[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv4.Insert(cidr)
 	cidr = netip.MustParsePrefix("4.4.0.0/16")
-	i.ipMasqMap.cidrsIPv4[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv4.Insert(cidr)
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 4.4.0.0/16")
 
 	i.ipMasqAgent = NewIPMasqAgent(logger, i.configFilePath, i.ipMasqMap)
@@ -384,18 +335,16 @@ func TestRestoreIPv4(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets := i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 2)
-	_, ok := ipnets["4.4.0.0/16"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
+	cidrs := i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 2)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("4.4.0.0/16")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
 
 	// Now stop the goroutine, and also remove the maps. It should bootstrap from
 	// the config
 	i.ipMasqAgent.Stop()
 	i.ipMasqMap = &ipMasqMapMock{
-		cidrsIPv4:   map[string]netip.Prefix{},
+		cidrsIPv4:   sets.New[netip.Prefix](),
 		ipv4Enabled: true,
 		ipv6Enabled: false,
 	}
@@ -405,10 +354,9 @@ func TestRestoreIPv4(t *testing.T) {
 	err = i.ipMasqAgent.Start()
 	require.NoError(t, err)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 1)
-	_, ok = ipnets["3.3.0.0/16"]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 1)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("3.3.0.0/16")))
 }
 
 func TestRestoreIPv6(t *testing.T) {
@@ -424,9 +372,9 @@ func TestRestoreIPv6(t *testing.T) {
 	i.ipMasqAgent.Stop()
 
 	cidr := netip.MustParsePrefix("3:3:3:3::/64")
-	i.ipMasqMap.cidrsIPv6[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv6.Insert(cidr)
 	cidr = netip.MustParsePrefix("4:4::/32")
-	i.ipMasqMap.cidrsIPv6[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv6.Insert(cidr)
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 4:4::/32")
 
 	i.ipMasqAgent = NewIPMasqAgent(logger, i.configFilePath, i.ipMasqMap)
@@ -434,18 +382,16 @@ func TestRestoreIPv6(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets := i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 2)
-	_, ok := ipnets["4:4::/32"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs := i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 2)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("4:4::/32")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Now stop the goroutine, and also remove the maps. It should bootstrap from
 	// the config
 	i.ipMasqAgent.Stop()
 	i.ipMasqMap = &ipMasqMapMock{
-		cidrsIPv6:   map[string]netip.Prefix{},
+		cidrsIPv6:   sets.New[netip.Prefix](),
 		ipv4Enabled: false,
 		ipv6Enabled: true,
 	}
@@ -455,10 +401,9 @@ func TestRestoreIPv6(t *testing.T) {
 	err = i.ipMasqAgent.Start()
 	require.NoError(t, err)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 1)
-	_, ok = ipnets["3:3::/96"]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 1)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("3:3::/96")))
 }
 
 func TestRestore(t *testing.T) {
@@ -474,13 +419,13 @@ func TestRestore(t *testing.T) {
 	i.ipMasqAgent.Stop()
 
 	cidr := netip.MustParsePrefix("3:3:3:3::/64")
-	i.ipMasqMap.cidrsIPv6[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv6.Insert(cidr)
 	cidr = netip.MustParsePrefix("4:4::/32")
-	i.ipMasqMap.cidrsIPv6[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv6.Insert(cidr)
 	cidr = netip.MustParsePrefix("3.3.3.0/24")
-	i.ipMasqMap.cidrsIPv4[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv4.Insert(cidr)
 	cidr = netip.MustParsePrefix("4.4.0.0/16")
-	i.ipMasqMap.cidrsIPv4[cidr.String()] = cidr
+	i.ipMasqMap.cidrsIPv4.Insert(cidr)
 	i.writeConfig(t, "nonMasqueradeCIDRs:\n- 4.4.0.0/16\n- 4:4::/32")
 
 	i.ipMasqAgent = NewIPMasqAgent(logger, i.configFilePath, i.ipMasqMap)
@@ -488,23 +433,19 @@ func TestRestore(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
 
-	ipnets := i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 4)
-	_, ok := ipnets["4.4.0.0/16"]
-	require.True(t, ok)
-	_, ok = ipnets["4:4::/32"]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv4Str]
-	require.True(t, ok)
-	_, ok = ipnets[linkLocalCIDRIPv6Str]
-	require.True(t, ok)
+	cidrs := i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 4)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("4.4.0.0/16")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("4:4::/32")))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv4))
+	require.True(t, cidrs.Has(linkLocalCIDRIPv6))
 
 	// Now stop the goroutine, and also remove the maps. It should bootstrap from
 	// the config
 	i.ipMasqAgent.Stop()
 	i.ipMasqMap = &ipMasqMapMock{
-		cidrsIPv4:   map[string]netip.Prefix{},
-		cidrsIPv6:   map[string]netip.Prefix{},
+		cidrsIPv4:   sets.New[netip.Prefix](),
+		cidrsIPv6:   sets.New[netip.Prefix](),
 		ipv4Enabled: true,
 		ipv6Enabled: true,
 	}
@@ -514,12 +455,10 @@ func TestRestore(t *testing.T) {
 	err = i.ipMasqAgent.Start()
 	require.NoError(t, err)
 
-	ipnets = i.ipMasqMap.dumpToSet()
-	require.Len(t, ipnets, 2)
-	_, ok = ipnets["3.3.0.0/16"]
-	require.True(t, ok)
-	_, ok = ipnets["3:3:3:3::/96"]
-	require.True(t, ok)
+	cidrs = i.ipMasqMap.dumpToSet()
+	require.Len(t, cidrs, 2)
+	require.True(t, cidrs.Has(netip.MustParsePrefix("3.3.0.0/16")))
+	require.True(t, cidrs.Has(netip.MustParsePrefix("3:3:3:3::/96")))
 }
 
 func TestParseCIDR(t *testing.T) {

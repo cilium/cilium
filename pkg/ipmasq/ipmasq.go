@@ -7,13 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/fsnotify/fsnotify"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/yaml"
 
 	"github.com/cilium/cilium/pkg/lock"
@@ -23,23 +23,21 @@ import (
 var (
 	// The following reserved by RFCs IP addr ranges are used by
 	// https://github.com/kubernetes-sigs/ip-masq-agent
-	defaultNonMasqCIDRs = map[string]netip.Prefix{
-		"10.0.0.0/8":      netip.MustParsePrefix("10.0.0.0/8"),
-		"172.16.0.0/12":   netip.MustParsePrefix("172.16.0.0/12"),
-		"192.168.0.0/16":  netip.MustParsePrefix("192.168.0.0/16"),
-		"100.64.0.0/10":   netip.MustParsePrefix("100.64.0.0/10"),
-		"192.0.0.0/24":    netip.MustParsePrefix("192.0.0.0/24"),
-		"192.0.2.0/24":    netip.MustParsePrefix("192.0.2.0/24"),
-		"192.88.99.0/24":  netip.MustParsePrefix("192.88.99.0/24"),
-		"198.18.0.0/15":   netip.MustParsePrefix("198.18.0.0/15"),
-		"198.51.100.0/24": netip.MustParsePrefix("198.51.100.0/24"),
-		"203.0.113.0/24":  netip.MustParsePrefix("203.0.113.0/24"),
-		"240.0.0.0/4":     netip.MustParsePrefix("240.0.0.0/4"),
+	defaultNonMasqCIDRs = []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("172.16.0.0/12"),
+		netip.MustParsePrefix("192.168.0.0/16"),
+		netip.MustParsePrefix("100.64.0.0/10"),
+		netip.MustParsePrefix("192.0.0.0/24"),
+		netip.MustParsePrefix("192.0.2.0/24"),
+		netip.MustParsePrefix("192.88.99.0/24"),
+		netip.MustParsePrefix("198.18.0.0/15"),
+		netip.MustParsePrefix("198.51.100.0/24"),
+		netip.MustParsePrefix("203.0.113.0/24"),
+		netip.MustParsePrefix("240.0.0.0/4"),
 	}
-	linkLocalCIDRIPv4Str = "169.254.0.0/16"
-	linkLocalCIDRIPv4    = netip.MustParsePrefix(linkLocalCIDRIPv4Str)
-	linkLocalCIDRIPv6Str = "fe80::/10"
-	linkLocalCIDRIPv6    = netip.MustParsePrefix(linkLocalCIDRIPv6Str)
+	linkLocalCIDRIPv4 = netip.MustParsePrefix("169.254.0.0/16")
+	linkLocalCIDRIPv6 = netip.MustParsePrefix("fe80::/10")
 )
 
 // ipnet is a wrapper type for netip.Prefix to enable de-serialization
@@ -92,8 +90,8 @@ type IPMasqAgent struct {
 	configPath             string
 	masqLinkLocalIPv4      bool
 	masqLinkLocalIPv6      bool
-	nonMasqCIDRsFromConfig map[string]netip.Prefix
-	nonMasqCIDRsInMap      map[string]netip.Prefix
+	nonMasqCIDRsFromConfig sets.Set[netip.Prefix]
+	nonMasqCIDRsInMap      sets.Set[netip.Prefix]
 	ipMasqMap              IPMasqMap
 	watcher                *fsnotify.Watcher
 	stop                   chan struct{}
@@ -104,8 +102,8 @@ func NewIPMasqAgent(logger *slog.Logger, configPath string, ipMasqMap IPMasqMap)
 	a := &IPMasqAgent{
 		logger:                 logger,
 		configPath:             configPath,
-		nonMasqCIDRsFromConfig: map[string]netip.Prefix{},
-		nonMasqCIDRsInMap:      map[string]netip.Prefix{},
+		nonMasqCIDRsFromConfig: sets.New[netip.Prefix](),
+		nonMasqCIDRsInMap:      sets.New[netip.Prefix](),
 		ipMasqMap:              ipMasqMap,
 	}
 
@@ -195,31 +193,27 @@ func (a *IPMasqAgent) update() error {
 
 	// Set default nonMasq CIDRS if user hasn't specified any
 	if isEmpty {
-		maps.Copy(a.nonMasqCIDRsFromConfig, defaultNonMasqCIDRs)
+		a.nonMasqCIDRsFromConfig.Insert(defaultNonMasqCIDRs...)
 	}
 
 	if !a.masqLinkLocalIPv4 {
-		a.nonMasqCIDRsFromConfig[linkLocalCIDRIPv4Str] = linkLocalCIDRIPv4
+		a.nonMasqCIDRsFromConfig.Insert(linkLocalCIDRIPv4)
 	}
 
 	if !a.masqLinkLocalIPv6 {
-		a.nonMasqCIDRsFromConfig[linkLocalCIDRIPv6Str] = linkLocalCIDRIPv6
+		a.nonMasqCIDRsFromConfig.Insert(linkLocalCIDRIPv6)
 	}
 
-	for cidrStr, cidr := range a.nonMasqCIDRsFromConfig {
-		if _, ok := a.nonMasqCIDRsInMap[cidrStr]; !ok {
-			a.logger.Info("Adding CIDR", logfields.CIDR, cidrStr)
-			a.ipMasqMap.Update(cidr)
-			a.nonMasqCIDRsInMap[cidrStr] = cidr
-		}
+	for cidr := range a.nonMasqCIDRsFromConfig.Difference(a.nonMasqCIDRsInMap) {
+		a.logger.Info("Adding CIDR", logfields.CIDR, cidr)
+		a.ipMasqMap.Update(cidr)
+		a.nonMasqCIDRsInMap.Insert(cidr)
 	}
 
-	for cidrStr, cidr := range a.nonMasqCIDRsInMap {
-		if _, ok := a.nonMasqCIDRsFromConfig[cidrStr]; !ok {
-			a.logger.Info("Removing CIDR", logfields.CIDR, cidrStr)
-			a.ipMasqMap.Delete(cidr)
-			delete(a.nonMasqCIDRsInMap, cidrStr)
-		}
+	for cidr := range a.nonMasqCIDRsInMap.Difference(a.nonMasqCIDRsFromConfig) {
+		a.logger.Info("Removing CIDR", logfields.CIDR, cidr)
+		a.ipMasqMap.Delete(cidr)
+		a.nonMasqCIDRsInMap.Delete(cidr)
 	}
 
 	return nil
@@ -234,7 +228,7 @@ func (a *IPMasqAgent) readConfig() (bool, error) {
 	if err != nil {
 		if os.IsNotExist(err) {
 			a.logger.Info("Config file not found", logfields.Path, a.configPath)
-			a.nonMasqCIDRsFromConfig = map[string]netip.Prefix{}
+			a.nonMasqCIDRsFromConfig = sets.New[netip.Prefix]()
 			a.masqLinkLocalIPv4 = false
 			a.masqLinkLocalIPv6 = false
 			return true, nil
@@ -243,7 +237,7 @@ func (a *IPMasqAgent) readConfig() (bool, error) {
 	}
 
 	if len(raw) == 0 {
-		a.nonMasqCIDRsFromConfig = map[string]netip.Prefix{}
+		a.nonMasqCIDRsFromConfig = sets.New[netip.Prefix]()
 		a.masqLinkLocalIPv4 = false
 		a.masqLinkLocalIPv6 = false
 		return true, nil
@@ -258,10 +252,9 @@ func (a *IPMasqAgent) readConfig() (bool, error) {
 		return false, fmt.Errorf("Failed to de-serialize json: %w", err)
 	}
 
-	nonMasqCIDRs := map[string]netip.Prefix{}
+	nonMasqCIDRs := sets.New[netip.Prefix]()
 	for _, cidr := range cfg.NonMasqCIDRs {
-		n := netip.Prefix(cidr)
-		nonMasqCIDRs[n.String()] = n
+		nonMasqCIDRs.Insert(netip.Prefix(cidr))
 	}
 	a.nonMasqCIDRsFromConfig = nonMasqCIDRs
 	a.masqLinkLocalIPv4 = cfg.MasqLinkLocalIPv4
@@ -278,11 +271,7 @@ func (a *IPMasqAgent) restore() error {
 		return fmt.Errorf("Failed to dump ip-masq-agent cidrs from map: %w", err)
 	}
 
-	cidrs := map[string]netip.Prefix{}
-	for _, cidr := range cidrsInMap {
-		cidrs[cidr.String()] = cidr
-	}
-	a.nonMasqCIDRsInMap = cidrs
+	a.nonMasqCIDRsInMap = sets.New(cidrsInMap...)
 
 	return nil
 }
