@@ -1957,6 +1957,8 @@ func TestDeltaAckObserverUsesOutstandingResponseResourceNamesBeforeQueuedFollowU
 	case <-ctx.Done():
 		t.Errorf("HandleDeltaRequestStream(%v, %v, %v) took too long to return after stream was closed", "ctx", "stream", AnyTypeURL)
 	case <-streamDone:
+		// The server increments the NACK counter after notifying the observer.
+		require.Equal(t, 1, metrics.nack[typeURL])
 	}
 }
 
