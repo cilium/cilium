@@ -39,7 +39,7 @@ func TestStreamLifecycleHandler(t *testing.T) {
 	for _, firstRequest := range []string{"subscription", "nack"} {
 		t.Run(firstRequest, func(t *testing.T) {
 			handler := &testStreamLifecycleHandler{}
-			cb := NewCompletionCallbacks(slog.New(slog.DiscardHandler), handler)
+			cb := NewCompletionCallbacks(slog.New(slog.DiscardHandler), handler, nil)
 			chained := ChainedCallbacks{cb}
 
 			require.NoError(t, chained.OnStreamOpen(t.Context(), 7, ""))

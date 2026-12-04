@@ -222,7 +222,58 @@ Set the following settings in your Helm Values:
 Once you've chosen an option and configured your Cilium installation accordingly, proceed with
 verifying your install using the rest of these instructions.
 
+.. _tls_secret_rotation:
 
+Rotating TLS Secrets and Checking for Failures
+==============================================
+
+When rotating a Secret referenced by ``terminatingTLS`` or ``originatingTLS``,
+update the source Secret named in the policy. With Secret synchronization enabled,
+the Cilium Operator checks the TLS material before copying the Secret to the
+agent-readable namespace. If validation fails, it keeps the previous copy. The
+Cilium Agent also checks TLS material before publishing a watched Secret through
+Envoy Secret Discovery Service (SDS). Envoy can reject an SDS update and retain
+the previously accepted version. A successful Kubernetes Secret update therefore
+does not establish that the rotation took effect in Envoy.
+
+Check for ``InvalidTLSMaterial`` Warning Events soon after the update. The
+Operator attaches an Event to the source Secret. The Agent attaches an Event to
+the Secret it watches, which is normally the synchronized copy in
+``cilium-secrets`` when Secret synchronization is enabled. Substitute your
+configured Secret namespace if it differs. Events are temporary, so inspect
+them around the rotation:
+
+.. code-block:: shell-session
+
+    $ kubectl -n <source-namespace> describe secret <source-secret>
+    $ kubectl -n cilium-secrets get events --sort-by=.lastTimestamp
+
+Check the Operator and Agent logs for validation errors. The Operator reports
+``Skipping sync for Secret with invalid data``; the Agent reports
+``Skipping SDS update for Secret with invalid TLS material``. Check the Agent
+pod on each node that serves the affected traffic. Envoy rejection details may
+also appear in Agent or Envoy logs:
+
+.. code-block:: shell-session
+
+    $ kubectl -n kube-system logs <operator-pod> -c cilium-operator --since=15m -f
+    $ kubectl -n kube-system logs <agent-pod> -c cilium-agent --since=15m -f
+
+If Agent Prometheus metrics are enabled, check whether the SDS NACK counter
+increased during the rotation. For example, this PromQL query shows increases
+per Agent over ten minutes:
+
+.. code-block:: text
+
+    increase(cilium_xds_events_count{status="nack",type_url="type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.Secret"}[10m])
+
+The counter covers all SDS Secrets on an Agent; it does not identify the
+affected Secret. Validation can reject material before an SDS update is sent,
+so a zero NACK increase does not prove that the rotation succeeded. See
+:ref:`xds_metrics` for metric semantics. Verify the effective material as well:
+for ``terminatingTLS``, inspect the certificate presented to an intercepted
+client; for ``originatingTLS``, test an upstream TLS connection that distinguishes
+the old and new CA bundles.
 
 Deploy the Demo Application
 ===========================

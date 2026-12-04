@@ -5,6 +5,7 @@ package secretsync_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -217,7 +219,7 @@ func Test_SecretSync_Reconcile(t *testing.T) {
 
 	gatewayHandler := gateway_api.NewSecretSyncHandler(c, logger, testSecretSyncControllerName)
 
-	r := secretsync.NewSecretSyncReconciler(c, logger, []*secretsync.SecretSyncRegistration{
+	r := secretsync.NewSecretSyncReconciler(c, logger, record.NewFakeRecorder(1), []*secretsync.SecretSyncRegistration{
 		{
 			RefObject:            &gatewayv1.Gateway{},
 			RefObjectEnqueueFunc: gatewayHandler.EnqueueTLSSecrets(),
@@ -366,6 +368,73 @@ func Test_SecretSync_Reconcile(t *testing.T) {
 	})
 }
 
+func TestSecretSyncReconcileValidation(t *testing.T) {
+	for _, registrations := range [][]string{
+		{"unvalidated", "validated"},
+		{"validated", "unvalidated"},
+	} {
+		t.Run(registrations[0]+" registration first", func(t *testing.T) {
+			original := &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Namespace: "tenant", Name: "cert"},
+				Data:       map[string][]byte{"tls.crt": []byte("invalid")},
+			}
+			c := fake.NewClientBuilder().WithScheme(testScheme()).WithObjects(original).Build()
+
+			var regs []*secretsync.SecretSyncRegistration
+			for _, name := range registrations {
+				reg := &secretsync.SecretSyncRegistration{
+					RefObjectCheckFunc: func(context.Context, client.Client, *slog.Logger, *corev1.Secret) bool {
+						return true
+					},
+					SecretsNamespace: secretsNamespace,
+				}
+				if name == "validated" {
+					reg.ValidateSecretData = func(data map[string][]byte) error {
+						if string(data["tls.crt"]) == "invalid" {
+							return errors.New("invalid data")
+						}
+						return nil
+					}
+				}
+				regs = append(regs, reg)
+			}
+
+			recorder := record.NewFakeRecorder(2)
+			r := secretsync.NewSecretSyncReconciler(c, hivetest.Logger(t), recorder, regs, time.Minute, 0)
+			sourceKey := client.ObjectKeyFromObject(original)
+			targetKey := syncedSecretKey(secretsNamespace, sourceKey.Namespace, sourceKey.Name)
+			req := ctrl.Request{NamespacedName: sourceKey}
+
+			_, err := r.Reconcile(t.Context(), req)
+			require.NoError(t, err)
+			require.True(t, k8sErrors.IsNotFound(c.Get(t.Context(), targetKey, &corev1.Secret{})))
+			require.Len(t, recorder.Events, 1)
+			require.Contains(t, <-recorder.Events, "Warning InvalidTLSMaterial Secret validation failed")
+
+			for _, tt := range []struct {
+				source, synced string
+			}{
+				{source: "first valid certificate", synced: "first valid certificate"},
+				{source: "invalid", synced: "first valid certificate"},
+				{source: "second valid certificate", synced: "second valid certificate"},
+			} {
+				require.NoError(t, c.Get(t.Context(), sourceKey, original))
+				original.Data["tls.crt"] = []byte(tt.source)
+				require.NoError(t, c.Update(t.Context(), original))
+
+				_, err := r.Reconcile(t.Context(), req)
+				require.NoError(t, err)
+
+				synced := &corev1.Secret{}
+				require.NoError(t, c.Get(t.Context(), targetKey, synced))
+				require.Equal(t, []byte(tt.synced), synced.Data["tls.crt"])
+			}
+			require.Len(t, recorder.Events, 1)
+			require.Contains(t, <-recorder.Events, "Warning InvalidTLSMaterial Secret validation failed")
+		})
+	}
+}
+
 var secretFixtureTypeChange = []client.Object{
 	&corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
@@ -432,7 +501,7 @@ func Test_SecretSync_Reconcile_TypeChange(t *testing.T) {
 
 	gatewayHandler := gateway_api.NewSecretSyncHandler(c, logger, testSecretSyncControllerName)
 
-	r := secretsync.NewSecretSyncReconciler(c, logger, []*secretsync.SecretSyncRegistration{
+	r := secretsync.NewSecretSyncReconciler(c, logger, record.NewFakeRecorder(1), []*secretsync.SecretSyncRegistration{
 		{
 			RefObject:            &gatewayv1.Gateway{},
 			RefObjectEnqueueFunc: gatewayHandler.EnqueueTLSSecrets(),
@@ -486,7 +555,7 @@ func Test_SecretSync_Reconcile_WithDefaultSecret(t *testing.T) {
 		WithObjects(secretFixtureDefaultSecret...)).
 		Build()
 	gatewayHandler := gateway_api.NewSecretSyncHandler(c, logger, testSecretSyncControllerName)
-	r := secretsync.NewSecretSyncReconciler(c, logger, []*secretsync.SecretSyncRegistration{
+	r := secretsync.NewSecretSyncReconciler(c, logger, record.NewFakeRecorder(1), []*secretsync.SecretSyncRegistration{
 		{
 			RefObject:            &gatewayv1.Gateway{},
 			RefObjectEnqueueFunc: gatewayHandler.EnqueueTLSSecrets(),
@@ -540,7 +609,7 @@ func Test_SecretSync_Reconcile_SourceNameCollision(t *testing.T) {
 		{Namespace: first.Namespace, Name: first.Name}:   {},
 		{Namespace: second.Namespace, Name: second.Name}: {},
 	}
-	r := secretsync.NewSecretSyncReconciler(c, logger, []*secretsync.SecretSyncRegistration{
+	r := secretsync.NewSecretSyncReconciler(c, logger, record.NewFakeRecorder(1), []*secretsync.SecretSyncRegistration{
 		{
 			RefObjectCheckFunc: func(_ context.Context, _ client.Client, _ *slog.Logger, obj *corev1.Secret) bool {
 				_, ok := referenced[types.NamespacedName{Namespace: obj.Namespace, Name: obj.Name}]

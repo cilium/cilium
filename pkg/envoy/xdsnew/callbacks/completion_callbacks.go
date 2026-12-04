@@ -72,6 +72,7 @@ type Rollback = revert.Revertible
 type CompletionCallbacks struct {
 	Log         *slog.Logger
 	nackHandler NACKHandler
+	metrics     xds.Metrics
 
 	// mutex protects all fields below. go-control-plane invokes stream
 	// callbacks outside the ADS server mutex, while cache updates register
@@ -93,13 +94,14 @@ type CompletionCallbacks struct {
 	streamLifecycle StreamLifecycleHandler
 }
 
-func NewCompletionCallbacks(logger *slog.Logger, nackHandler NACKHandler) *CompletionCallbacks {
+func NewCompletionCallbacks(logger *slog.Logger, nackHandler NACKHandler, metrics xds.Metrics) *CompletionCallbacks {
 	// Cache owners implement both interfaces. Owners which need only NACK
 	// processing can omit stream lifecycle bookkeeping.
 	streamLifecycle, _ := nackHandler.(StreamLifecycleHandler)
 	return &CompletionCallbacks{
 		Log:             logger,
 		nackHandler:     nackHandler,
+		metrics:         metrics,
 		pendingWaits:    make(map[*completion.Completion]*resourceWait),
 		nodes:           make(map[string]*callbackNodeState),
 		streams:         make(map[streamKey]*callbackStreamState),
@@ -284,10 +286,20 @@ func (cb *CompletionCallbacks) NewTypeGenerationCompletionOwner(nodeID string, t
 // Response-owned generation rollback state is deliberately not included.
 type DetachedWaiters struct {
 	completions []*completion.Completion
+	metrics     xds.Metrics
+	typeURL     string
 }
 
 func (detached DetachedWaiters) Complete(err error) {
 	for _, comp := range detached.completions {
+		select {
+		case <-comp.Completed():
+			continue
+		default:
+		}
+		if err == nil && detached.metrics != nil {
+			detached.metrics.IncreaseCancel(detached.typeURL)
+		}
 		comp.Complete(err)
 	}
 }
@@ -297,7 +309,7 @@ func (detached DetachedWaiters) Complete(err error) {
 // subsequent policy update cannot register a new wait until the lock is
 // released. Completing the returned batch is a separate, unlocked operation.
 func (cb *CompletionCallbacks) TakePendingWaiters(nodeID string, typeURL typeurl.Index) DetachedWaiters {
-	var detached DetachedWaiters
+	detached := DetachedWaiters{metrics: cb.metrics, typeURL: typeURL.URL()}
 	cb.mutex.Lock()
 	for comp, pending := range cb.pendingWaits {
 		if pending.nodeID != nodeID || pending.typeURL != typeURL {
@@ -332,11 +344,10 @@ func (cb *CompletionCallbacks) addPendingCompletion(c *completion.Completion, pe
 	cb.pendingWaits[c] = pending
 }
 
-// CompleteCompletionsThroughGeneration completes pending updates superseded
-// when the cache successfully lands on a version Envoy has already accepted.
-// These updates were created no later than generation, but no response was sent
-// for them and no future response can complete them. Response-owned rollback
-// state through generation is finalized as accepted.
+// CompleteCompletionsThroughGeneration resolves pending updates whose final
+// version Envoy has already accepted or rejected. These updates were created no
+// later than generation, but no response was sent for them and no future response
+// can complete them. Response-owned rollback state through generation is finalized.
 func (cb *CompletionCallbacks) CompleteCompletionsThroughGeneration(nodeID string, typeURL typeurl.Index, generation Generation, err error) {
 	var completed []*completion.Completion
 	var finalizers []Rollback
@@ -715,8 +726,9 @@ func (cb *CompletionCallbacks) OnStreamRequest(streamID int64, req *discovery.Di
 		return nil
 	}
 
-	if req.GetResponseNonce() != "" &&
-		(response.pendingNonce == "" || response.pendingNonce != req.GetResponseNonce()) {
+	// go-control-plane checks nonces after invoking callbacks. Require the
+	// outstanding response's nonce before resolving waits or recording acceptance.
+	if response.pendingNonce == "" || response.pendingNonce != req.GetResponseNonce() {
 		cb.Log.Debug("Ignoring stale xDS ACK/NACK",
 			logfields.XDSTypeURL, typeURL,
 			logfields.Version, req.GetVersionInfo(),
@@ -742,6 +754,9 @@ func (cb *CompletionCallbacks) OnStreamRequest(streamID int64, req *discovery.Di
 		*response = pendingResponse{}
 		if state.pendingStreamID == streamID {
 			state.clearPending()
+		}
+		if cb.metrics != nil {
+			cb.metrics.IncreaseACK(typeURL)
 		}
 	}
 	// An echoed version without a matching response proves nothing about the
@@ -830,11 +845,10 @@ func (cb *CompletionCallbacks) handleNACKLocked(streamID int64, req *discovery.D
 	coverage := response.coverage
 	var completed []*completion.Completion
 	var generationReverts []generationRevert
+	// Nonce validation guarantees a recorded response with a nonempty version.
+	// The request reports the last accepted version, which may be empty.
 	rejectedVersion := response.pendingVersion
 	rejectedGeneration := response.pendingGeneration
-	if rejectedVersion == "" {
-		rejectedVersion = req.GetVersionInfo()
-	}
 	nackErr := fmt.Errorf("NACK from %s for %s version %s: %s",
 		nodeID, typeURL, rejectedVersion, req.GetErrorDetail().GetMessage())
 	*response = pendingResponse{}

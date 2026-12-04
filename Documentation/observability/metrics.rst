@@ -529,6 +529,17 @@ is enabled.
 Exported Metrics
 ^^^^^^^^^^^^^^^^
 
+.. _xds_metrics:
+
+Envoy xDS
+~~~~~~~~~
+
+The agent records Envoy acknowledgments (ACKs) and negative acknowledgments
+(NACKs) in ``cilium_xds_events_count``. The ``ack`` and ``nack`` statuses
+count one message for each accepted or rejected xDS response, regardless
+of its resource count or caller completions. Empty responses also count.
+The ``cancel`` status counts canceled caller completions.
+
 Endpoint
 ~~~~~~~~
 

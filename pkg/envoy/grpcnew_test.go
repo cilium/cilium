@@ -20,7 +20,10 @@ import (
 	cache_types "github.com/envoyproxy/go-control-plane/pkg/cache/types"
 	"github.com/envoyproxy/go-control-plane/pkg/server/sotw/v3"
 	envoy_server "github.com/envoyproxy/go-control-plane/pkg/server/v3"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/prometheus/common/expfmt"
 	"github.com/stretchr/testify/require"
+	statuspb "google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -226,6 +229,80 @@ func TestADSEmptyNamedSubscriptionStillProcessesACK(t *testing.T) {
 			require.True(t, proto.Equal(test.updated, resource), "resubscribing must return the latest resource")
 		})
 	}
+}
+
+func TestADSSecretNACKMetric(t *testing.T) {
+	metrics := xds.NewXDSMetric()
+	const metricName = "cilium_xds_events_count"
+	collected, err := testutil.CollectAndFormat(metrics.EventCount, expfmt.TypeTextPlain, metricName)
+	require.NoError(t, err)
+	require.Contains(t, string(collected), fmt.Sprintf("%s{status=%q,type_url=%q} 0\n", metricName, "nack", SecretTypeURL))
+	acks := metrics.EventCount.WithLabelValues(SecretTypeURL, "ack")
+	nacks := metrics.EventCount.WithLabelValues(SecretTypeURL, "nack")
+
+	server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{metrics: metrics}, nil, nil)
+	client := newTestADSClient(t, server)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	const name = "test-secret"
+	resources := xds.Resources{Secrets: map[string]*tls.Secret{
+		name: {Name: name, Type: &tls.Secret_GenericSecret{GenericSecret: &tls.GenericSecret{
+			Secret: &core.DataSource{Specifier: &core.DataSource_InlineString{InlineString: "initial"}},
+		}}},
+	}}
+	require.NoError(t, server.UpsertEnvoyResources(ctx, resources, nil))
+
+	stream, err := client.StreamAggregatedResources(ctx)
+	require.NoError(t, err)
+	require.NoError(t, stream.Send(&discovery.DiscoveryRequest{
+		Node: &core.Node{Id: localNodeID}, TypeUrl: SecretTypeURL, ResourceNames: []string{name},
+	}))
+	initial, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, SecretTypeURL, initial.GetTypeUrl())
+	require.Len(t, initial.GetResources(), 1)
+
+	require.NoError(t, stream.Send(&discovery.DiscoveryRequest{
+		TypeUrl: SecretTypeURL, ResourceNames: []string{name},
+		ResponseNonce: initial.GetNonce(), VersionInfo: initial.GetVersionInfo(),
+	}))
+
+	// Secret sync publishes with no completion wait.
+	resources.Secrets[name] = &tls.Secret{Name: name, Type: &tls.Secret_GenericSecret{GenericSecret: &tls.GenericSecret{
+		Secret: &core.DataSource{Specifier: &core.DataSource_InlineString{InlineString: "replacement"}},
+	}}}
+	require.NoError(t, server.UpsertEnvoyResources(ctx, resources, nil))
+	update, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, SecretTypeURL, update.GetTypeUrl())
+	require.Len(t, update.GetResources(), 1)
+	require.NotEqual(t, initial.GetNonce(), update.GetNonce())
+
+	rejection := &statuspb.Status{Code: int32(codes.InvalidArgument), Message: "rejected test update"}
+	require.NoError(t, stream.Send(&discovery.DiscoveryRequest{
+		TypeUrl: SecretTypeURL, ResourceNames: []string{name}, ResponseNonce: initial.GetNonce(),
+		VersionInfo: initial.GetVersionInfo(), ErrorDetail: rejection,
+	}))
+	// Responses on another type mark progress through the preceding requests.
+	require.NoError(t, stream.Send(&discovery.DiscoveryRequest{TypeUrl: ListenerTypeURL}))
+	marker, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, ListenerTypeURL, marker.GetTypeUrl())
+	require.Zero(t, testutil.ToFloat64(nacks), "the ACK and stale nonce do not count as rejections")
+
+	nack := &discovery.DiscoveryRequest{
+		TypeUrl: SecretTypeURL, ResponseNonce: update.GetNonce(),
+		VersionInfo: initial.GetVersionInfo(), ErrorDetail: rejection,
+	}
+	require.NoError(t, stream.Send(nack))
+	require.NoError(t, stream.Send(nack))
+	require.NoError(t, stream.Send(&discovery.DiscoveryRequest{TypeUrl: ClusterTypeURL}))
+	marker, err = stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, ClusterTypeURL, marker.GetTypeUrl())
+	require.Equal(t, float64(1), testutil.ToFloat64(acks), "the accepted Secret is counted without a caller completion")
+	require.Equal(t, float64(1), testutil.ToFloat64(nacks), "the rejected Secret is counted once")
 }
 
 func TestADSRejectsUnknownNodes(t *testing.T) {

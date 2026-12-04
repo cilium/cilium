@@ -30,7 +30,7 @@ import (
 func newTestNPHDSAdapter(t *testing.T) *nphdsCacheAdapter {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	server := newTestADSServerWithCache(t, newADSCache(logger), logger, nil, nil, xdsServerConfig{}, nil, nil)
+	server := newTestADSServerWithCache(t, newADSCache(logger, nil), logger, nil, nil, xdsServerConfig{}, nil, nil)
 	return newNPHDSCacheAdapter(logger, server)
 }
 
@@ -252,7 +252,7 @@ func TestNPHDSAdapterPublishesFullStateResponses(t *testing.T) {
 
 func TestStartNPHDSIPCacheListener(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	adsCache := newADSCache(logger)
+	adsCache := newADSCache(logger, nil)
 	server := newTestADSServerWithCache(t, adsCache, logger, nil, nil, xdsServerConfig{}, nil, nil)
 
 	// nil ipCache should be a no-op

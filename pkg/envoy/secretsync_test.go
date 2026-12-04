@@ -11,6 +11,7 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/client-go/tools/record"
 
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/envoy/xds"
@@ -279,6 +280,7 @@ func TestHandleSecretEvent(t *testing.T) {
 		expectedError        bool
 		expectedUpserts      int
 		expectedDeletions    int
+		expectedWarning      bool
 	}{
 		{
 			name:              "upserted secret should be upserted in xDS",
@@ -287,6 +289,45 @@ func TestHandleSecretEvent(t *testing.T) {
 			expectedError:     false,
 			expectedUpserts:   1,
 			expectedDeletions: 0,
+		},
+		{
+			name: "generic secret with empty TLS fields should be upserted in xDS",
+			secret: &slim_corev1.Secret{
+				ObjectMeta: slim_metav1.ObjectMeta{Namespace: "test", Name: "generic"},
+				Type:       slim_corev1.SecretTypeOpaque,
+				Data: map[string]slim_corev1.Bytes{
+					"generic": []byte("value"),
+					"tls.crt": nil,
+					"tls.key": nil,
+					"ca.crt":  nil,
+				},
+			},
+			kind:            resource.Upsert,
+			expectedUpserts: 1,
+		},
+		{
+			name: "malformed TLS key pair should be rejected before xDS",
+			secret: &slim_corev1.Secret{
+				ObjectMeta: slim_metav1.ObjectMeta{Namespace: "test", Name: "bad-key-pair"},
+				Type:       slim_corev1.SecretTypeTLS,
+				Data: map[string]slim_corev1.Bytes{
+					"tls.crt": []byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"),
+					"tls.key": []byte("-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n"),
+				},
+			},
+			kind:            resource.Upsert,
+			expectedWarning: true,
+		},
+		{
+			name: "malformed CA bundle should be rejected before xDS",
+			secret: &slim_corev1.Secret{
+				ObjectMeta: slim_metav1.ObjectMeta{Namespace: "test", Name: "bad-ca"},
+				Data: map[string]slim_corev1.Bytes{
+					"ca.crt": []byte("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"),
+				},
+			},
+			kind:            resource.Upsert,
+			expectedWarning: true,
 		},
 		{
 			name:              "deleted secret should be deleted in xDS",
@@ -345,7 +386,8 @@ func TestHandleSecretEvent(t *testing.T) {
 				returnError: tc.xdsShouldReturnError,
 			}
 
-			syncer := newSecretSyncer(hivetest.Logger(t), xdsServer)
+			recorder := record.NewFakeRecorder(1)
+			syncer := newSecretSyncer(hivetest.Logger(t), xdsServer, recorder)
 
 			doneCalled := false
 			var doneError error
@@ -364,6 +406,12 @@ func TestHandleSecretEvent(t *testing.T) {
 			assert.Equal(t, tc.expectedUpserts, xdsServer.nrOfUpserts)
 			assert.Equal(t, tc.expectedDeletions, xdsServer.nrOfDeletions)
 			assert.Equal(t, 0, xdsServer.nrOfUpdates, "Secret sync should never use update functionality")
+			if tc.expectedWarning {
+				require.Len(t, recorder.Events, 1)
+				require.Contains(t, <-recorder.Events, "Warning InvalidTLSMaterial SDS Secret validation failed:")
+			} else {
+				require.Empty(t, recorder.Events)
+			}
 		})
 	}
 }
@@ -387,9 +435,9 @@ func testSecret() *slim_corev1.Secret {
 			Name:      "test",
 		},
 		Data: map[string]slim_corev1.Bytes{
-			"tls.crt": []byte("content"),
+			"header-value": []byte("content"),
 		},
-		Type: "kubernetes.io/tls",
+		Type: slim_corev1.SecretTypeOpaque,
 	}
 }
 

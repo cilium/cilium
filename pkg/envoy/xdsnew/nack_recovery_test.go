@@ -56,7 +56,7 @@ func newGatedNACKCache(t *testing.T) (*cacheImpl, *gatedNACKHandler) {
 	logger := slog.New(slog.DiscardHandler)
 	c := newCache(logger, WithNodeIDs("coverage-node"))
 	handler := &gatedNACKHandler{cache: c, beforeLock: make(chan *nackGate, 2), beforeRevert: make(chan *nackGate, 2)}
-	c.completionCbs = callbacks.NewCompletionCallbacks(logger, handler)
+	c.completionCbs = callbacks.NewCompletionCallbacks(logger, handler, nil)
 	return c, handler
 }
 

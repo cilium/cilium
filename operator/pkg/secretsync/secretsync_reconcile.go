@@ -61,23 +61,40 @@ func (r *secretSyncer) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Re
 		cleanupNamespaces[ns] = struct{}{}
 	}
 
-	synced := false
+	// Collect validation results before syncing because registrations may share a destination.
+	syncNamespaces := map[string]error{}
 	for _, reg := range r.registrations {
 		if reg.RefObjectCheckFunc(ctx, r.client, r.logger, original) || reg.IsDefaultSecret(original) {
-			desiredSync := desiredSyncSecret(reg.SecretsNamespace, original)
-
-			scopedLog.DebugContext(ctx, "Syncing secret", logfields.K8sNamespace, reg.SecretsNamespace)
-			if err := r.ensureSyncedSecret(ctx, desiredSync); err != nil {
-				return controllerruntime.Fail(err)
+			err := syncNamespaces[reg.SecretsNamespace]
+			if err == nil && reg.ValidateSecretData != nil {
+				err = reg.ValidateSecretData(original.Data)
 			}
-
-			if _, err := r.cleanupSyncedSecret(ctx, req, scopedLog, reg.SecretsNamespace, syncnames.LegacySyncedSecretName); err != nil {
-				return controllerruntime.Fail(err)
-			}
-
-			synced = true
-			delete(cleanupNamespaces, reg.SecretsNamespace)
+			syncNamespaces[reg.SecretsNamespace] = err
 		}
+	}
+
+	synced := false
+	for ns, validationErr := range syncNamespaces {
+		delete(cleanupNamespaces, ns)
+		if validationErr != nil {
+			scopedLog.ErrorContext(ctx, "Skipping sync for Secret with invalid data",
+				logfields.K8sNamespace, ns,
+				logfields.Error, validationErr,
+			)
+			r.recorder.Eventf(original, corev1.EventTypeWarning, "InvalidTLSMaterial",
+				"Secret validation failed for sync to namespace %s: %v", ns, validationErr)
+			continue
+		}
+
+		scopedLog.DebugContext(ctx, "Syncing secret", logfields.K8sNamespace, ns)
+		if err := r.ensureSyncedSecret(ctx, desiredSyncSecret(ns, original)); err != nil {
+			return controllerruntime.Fail(err)
+		}
+
+		if _, err := r.cleanupSyncedSecret(ctx, req, scopedLog, ns, syncnames.LegacySyncedSecretName); err != nil {
+			return controllerruntime.Fail(err)
+		}
+		synced = true
 	}
 
 	changed := synced
@@ -93,7 +110,8 @@ func (r *secretSyncer) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Re
 		changed = changed || deleted
 	}
 
-	if synced {
+	// Keep resyncing even if there were validation failures.
+	if len(syncNamespaces) != 0 {
 		resync := r.getJitteredResyncInterval()
 		scopedLog.DebugContext(ctx, "Successfully reconciled Secret with resync",
 			logfields.Action, action(synced),
@@ -101,7 +119,7 @@ func (r *secretSyncer) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Re
 		return ctrl.Result{RequeueAfter: resync}, nil
 	}
 
-	// If the object wasn't deleted, setup a resync.
+	// No registration currently references this Secret, so no periodic resync is needed.
 	scopedLog.DebugContext(ctx, "Successfully reconciled Secret",
 		logfields.Action, action(changed))
 	return ctrl.Result{}, nil
