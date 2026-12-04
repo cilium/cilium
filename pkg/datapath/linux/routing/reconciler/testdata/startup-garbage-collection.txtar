@@ -20,10 +20,7 @@ ipam/start
 
 # Wait for the production ENI device configurator before reconciling routing.
 link/list
-* stdout 'addr: 192[.]0[.]2[.]5/24'
-stdout 'cilium-rr-test dummy <up[|>]'
-stdout 'mtu: 1500'
-stdout 'hwaddr: 02:ca:fe:00:00:01'
+* stdout 'cilium-rr-test dummy <up(?:[|][^>]*)?>\n +mtu: 1500, [^\n]*\n +hwaddr: 02:ca:fe:00:00:01\n(?: +addr: [^\n]*\n)* +addr: 192[.]0[.]2[.]5/24(?: |$)'
 
 # Wait for the initial reconciler prune without replaying the rule additions.
 rule/list --family=ipv4 --priority=20 --protocol=kernel
