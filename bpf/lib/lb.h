@@ -759,13 +759,10 @@ static __always_inline __u32 lb_default_algorithm(void)
 }
 
 static __always_inline int
-ipv6_l4_csum_update(struct __ctx_buff *ctx, int l4_off, union v6addr *old_addr,
-		    const union v6addr *new_addr, struct csum_offset *csum_off)
+ipv6_l4_csum_update(struct __ctx_buff *ctx, int l4_off, __wsum sum,
+		    struct csum_offset *csum_off)
 {
 	int ret;
-	__be32 sum;
-
-	sum = csum_diff(old_addr->addr, 16, new_addr->addr, 16, 0);
 
 	/* Newer kernels support the BPF_F_IPV6 flag which addresses the below
 	 * bug. So let's try this first. -EINVAL indicates the flag probably isn't
@@ -807,6 +804,7 @@ static __always_inline int __lb6_rev_nat(struct __ctx_buff *ctx, int l4_off,
 					 bool loopback __maybe_unused)
 {
 	union v6addr old_saddr __align_stack_8;
+	__wsum sum = 0;
 	int ret;
 
 	cilium_dbg_lb(ctx, DBG_LB6_REVERSE_NAT, nat->address.p4, nat->port);
@@ -827,16 +825,8 @@ static __always_inline int __lb6_rev_nat(struct __ctx_buff *ctx, int l4_off,
 		/* Update the tuple address which is representing the destination address */
 		ipv6_addr_copy(&tuple->daddr, &old_saddr);
 
-		if (has_l4_header) {
-			struct csum_offset csum_off = {};
-
-			csum_l4_offset_and_flags(tuple->nexthdr, &csum_off);
-
-			if (csum_off.offset &&
-			    ipv6_l4_csum_update(ctx, l4_off, &old_daddr, &old_saddr,
-						&csum_off) < 0)
-				return DROP_CSUM_L4;
-		}
+		if (has_l4_header)
+			sum = csum_diff(&old_daddr, 16, &old_saddr, 16, 0);
 	}
 #endif
 
@@ -858,9 +848,10 @@ static __always_inline int __lb6_rev_nat(struct __ctx_buff *ctx, int l4_off,
 				return ret;
 		}
 
+		sum = csum_diff(&old_saddr, 16, &nat->address, 16, 0);
+
 		if (csum_off.offset &&
-		    ipv6_l4_csum_update(ctx, l4_off, &old_saddr, &nat->address,
-					&csum_off) < 0)
+		    ipv6_l4_csum_update(ctx, l4_off, sum, &csum_off) < 0)
 			return DROP_CSUM_L4;
 	}
 
