@@ -55,89 +55,50 @@ func TestVLANFilterConfig(t *testing.T) {
 
 func TestNetdevStrictEgressEncryptionConfig(t *testing.T) {
 	oldEnabled := option.Config.EnableEncryptionStrictModeEgress
-	oldCIDR := option.Config.EncryptionStrictEgressCIDR
 	oldAllowRemoteNodeIdentities := option.Config.EncryptionStrictEgressAllowRemoteNodeIdentities
 	t.Cleanup(func() {
 		option.Config.EnableEncryptionStrictModeEgress = oldEnabled
-		option.Config.EncryptionStrictEgressCIDR = oldCIDR
 		option.Config.EncryptionStrictEgressAllowRemoteNodeIdentities = oldAllowRemoteNodeIdentities
 	})
 
-	option.Config.EncryptionStrictEgressCIDR = netip.MustParsePrefix("192.0.2.0/24")
-
 	ep := testutils.NewTestEndpoint(t)
 	link := &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Index: 1}}
+	nodeIPv4 := "10.0.0.1"
 
 	for _, tt := range []struct {
 		name                      string
 		enabled                   bool
 		allowRemoteNodeIdentities bool
-		nodeIPv4                  string
 		wantAllowRemoteNodes      bool
 	}{
 		{
 			name:                      "disabled",
 			allowRemoteNodeIdentities: true,
-			nodeIPv4:                  "192.0.2.1",
 		},
 		{
-			name:                      "local node inside strict CIDR",
+			name:                      "remote node identities enabled",
 			enabled:                   true,
 			allowRemoteNodeIdentities: true,
-			nodeIPv4:                  "192.0.2.1",
 			wantAllowRemoteNodes:      true,
 		},
 		{
-			name:                      "local node outside strict CIDR",
-			enabled:                   true,
-			allowRemoteNodeIdentities: true,
-			nodeIPv4:                  "198.51.100.1",
-			wantAllowRemoteNodes:      true,
-		},
-		{
-			name:     "remote node identities disabled",
-			enabled:  true,
-			nodeIPv4: "198.51.100.1",
+			name:    "remote node identities disabled",
+			enabled: true,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			option.Config.EnableEncryptionStrictModeEgress = tt.enabled
 			option.Config.EncryptionStrictEgressAllowRemoteNodeIdentities = tt.allowRemoteNodeIdentities
-			lnc := &Config{NodeIPv4: netip.MustParseAddr(tt.nodeIPv4)}
+			lnc := &Config{NodeIPv4: netip.MustParseAddr(nodeIPv4)}
 
 			cfg, ok := Netdev(&ep, lnc, link, netip.Addr{}, netip.Addr{}).(*BPFHost)
 			require.True(t, ok)
 			assert.Equal(t, tt.enabled, cfg.StrictEgressEncryption.Enabled)
 			assert.Equal(t, tt.wantAllowRemoteNodes, cfg.StrictEgressEncryption.AllowRemoteNodes)
 
-			if !tt.enabled {
-				assert.Equal(t, uint8(0), cfg.StrictEgressEncryption.IPv4NetSize)
-				return
+			if tt.enabled {
+				assert.Equal(t, netip.MustParseAddr(nodeIPv4).As4(), cfg.StrictEgressEncryption.IPv4EncryptIface.Addr)
 			}
-
-			assert.Equal(t, [4]byte{192, 0, 2, 0}, cfg.StrictEgressEncryption.IPv4Net.Addr)
-			assert.Equal(t, netip.MustParseAddr(tt.nodeIPv4).As4(), cfg.StrictEgressEncryption.IPv4EncryptIface.Addr)
-			assert.Equal(t, uint8(24), cfg.StrictEgressEncryption.IPv4NetSize)
 		})
 	}
-}
-
-func TestNetdevStrictEgressEncryptionCIDRHostBits(t *testing.T) {
-	oldEnabled := option.Config.EnableEncryptionStrictModeEgress
-	oldCIDR := option.Config.EncryptionStrictEgressCIDR
-	t.Cleanup(func() {
-		option.Config.EnableEncryptionStrictModeEgress = oldEnabled
-		option.Config.EncryptionStrictEgressCIDR = oldCIDR
-	})
-
-	option.Config.EnableEncryptionStrictModeEgress = true
-	option.Config.EncryptionStrictEgressCIDR = netip.MustParsePrefix("192.0.2.77/24")
-
-	ep := testutils.NewTestEndpoint(t)
-	link := &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Index: 1}}
-	lnc := &Config{NodeIPv4: netip.MustParseAddr("198.51.100.1")}
-
-	cfg, ok := Netdev(&ep, lnc, link, netip.Addr{}, netip.Addr{}).(*BPFHost)
-	require.True(t, ok)
-	assert.Equal(t, [4]byte{192, 0, 2, 0}, cfg.StrictEgressEncryption.IPv4Net.Addr)
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/cilium/cilium/pkg/maps/bwmap"
 	"github.com/cilium/cilium/pkg/maps/ctmap"
 	"github.com/cilium/cilium/pkg/maps/egressmap"
+	"github.com/cilium/cilium/pkg/maps/encrypt"
 	"github.com/cilium/cilium/pkg/maps/eventsmap"
 	"github.com/cilium/cilium/pkg/maps/fragmap"
 	ipcachemap "github.com/cilium/cilium/pkg/maps/ipcache"
@@ -78,6 +79,8 @@ var (
 		"srv6_vrf_key6":             {srv6map.VRFKey6{}},
 		"srv6_policy_key4":          {srv6map.PolicyKey4{}},
 		"srv6_policy_key6":          {srv6map.PolicyKey6{}},
+		"strict_egress_key":         {encrypt.StrictEgressKey{}},
+		"strict_egress_value":       {encrypt.StrictEgressValue{}},
 		"vtep_key":                  {vtep.Key{}},
 		"vtep_value":                {vtep.VtepEndpointInfo{}},
 		"skip_lb4_key":              {lbmap.SkipLB4Key{}},

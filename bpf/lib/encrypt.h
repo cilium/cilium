@@ -14,17 +14,31 @@
 #include "lib/ipv4.h"
 #include "lib/identity.h"
 
+struct strict_egress_key {
+	struct bpf_lpm_trie_key lpm;
+	__u8 family;
+	__u8 pad[3];
+	union {
+		union v4addr ip4;
+		union v6addr ip6;
+	};
+};
+
+#define STRICT_EGRESS_STATIC_PREFIX						\
+	(8 * (sizeof(struct strict_egress_key) - sizeof(struct bpf_lpm_trie_key) \
+	      - sizeof(union v6addr)))
+
+struct strict_egress_value {
+	__u8 flags;
+};
+
 struct strict_encryption_cfg {
 	/* Whether strict encryption mode is enabled for egress traffic. */
 	bool enabled;
-	/* The IPv4 network CIDR range for which egress encryption is enforced. */
-	union v4addr ipv4_net;
 	/* The primary IPv4 address of the local node. Used as an exception to
 	 * allow host-originated egress traffic in strict mode.
 	 */
 	union v4addr ipv4_encrypt_iface;
-	/* The CIDR prefix size of ipv4_net. */
-	__u8 ipv4_net_size;
 	/* Whether unencrypted IPv4 traffic to remote nodes within the strict
 	 * CIDR is allowed.
 	 */
@@ -32,6 +46,16 @@ struct strict_encryption_cfg {
 };
 
 #ifdef IS_BPF_HOST
+struct {
+	__uint(type, BPF_MAP_TYPE_LPM_TRIE);
+	__type(key, struct strict_egress_key);
+	__type(value, struct strict_egress_value);
+	__uint(pinning, LIBBPF_PIN_BY_NAME);
+	/* Only a single strict mode CIDR is supported. */
+	__uint(max_entries, 1);
+	__uint(map_flags, BPF_F_NO_PREALLOC | BPF_F_RDONLY_PROG_COND);
+} cilium_encrypt_strict_egress __section_maps_btf;
+
 DECLARE_CONFIG(struct strict_encryption_cfg, strict_egress_encryption,
 	       "Strict encryption mode drops all unencrypted pod-to-pod egress traffic")
 #endif
@@ -46,6 +70,17 @@ set_decrypt_mark(struct __ctx_buff *ctx, __u16 node_id)
 }
 
 #ifdef IS_BPF_HOST
+static __always_inline bool strict_egress_lookup4(__be32 addr)
+{
+	struct strict_egress_key key = {
+		.lpm.prefixlen = STRICT_EGRESS_STATIC_PREFIX + 32,
+		.family = ENDPOINT_KEY_IPV4,
+		.ip4.be32 = addr,
+	};
+
+	return map_lookup_elem(&cilium_encrypt_strict_egress, &key);
+}
+
 /* strict_allow checks whether the packet is allowed to pass through the strict mode. */
 static __always_inline bool
 strict_allow(struct __ctx_buff *ctx, __be16 proto) {
@@ -70,12 +105,8 @@ strict_allow(struct __ctx_buff *ctx, __be16 proto) {
 		    ip4->saddr == CONFIG(strict_egress_encryption).ipv4_encrypt_iface.be32)
 			return true;
 
-		in_strict_cidr = ipv4_is_in_subnet(ip4->daddr,
-						   CONFIG(strict_egress_encryption).ipv4_net.be32,
-						   CONFIG(strict_egress_encryption).ipv4_net_size);
-		in_strict_cidr &= ipv4_is_in_subnet(ip4->saddr,
-						    CONFIG(strict_egress_encryption).ipv4_net.be32,
-						    CONFIG(strict_egress_encryption).ipv4_net_size);
+		in_strict_cidr = strict_egress_lookup4(ip4->daddr) &&
+				 strict_egress_lookup4(ip4->saddr);
 
 		if (CONFIG(enable_tunnel_mode) ||
 		    CONFIG(strict_egress_encryption).allow_remote_nodes) {
