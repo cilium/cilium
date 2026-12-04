@@ -19,7 +19,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	iputil "github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/ipam/service/ipallocator"
-	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/option"
 )
@@ -40,7 +39,6 @@ var errAllCIDRsExhausted = errors.New("all CIDR ranges are exhausted")
 // to the operator that we would like to re-gain ownership over that CIDR.
 type cidrPool struct {
 	logger       *slog.Logger
-	mutex        lock.Mutex
 	ipAllocators []*ipallocator.Range
 	released     map[netip.Prefix]struct{}
 	removed      map[netip.Prefix]struct{}
@@ -77,9 +75,6 @@ func (p *cidrPool) cidrRangeOpts() []ipallocator.CIDRRangeOption {
 }
 
 func (p *cidrPool) allocate(addr netip.Addr) error {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	for _, ipAllocator := range p.ipAllocators {
 		if ipAllocator.CIDR().Contains(addr) {
 			return ipAllocator.Allocate(addr)
@@ -90,9 +85,6 @@ func (p *cidrPool) allocate(addr netip.Addr) error {
 }
 
 func (p *cidrPool) allocateNext() (netip.Addr, error) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	// When allocating a random IP, we try the CIDRs in the order they are
 	// listed in the CRD. This avoids internal fragmentation.
 	for _, ipAllocator := range p.ipAllocators {
@@ -109,9 +101,6 @@ func (p *cidrPool) allocateNext() (netip.Addr, error) {
 }
 
 func (p *cidrPool) release(addr netip.Addr) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	for _, ipAllocator := range p.ipAllocators {
 		if ipAllocator.CIDR().Contains(addr) {
 			ipAllocator.Release(addr)
@@ -121,9 +110,6 @@ func (p *cidrPool) release(addr netip.Addr) {
 }
 
 func (p *cidrPool) hasAvailableIPs() bool {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	for _, ipAllocator := range p.ipAllocators {
 		if _, removed := p.removed[ipAllocator.CIDR()]; removed {
 			continue
@@ -137,9 +123,6 @@ func (p *cidrPool) hasAvailableIPs() bool {
 }
 
 func (p *cidrPool) inUseIPCount() (count int) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	for _, ipAllocator := range p.ipAllocators {
 		count += ipAllocator.Used()
 	}
@@ -147,12 +130,6 @@ func (p *cidrPool) inUseIPCount() (count int) {
 }
 
 func (p *cidrPool) inUseCIDRs() []iputil.Prefix {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-	return p.inUseCIDRsLocked()
-}
-
-func (p *cidrPool) inUseCIDRsLocked() []iputil.Prefix {
 	CIDRs := make([]iputil.Prefix, 0, len(p.ipAllocators))
 	for _, ipAllocator := range p.ipAllocators {
 		CIDRs = append(CIDRs, iputil.PrefixFrom(ipAllocator.CIDR()))
@@ -161,9 +138,6 @@ func (p *cidrPool) inUseCIDRsLocked() []iputil.Prefix {
 }
 
 func (p *cidrPool) releasedCIDRs() []iputil.Prefix {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	CIDRs := make([]iputil.Prefix, 0, len(p.released))
 	for prefix := range p.released {
 		CIDRs = append(CIDRs, iputil.PrefixFrom(prefix))
@@ -175,9 +149,6 @@ func (p *cidrPool) releasedCIDRs() []iputil.Prefix {
 // restoreReleased marks the given CIDRs as released again after an agent
 // restart. CIDRs no longer assigned to the pool are ignored.
 func (p *cidrPool) restoreReleased(cidrs []iputil.Prefix) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	retainedAllocators := p.ipAllocators[:0]
 	for _, ipAllocator := range p.ipAllocators {
 		cidr := ipAllocator.CIDR()
@@ -193,10 +164,6 @@ func (p *cidrPool) restoreReleased(cidrs []iputil.Prefix) {
 }
 
 func (p *cidrPool) dump() (allocated sets.Set[netip.Addr], usedIPs, freeIPs, numCIDRs int, err error) {
-	// TODO(gandro): Use the Snapshot interface to avoid locking during dump
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	allocated = sets.New[netip.Addr]()
 	for _, ipAllocator := range p.ipAllocators {
 		usedIPs += ipAllocator.Used()
@@ -213,10 +180,6 @@ func (p *cidrPool) dump() (allocated sets.Set[netip.Addr], usedIPs, freeIPs, num
 }
 
 func (p *cidrPool) capacity() (freeIPs int) {
-	// TODO(gandro): Use the Snapshot interface to avoid locking during dump
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	for _, ipAllocator := range p.ipAllocators {
 		if _, removed := p.removed[ipAllocator.CIDR()]; !removed {
 			freeIPs += ipAllocator.Free()
@@ -228,9 +191,6 @@ func (p *cidrPool) capacity() (freeIPs int) {
 
 // releaseExcessCIDRsMultiPool implements the logic for multi-pool IPAM
 func (p *cidrPool) releaseExcessCIDRsMultiPool(neededIPs int) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	totalFree := 0
 	for _, ipAllocator := range p.ipAllocators {
 		totalFree += ipAllocator.Free()
@@ -298,14 +258,11 @@ func (p *cidrPool) releaseExcessCIDRsMultiPool(neededIPs int) {
 }
 
 func (p *cidrPool) updatePool(prefixes []netip.Prefix) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
 	if option.Config.Debug {
 		p.logger.Debug(
 			"Updating IPAM pool",
 			logfields.NewCIDR, prefixes,
-			logfields.OldCIDR, p.inUseCIDRsLocked(),
+			logfields.OldCIDR, p.inUseCIDRs(),
 		)
 	}
 
