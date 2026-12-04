@@ -265,3 +265,23 @@ func wildcardHostnamesIntersect(routeHostname, listenerHostname string) bool {
 
 	return matchingLabels > 0
 }
+
+func HostnamePrecedence(hostname string) int {
+	if hostname == "" || hostname == allHosts {
+		return 0
+	}
+	if strings.HasPrefix(hostname, allHosts) {
+		return len(hostname)
+	}
+	return len(hostname)*1000 + len(hostname)
+}
+
+func RouteHostnamePrecedence(routeHostnames []string, listenerHostname *string, otherListenerHosts []string) int {
+	best := 0
+	for _, h := range routeHostnames {
+		if len(ComputeHosts([]string{h}, listenerHostname, otherListenerHosts)) > 0 {
+			best = max(best, HostnamePrecedence(h))
+		}
+	}
+	return best
+}

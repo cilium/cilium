@@ -346,7 +346,12 @@ func toHTTPRoutes(log *slog.Logger,
 			computedHost = nil
 		}
 
-		httpRoutes = append(httpRoutes, extractRoutes(log, int32(listener.Port), computedHost, r, services, serviceImports, grants, btlspMap, infPoolsByKey)...)
+		prec := model.RouteHostnamePrecedence(toStringSlice(r.Spec.Hostnames), (*string)(listener.Hostname), allProtocolHostnames)
+		rts := extractRoutes(log, int32(listener.Port), computedHost, r, services, serviceImports, grants, btlspMap, infPoolsByKey)
+		for i := range rts {
+			rts[i].HostnamePrecedence = prec
+		}
+		httpRoutes = append(httpRoutes, rts...)
 
 	}
 	return httpRoutes
@@ -365,6 +370,7 @@ func extractRoutes(logger *slog.Logger,
 	var httpRoutes []model.HTTPRoute
 	for ruleIndex, rule := range hr.Spec.Rules {
 		var backendHTTPFilters []*model.BackendHTTPFilter
+		var backendRewrite *model.HTTPURLRewriteFilter
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
 			toAppend, svc, ok := resolveBackendRef(hr.GetNamespace(), be.BackendRef, gatewayv1.SchemeGroupVersion.WithKind("HTTPRoute"), services, serviceImports, grants)
@@ -406,6 +412,9 @@ func extractRoutes(logger *slog.Logger,
 							HeadersToRemove: f.ResponseHeaderModifier.Remove,
 						},
 					})
+
+				case gatewayv1.HTTPRouteFilterURLRewrite:
+					backendRewrite = toHTTPRewriteFilter(f.URLRewrite)
 				}
 			}
 		}
@@ -485,7 +494,9 @@ func extractRoutes(logger *slog.Logger,
 				StatusCode: 500,
 			}
 		}
-
+		if len(bes) == 1 && backendRewrite != nil {
+			rewriteFilter = backendRewrite
+		}
 		if externalAuthInvalid {
 			dr = &model.DirectResponse{
 				StatusCode: 500,
@@ -846,7 +857,18 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 }
 
 func toTLSRoutes(listener gatewayv1beta1.Listener, listenerHostnamesByProtocol map[gatewayv1.ProtocolType][]string, input []gatewayv1.TLSRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant) []model.TLSPassthroughRoute {
-	var tlsRoutes []model.TLSPassthroughRoute
+	// Oldest first, then namespace and name, so ties in hostname precedence
+	// resolve the same way as for HTTPRoutes.
+	input = slices.Clone(input)
+	sortRoutesByCreationTimeThenNamespacedName(input, func(r gatewayv1.TLSRoute) metav1.ObjectMeta { return r.ObjectMeta })
+
+	type candidate struct {
+		route gatewayv1.TLSRoute
+		hosts []string // intersected hostnames for this listener
+		prec  int      // precedence of the route's original hostnames
+	}
+
+	var candidates []candidate
 	for _, r := range input {
 		if !parentRefsMatchListener(r.Spec.ParentRefs, listener) {
 			continue
@@ -859,10 +881,43 @@ func toTLSRoutes(listener gatewayv1beta1.Listener, listenerHostnamesByProtocol m
 			continue
 		}
 
+		candidates = append(candidates, candidate{
+			route: r,
+			hosts: slices.Compact(computedHost),
+			prec:  model.RouteHostnamePrecedence(toStringSlice(r.Spec.Hostnames), (*string)(listener.Hostname), allProtocolHostnames),
+		})
+	}
+
+	// Highest hostname precedence first. The sort is stable, so routes with the
+	// same precedence keep the creation-time order from above.
+	slices.SortStableFunc(candidates, func(a, b candidate) int {
+		return cmp.Compare(b.prec, a.prec)
+	})
+
+	var tlsRoutes []model.TLSPassthroughRoute
+	// Hostnames already served by a higher-precedence route. A TLS passthrough
+	// listener binds an SNI to a single route, so later routes can't reuse them.
+	claimed := map[string]struct{}{}
+	for _, c := range candidates {
+		var free []string
+		for _, h := range c.hosts {
+			if _, taken := claimed[h]; !taken {
+				free = append(free, h)
+			}
+		}
+		if len(free) == 0 {
+			continue // every hostname is already claimed by a better route
+		}
+		for _, h := range free {
+			claimed[h] = struct{}{}
+		}
+
+		computedHost := free
 		if len(computedHost) == 1 && computedHost[0] == allHosts {
 			computedHost = nil
 		}
 
+		r := c.route
 		for _, rule := range r.Spec.Rules {
 			bes := make([]model.Backend, 0, len(rule.BackendRefs))
 			for _, be := range rule.BackendRefs {
@@ -1476,12 +1531,14 @@ func toHTTPSessionPersistence(sp *gatewayv1.SessionPersistence, kind, namespace,
 	}
 
 	sessionName := defaultSessionName(kind, namespace, routeName, ruleIndex)
-	if sp.SessionName != nil {
-		sessionName = *sp.SessionName
+	if sp.Cookie != nil && sp.Cookie.Name != nil {
+		sessionName = string(*sp.Cookie.Name)
 	}
 
 	cookiePath := ""
 	switch {
+	case sp.Cookie != nil && sp.Cookie.Path != nil && *sp.Cookie.Path != "":
+		cookiePath = *sp.Cookie.Path
 	case pathMatch.Exact != "":
 		cookiePath = pathMatch.Exact
 	case pathMatch.Prefix != "":

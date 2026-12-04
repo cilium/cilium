@@ -35,7 +35,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	kvalidation "k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -86,12 +85,10 @@ func formatSecret(cert bytes.Buffer, privateKey bytes.Buffer, namespace string, 
 	}
 
 	newSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      secretName,
-		},
-		Type: corev1.SecretTypeTLS,
-		Data: data,
+		Namespace: namespace,
+		Name:      secretName,
+		Type:      corev1.SecretTypeTLS,
+		Data:      data,
 	}
 
 	return newSecret
@@ -164,7 +161,7 @@ func generateRSACert(hosts []string, keyOut, certOut io.Writer, extKeyUsage []x5
 // MustCreateCACertConfigMap will create a ConfigMap containing a CA Certificate, given a TLS Secret
 // for that CA certificate.  Also returns the CA certificate.
 func MustCreateCACertConfigMap(t *testing.T, namespace, configMapName string) (*corev1.ConfigMap, *x509.Certificate, *rsa.PrivateKey) {
-	var certData, keyData bytes.Buffer
+	var certData bytes.Buffer
 
 	ca, caBytes, caPrivKey, err := generateCACert()
 	if err != nil {
@@ -177,21 +174,12 @@ func MustCreateCACertConfigMap(t *testing.T, namespace, configMapName string) (*
 		return nil, nil, nil
 	}
 
-	if err := pem.Encode(&keyData, &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(caPrivKey)}); err != nil {
-		t.Errorf("failed creating key: %v", err)
-		return nil, nil, nil
-	}
-
 	// Store the certificate in a ConfigMap.
 	caConfigMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      configMapName,
-		},
+		Namespace: namespace,
+		Name:      configMapName,
 		Data: map[string]string{
 			"ca.crt": certData.String(),
-			// Don't do this in production, this is just for conformance testing.
-			"key.crt": keyData.String(),
 		},
 	}
 	return caConfigMap, ca, caPrivKey

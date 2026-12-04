@@ -566,6 +566,9 @@ type HTTPRoute struct {
 	SourceRule *HTTPRouteRule `json:"-"`
 	// Hostnames that the route should match
 	Hostnames []string `json:"hostnames,omitempty"`
+	// HostnamePrecedence ranks the route's original hostnames for this listener;
+	// higher score wins. It is computed before ComputeHosts replaces the hostnames.
+	HostnamePrecedence int `json:"-"`
 	// PathMatch specifies that the HTTPRoute should match a path.
 	PathMatch StringMatch `json:"path_match"`
 	// HeadersMatch specifies that the HTTPRoute should match a set of headers.

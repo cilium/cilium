@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
@@ -2231,7 +2232,9 @@ func TestToHTTPSessionPersistence(t *testing.T) {
 		{
 			name: "explicit name and exact path",
 			input: &gatewayv1.SessionPersistence{
-				SessionName: ptr.To("custom-session"),
+				Cookie: &gatewayv1.CookieConfig{
+					Name: ptr.To(gatewayv1.CookieName("custom-session")),
+				},
 			},
 			path: model.StringMatch{Exact: "/exact"},
 			want: wantPersistence("custom-session", "/exact"),
@@ -2303,4 +2306,55 @@ func TestGatewayAPIFrontendTLSValidationOnlyAppliesToHTTPS(t *testing.T) {
 			t.Fatalf("unexpected listener %q", listener.Name)
 		}
 	}
+}
+
+func TestHTTPRouteHostnamePrecedence(t *testing.T) {
+	gw := gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "gw", Namespace: "default"},
+		Spec: gatewayv1.GatewaySpec{Listeners: []gatewayv1.Listener{{
+			Name:     "http",
+			Port:     80,
+			Protocol: gatewayv1.HTTPProtocolType,
+			Hostname: ptr.To(gatewayv1.Hostname("abc.example.com")),
+		}}},
+	}
+	route := func(name string, age time.Duration, hostname gatewayv1.Hostname, prefix string) gatewayv1.HTTPRoute {
+		return gatewayv1.HTTPRoute{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:              name,
+				Namespace:         "default",
+				CreationTimestamp: metav1.NewTime(time.Unix(1_000_000, 0).Add(age)),
+			},
+			Spec: gatewayv1.HTTPRouteSpec{
+				CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{Name: "gw"}}},
+				Hostnames:       []gatewayv1.Hostname{hostname},
+				Rules: []gatewayv1.HTTPRouteRule{{
+					Matches: []gatewayv1.HTTPRouteMatch{{
+						Path: &gatewayv1.HTTPPathMatch{Type: ptr.To(gatewayv1.PathMatchPathPrefix), Value: ptr.To(prefix)},
+					}},
+				}},
+			},
+		}
+	}
+
+	input := Input{
+		Gateway: gw,
+		HTTPRoutes: []gatewayv1.HTTPRoute{
+			route("older", 0, "*.example.com", "/path/prefix"),
+			route("newer", time.Second, "abc.example.com", "/path"),
+		},
+	}
+	setTestMergedListeners(&input, nil)
+
+	m := GatewayAPI(hivetest.Logger(t), input)
+	require.Len(t, m.HTTP, 1)
+
+	prec := map[string]int{}
+	for _, r := range m.HTTP[0].Routes {
+		t.Logf("prefix=%q hostnames=%v precedence=%d", r.PathMatch.Prefix, r.Hostnames, r.HostnamePrecedence)
+		prec[r.PathMatch.Prefix] = r.HostnamePrecedence
+	}
+	require.Contains(t, prec, "/path")
+	require.Contains(t, prec, "/path/prefix")
+	assert.Greater(t, prec["/path"], prec["/path/prefix"], "exact-hostname route must outrank the wildcard route")
 }

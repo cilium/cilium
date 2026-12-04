@@ -418,6 +418,9 @@ github.com/cilium/stream
 # github.com/cilium/workerpool v1.4.0
 ## explicit; go 1.22
 github.com/cilium/workerpool
+# github.com/clipperhouse/uax29/v2 v2.6.0
+## explicit; go 1.18
+github.com/clipperhouse/uax29/v2/graphemes
 # github.com/cloudflare/cfssl v1.7.2
 ## explicit; go 1.27
 github.com/cloudflare/cfssl/api
@@ -1072,8 +1075,8 @@ github.com/google/cel-go/interpreter
 github.com/google/cel-go/interpreter/functions
 github.com/google/cel-go/parser
 github.com/google/cel-go/parser/gen
-# github.com/google/certificate-transparency-go v1.1.8
-## explicit; go 1.21
+# github.com/google/certificate-transparency-go v1.3.2
+## explicit; go 1.23.0
 github.com/google/certificate-transparency-go
 github.com/google/certificate-transparency-go/asn1
 github.com/google/certificate-transparency-go/client
@@ -1172,7 +1175,7 @@ github.com/inconshreveable/mousetrap
 # github.com/jeremywohl/flatten v1.0.1
 ## explicit
 github.com/jeremywohl/flatten
-# github.com/jmespath/go-jmespath v0.4.0
+# github.com/jmespath/go-jmespath v0.4.1-0.20220621161143-b0104c826a24
 ## explicit; go 1.14
 github.com/jmespath/go-jmespath
 # github.com/jmoiron/sqlx v1.4.0
@@ -1244,8 +1247,8 @@ github.com/mattn/go-colorable
 # github.com/mattn/go-isatty v0.0.20
 ## explicit; go 1.15
 github.com/mattn/go-isatty
-# github.com/mattn/go-runewidth v0.0.13
-## explicit; go 1.9
+# github.com/mattn/go-runewidth v0.0.19
+## explicit; go 1.20
 github.com/mattn/go-runewidth
 # github.com/mattn/go-shellwords v1.0.17
 ## explicit; go 1.13
@@ -1274,7 +1277,6 @@ github.com/mdlayher/packet
 github.com/mdlayher/socket
 # github.com/miekg/dns v1.1.72
 ## explicit; go 1.24.0
-github.com/miekg/dns
 # github.com/mitchellh/copystructure v1.2.0
 ## explicit; go 1.15
 github.com/mitchellh/copystructure
@@ -1472,9 +1474,6 @@ github.com/prometheus/common/model
 github.com/prometheus/procfs
 github.com/prometheus/procfs/internal/fs
 github.com/prometheus/procfs/internal/parsers
-# github.com/rivo/uniseg v0.4.4
-## explicit; go 1.18
-github.com/rivo/uniseg
 # github.com/rubenv/sql-migrate v1.8.1
 ## explicit; go 1.24.0
 github.com/rubenv/sql-migrate
@@ -2116,8 +2115,8 @@ gopkg.in/evanphx/json-patch.v4
 # gopkg.in/inf.v0 v0.9.1
 ## explicit
 gopkg.in/inf.v0
-# gopkg.in/ini.v1 v1.67.0
-## explicit
+# gopkg.in/ini.v1 v1.67.1
+## explicit; go 1.13
 gopkg.in/ini.v1
 # gopkg.in/tomb.v1 v1.0.0-20141024135613-dd632973f1e7
 ## explicit
@@ -2981,15 +2980,19 @@ sigs.k8s.io/controller-tools/pkg/schemapatcher
 sigs.k8s.io/controller-tools/pkg/schemapatcher/internal/yaml
 sigs.k8s.io/controller-tools/pkg/version
 sigs.k8s.io/controller-tools/pkg/webhook
-# sigs.k8s.io/gateway-api v1.6.3
-## explicit; go 1.26.0
+# sigs.k8s.io/gateway-api v1.7.0
+## explicit; go 1.27.0
 sigs.k8s.io/gateway-api/apis/v1
 sigs.k8s.io/gateway-api/apis/v1alpha2
-sigs.k8s.io/gateway-api/apis/v1alpha3
 sigs.k8s.io/gateway-api/apis/v1beta1
 sigs.k8s.io/gateway-api/apisx/v1alpha1
 sigs.k8s.io/gateway-api/pkg/consts
 sigs.k8s.io/gateway-api/pkg/features
+# sigs.k8s.io/gateway-api-conformance-images v0.2.0
+## explicit; go 1.26.4
+sigs.k8s.io/gateway-api-conformance-images/echo-basic/grpcechoserver
+sigs.k8s.io/gateway-api-conformance-images/echo-basic/tcpserver
+sigs.k8s.io/gateway-api-conformance-images/echo-basic/udpechoserver
 # sigs.k8s.io/gateway-api-inference-extension v1.6.2
 ## explicit; go 1.26.0
 sigs.k8s.io/gateway-api-inference-extension/api/v1
@@ -3003,13 +3006,10 @@ sigs.k8s.io/gateway-api-inference-extension/conformance/utils/config
 sigs.k8s.io/gateway-api-inference-extension/conformance/utils/features
 sigs.k8s.io/gateway-api-inference-extension/conformance/utils/headers
 sigs.k8s.io/gateway-api-inference-extension/conformance/utils/kubernetes
-# sigs.k8s.io/gateway-api/conformance v1.6.3
-## explicit; go 1.26.0
+# sigs.k8s.io/gateway-api/conformance v1.7.0
+## explicit; go 1.27.0
 sigs.k8s.io/gateway-api/conformance
 sigs.k8s.io/gateway-api/conformance/apis/v1
-sigs.k8s.io/gateway-api/conformance/echo-basic/grpcechoserver
-sigs.k8s.io/gateway-api/conformance/echo-basic/tcpserver
-sigs.k8s.io/gateway-api/conformance/echo-basic/udpechoserver
 sigs.k8s.io/gateway-api/conformance/tests
 sigs.k8s.io/gateway-api/conformance/tests/mesh
 sigs.k8s.io/gateway-api/conformance/utils/config

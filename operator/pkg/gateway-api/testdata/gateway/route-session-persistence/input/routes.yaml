@@ -16,8 +16,8 @@ spec:
           port: 8080
       sessionPersistence:
         type: Cookie
-        sessionName: exact-session
-        cookieConfig:
+        cookie:
+          name: exact-session
           lifetimeType: Session
     - matches:
         - path:
@@ -31,7 +31,8 @@ spec:
         - name: infra-backend-v1
           port: 8080
       sessionPersistence:
-        sessionName: fallback-session
+        cookie:
+          name: fallback-session
     - matches:
         - path:
             type: PathPrefix
@@ -40,7 +41,8 @@ spec:
         - name: infra-backend-v1
           port: 8080
       sessionPersistence:
-        sessionName: same-session-a
+        cookie:
+          name: same-session-a
     - matches:
         - path:
             type: PathPrefix
@@ -49,7 +51,8 @@ spec:
         - name: infra-backend-v2
           port: 8080
       sessionPersistence:
-        sessionName: same-session-b
+        cookie:
+          name: same-session-b
     - matches:
         - path:
             type: PathPrefix
@@ -87,7 +90,8 @@ spec:
         - name: infra-backend-v1
           port: 8081
       sessionPersistence:
-        sessionName: grpc-session
+        cookie:
+          name: grpc-session
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GRPCRoute
@@ -117,7 +121,7 @@ spec:
         - name: infra-backend-v1
           port: 8080
       sessionPersistence:
-        cookieConfig:
+        cookie:
           lifetimeType: Permanent
 ---
 apiVersion: gateway.networking.k8s.io/v1
@@ -148,7 +152,8 @@ spec:
         - name: infra-backend-v1
           port: 8080
       sessionPersistence:
-        sessionName: ""
+        cookie:
+          name: ""
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -163,4 +168,5 @@ spec:
         - name: infra-backend-v1
           port: 8080
       sessionPersistence:
-        sessionName: session:name
+        cookie:
+          name: session:name
