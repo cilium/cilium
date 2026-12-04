@@ -10,9 +10,6 @@ import (
 )
 
 type IDHandler interface {
-	// GetNodeIP returns the string node IP that was previously registered as the given node ID.
-	GetNodeIP(uint16) string
-
 	// GetNodeID gets the node ID for the given node IP. If none is found, exists is false.
 	GetNodeID(nodeIP netip.Addr) (nodeID uint16, exists bool)
 

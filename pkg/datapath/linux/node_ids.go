@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/netip"
 
 	"k8s.io/apimachinery/pkg/util/sets"
@@ -18,7 +17,6 @@ import (
 	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/nodemap"
-	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/node/addressing"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
 )
@@ -27,29 +25,6 @@ const (
 	minNodeID = 1
 	maxNodeID = idpool.ID(^uint16(0))
 )
-
-func (n *linuxNodeHandler) GetNodeIP(nodeID uint16) string {
-	n.mutex.RLock()
-	defer n.mutex.RUnlock()
-
-	// Check for local node ID explicitly as local node IPs are not in our maps!
-	if nodeID == 0 {
-		// Returns local node's IPv4 address if available, IPv6 address otherwise.
-		ln, err := n.localNodeStore.Get(context.Background())
-		if err != nil {
-			logging.Fatal(n.log, "failed to retrieve local node")
-		}
-
-		return node.GetCiliumEndpointNodeIP(ln)
-	}
-
-	// Otherwise, return one of the IPs matching the given ID.
-	for ip := range n.nodeIPsByIDs[nodeID] {
-		return ip
-	}
-
-	return ""
-}
 
 func (n *linuxNodeHandler) GetNodeID(nodeIP netip.Addr) (uint16, bool) {
 	n.mutex.RLock()
@@ -71,7 +46,7 @@ func (n *linuxNodeHandler) getNodeIDForIP(nodeIP netip.Addr) (uint16, bool) {
 		return 0, true
 	}
 
-	if nodeID, exists := n.nodeIDsByIPs[nodeIP.String()]; exists {
+	if nodeID, exists := n.nodeIDsByIPs[nodeIP]; exists {
 		return nodeID, true
 	}
 
@@ -83,7 +58,7 @@ func (n *linuxNodeHandler) getNodeIDForIP(nodeIP netip.Addr) (uint16, bool) {
 func (n *linuxNodeHandler) getNodeIDForNode(node *nodeTypes.Node) uint16 {
 	nodeID := uint16(0)
 	for _, addr := range node.IPAddresses {
-		if id, exists := n.nodeIDsByIPs[addr.IP.String()]; exists {
+		if id, exists := n.nodeIDsByIPs[addr.IP.Addr]; exists {
 			nodeID = id
 		}
 	}
@@ -132,7 +107,7 @@ func (n *linuxNodeHandler) allocateIDForNode(oldNode *nodeTypes.Node, node *node
 	}
 
 	for _, addr := range node.IPAddresses {
-		ip := addr.IP.String()
+		ip := addr.IP.Addr
 		if id, exists := n.nodeIDsByIPs[ip]; exists && id == nodeID {
 			if !SPIChanged {
 				continue
@@ -142,7 +117,7 @@ func (n *linuxNodeHandler) allocateIDForNode(oldNode *nodeTypes.Node, node *node
 			// is deleted while the agent is down and its IPs are reused. To
 			// allocate a fresh ID, unmap the IPs of this node, and try again.
 			for _, addr := range node.IPAddresses {
-				if err := n.unmapNodeID(addr.IP.String()); err != nil {
+				if err := n.unmapNodeID(addr.IP.Addr); err != nil {
 					n.log.Error("Failed to unmap stale nodeID mapping",
 						logfields.IPAddr, ip,
 						logfields.Error, err,
@@ -178,13 +153,13 @@ func (n *linuxNodeHandler) allocateIDForNode(oldNode *nodeTypes.Node, node *node
 // deallocateIDForNode deallocates the node ID for the given node, if it was allocated.
 func (n *linuxNodeHandler) deallocateIDForNode(oldNode *nodeTypes.Node) error {
 	var errs error
-	nodeIPs := make(map[string]bool)
+	nodeIPs := sets.New[netip.Addr]()
 	nodeID := n.getNodeIDForNode(oldNode)
 
 	// Check that all node IDs of the node had the same node ID.
 	for _, addr := range oldNode.IPAddresses {
-		nodeIPs[addr.IP.String()] = true
-		id := n.nodeIDsByIPs[addr.IP.String()]
+		nodeIPs.Insert(addr.IP.Addr)
+		id := n.nodeIDsByIPs[addr.IP.Addr]
 		if nodeID != id {
 			n.log.Error("Found two node IDs for the same node",
 				logfields.First, id,
@@ -200,11 +175,11 @@ func (n *linuxNodeHandler) deallocateIDForNode(oldNode *nodeTypes.Node) error {
 	return errs
 }
 
-func (n *linuxNodeHandler) deallocateNodeIDLocked(nodeID uint16, nodeIPs map[string]bool, nodeName string) error {
+func (n *linuxNodeHandler) deallocateNodeIDLocked(nodeID uint16, nodeIPs sets.Set[netip.Addr], nodeName string) error {
 	var errs error
 	for ip := range n.nodeIPsByIDs[nodeID] {
 		// Check that only IPs of this node had this node ID.
-		if _, isIPOfOldNode := nodeIPs[ip]; !isIPOfOldNode {
+		if !nodeIPs.Has(ip) {
 			n.log.Error("Found a foreign IP address with the ID of the current node",
 				logfields.NodeName, nodeName,
 				logfields.IPAddr, ip,
@@ -232,13 +207,8 @@ func (n *linuxNodeHandler) deallocateNodeIDLocked(nodeID uint16, nodeIPs map[str
 
 // mapNodeID adds a node ID <> IP mapping to the local in-memory indexes and the
 // corresponding BPF map. If the BPF update fails, the indexes remain unchanged.
-func (n *linuxNodeHandler) mapNodeID(ip string, id uint16, SPI uint8, internalIP bool) error {
-	nodeIP, err := netip.ParseAddr(ip)
-	if err != nil {
-		return fmt.Errorf("invalid node IP %s: %w", ip, err)
-	}
-
-	if err := n.nodeMap.Update(nodeIP, id, SPI, internalIP); err != nil {
+func (n *linuxNodeHandler) mapNodeID(ip netip.Addr, id uint16, SPI uint8, internalIP bool) error {
+	if err := n.nodeMap.Update(ip, id, SPI, internalIP); err != nil {
 		return err
 	}
 
@@ -253,17 +223,13 @@ func (n *linuxNodeHandler) mapNodeID(ip string, id uint16, SPI uint8, internalIP
 // unmapNodeID removes a node ID <> IP mapping from the local in-memory indexes
 // and the corresponding BPF map. If the BPF update fails, the indexes remain
 // unchanged.
-func (n *linuxNodeHandler) unmapNodeID(ip string) error {
+func (n *linuxNodeHandler) unmapNodeID(ip netip.Addr) error {
 	// Check error cases first, to avoid having to cancel anything.
 	if _, exists := n.nodeIDsByIPs[ip]; !exists {
 		return fmt.Errorf("cannot remove IP %s from node ID map as it doesn't exist", ip)
 	}
-	nodeIP, err := netip.ParseAddr(ip)
-	if err != nil {
-		return fmt.Errorf("invalid node IP %s: %w", ip, err)
-	}
 
-	if err := n.nodeMap.Delete(nodeIP); err != nil {
+	if err := n.nodeMap.Delete(ip); err != nil {
 		return err
 	}
 	if id, exists := n.nodeIDsByIPs[ip]; exists {
@@ -289,7 +255,7 @@ nextOldIP:
 				continue nextOldIP
 			}
 		}
-		if err := n.unmapNodeID(oldAddr.IP.String()); err != nil {
+		if err := n.unmapNodeID(oldAddr.IP.Addr); err != nil {
 			n.log.Warn("Failed to remove a node IP to node ID mapping",
 				logfields.Error, err,
 				logfields.IPAddr, oldAddr,
@@ -306,13 +272,13 @@ func (n *linuxNodeHandler) DumpNodeIDs() []*models.NodeID {
 	nodeIDs := map[uint16]*models.NodeID{}
 	for ip, id := range n.nodeIDsByIPs {
 		if nodeID, exists := nodeIDs[id]; exists {
-			nodeID.Ips = append(nodeID.Ips, ip)
+			nodeID.Ips = append(nodeID.Ips, ip.String())
 			nodeIDs[id] = nodeID
 		} else {
 			i := int64(id)
 			nodeIDs[id] = &models.NodeID{
 				ID:  &i,
-				Ips: []string{ip},
+				Ips: []string{ip.String()},
 			}
 		}
 	}
@@ -328,15 +294,15 @@ func (n *linuxNodeHandler) DumpNodeIDs() []*models.NodeID {
 // BPF map and into the node handler in-memory copy.
 func (n *linuxNodeHandler) RestoreNodeIDs() {
 	// Retrieve node IDs from the BPF map to be able to restore them.
-	nodeValues := make(map[string]*nodemap.NodeValueV2)
-	incorrectNodeIDs := make(map[string]struct{})
+	nodeValues := make(map[netip.Addr]*nodemap.NodeValueV2)
+	incorrectNodeIDs := sets.New[netip.Addr]()
 	parse := func(key *nodemap.NodeKey, val *nodemap.NodeValueV2) {
-		address := key.IP.String()
+		address := netip.AddrFrom16([16]byte(key.IP))
 		if key.Family == bpf.EndpointKeyIPv4 {
-			address = net.IP(key.IP[:net.IPv4len]).String()
+			address = netip.AddrFrom4([4]byte(key.IP[:4]))
 		}
 		if val.NodeID == 0 {
-			incorrectNodeIDs[address] = struct{}{}
+			incorrectNodeIDs.Insert(address)
 		}
 		nodeValues[address] = &nodemap.NodeValueV2{
 			NodeID: val.NodeID,
@@ -367,7 +333,7 @@ func (n *linuxNodeHandler) RestoreNodeIDs() {
 		logfields.Count, len(nodeValues))
 }
 
-func (n *linuxNodeHandler) registerNodeIDAllocations(allocatedNodeIDs map[string]*nodemap.NodeValueV2) {
+func (n *linuxNodeHandler) registerNodeIDAllocations(allocatedNodeIDs map[netip.Addr]*nodemap.NodeValueV2) {
 	n.mutex.Lock()
 	defer n.mutex.Unlock()
 
@@ -380,8 +346,8 @@ func (n *linuxNodeHandler) registerNodeIDAllocations(allocatedNodeIDs map[string
 	// The handler holds both nodeIP=>nodeID indexes and a pool for allocating
 	// node IDs. Not only do we need to update the indexes,
 	nodeIDs := make(map[uint16]struct{})
-	IDsByIPs := make(map[string]uint16)
-	IPsByIDs := make(map[uint16]sets.Set[string])
+	IDsByIPs := make(map[netip.Addr]uint16)
+	IPsByIDs := make(map[uint16]sets.Set[netip.Addr])
 	for ip, val := range allocatedNodeIDs {
 		id := val.NodeID
 		IDsByIPs[ip] = id
@@ -406,10 +372,10 @@ func (n *linuxNodeHandler) registerNodeIDAllocations(allocatedNodeIDs map[string
 	n.nodeIPsByIDs = IPsByIDs
 }
 
-func setIPsByIDsMapping(nodeIPsByIDs map[uint16]sets.Set[string], id uint16, ip string) {
+func setIPsByIDsMapping(nodeIPsByIDs map[uint16]sets.Set[netip.Addr], id uint16, ip netip.Addr) {
 	ips, ok := nodeIPsByIDs[id]
 	if !ok {
-		ips = sets.New[string]()
+		ips = sets.New[netip.Addr]()
 		nodeIPsByIDs[id] = ips
 	}
 	ips.Insert(ip)
