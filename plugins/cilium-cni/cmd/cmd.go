@@ -421,7 +421,7 @@ func prepareIP(ipAddr string, state *CmdState, mtu int) (*cniTypesV1.IPConfig, [
 
 	if ip.Is6() {
 		state.IP6 = ip
-		if state.HostAddr != nil {
+		if state.HostAddr != nil && state.HostAddr.IPv6 != nil {
 			if routes, err = connector.IPv6Routes(state.HostAddr, mtu); err != nil {
 				return nil, nil, err
 			}
@@ -430,7 +430,7 @@ func prepareIP(ipAddr string, state *CmdState, mtu int) (*cniTypesV1.IPConfig, [
 		}
 	} else {
 		state.IP4 = ip
-		if state.HostAddr != nil {
+		if state.HostAddr != nil && state.HostAddr.IPv4 != nil {
 			if routes, err = connector.IPv4Routes(state.HostAddr, mtu); err != nil {
 				return nil, nil, err
 			}
