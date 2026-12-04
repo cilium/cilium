@@ -23,7 +23,7 @@ type endpointMetadata struct {
 	// ips are endpoint's unique IPs
 	ips []netip.Addr
 	// nodeIP is the IP of the node the endpoint is on
-	nodeIP string
+	nodeIP netip.Addr
 }
 
 // endpointID is based on endpoint's UID
@@ -62,11 +62,15 @@ func getEndpointMetadata(endpoint *k8sTypes.CiliumEndpoint, identityLabels label
 		}
 	}
 
+	// Leave the zero Addr on a parse failure: the node label index never holds
+	// it, so such an endpoint matches no node's labels.
+	nodeIP, _ := netip.ParseAddr(endpoint.Networking.NodeIP)
+
 	data := &endpointMetadata{
 		ips:    addrs,
 		labels: identityLabels.K8sStringMap(),
 		id:     endpoint.UID,
-		nodeIP: endpoint.Networking.NodeIP,
+		nodeIP: nodeIP,
 	}
 
 	return data, nil
