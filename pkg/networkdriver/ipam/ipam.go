@@ -6,18 +6,22 @@ package ipam
 import (
 	"fmt"
 	"log/slog"
+	"net/netip"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
+	"github.com/cilium/statedb"
 
 	"github.com/cilium/cilium/daemon/k8s"
 	"github.com/cilium/cilium/pkg/ipam"
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
 	"github.com/cilium/cilium/pkg/networkdriver/config"
+	"github.com/cilium/cilium/pkg/networkdriver/resourceippool"
 	"github.com/cilium/cilium/pkg/option"
 )
 
 var Cell = cell.Group(
+	resourceippool.Cell,
 	cell.ProvidePrivate(newMultiPoolManager),
 )
 
@@ -27,6 +31,8 @@ func newMultiPoolManager(
 	LocalNode k8s.LocalCiliumNodeResource,
 	ClientSet k8sClient.Clientset,
 	JobGroup job.Group,
+	DB *statedb.DB,
+	Pools statedb.Table[resourceippool.LocalResourceIPPool],
 	driverConf config.Config,
 ) (*ipam.MultiPoolManager, error) {
 	if !ClientSet.IsEnabled() || !driverConf.Enabled {
@@ -54,5 +60,23 @@ func newMultiPoolManager(
 		CNClient:             ClientSet.CiliumV2().CiliumNodes(),
 		JobGroup:             JobGroup,
 		PoolSpecAccessors:    ResourceMultiPoolAccessor,
+		PrefixLengthForAddr:  poolCIDRPrefixLength(DB, Pools),
 	}), nil
+}
+
+// poolCIDRPrefixLength returns an [ipam.PrefixLengthForAddrFn] that returns the prefix length of
+// the pool CIDR containing the address. The CIDR is identified through longest-prefix matching.
+func poolCIDRPrefixLength(db *statedb.DB,
+	pools statedb.Table[resourceippool.LocalResourceIPPool]) ipam.PrefixLengthForAddrFn {
+	return func(poolName ipam.Pool, addr netip.Addr) (int, error) {
+		pool, _, found := pools.Get(db.ReadTxn(), resourceippool.TableByNameQuery(string(poolName)))
+		if !found {
+			return 0, fmt.Errorf("IP pool %q not found in stateDB table", poolName)
+		}
+		cidr, found := pool.LongestPrefixCIDRMatch(addr)
+		if !found {
+			return 0, fmt.Errorf("no CIDR of IP pool %q contains address %s", poolName, addr)
+		}
+		return cidr.Bits(), nil
+	}
 }
