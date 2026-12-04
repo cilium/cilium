@@ -36,7 +36,7 @@ func TestPolicyConfig_updateMatchedEndpointIDs(t *testing.T) {
 	}
 	type args struct {
 		epDataStore           map[endpointID]*endpointMetadata
-		nodesAddresses2Labels map[string]map[string]string
+		nodesAddresses2Labels map[netip.Addr]map[string]string
 	}
 	tests := []struct {
 		name           string
@@ -69,11 +69,11 @@ func TestPolicyConfig_updateMatchedEndpointIDs(t *testing.T) {
 						labels: map[string]string{
 							"app": "test",
 						},
-						nodeIP: "192.168.1.10",
+						nodeIP: netip.MustParseAddr("192.168.1.10"),
 					},
 				},
-				nodesAddresses2Labels: map[string]map[string]string{
-					"192.168.1.10": {
+				nodesAddresses2Labels: map[netip.Addr]map[string]string{
+					netip.MustParseAddr("192.168.1.10"): {
 						"node-name": "node1",
 					},
 				},
@@ -107,11 +107,11 @@ func TestPolicyConfig_updateMatchedEndpointIDs(t *testing.T) {
 							"io.kubernetes.pod.namespace": "default",
 							"app":                         "test",
 						},
-						nodeIP: "192.168.1.10",
+						nodeIP: netip.MustParseAddr("192.168.1.10"),
 					},
 				},
-				nodesAddresses2Labels: map[string]map[string]string{
-					"192.168.1.10": {
+				nodesAddresses2Labels: map[netip.Addr]map[string]string{
+					netip.MustParseAddr("192.168.1.10"): {
 						"node-name": "node1",
 					},
 				},
@@ -143,11 +143,11 @@ func TestPolicyConfig_updateMatchedEndpointIDs(t *testing.T) {
 						labels: map[string]string{
 							"app": "test",
 						},
-						nodeIP: "192.168.1.10",
+						nodeIP: netip.MustParseAddr("192.168.1.10"),
 					},
 				},
-				nodesAddresses2Labels: map[string]map[string]string{
-					"192.168.1.11": {
+				nodesAddresses2Labels: map[netip.Addr]map[string]string{
+					netip.MustParseAddr("192.168.1.11"): {
 						"node-name": "node1",
 					},
 				},
@@ -179,11 +179,11 @@ func TestPolicyConfig_updateMatchedEndpointIDs(t *testing.T) {
 						labels: map[string]string{
 							"app": "test",
 						},
-						nodeIP: "192.168.1.10",
+						nodeIP: netip.MustParseAddr("192.168.1.10"),
 					},
 				},
-				nodesAddresses2Labels: map[string]map[string]string{
-					"192.168.1.10": {
+				nodesAddresses2Labels: map[netip.Addr]map[string]string{
+					netip.MustParseAddr("192.168.1.10"): {
 						"bar": "bar",
 					},
 				},
