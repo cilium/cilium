@@ -619,7 +619,7 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 	}
 
 	for _, hook := range cmd.onConfigReady {
-		if err := hook.OnConfigReady(args, cniArgs, conf); err != nil {
+		if err := hook.OnConfigReady(scopedLogger, args, cniArgs, conf); err != nil {
 			return err
 		}
 	}
@@ -739,7 +739,7 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 	}
 
 	for _, hook := range cmd.onIPAMReady {
-		if err := hook.OnIPAMReady(ipam); err != nil {
+		if err := hook.OnIPAMReady(scopedLogger, ipam); err != nil {
 			return err
 		}
 	}
@@ -798,7 +798,7 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 	linkConfig.PeerRXQueues = netkitPeerRXQueues(conf.DaemonConfigurationMap, linkMode)
 
 	for _, hook := range cmd.onLinkConfigReady {
-		if err := hook.OnLinkConfigReady(&linkConfig); err != nil {
+		if err := hook.OnLinkConfigReady(scopedLogger, &linkConfig); err != nil {
 			return err
 		}
 	}
@@ -917,7 +917,7 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 	}
 
 	for _, hook := range cmd.onInterfaceConfigReady {
-		if err := hook.OnInterfaceConfigReady(state, ep, res); err != nil {
+		if err := hook.OnInterfaceConfigReady(scopedLogger, state, ep, res); err != nil {
 			return err
 		}
 	}
