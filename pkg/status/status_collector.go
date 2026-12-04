@@ -428,6 +428,12 @@ func (d *statusCollector) getBPFMapStatus() *models.BPFMapStatus {
 		policyMaxEntries = int64(d.statusParams.PolicyMapFactory.PolicyMaxEntries())
 		policyStatsMaxEntries = int64(d.statusParams.PolicyMapFactory.StatsMaxEntries())
 	}
+	tcpStatsMaxEntries := int64(0)
+	anyStatsMaxEntries := int64(0)
+	if d.statusParams.DaemonConfig.BPFConntrackDirAccounting {
+		tcpStatsMaxEntries = int64(d.statusParams.DaemonConfig.CTMapEntriesGlobalTCP)
+		anyStatsMaxEntries = int64(d.statusParams.DaemonConfig.CTMapEntriesGlobalAny)
+	}
 
 	return &models.BPFMapStatus{
 		DynamicSizeRatio: d.statusParams.DaemonConfig.BPFMapsDynamicSizeRatio,
@@ -439,6 +445,14 @@ func (d *statusCollector) getBPFMapStatus() *models.BPFMapStatus {
 			{
 				Name: "TCP connection tracking",
 				Size: int64(d.statusParams.DaemonConfig.CTMapEntriesGlobalTCP),
+			},
+			{
+				Name: "Non-TCP connection tracking stats",
+				Size: anyStatsMaxEntries,
+			},
+			{
+				Name: "TCP connection tracking stats",
+				Size: tcpStatsMaxEntries,
 			},
 			{
 				Name: "Endpoints",

@@ -14,6 +14,8 @@ import "github.com/cilium/cilium/pkg/datapath/types"
 type BPFXDP struct {
 	// MTU of the device the bpf program is attached to.
 	DeviceMTU uint16 `config:"device_mtu"`
+	// Enable per flow (conntrack) per-direction statistics.
+	EnableConntrackDirAccounting bool `config:"enable_conntrack_dir_accounting"`
 	// Pass traffic with extended IP protocols.
 	EnableExtendedIPProtocols bool `config:"enable_extended_ip_protocols"`
 	// Enable IPv4 fragments tracking.
@@ -70,7 +72,7 @@ type BPFXDP struct {
 
 func NewBPFXDP(node Node) *BPFXDP {
 	return &BPFXDP{0x0, false, false, false, false, false, false, false, false, false,
-		false, 0x0, false, cast[types.V4Addr]([]byte{0x0, 0x0, 0x0, 0x0}),
+		false, false, 0x0, false, cast[types.V4Addr]([]byte{0x0, 0x0, 0x0, 0x0}),
 		0x20,
 		cast[types.V6Addr]([]byte{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}),
 		0x80, 0x0,

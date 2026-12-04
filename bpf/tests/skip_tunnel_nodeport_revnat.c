@@ -203,7 +203,7 @@ setup(struct __ctx_buff *ctx, bool v4, bool flag_skip_tunnel)
 		 * See bpf/lib/common.h
 		 */
 		ipv4_ct_tuple_swap_addrs(&otuple);
-		ct_create4(get_ct_map4(&otuple), NULL, &otuple, ctx, CT_EGRESS, &ct_state, NULL);
+		ct_create4(get_ct_map4(&otuple), CT_STATS_SKIP, NULL, &otuple, ctx, CT_EGRESS, &ct_state, NULL);
 
 		ipcache_v4_add_entry_with_flags(SRC_IPV4,
 						0, 1230, SRC_TUNNEL_IP, 0, flag_skip_tunnel);
@@ -231,7 +231,7 @@ setup(struct __ctx_buff *ctx, bool v4, bool flag_skip_tunnel)
 			.rev_nat_index = 123,
 		};
 		ipv6_ct_tuple_swap_addrs(&otuple);
-		ct_create6(get_ct_map6(&otuple), NULL, &otuple, ctx, CT_EGRESS, &ct_state, NULL);
+		ct_create6(get_ct_map6(&otuple), CT_STATS_SKIP, NULL, &otuple, ctx, CT_EGRESS, &ct_state, NULL);
 
 		ipcache_v6_add_entry_with_flags((union v6addr *)SRC_IPV6,
 						0, 1230, SRC_TUNNEL_IP, 0, flag_skip_tunnel);
