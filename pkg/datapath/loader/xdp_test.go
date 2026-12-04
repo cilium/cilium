@@ -5,6 +5,7 @@ package loader
 
 import (
 	"errors"
+	"fmt"
 	"iter"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/asm"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
@@ -212,4 +214,79 @@ func TestXDPPermutations(t *testing.T) {
 
 	_, _, ok := next()
 	assert.False(t, ok)
+}
+
+func TestIsXDPAttachRetryable(t *testing.T) {
+	tests := []struct {
+		err  error
+		want bool
+	}{
+		{err: nil, want: false},
+		{err: unix.EINVAL, want: true},
+		{err: unix.ERANGE, want: true},
+		{err: fmt.Errorf("create link: %w", unix.EINVAL), want: true},
+		{err: fmt.Errorf("create link: %w", unix.ERANGE), want: true},
+		{err: unix.EOPNOTSUPP, want: true},
+		{err: fmt.Errorf("create link: %w", unix.EOPNOTSUPP), want: true},
+		{err: unix.EPERM, want: false},
+		{err: unix.ENOENT, want: false},
+	}
+
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, isXDPAttachRetryable(tt.err), "error: %v", tt.err)
+	}
+}
+
+// Attaching an XDP program without BPF_F_XDP_HAS_FRAGS in driver mode to a
+// veth whose peer has a jumbo MTU fails with an error that must be considered
+// retryable, and the same program with the flag set must attach.
+func TestPrivilegedAttachXDPJumboMTUVeth(t *testing.T) {
+	testutils.PrivilegedTest(t)
+	logger := hivetest.Logger(t)
+
+	ns := netns.NewNetNS(t)
+	ns.Do(func() error {
+		veth := &netlink.Veth{
+			LinkAttrs: netlink.LinkAttrs{Name: "veth", MTU: 9000},
+			PeerName:  "peer",
+			PeerMTU:   9000,
+		}
+		require.NoError(t, netlink.LinkAdd(veth))
+		iface := getLink(t, veth)
+
+		newProg := func(flags uint32) (*ebpf.Program, error) {
+			return ebpf.NewProgram(&ebpf.ProgramSpec{
+				Type:  ebpf.XDP,
+				Name:  "test",
+				Flags: flags,
+				Instructions: asm.Instructions{
+					asm.Mov.Imm(asm.R0, 2), // XDP_PASS
+					asm.Return(),
+				},
+				License: "Apache-2.0",
+			})
+		}
+
+		frags, err := newProg(unix.BPF_F_XDP_HAS_FRAGS)
+		if err != nil {
+			t.Skipf("xdp programs with frags not supported: %s", err)
+		}
+		defer frags.Close()
+
+		noFrags, err := newProg(0)
+		require.NoError(t, err)
+		defer noFrags.Close()
+
+		basePath := testutils.TempBPFFS(t)
+
+		err = attachXDPProgram(logger, iface, noFrags, "test", basePath, link.XDPDriverMode)
+		if err == nil {
+			t.Skip("kernel allows XDP without frags on jumbo MTU veth")
+		}
+		require.True(t, isXDPAttachRetryable(err), "unexpected error: %v", err)
+
+		require.NoError(t, attachXDPProgram(logger, iface, frags, "test", basePath, link.XDPDriverMode))
+
+		return nil
+	})
 }
