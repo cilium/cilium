@@ -700,6 +700,11 @@ Users (Alphabetically)
       L: [PayPal](https://www.paypal.com/in/home)
       Q: @dsanthosh
 
+    * N: Philips
+      D: Philips uses Cilium as the CNI for AWS EKS and K3S clusters
+      U: CNI, Kube-proxy replacement, Network Policies, Egress Gateway, Hubble
+      Q: @loafoe
+
     * N: Pionative
       D: Pionative supplies all its clients across cloud providers with
       Kubernetes running Cilium to deliver the best performance out there.
