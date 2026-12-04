@@ -278,6 +278,11 @@ type OperatorStatusAccessors struct {
 // In case the pool is not found a non-nil error is returned.
 type SkipMasqueradeForPoolFn func(Pool) (bool, error)
 
+// PrefixLengthForAddrFn is a type representing a function that, given a pool and an address
+// allocated from it, returns the prefix length to assign to the address. In case the pool is not
+// found, or none of its CIDRs contains the address, an error is returned.
+type PrefixLengthForAddrFn func(Pool, netip.Addr) (int, error)
+
 type MultiPoolManagerParams struct {
 	Logger *slog.Logger
 
@@ -293,6 +298,8 @@ type MultiPoolManagerParams struct {
 	PoolSpecAccessors PoolSpecAccessors
 
 	SkipMasqueradeForPool SkipMasqueradeForPoolFn
+
+	PrefixLengthForAddr PrefixLengthForAddrFn
 
 	// LinearPreAlloc uses a simple inUse + preAlloc formula for demand
 	// computation instead of the multi-pool's neededIPCeil rounding. This
@@ -333,6 +340,8 @@ type MultiPoolManager struct {
 
 	skipMasqueradeForPool SkipMasqueradeForPoolFn
 
+	prefixLengthForAddr PrefixLengthForAddrFn
+
 	linearPreAlloc bool
 
 	metrics MultiPoolMetrics
@@ -363,6 +372,7 @@ func NewMultiPoolManager(p MultiPoolManagerParams) *MultiPoolManager {
 		skipMasqueradeForPool: func(Pool) (bool, error) {
 			return false, nil
 		},
+		prefixLengthForAddr: p.PrefixLengthForAddr,
 	}
 	if p.SkipMasqueradeForPool != nil {
 		mgr.skipMasqueradeForPool = p.SkipMasqueradeForPool
@@ -1005,8 +1015,22 @@ func (m *MultiPoolManager) AllocateNext(owner string, poolName Pool, family Fami
 		return nil, err
 	}
 
+	var prefixLength int
+	if m.prefixLengthForAddr != nil {
+		prefixLength, err = m.prefixLengthForAddr(poolName, addr)
+		if err != nil {
+			pool.release(addr)
+			return nil, err
+		}
+	}
+
 	m.pendingIPsPerPool.markAsAllocated(poolName, owner, family)
-	return &AllocationResult{IP: addr, IPPoolName: poolName, SkipMasquerade: skipMasq}, nil
+	return &AllocationResult{
+		IP:             addr,
+		PrefixLength:   prefixLength,
+		IPPoolName:     poolName,
+		SkipMasquerade: skipMasq,
+	}, nil
 }
 
 func (m *MultiPoolManager) AllocateIP(addr netip.Addr, owner string, poolName Pool, family Family, syncUpstream bool) (*AllocationResult, error) {
