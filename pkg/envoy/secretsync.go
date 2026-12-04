@@ -134,9 +134,10 @@ func (r *secretSyncer) k8sToEnvoySecret(secret *slim_corev1.Secret) *envoy_exten
 	envoySecret := &envoy_extensions_tls_v3.Secret{
 		Name: getEnvoySecretName(secret.GetNamespace(), secret.GetName()),
 	}
+	managedTickets := syncnames.IsGatewaySessionTicketSecretName(secret.GetName())
 
 	switch {
-	case len(secret.Data[tlsCrtAttribute]) > 0 || len(secret.Data[tlsKeyAttribute]) > 0:
+	case !managedTickets && (len(secret.Data[tlsCrtAttribute]) > 0 || len(secret.Data[tlsKeyAttribute]) > 0):
 		envoySecret.Type = &envoy_extensions_tls_v3.Secret_TlsCertificate{
 			TlsCertificate: &envoy_extensions_tls_v3.TlsCertificate{
 				CertificateChain: &envoy_config_core_v3.DataSource{
@@ -152,7 +153,7 @@ func (r *secretSyncer) k8sToEnvoySecret(secret *slim_corev1.Secret) *envoy_exten
 			},
 		}
 
-	case len(secret.Data[caCrtAttribute]) > 0:
+	case !managedTickets && len(secret.Data[caCrtAttribute]) > 0:
 		envoySecret.Type = &envoy_extensions_tls_v3.Secret_ValidationContext{
 			ValidationContext: &envoy_extensions_tls_v3.CertificateValidationContext{
 				TrustedCa: &envoy_config_core_v3.DataSource{
@@ -164,10 +165,18 @@ func (r *secretSyncer) k8sToEnvoySecret(secret *slim_corev1.Secret) *envoy_exten
 			},
 		}
 
-	case len(secret.Data[tlsSessionTicketKeyAttribute]) > 0:
+	case managedTickets || len(secret.Data[tlsSessionTicketKeyAttribute]) > 0:
+		previousKeySlots := 9
+		if managedTickets {
+			previousKeySlots = 1
+		}
+		keys := r.getTLSSessionTicketKeys(secret.Data, previousKeySlots)
+		if managedTickets && len(keys) == 0 {
+			return nil
+		}
 		envoySecret.Type = &envoy_extensions_tls_v3.Secret_SessionTicketKeys{
 			SessionTicketKeys: &envoy_extensions_tls_v3.TlsSessionTicketKeys{
-				Keys: r.getTLSSessionTicketKeys(secret.Data),
+				Keys: keys,
 			},
 		}
 
@@ -207,7 +216,7 @@ func getEnvoySecretName(namespace, name string) string {
 	return syncnames.SourceSDSSecretName(types.NamespacedName{Namespace: namespace, Name: name})
 }
 
-func (r *secretSyncer) getTLSSessionTicketKeys(data map[string]slim_corev1.Bytes) []*envoy_config_core_v3.DataSource {
+func (r *secretSyncer) getTLSSessionTicketKeys(data map[string]slim_corev1.Bytes, previousKeySlots int) []*envoy_config_core_v3.DataSource {
 	datasourceKeys := []*envoy_config_core_v3.DataSource{}
 
 	if len(data[tlsSessionTicketKeyAttribute]) != 80 {
@@ -228,7 +237,7 @@ func (r *secretSyncer) getTLSSessionTicketKeys(data map[string]slim_corev1.Bytes
 	})
 
 	// additional keys
-	for i := 1; i <= 9; i++ {
+	for i := 1; i <= previousKeySlots; i++ {
 		key := fmt.Sprintf("%s.%d", tlsSessionTicketKeyAttribute, i)
 
 		if len(data[key]) == 0 {
