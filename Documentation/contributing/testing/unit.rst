@@ -36,27 +36,12 @@ in the project root directory:
 
     $ make integration-tests
 
-To run just unit tests, run:
-
-.. code-block:: shell-session
-
-    $ go test ./...
-
 Testing individual packages
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-It is possible to test individual packages by invoking ``go test`` directly.
-You can then ``cd`` into the package subject to testing and invoke go test:
-
-.. code-block:: shell-session
-
-    $ cd pkg/kvstore
-    $ go test
-
-Integration tests have some prerequisites like
-:ref:`integration_testing_prerequisites`, you can use the following command to
-automatically set up the prerequisites, run the unit tests and tear down the
-prerequisites:
+To run integration tests for a single package, set ``TESTPKGS``. The target
+starts and stops the local kvstore instances described in
+:ref:`integration_testing_prerequisites`.
 
 .. code-block:: shell-session
 
