@@ -87,6 +87,7 @@ type Cmd struct {
 	onConfigReady          []OnConfigReady
 	onIPAMReady            []OnIPAMReady
 	onLinkConfigReady      []OnLinkConfigReady
+	onEndpointPrepared     []OnEndpointPrepared
 	onInterfaceConfigReady []OnInterfaceConfigReady
 }
 
@@ -841,6 +842,12 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 	}
 	ep.InterfaceIndex = int64(hostLinkAttrs.Index)
 	ep.InterfaceName = hostLinkAttrs.Name
+
+	for _, hook := range cmd.onEndpointPrepared {
+		if err := hook.OnEndpointPrepared(state, ep); err != nil {
+			return err
+		}
+	}
 
 	var (
 		ipConfig   *cniTypesV1.IPConfig
