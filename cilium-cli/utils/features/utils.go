@@ -136,17 +136,17 @@ func SameSubnet(ip1, ip2, topologyStr string) bool {
 	}
 
 	var group1, group2 uint32
+	bits1, bits2 := -1, -1
 	for _, entry := range entries {
-		if entry.Key.Contains(parsedIP1) {
+		if entry.Key.Contains(parsedIP1) && entry.Key.Bits() >= bits1 {
 			group1 = entry.Value
+			bits1 = entry.Key.Bits()
 		}
-		if entry.Key.Contains(parsedIP2) {
+		if entry.Key.Contains(parsedIP2) && entry.Key.Bits() >= bits2 {
 			group2 = entry.Value
-		}
-		if group1 != 0 && group1 == group2 {
-			return true
+			bits2 = entry.Key.Bits()
 		}
 	}
 
-	return false
+	return group1 != 0 && group1 == group2
 }
