@@ -1630,7 +1630,7 @@ static __always_inline int __lb4_rev_nat(struct __ctx_buff *ctx, int l3_off, int
 		sum = csum_diff(&old_dip, 4, &old_sip, 4, 0);
 
 		/* Update the tuple address which is representing the destination address */
-		tuple->saddr = old_sip;
+		tuple->daddr = old_sip;
 	}
 #endif
 
