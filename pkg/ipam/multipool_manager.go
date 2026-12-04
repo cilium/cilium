@@ -976,11 +976,15 @@ func (m *MultiPoolManager) poolByFamilyLocked(poolName Pool, family Family) *cid
 	return nil
 }
 
-func (m *MultiPoolManager) AllocateNext(owner string, poolName Pool, family Family, syncUpstream bool) (*AllocationResult, error) {
+func (m *MultiPoolManager) AllocateNext(owner string, poolName Pool, family Family,
+	syncUpstream bool) (res *AllocationResult, err error) {
 	m.poolsMutex.Lock()
 	defer m.poolsMutex.Unlock()
 
 	defer func() {
+		if err != nil {
+			m.pendingIPsPerPool.upsertPendingAllocation(poolName, owner, family)
+		}
 		if syncUpstream {
 			m.k8sUpdater.Trigger()
 		}
@@ -988,19 +992,16 @@ func (m *MultiPoolManager) AllocateNext(owner string, poolName Pool, family Fami
 
 	pool := m.poolByFamilyLocked(poolName, family)
 	if pool == nil {
-		m.pendingIPsPerPool.upsertPendingAllocation(poolName, owner, family)
 		return nil, &ErrPoolNotReadyYet{poolName: poolName, family: family}
 	}
 
 	skipMasq, err := m.skipMasqueradeForPool(poolName)
 	if err != nil {
-		m.pendingIPsPerPool.upsertPendingAllocation(poolName, owner, family)
 		return nil, err
 	}
 
 	addr, err := pool.allocateNext()
 	if err != nil {
-		m.pendingIPsPerPool.upsertPendingAllocation(poolName, owner, family)
 		return nil, err
 	}
 
