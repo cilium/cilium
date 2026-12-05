@@ -43,8 +43,9 @@ const (
 	// dropped out of the queue.
 	maxRetries = 15
 
-	// highPriority is the priority used for CES work from priority namespaces.
-	highPriority = 100
+	// priorityShare is the number of CESs from priority namespaces processed
+	// for each CES from other namespaces while both have work ready.
+	priorityShare = 4
 
 	// Default CES Synctime, multiple consecutive syncs with k8s-apiserver are
 	// batched and synced together after a short delay.
@@ -117,35 +118,65 @@ func (c *Controller) onSliceDelete(ces *capi_v2a1.CiliumEndpointSlice) {
 	c.enqueueCESReconciliation([]CESKey{NewCESKey(ces.Name, ces.Namespace)})
 }
 
+// addToQueue enqueues ces after the sync delay.
 func (c *Controller) addToQueue(ces CESKey) {
 	c.priorityNamespacesLock.RLock()
-	_, exists := c.priorityNamespaces[ces.Namespace]
+	_, isPriority := c.priorityNamespaces[ces.Namespace]
 	c.priorityNamespacesLock.RUnlock()
 
-	opts := priorityqueue.AddOpts{After: c.syncDelay}
-	if exists {
-		opts.Priority = new(highPriority)
-	}
+	opts := priorityqueue.AddOpts{After: c.syncDelay, Priority: c.nextPriority(ces, isPriority)}
 	c.queue.AddWithOpts(opts, ces)
+}
+
+// nextPriority returns the queue priority for ces from a virtual finish tag, as
+// in self-clocked fair queuing (S. J. Golestani, "A Self-Clocked Fair Queueing
+// Scheme for Broadband Applications", INFOCOM 1994). Here virtualTime is the
+// tag of the last dequeued CES. Each CES advances the tag of its class by 1 for
+// priority namespaces and by priorityShare otherwise, and the queue serves the
+// lowest tag first. Only the first enqueue of a pending CES advances the tag, so
+// frequent updates to one CES do not delay the rest of its class. A pending CES
+// keeps its lower tag, as the queue only raises priorities.
+func (c *Controller) nextPriority(ces CESKey, isPriority bool) *int {
+	c.queueStateLock.Lock()
+	defer c.queueStateLock.Unlock()
+
+	last, stride := &c.lastStandardTag, priorityShare
+	if isPriority {
+		last, stride = &c.lastPriorityTag, 1
+	}
+	tag := max(c.virtualTime, *last) + stride
+	if c.enqueuedAt[ces].IsZero() {
+		c.enqueuedAt[ces] = time.Now()
+		*last = tag
+	}
+	return new(queuePriority(tag, isPriority))
+}
+
+// queuePriority converts a tag into a queue priority. Lower tags get higher
+// priorities and priority namespaces win ties.
+func queuePriority(tag int, isPriority bool) int {
+	if isPriority {
+		return -2 * tag
+	}
+	return -2*tag - 1
+}
+
+func parseQueuePriority(priority int) (tag int, isPriority bool) {
+	return -priority / 2, priority%2 == 0
 }
 
 func (c *Controller) enqueueCESReconciliation(cess []CESKey) {
 	for _, ces := range cess {
 		c.logger.Debug("Enqueueing CES (if not empty name)", logfields.CESName, ces.string())
 		if ces.Name != "" {
-			c.enqueuedAtLock.Lock()
-			if c.enqueuedAt[ces].IsZero() {
-				c.enqueuedAt[ces] = time.Now()
-			}
-			c.enqueuedAtLock.Unlock()
 			c.addToQueue(ces)
 		}
 	}
 }
 
 func (c *Controller) getAndResetCESProcessingDelay(ces CESKey) float64 {
-	c.enqueuedAtLock.Lock()
-	defer c.enqueuedAtLock.Unlock()
+	c.queueStateLock.Lock()
+	defer c.queueStateLock.Unlock()
 	enqueued, exists := c.enqueuedAt[ces]
 	if !exists {
 		return 0
@@ -162,8 +193,8 @@ func (c *Controller) getAndResetCESProcessingDelay(ces CESKey) float64 {
 func (c *DefaultController) Start(ctx cell.HookContext) error {
 	// Processing CES/CEP events:
 	// CES or CEP event is retrieved and checked whether it is from a priority namespace.
-	// Event is added with priority highPriority (100) if the namespace was priority, or with
-	// default priority (0) otherwise.
+	// While both have work ready, priorityShare CESs from priority namespaces are
+	// processed for each CES from other namespaces. See nextPriority.
 	//
 	// If an error appears while reconciling and maximum number of retries for this
 	// element has not been reached, it is re-added to the priority queue.
@@ -238,8 +269,8 @@ func (c *DefaultController) Start(ctx cell.HookContext) error {
 func (c *SlimController) Start(ctx cell.HookContext) error {
 	// Processing CES/Pod events:
 	// CES or Pod event is retrieved and checked whether it is from a priority namespace.
-	// Event is added with priority 100 if the namespace was priority, or with
-	// default priority otherwise.
+	// While both have work ready, priorityShare CESs from priority namespaces are
+	// processed for each CES from other namespaces. See nextPriority.
 
 	// Processing queue handled as with DefaultController.
 
@@ -802,11 +833,16 @@ func (c *Controller) processNextWorkItem(ctx context.Context) bool {
 	}
 	defer c.queue.Done(key)
 
+	tag, isPriority := parseQueuePriority(priority)
+	c.queueStateLock.Lock()
+	c.virtualTime = max(c.virtualTime, tag)
+	c.queueStateLock.Unlock()
+
 	c.logger.Debug("Processing CES", logfields.CESName, key.string())
 
 	queueDelay := c.getAndResetCESProcessingDelay(key)
 	err := c.doReconciler.reconcileCES(ctx, CESName(key.Name))
-	if priority == highPriority {
+	if isPriority {
 		c.metrics.CiliumEndpointSliceQueueDelay.WithLabelValues(LabelQueueFast).Observe(queueDelay)
 	} else {
 		c.metrics.CiliumEndpointSliceQueueDelay.WithLabelValues(LabelQueueStandard).Observe(queueDelay)
@@ -839,7 +875,8 @@ func (c *Controller) handleErr(err error, key CESKey, priority int) (retry bool)
 				logfields.Error, err,
 				logfields.Attempt, c.queue.NumRequeues(key)+1)
 		}
-		opts := priorityqueue.AddOpts{RateLimited: true, Priority: &priority}
+		_, isPriority := parseQueuePriority(priority)
+		opts := priorityqueue.AddOpts{RateLimited: true, Priority: c.nextPriority(key, isPriority)}
 		c.queue.AddWithOpts(opts, key)
 		return true
 	}
