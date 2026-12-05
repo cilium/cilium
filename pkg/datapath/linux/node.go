@@ -82,9 +82,9 @@ type linuxNodeHandler struct {
 	// Pool of available IDs for nodes.
 	nodeIDs *idpool.IDPool
 	// Node-scoped unique IDs for the nodes.
-	nodeIDsByIPs map[string]uint16
+	nodeIDsByIPs map[netip.Addr]uint16
 	// reverse map of the above
-	nodeIPsByIDs map[uint16]sets.Set[string]
+	nodeIPsByIDs map[uint16]sets.Set[netip.Addr]
 
 	ipsecMetricCollector prometheus.Collector
 	ipsecMetricOnce      sync.Once
@@ -399,8 +399,8 @@ func newNodeHandler(
 		localNodeStore:       localNodeStore,
 		nodeMap:              nodeMap,
 		nodeIDs:              idpool.NewIDPool(minNodeID, maxNodeID),
-		nodeIDsByIPs:         map[string]uint16{},
-		nodeIPsByIDs:         map[uint16]sets.Set[string]{},
+		nodeIDsByIPs:         map[netip.Addr]uint16{},
+		nodeIPsByIDs:         map[uint16]sets.Set[netip.Addr]{},
 		ipsecMetricCollector: ipsec.NewXFRMCollector(log),
 		ipsecUpdateNeeded:    map[nodeTypes.Identity]bool{},
 		kprCfg:               kprCfg,
