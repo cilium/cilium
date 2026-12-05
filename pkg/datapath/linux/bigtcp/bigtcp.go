@@ -563,6 +563,10 @@ func startBIGTCP(p params, cfg *config) error {
 
 	// Store the final values to be used by the tunnel, after it's known
 	// whether the feature has been enabled successfully.
+	//
+	// p is a copy, so the flags cleared above on missing kernel support or
+	// on rollback must be written back for Config to report them.
+	cfg.UserConfig = p.UserConfig
 	if p.UserConfig.EnableIPv6BIGTCP {
 		cfg.groIPv6MaxSize = bigtcpGROLimit
 		cfg.gsoIPv6MaxSize = bigtcpGSOLimit
