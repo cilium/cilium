@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"sync"
 
 	"github.com/cilium/hive/cell"
@@ -108,8 +107,10 @@ func (c *config) GetGSOIPv4MaxSize() int {
 	return c.gsoIPv4MaxSize
 }
 
-// If an error is returned the caller is responsible for rolling back
-// any partial changes.
+// SetGROGSOIPv6MaxSize sets the IPv6 GRO and GSO max sizes of device. It is a
+// no-op when both already match, as read by getGROMaxSize and getGSOMaxSize,
+// and returns nil when the device does not exist. On error, the GRO max size
+// may already have been changed.
 func SetGROGSOIPv6MaxSize(log *slog.Logger, device string, GROMaxSize, GSOMaxSize int) error {
 	link, err := safenetlink.LinkByName(device)
 	if err != nil {
@@ -120,10 +121,12 @@ func SetGROGSOIPv6MaxSize(log *slog.Logger, device string, GROMaxSize, GSOMaxSiz
 		return nil
 	}
 
-	attrs := link.Attrs()
 	// The check below is needed to avoid trying to change GSO/GRO max sizes
 	// when that is not necessary (the current size matches the target size).
-	if int(attrs.GROMaxSize) == GROMaxSize && int(attrs.GSOMaxSize) == GSOMaxSize {
+	// Compare against the same values as the ones read at startup.
+	gsoMaxSize, _, _ := getGSOMaxSize(link.Attrs())
+	groMaxSize, _, _ := getGROMaxSize(link.Attrs())
+	if groMaxSize == GROMaxSize && gsoMaxSize == GSOMaxSize {
 		return nil
 	}
 
@@ -135,8 +138,7 @@ func SetGROGSOIPv6MaxSize(log *slog.Logger, device string, GROMaxSize, GSOMaxSiz
 	return netlink.LinkSetGSOMaxSize(link, GSOMaxSize)
 }
 
-// If an error is returned the caller is responsible for rolling back
-// any partial changes.
+// SetGROGSOIPv4MaxSize is the IPv4 counterpart of SetGROGSOIPv6MaxSize.
 func SetGROGSOIPv4MaxSize(log *slog.Logger, device string, GROMaxSize, GSOMaxSize int) error {
 	link, err := safenetlink.LinkByName(device)
 	if err != nil {
@@ -147,10 +149,13 @@ func SetGROGSOIPv4MaxSize(log *slog.Logger, device string, GROMaxSize, GSOMaxSiz
 		return nil
 	}
 
-	attrs := link.Attrs()
 	// The check below is needed to avoid trying to change GSO/GRO max sizes
 	// when that is not necessary (the current size matches the target size).
-	if int(attrs.GROIPv4MaxSize) == GROMaxSize && int(attrs.GSOIPv4MaxSize) == GSOMaxSize {
+	// Compare against the same values as the ones read at startup, which
+	// default to 65536 on kernels without gro/gso_ipv4_max_size.
+	_, gsoMaxSize, _ := getGSOMaxSize(link.Attrs())
+	_, groMaxSize, _ := getGROMaxSize(link.Attrs())
+	if groMaxSize == GROMaxSize && gsoMaxSize == GSOMaxSize {
 		return nil
 	}
 
@@ -305,7 +310,8 @@ func newBIGTCP(lc cell.Lifecycle, p params) (Config, error) {
 	cfg := newDefaultConfiguration(p.UserConfig)
 	lc.Append(cell.Hook{
 		OnStart: func(cell.HookContext) error {
-			return startBIGTCP(p, cfg)
+			startBIGTCP(p, cfg)
+			return nil
 		},
 	})
 	return cfg, nil
@@ -319,9 +325,7 @@ type netdevParams struct {
 	groMaxSizeIPv4 int
 }
 
-func startBIGTCP(p params, cfg *config) error {
-	var err error
-
+func startBIGTCP(p params, cfg *config) {
 	nativeDevices, _ := tables.SelectedDevices(p.Devices, p.DB.ReadTxn())
 	deviceNames := tables.DeviceNames(nativeDevices)
 
@@ -349,6 +353,9 @@ func startBIGTCP(p params, cfg *config) error {
 	// already bigger, lower it to 65536; if it's smaller, keep it at
 	// admin's discretion, but find the lowest and store it to be used by
 	// tunnel netdevs later.
+	//
+	// * If enabling BIG TCP fails on any device, disable it for both
+	// address families and apply the disabled policy to all devices.
 
 	origParams := []netdevParams{}
 	bigtcpGSOLimit := bigTCPMaxSize
@@ -403,158 +410,23 @@ func startBIGTCP(p params, cfg *config) error {
 		}
 	}
 
-	// Start modifying on the second pass, when the target value for BIG TCP
-	// is known. Technically, the modifications for non-BIG TCP are possible
-	// on the first pass, but we want to avoid adding the device to
-	// modifiedParams twice if BIG TCP is enabled for one address family.
-	modifiedParams := []netdevParams{}
-	for _, device := range origParams {
-		modified := false
-
-		gsoMaxSizeIPv6 := device.gsoMaxSizeIPv6
-		gsoMaxSizeIPv4 := device.gsoMaxSizeIPv4
-		groMaxSizeIPv6 := device.groMaxSizeIPv6
-		groMaxSizeIPv4 := device.groMaxSizeIPv4
-
-		// For BIG TCP: set max sizes to the ones calculated above.
-		// Roll back the changes on any failure, because we couldn't
-		// enable the feature.
-		// For non-BIG TCP: don't change max sizes set by the admin,
-		// unless they are bigger than 65536. Continue on failures,
-		// because we are not enabling BIG TCP.
-
-		if p.UserConfig.EnableIPv6BIGTCP {
-			p.Log.Info("Enabling BIG TCP IPv6",
-				logfields.Device, device.name,
-				logfields.GroMaxSize, bigtcpGROLimit,
-				logfields.GsoMaxSize, bigtcpGSOLimit,
-			)
-			modified = true
-			err = SetGROGSOIPv6MaxSize(p.Log, device.name, bigtcpGROLimit, bigtcpGSOLimit)
-			if err != nil {
-				p.Log.Warn("Could not change IPv6 gro_max_size and gso_max_size",
-					logfields.Device, device.name,
-					logfields.Error, err,
-				)
-				goto out
-			}
-		} else {
-			change := false
-			if gsoMaxSizeIPv6 > defaultMaxSize {
-				gsoMaxSizeIPv6 = defaultMaxSize
-				change = true
-			}
-			if groMaxSizeIPv6 > defaultMaxSize {
-				groMaxSizeIPv6 = defaultMaxSize
-				change = true
-			}
-			if change {
-				p.Log.Info("BIG TCP IPv6 is disabled, but gro_max_size or gso_max_size is bigger than 65536: lowering",
-					logfields.Device, device.name,
-					logfields.GroMaxSize, device.groMaxSizeIPv6,
-					logfields.GsoMaxSize, device.gsoMaxSizeIPv6,
-				)
-				modified = true
-				err = SetGROGSOIPv6MaxSize(p.Log, device.name, groMaxSizeIPv6, gsoMaxSizeIPv6)
-				if err != nil {
-					p.Log.Warn("Could not change IPv6 gro_max_size and gso_max_size",
-						logfields.Device, device.name,
-						logfields.Error, err,
-					)
-					// Treat it as non-critical: we are not enabling BIG TCP.
-					err = nil
-				}
-			}
-		}
-
-		if p.UserConfig.EnableIPv4BIGTCP {
-			p.Log.Info("Enabling BIG TCP IPv4",
-				logfields.Device, device.name,
-				logfields.GroMaxSize, bigtcpGROLimit,
-				logfields.GsoMaxSize, bigtcpGSOLimit,
-			)
-			modified = true
-			err = SetGROGSOIPv4MaxSize(p.Log, device.name, bigtcpGROLimit, bigtcpGSOLimit)
-			if err != nil {
-				p.Log.Warn("Could not change IPv4 gro_ipv4_max_size and gso_ipv4_max_size",
-					logfields.Device, device.name,
-					logfields.Error, err,
-				)
-				goto out
-			}
-		} else {
-			change := false
-			if gsoMaxSizeIPv4 > defaultMaxSize {
-				gsoMaxSizeIPv4 = defaultMaxSize
-				change = true
-			}
-			if groMaxSizeIPv4 > defaultMaxSize {
-				groMaxSizeIPv4 = defaultMaxSize
-				change = true
-			}
-			if change {
-				p.Log.Info("BIG TCP IPv4 is disabled, but gro_ipv4_max_size or gso_ipv4_max_size is bigger than 65536: lowering",
-					logfields.Device, device.name,
-					logfields.GroMaxSize, device.groMaxSizeIPv4,
-					logfields.GsoMaxSize, device.gsoMaxSizeIPv4,
-				)
-				modified = true
-				err = SetGROGSOIPv4MaxSize(p.Log, device.name, groMaxSizeIPv4, gsoMaxSizeIPv4)
-				if err != nil {
-					p.Log.Warn("Could not change IPv4 gro_ipv4_max_size or gso_ipv4_max_size",
-						logfields.Device, device.name,
-						logfields.Error, err,
-					)
-					// Treat it as non-critical: we are not enabling BIG TCP.
-					err = nil
-				}
-			}
-		}
-
-	out:
-		if modified {
-			// Append once even if modified twice.
-			modifiedParams = append(modifiedParams, device)
-		}
-		if err != nil {
-			break
-		}
-	}
-
-	if err != nil {
-		p.Log.Info("An error occurred: trying to restore the original settings")
+	if err := configureDevices(p.Log, origParams,
+		p.UserConfig.EnableIPv6BIGTCP, p.UserConfig.EnableIPv4BIGTCP,
+		bigtcpGROLimit, bigtcpGSOLimit); err != nil {
+		p.Log.Warn("Failed to enable BIG TCP, falling back to running without it",
+			logfields.Error, err,
+		)
 
 		p.UserConfig.EnableIPv6BIGTCP = false
 		p.UserConfig.EnableIPv4BIGTCP = false
 
-		for _, device := range slices.Backward(modifiedParams) {
-			p.Log.Info("Restoring IPv6 gro_max_size and gso_max_size",
-				logfields.Device, device.name,
-				logfields.GroMaxSize, device.groMaxSizeIPv6,
-				logfields.GsoMaxSize, device.gsoMaxSizeIPv6,
-			)
-			err = SetGROGSOIPv6MaxSize(p.Log, device.name,
-				device.groMaxSizeIPv6, device.gsoMaxSizeIPv6)
-			if err != nil {
-				p.Log.Warn("Could not restore IPv6 gro_max_size or gso_max_size",
-					logfields.Device, device.name,
-					logfields.Error, err,
-				)
-			}
-
-			p.Log.Info("Restoring IPv4 gro_ipv4_max_size and gso_ipv4_max_size",
-				logfields.Device, device.name,
-				logfields.GroMaxSize, device.groMaxSizeIPv4,
-				logfields.GsoMaxSize, device.gsoMaxSizeIPv4,
-			)
-			err = SetGROGSOIPv4MaxSize(p.Log, device.name,
-				device.groMaxSizeIPv4, device.gsoMaxSizeIPv4)
-			if err != nil {
-				p.Log.Warn("Could not restore IPv4 gro_ipv4_max_size or gso_ipv4_max_size",
-					logfields.Device, device.name,
-					logfields.Error, err,
-				)
-			}
+		// Apply the disabled policy to all devices rather than restoring the
+		// sizes read at startup: those may themselves exceed 65536, e.g. when
+		// left over by a previous run. This also brings back the devices
+		// modified before the failure.
+		for _, device := range origParams {
+			disableBIGTCPIPv6(p.Log, device)
+			disableBIGTCPIPv4(p.Log, device)
 		}
 	}
 
@@ -562,7 +434,7 @@ func startBIGTCP(p params, cfg *config) error {
 	// whether the feature has been enabled successfully.
 	//
 	// p is a copy, so the flags cleared above on missing kernel support or
-	// on rollback must be written back for Config to report them.
+	// on fallback must be written back for Config to report them.
 	cfg.UserConfig = p.UserConfig
 	if p.UserConfig.EnableIPv6BIGTCP {
 		cfg.groIPv6MaxSize = bigtcpGROLimit
@@ -578,6 +450,83 @@ func startBIGTCP(p params, cfg *config) error {
 		cfg.groIPv4MaxSize = lowestGROMaxSizeIPv4
 		cfg.gsoIPv4MaxSize = lowestGSOMaxSizeIPv4
 	}
+}
 
-	return err
+// configureDevices sets the GRO/GSO max sizes of devices, IPv6 first. For each
+// address family with BIG TCP enabled, it sets them to the given limits and
+// stops at the first failure, returning the error and leaving the devices
+// processed so far modified. For each address family with BIG TCP disabled,
+// it applies the disabled policy, which can't fail.
+func configureDevices(log *slog.Logger, devices []netdevParams,
+	enableIPv6, enableIPv4 bool, groLimit, gsoLimit int) error {
+	for _, device := range devices {
+		if enableIPv6 {
+			log.Info("Enabling BIG TCP IPv6",
+				logfields.Device, device.name,
+				logfields.GroMaxSize, groLimit,
+				logfields.GsoMaxSize, gsoLimit,
+			)
+			if err := SetGROGSOIPv6MaxSize(log, device.name, groLimit, gsoLimit); err != nil {
+				return fmt.Errorf("setting IPv6 gro_max_size and gso_max_size on %s: %w", device.name, err)
+			}
+		} else {
+			disableBIGTCPIPv6(log, device)
+		}
+
+		if enableIPv4 {
+			log.Info("Enabling BIG TCP IPv4",
+				logfields.Device, device.name,
+				logfields.GroMaxSize, groLimit,
+				logfields.GsoMaxSize, gsoLimit,
+			)
+			if err := SetGROGSOIPv4MaxSize(log, device.name, groLimit, gsoLimit); err != nil {
+				return fmt.Errorf("setting IPv4 gro_ipv4_max_size and gso_ipv4_max_size on %s: %w", device.name, err)
+			}
+		} else {
+			disableBIGTCPIPv4(log, device)
+		}
+	}
+	return nil
+}
+
+// disableBIGTCPIPv6 sets the IPv6 GRO/GSO max sizes of device to the ones read
+// at startup, capped at 65536. Sizes up to 65536 are left at the admin's
+// discretion. Setting them unconditionally also undoes a failed attempt at
+// enabling BIG TCP, and is a no-op when they already match. Failures are only
+// logged, as BIG TCP is not being enabled.
+func disableBIGTCPIPv6(log *slog.Logger, device netdevParams) {
+	groMaxSize := min(device.groMaxSizeIPv6, defaultMaxSize)
+	gsoMaxSize := min(device.gsoMaxSizeIPv6, defaultMaxSize)
+	if groMaxSize != device.groMaxSizeIPv6 || gsoMaxSize != device.gsoMaxSizeIPv6 {
+		log.Info("BIG TCP IPv6 is disabled, but gro_max_size or gso_max_size is bigger than 65536: lowering",
+			logfields.Device, device.name,
+			logfields.GroMaxSize, device.groMaxSizeIPv6,
+			logfields.GsoMaxSize, device.gsoMaxSizeIPv6,
+		)
+	}
+	if err := SetGROGSOIPv6MaxSize(log, device.name, groMaxSize, gsoMaxSize); err != nil {
+		log.Warn("Could not change IPv6 gro_max_size and gso_max_size",
+			logfields.Device, device.name,
+			logfields.Error, err,
+		)
+	}
+}
+
+// disableBIGTCPIPv4 is the IPv4 counterpart of disableBIGTCPIPv6.
+func disableBIGTCPIPv4(log *slog.Logger, device netdevParams) {
+	groMaxSize := min(device.groMaxSizeIPv4, defaultMaxSize)
+	gsoMaxSize := min(device.gsoMaxSizeIPv4, defaultMaxSize)
+	if groMaxSize != device.groMaxSizeIPv4 || gsoMaxSize != device.gsoMaxSizeIPv4 {
+		log.Info("BIG TCP IPv4 is disabled, but gro_ipv4_max_size or gso_ipv4_max_size is bigger than 65536: lowering",
+			logfields.Device, device.name,
+			logfields.GroMaxSize, device.groMaxSizeIPv4,
+			logfields.GsoMaxSize, device.gsoMaxSizeIPv4,
+		)
+	}
+	if err := SetGROGSOIPv4MaxSize(log, device.name, groMaxSize, gsoMaxSize); err != nil {
+		log.Warn("Could not change IPv4 gro_ipv4_max_size or gso_ipv4_max_size",
+			logfields.Device, device.name,
+			logfields.Error, err,
+		)
+	}
 }
