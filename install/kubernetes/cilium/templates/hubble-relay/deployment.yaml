@@ -144,6 +144,10 @@ spec:
             mountPath: /var/lib/hubble-relay/tls
             readOnly: true
           {{- end }}
+          {{- if .Values.hubble.relay.gops.enabled }}
+          - name: gops-tmp
+            mountPath: /tmp/gops
+          {{- end }}
           {{- with .Values.hubble.relay.extraVolumeMounts }}
           {{- toYaml . | nindent 10 }}
           {{- end }}
@@ -221,6 +225,10 @@ spec:
                 - key: tls.key
                   path: server.key
           {{- end }}
+      {{- end }}
+      {{- if .Values.hubble.relay.gops.enabled }}
+      - name: gops-tmp
+        emptyDir: {}
       {{- end }}
       {{- with .Values.hubble.relay.extraVolumes }}
       {{- toYaml . | nindent 6}}
