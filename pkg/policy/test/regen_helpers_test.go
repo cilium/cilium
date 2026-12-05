@@ -123,7 +123,7 @@ func selecting(t *testing.T, name, app string) api.Rules {
 				Ports: []api.PortProtocol{{Port: "80", Protocol: "TCP"}},
 			}},
 		}},
-		Labels: labels.LabelArray{labels.NewLabel(k8sConst.PolicyLabelName, name, labels.LabelSourceAny)},
+		Labels: []api.Label{{Key: k8sConst.PolicyLabelName, Value: name, Source: labels.LabelSourceAny}},
 	}
 	require.NoError(t, rule.ValidateAndSanitize())
 	return api.Rules{rule}
