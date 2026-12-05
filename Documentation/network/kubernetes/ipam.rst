@@ -25,5 +25,6 @@ The following sections provide documentation for each supported IPAM mode:
 
    ../concepts/ipam/kubernetes
    ../concepts/ipam/azure
+   ../concepts/ipam/delegated-ipam
    ../concepts/ipam/azure-delegated-ipam
    ../concepts/ipam/eni
