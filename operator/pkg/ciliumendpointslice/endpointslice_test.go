@@ -162,7 +162,7 @@ func queueLengths(t *testing.T, c *Controller) (standardQueueLen, fastQueueLen i
 		priorities = append(priorities, priority)
 		c.queue.Done(key)
 
-		if priority == highPriority {
+		if _, isPriority := parseQueuePriority(priority); isPriority {
 			fastQueueLen++
 		} else {
 			standardQueueLen++
@@ -278,6 +278,36 @@ func TestDifferentSpeedQueuesDefault(t *testing.T) {
 			assert.Equal(t, fastQueueLen, fastLen)
 		}
 	}
+
+	waitQueueLengths := func(standardQueueLen, fastQueueLen int) {
+		t.Helper()
+		if err := testutils.WaitUntil(func() bool {
+			standardLen, fastLen := queueLengths(t, cesController.Controller)
+			return standardLen == standardQueueLen && fastLen == fastQueueLen
+		}, time.Second); err != nil {
+			standardLen, fastLen := queueLengths(t, cesController.Controller)
+			assert.Equal(t, standardQueueLen, standardLen)
+			assert.Equal(t, fastQueueLen, fastLen)
+		}
+	}
+
+	// FastNamespace was idle while the standard CESs above were processed. Its
+	// new CESs must not use that idle time to get ahead of a new standard CES,
+	// so the standard CES is processed within priorityShare+1 items.
+	for i := range priorityShare + 2 {
+		ns := "FastNamespace"
+		if i == 0 {
+			ns = "NotSoImportant"
+		}
+		cep := tu.CreateManagerEndpoint("cep1", int64(i), "node1")
+		ces := tu.CreateStoreEndpointSlice(fmt.Sprintf("ces-idle-%d", i), ns, []cilium_v2a1.CoreCiliumEndpoint{cep})
+		cesController.onSliceUpdate(ces)
+	}
+	waitQueueLengths(1, priorityShare+1)
+	for range priorityShare + 1 {
+		cesController.processNextWorkItem(t.Context())
+	}
+	waitQueueLengths(0, 1)
 
 	cesController.queue.ShutDown()
 	hive.Stop(log, t.Context())
