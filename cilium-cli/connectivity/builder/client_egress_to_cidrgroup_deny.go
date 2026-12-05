@@ -20,7 +20,6 @@ func (t clientEgressToCidrgroupDeny) build(ct *check.ConnectivityTest, templates
 		policy = templates["clientEgressToCIDRGroupExternalDenyPolicyV2Alpha1YAML"]
 	}
 	newTest("client-egress-to-cidrgroup-deny", ct).
-		WithCiliumVersion(">=1.17.0").
 		WithCiliumPolicy(allowAllEgressPolicyYAML). // Allow all egress traffic
 		WithCiliumPolicy(policy).
 		WithScenarios(
@@ -50,7 +49,6 @@ func (t clientEgressToCidrgroupDenyByLabel) build(ct *check.ConnectivityTest, te
 		policy = templates["clientEgressToCIDRGroupExternalDenyLabelPolicyV2Alpha1YAML"]
 	}
 	newTest("client-egress-to-cidrgroup-deny-by-label", ct).
-		WithCiliumVersion(">=1.17.0").
 		WithCiliumPolicy(allowAllEgressPolicyYAML). // Allow all egress traffic
 		WithCiliumPolicy(policy).
 		WithScenarios(
