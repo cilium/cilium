@@ -4,6 +4,10 @@
 package alignchecker
 
 import (
+	"fmt"
+	"io"
+
+	ciliumbpf "github.com/cilium/cilium/bpf"
 	check "github.com/cilium/cilium/pkg/alignchecker"
 	"github.com/cilium/cilium/pkg/bpf"
 	lbmap "github.com/cilium/cilium/pkg/loadbalancer/maps"
@@ -120,16 +124,31 @@ var (
 // CheckStructAlignments checks whether size and offsets of the C and Go
 // structs for the datapath match.
 //
-// C struct layout is extracted from the given ELF object file's BTF info.
+// C struct layout is extracted from the BTF info of the given ELF object,
+// which is read from the BPF objects embedded in the binary.
 //
 // To find a matching C struct field, a Go field has to be tagged with
 // `align:"field_name_in_c_struct". In the case of unnamed union field, such
 // union fields can be referred with special tags - `align:"$union0"`,
 // `align:"$union1"`, etc.
-func CheckStructAlignments(path string) error {
-	// Validate alignments of C and Go equivalent structs
-	if err := check.CheckStructAlignments(path, toCheck, true); err != nil {
-		return err
+func CheckStructAlignments(name string) error {
+	f, err := ciliumbpf.Collections.Open(name)
+	if err != nil {
+		return fmt.Errorf("cannot open embedded BPF object %s: %w", name, err)
 	}
-	return check.CheckStructAlignments(path, toCheckSizes, false)
+	defer f.Close()
+
+	obj, ok := f.(io.ReaderAt)
+	if !ok {
+		return fmt.Errorf("embedded BPF object %s does not support random access", name)
+	}
+
+	// Validate alignments of C and Go equivalent structs
+	if err := check.CheckStructAlignments(obj, toCheck, true); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if err := check.CheckStructAlignments(obj, toCheckSizes, false); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
 }

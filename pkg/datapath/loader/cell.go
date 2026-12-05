@@ -14,7 +14,6 @@ var Cell = cell.Module(
 	"Loader",
 
 	cell.Provide(NewLoader),
-	cell.Provide(NewCompilationLock),
 )
 
 // NewLoader returns a new loader.

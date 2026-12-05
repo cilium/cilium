@@ -6,7 +6,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#define ENABLE_IPV6 1
 #define ENABLE_BPF_MASQUERADE 1
 
 #include "nodeport_defaults.h"

@@ -214,22 +214,10 @@ func (h *EndpointPutEndpointIDHandler) Handle(params endpointapi.PutEndpointIDPa
 	}
 	defer r.Done()
 
-	coldStart := false
-	select {
-	case <-h.loader.EndpointTemplateReady():
-	default:
-		coldStart = true
-	}
-
 	ep, code, err := h.endpointAPIManager.CreateEndpoint(params.HTTPRequest.Context(), epTemplate)
 	if err != nil {
 		r.Error(err, code)
 		return api.Error(code, err)
-	}
-
-	// Don't let the limiter adapt to a creation that waited for the first endpoint template.
-	if coldStart {
-		r.Unaccounted()
 	}
 
 	ep.Logger(endpointAPIModuleID).Info("Successful endpoint creation")

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 /* Copyright Authors of Cilium */
+//go:build ignore
 
 #define ETH_HLEN 0
 #define IS_BPF_WIREGUARD 1
@@ -283,7 +284,7 @@ int cil_from_wireguard(struct __ctx_buff *ctx)
 
 	switch (proto) {
 	case bpf_htons(ETH_P_IPV6):
-		if (!is_defined(ENABLE_IPV6))
+		if (!CONFIG(enable_ipv6))
 			break;
 
 		if (!revalidate_data_pull(ctx, &data, &data_end, &ip6))

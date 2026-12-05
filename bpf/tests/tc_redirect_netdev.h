@@ -6,8 +6,6 @@
 #include "pktgen.h"
 #include "scapy.h"
 
-#define ENABLE_IPV6 1
-
 /* Define an endpoint ID that we'll use as index into policy maps. */
 #define TEST_LXC_ID_LOCAL 233
 

@@ -25,7 +25,6 @@
 #endif
 
 /* Enable code paths under test */
-#define ENABLE_IPV6 1
 
 /* Needed variables for the setup */
 #define CLIENT_IP		v4_pod_one
