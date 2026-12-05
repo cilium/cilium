@@ -114,6 +114,7 @@ func baseLXCPermutations() *loadPermutationBuilder {
 				t.DSRCfg.DispatchMode = types.DSRDispatchModeDSRDispatchIPIP
 			}
 		}),
+		Increment(func(t *config.BPFLXC, v bool) { t.Node.EnableSharedPolicy = v }),
 		IncrementOrPermute(func(t *config.BPFLXC, v bool) { t.EnableLRP = v }),
 		Increment(func(t *config.BPFLXC, v bool) { setDebugOptions(&t.Node, v) }),
 		Permute(func(t *config.BPFLXC, v bool) { disableIPv4(&t.Node, v) }),
@@ -171,6 +172,7 @@ func baseHostPermutations() *loadPermutationBuilder {
 				t.DSRCfg.DispatchMode = types.DSRDispatchModeDSRDispatchIPIP
 			}
 		}),
+		Increment(func(t *config.BPFHost, v bool) { t.Node.EnableSharedPolicy = v }),
 		IncrementOrPermute(func(t *config.BPFHost, v bool) { setDebugOptions(&t.Node, v) }),
 		Permute(func(t *config.BPFHost, v bool) { disableIPv4(&t.Node, v) }),
 	)
