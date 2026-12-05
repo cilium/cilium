@@ -28,6 +28,10 @@ import (
 const (
 	defaultSysfsPath = "/host/sys"
 	pciDevicesPath   = "bus/pci/devices"
+
+	// maxIfNameLen is the maximum length of a network interface name the
+	// kernel accepts (IFNAMSIZ is 16, including the trailing NUL).
+	maxIfNameLen = 15
 )
 
 var (
@@ -36,7 +40,6 @@ var (
 	errInterfaceNotFound = errors.New("interface not found")
 )
 
-type PCIAddr string
 type KernelIfName string
 
 // netlinkOps abstracts the netlink calls used by SRIOVManager and PciDevice.
@@ -48,6 +51,10 @@ type netlinkOps interface {
 	LinkByName(name string) (netlink.Link, error)
 	// LinkSetVfVlan sets the VLAN for a VF on a PF link.
 	LinkSetVfVlan(link netlink.Link, vf, vlan int) error
+	// LinkSetDown administratively downs a link (required before a rename).
+	LinkSetDown(link netlink.Link) error
+	// LinkSetName renames a link.
+	LinkSetName(link netlink.Link, name string) error
 }
 
 // netlinkImpl delegates to the production safenetlink/netlink implementations.
@@ -65,14 +72,21 @@ func (netlinkImpl) LinkSetVfVlan(link netlink.Link, vf, vlan int) error {
 	return netlink.LinkSetVfVlan(link, vf, vlan)
 }
 
+func (netlinkImpl) LinkSetDown(link netlink.Link) error {
+	return netlink.LinkSetDown(link)
+}
+
+func (netlinkImpl) LinkSetName(link netlink.Link, name string) error {
+	return netlink.LinkSetName(link, name)
+}
+
 type PciDevice struct {
-	Addr            string
-	Driver          string
-	Vendor          string
-	DeviceID        string
-	PFName          string
-	VFID            int
-	KernelIfaceName string
+	Addr     string
+	Driver   string
+	Vendor   string
+	DeviceID string
+	PFName   string
+	VFID     int
 
 	// nl is the netlink ops used by Setup and Free.
 	// Populated by SRIOVManager at listDevices / RestoreDevice time.
@@ -100,19 +114,22 @@ func (d PciDevice) IfName() string {
 	return strings.ReplaceAll(strings.ReplaceAll(d.Addr, ":", "-"), ".", "-")
 }
 
+// KernelIfName returns the VF's canonical host interface name, derived from the
+// PF name and VF id.
 func (d PciDevice) KernelIfName() string {
-	return d.KernelIfaceName
+	name := fmt.Sprintf("%sv%d", d.PFName, d.VFID)
+	if len(name) <= maxIfNameLen {
+		return name
+	}
+
+	addr := strings.TrimPrefix(d.Addr, "0000:")
+	addr = strings.NewReplacer(":", "", ".", "").Replace(addr)
+	return "vf" + addr
 }
 
-func (d *PciDevice) Merge(old types.Device) {
-	// persist the kernel ifname.
-	// if a device is assigned to a pod,
-	// the root namespace wont be able to see it.
-	// keep the previous ifname if available.
-	if d.KernelIfName() == "" {
-		d.KernelIfaceName = old.KernelIfName()
-	}
-}
+// Merge is a no-op: a VF's name is derived, so there is nothing to carry
+// forward from a previous scan.
+func (d *PciDevice) Merge(types.Device) {}
 
 // FindLink returns the VF's netdev in the caller's network namespace, found
 // by the VF's PCI address: its name changes once it has been in a pod.
@@ -291,6 +308,10 @@ func NewManager(logger *slog.Logger, cfg *v2alpha1.SRIOVDeviceManagerConfig, opt
 		mgr.logger.Warn("failed to set up VFs on some PFs, skipping them", logfields.Error, err)
 	}
 
+	// Rename free VFs to their canonical names so the pool's naming is
+	// consistent regardless of how a VF was left by a prior pod.
+	mgr.renameVFsToCanonical()
+
 	return mgr, nil
 }
 
@@ -311,6 +332,47 @@ func (mgr *SRIOVManager) Run(ctx context.Context, publish func([]types.Device)) 
 	return nil
 }
 
+// renameVFsToCanonical renames every managed VF present in the root netns to
+// its canonical name. A VF allocated to a pod lives in that pod's netns, is not
+// returned by LinkList, and is left untouched. Failures are logged, not fatal.
+func (mgr *SRIOVManager) renameVFsToCanonical() {
+	devices, err := mgr.listDevices()
+	if err != nil {
+		mgr.logger.Warn("failed to list VFs for canonical rename", logfields.Error, err)
+		return
+	}
+
+	for _, d := range devices {
+		dev := d.(*PciDevice)
+		link, err := dev.FindLink()
+		if err != nil {
+			continue // not in the root netns: allocated to a pod, or no netdev
+		}
+		canonical := dev.KernelIfName()
+		if link.Attrs().Name == canonical {
+			continue
+		}
+		if err := mgr.renameLink(link, canonical); err != nil {
+			mgr.logger.Warn("failed to rename VF to its canonical name",
+				logfields.Interface, dev.PFName,
+				logfields.Device, canonical,
+				logfields.Error, err,
+			)
+		}
+	}
+}
+
+// renameLink downs the link (the kernel needs it down) and renames it.
+func (mgr *SRIOVManager) renameLink(l netlink.Link, name string) error {
+	if err := mgr.nl.LinkSetDown(l); err != nil {
+		return fmt.Errorf("failed to set link %s down: %w", l.Attrs().Name, err)
+	}
+	if err := mgr.nl.LinkSetName(l, name); err != nil {
+		return fmt.Errorf("failed to rename link %s to %s: %w", l.Attrs().Name, name, err)
+	}
+	return nil
+}
+
 func (mgr *SRIOVManager) pciDevicesPath() string {
 	return filepath.Join(mgr.sysPath, pciDevicesPath)
 }
@@ -320,10 +382,6 @@ func (mgr *SRIOVManager) pciDevicesPath() string {
 // explicitly given.
 func (mgr *SRIOVManager) listDevices() ([]types.Device, error) {
 	byName, err := mgr.linkAttrsByKernelIfname()
-	if err != nil {
-		return nil, err
-	}
-	byPCI, err := mgr.linkAttrsByPCIAddr()
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +396,7 @@ func (mgr *SRIOVManager) listDevices() ([]types.Device, error) {
 			continue
 		}
 
-		vfs, err := mgr.listVFs(iface.IfName, pf.ParentDev, byPCI)
+		vfs, err := mgr.listVFs(iface.IfName, pf.ParentDev)
 		if err != nil {
 			l.Warn("failed to list VFs", logfields.Error, err)
 			continue
@@ -351,7 +409,7 @@ func (mgr *SRIOVManager) listDevices() ([]types.Device, error) {
 
 // listVFs returns the VFs under the PF at pfAddr, found from its virtfnN
 // links. A VF that fails to parse is logged and skipped.
-func (mgr *SRIOVManager) listVFs(pfName, pfAddr string, byPCI map[PCIAddr]netlink.LinkAttrs) ([]types.Device, error) {
+func (mgr *SRIOVManager) listVFs(pfName, pfAddr string) ([]types.Device, error) {
 	links, err := filepath.Glob(filepath.Join(mgr.pciDevicesPath(), pfAddr, "virtfn*"))
 	if err != nil {
 		return nil, err
@@ -373,7 +431,7 @@ func (mgr *SRIOVManager) listVFs(pfName, pfAddr string, byPCI map[PCIAddr]netlin
 			continue
 		}
 
-		dev, err := mgr.parseDevice(filepath.Base(target), pfName, vfID, byPCI)
+		dev, err := mgr.parseDevice(filepath.Base(target), pfName, vfID)
 		if err != nil {
 			mgr.logger.Warn("failed to parse device",
 				logfields.Device, filepath.Base(target),
@@ -397,29 +455,6 @@ func (mgr *SRIOVManager) RestoreDevice(data []byte) (types.Device, error) {
 	return &dev, nil
 }
 
-// linkAttrsByPCIAddr returns the netlink attributes for PCI based devices. indexed by PCI address
-func (mgr *SRIOVManager) linkAttrsByPCIAddr() (map[PCIAddr]netlink.LinkAttrs, error) {
-	links, err := mgr.nl.LinkList()
-	if err != nil {
-		return nil, err
-	}
-
-	result := make(map[PCIAddr]netlink.LinkAttrs, len(links))
-
-	for _, l := range links {
-		// if it does not have a `ParentDev` attribute, it is not a PCI device
-		// PCI devices have this field filled in with their PCI address
-		// ex: `parentbus pci parentdev 0000:b1:00.1`
-		if l.Attrs().ParentDev == "" {
-			continue
-		}
-
-		result[PCIAddr(l.Attrs().ParentDev)] = *l.Attrs()
-	}
-
-	return result, nil
-}
-
 // linkAttrsByKernelIfname returns the mapping netlink attributes to kernel ifnames.
 // indexed by interface name.
 func (mgr *SRIOVManager) linkAttrsByKernelIfname() (map[KernelIfName]netlink.LinkAttrs, error) {
@@ -441,18 +476,12 @@ func (mgr *SRIOVManager) linkAttrsByKernelIfname() (map[KernelIfName]netlink.Lin
 	return result, nil
 }
 
-// parseDevice constructs a PciDevice from a VF's sysfs attributes. The kernel
-// ifname is taken from links, by PCI address, when the VF has a netdev.
-func (mgr *SRIOVManager) parseDevice(addr, pfName string, vfID int, links map[PCIAddr]netlink.LinkAttrs) (*PciDevice, error) {
+// parseDevice constructs a PciDevice from a VF's sysfs attributes.
+func (mgr *SRIOVManager) parseDevice(addr, pfName string, vfID int) (*PciDevice, error) {
 	dev := PciDevice{
 		Addr:   addr,
 		PFName: pfName,
 		VFID:   vfID,
-	}
-
-	thisLinkAttrs, ok := links[PCIAddr(addr)]
-	if ok {
-		dev.KernelIfaceName = thisLinkAttrs.Name
 	}
 
 	devicePath := filepath.Join(mgr.pciDevicesPath(), addr)
