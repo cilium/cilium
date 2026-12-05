@@ -55,6 +55,20 @@ notes carefully below to understand what to do during upgrade.
   and rejects the Pod if it is. If you intentionally use HostPort to redirect a port
   that is already used by a host process, set the Helm value
   ``cni.checkHostPortConflict=false``.
+* Cluster Mesh services use a new data representation in v1.21, as described in
+  `ClusterMesh Service v2
+  <https://github.com/cilium/design-cfps/blob/main/cilium/CFP-41953-clustermesh-service-v2.md>`_.
+
+  As part of the migration to this new representation, EndpointSlices
+  synchronized from remote clusters through EndpointSliceSync (enabled with
+  ``clustermesh.enableEndpointSliceSynchronization=true``) will be recreated.
+  This affects global Services annotated with
+  ``service.cilium.io/global-sync-endpoint-slices: "true"``, headless global
+  Services, and headless Services exported through MCS-API. Consumers of
+  these EndpointSlices, such as DNS and third-party controllers, may briefly
+  lose remote endpoints. Cilium's load balancing (including through Cilium
+  Gateway API) does not read EndpointSlices synchronized by EndpointSliceSync
+  and is therefore not affected by this recreation.
 
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~
