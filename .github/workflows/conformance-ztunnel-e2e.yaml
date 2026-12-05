@@ -257,6 +257,16 @@ jobs:
         uses: ./.github/actions/cli-test-config
         with:
           include-unsafe-tests: true
+          external-cidr: ${{ steps.lvh-kind.outputs.ipv4_external_cidr }}
+          external-cidrv6: ${{ steps.lvh-kind.outputs.ipv6_external_cidr }}
+          external-ip: ${{ steps.lvh-kind.outputs.ipv4_external_target }}
+          external-ipv6: ${{ steps.lvh-kind.outputs.ipv6_external_target }}
+          external-other-ip: ${{ steps.lvh-kind.outputs.ipv4_other_external_target }}
+          external-other-ipv6: ${{ steps.lvh-kind.outputs.ipv6_other_external_target }}
+          external-target: ${{ steps.lvh-kind.outputs.external_target_name }}
+          external-other-target: ${{ steps.lvh-kind.outputs.other_external_target_name }}
+          external-target-ca-namespace: external-target-secrets
+          external-target-ca-name: custom-ca
 
       - name: Run connectivity tests (${{ matrix.name }})
         if: ${{ steps.cilium-config.outputs.skip != 'true' }}
