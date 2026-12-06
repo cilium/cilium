@@ -10,9 +10,6 @@ import (
 )
 
 // Creates a secondary network.
-//
-// The allowed size for a secondary network CIDR block is between /28 netmask (16
-// IP addresses) and /12 netmask (1,048,576 IP addresses).
 func (c *Client) CreateSecondaryNetwork(ctx context.Context, params *CreateSecondaryNetworkInput, optFns ...func(*Options)) (*CreateSecondaryNetworkOutput, error) {
 	if params == nil {
 		params = &CreateSecondaryNetworkInput{}
@@ -30,16 +27,23 @@ func (c *Client) CreateSecondaryNetwork(ctx context.Context, params *CreateSecon
 
 type CreateSecondaryNetworkInput struct {
 
-	// The IPv4 CIDR block for the secondary network. The CIDR block size must be
-	// between /12 and /28.
-	//
-	// This member is required.
-	Ipv4CidrBlock *string
-
-	// The type of secondary network.
+	// The type of secondary network. To create a virtual edge network, specify
+	// virtual-edge .
 	//
 	// This member is required.
 	NetworkType types.SecondaryNetworkType
+
+	// The Availability Zone or Local Zone where you run the secondary network. You
+	// must specify either AvailabilityZone or AvailabilityZoneId , but not both.
+	// Supported only for virtual-edge secondary networks.
+	AvailabilityZone *string
+
+	// The ID of the Availability Zone or Local Zone where you run the secondary
+	// network. You must specify either AvailabilityZone or AvailabilityZoneId , but
+	// not both. This option is preferred over AvailabilityZone because it provides a
+	// consistent identifier across Amazon Web Services accounts. Supported only for
+	// virtual-edge secondary networks.
+	AvailabilityZoneId *string
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
 	// the request. For more information, see [Ensure Idempotency].
@@ -47,14 +51,29 @@ type CreateSecondaryNetworkInput struct {
 	// [Ensure Idempotency]: https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-idempotency.html
 	ClientToken *string
 
+	// The default native VLAN ID for the secondary network. Secondary subnets that
+	// you create in the secondary network use this VLAN. Valid values are from 1 to
+	// 4094. The default is 1. Supported only for virtual-edge secondary networks.
+	DefaultNativeVlan *int32
+
 	// Checks whether you have the required permissions for the action, without
 	// actually making the request, and provides an error response. If you have the
 	// required permissions, the error response is DryRunOperation . Otherwise, it is
 	// UnauthorizedOperation .
 	DryRun *bool
 
+	// The IPv4 CIDR block for the secondary network. The allowed size for the CIDR
+	// block is between /28 netmask (16 IP addresses) and /12 netmask (1,048,576 IP
+	// addresses). Required for rdma secondary networks, and not supported for
+	// virtual-edge secondary networks.
+	Ipv4CidrBlock *string
+
 	// The tags to assign to the secondary network.
 	TagSpecifications []types.TagSpecification
+
+	// The VLAN mode of the secondary network. Required for virtual-edge secondary
+	// networks, and not supported for rdma secondary networks.
+	VlanMode types.SecondaryNetworkVlanMode
 
 	noSmithyDocumentSerde
 }

@@ -1,3 +1,17 @@
+# v1.351.0 (2026-11-29)
+
+* **Feature**: This release adds APIs to support Virtual Edge Network and Transit Gateway SSE connect attachment integration
+
+# v1.350.2 (2026-11-27)
+
+* **Dependency Update**: Update smithy-go to v1.28.11
+* **Dependency Update**: Updated to the latest SDK module versions
+
+# v1.350.1 (2026-11-25)
+
+* **Dependency Update**: Update to smithy-go v1.28.10.
+* **Dependency Update**: Updated to the latest SDK module versions
+
 # v1.350.0 (2026-11-20)
 
 * **Feature**: This release adds documentation for the T9g instance family to the EC2 ModifyDefaultCreditSpecification and GetDefaultCreditSpecification APIs, adds the disable-complete state for IPAM routing policy registrations, and adds Network Firewall automated Internet firewall API changes.
