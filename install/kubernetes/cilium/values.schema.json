@@ -3060,6 +3060,14 @@
           },
           "type": "object"
         },
+        "sessionTicketKeyRotationInterval": {
+          "type": [
+            "null",
+            "string",
+            "boolean",
+            "integer"
+          ]
+        },
         "useRemoteAddress": {
           "type": [
             "null",

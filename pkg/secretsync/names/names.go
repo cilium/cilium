@@ -7,13 +7,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/types"
 )
 
 const (
-	syncedSecretPrefix    = "cilium-sync-secret-"
-	syncedConfigMapPrefix = "cilium-sync-cfgmap-"
+	syncedSecretPrefix               = "cilium-sync-secret-"
+	syncedConfigMapPrefix            = "cilium-sync-cfgmap-"
+	gatewaySessionTicketSecretPrefix = "cilium-gateway-session-tickets-"
 )
 
 // SyncedSecretName returns the name of the Secret copy for a source Secret.
@@ -45,6 +47,14 @@ func SyncedConfigMapSDSSecretName(secretsNamespace string, source types.Namespac
 // SourceSDSSecretName returns the SDS resource name for a Secret consumed from its source namespace.
 func SourceSDSSecretName(source types.NamespacedName) string {
 	return fmt.Sprintf("%s/%s", source.Namespace, source.Name)
+}
+
+func GatewaySessionTicketSecretName(uid types.UID) string {
+	return gatewaySessionTicketSecretPrefix + string(uid)
+}
+
+func IsGatewaySessionTicketSecretName(name string) bool {
+	return strings.HasPrefix(name, gatewaySessionTicketSecretPrefix)
 }
 
 // LegacySyncedSecretName returns the pre-hash synced Secret name.

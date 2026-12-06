@@ -150,6 +150,31 @@ func TestIsCRDNotFound(t *testing.T) {
 	}
 }
 
+func TestSessionTicketRotationConfig(t *testing.T) {
+	for _, interval := range []time.Duration{0, 5 * time.Minute, 480 * time.Hour} {
+		cfg := gatewayApiConfig{
+			GatewayAPISessionTicketRotationInterval: interval,
+			GatewayAPISecretsNamespace:              "gateway-secrets",
+		}
+		require.NoError(t, cfg.validateSessionTicketRotation(), "interval: %s", interval)
+	}
+	for _, interval := range []time.Duration{-time.Second, 5*time.Minute - time.Nanosecond, 480*time.Hour + time.Nanosecond} {
+		cfg := gatewayApiConfig{
+			GatewayAPISessionTicketRotationInterval: interval,
+			GatewayAPISecretsNamespace:              "gateway-secrets",
+		}
+		require.ErrorContains(t, cfg.validateSessionTicketRotation(), "must be zero or between 5m and 480h", "interval: %s", interval)
+	}
+	require.NoError(t, (gatewayApiConfig{}).validateSessionTicketRotation())
+	for _, namespace := range []string{"", " gateway-secrets"} {
+		cfg := gatewayApiConfig{
+			GatewayAPISessionTicketRotationInterval: time.Hour,
+			GatewayAPISecretsNamespace:              namespace,
+		}
+		require.ErrorContains(t, cfg.validateSessionTicketRotation(), "must be a valid Kubernetes namespace", "namespace: %q", namespace)
+	}
+}
+
 // makeGatewayCRD creates an apiextensions CRD object matching what checkCRD expects.
 func makeGatewayCRD(gvk schema.GroupVersionKind) *apiextensionsv1.CustomResourceDefinition {
 	return &apiextensionsv1.CustomResourceDefinition{

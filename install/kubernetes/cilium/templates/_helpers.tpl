@@ -111,6 +111,27 @@ Validate duration field, return validated duration, 0s when provided duration is
 {{- end }}
 {{- end }}
 
+{{- define "cilium.gatewayAPISessionTicketInterval" -}}
+  {{- if and .Values.gatewayAPI.enabled .Values.gatewayAPI.sessionTicketKeyRotationInterval -}}
+    {{- $interval := .Values.gatewayAPI.sessionTicketKeyRotationInterval -}}
+    {{- if not (kindIs "string" $interval) -}}
+      {{- fail "gatewayAPI.sessionTicketKeyRotationInterval must be a duration string, zero, or false" -}}
+    {{- end -}}
+    {{- $now := now -}}
+    {{- $deadline := $now | mustDateModify $interval -}}
+    {{- if not ($deadline.Equal $now) -}}
+      {{- if or ($deadline.Before ($now | mustDateModify "5m")) ($deadline.After ($now | mustDateModify "480h")) -}}
+        {{- fail "gatewayAPI.sessionTicketKeyRotationInterval must be zero or between 5m and 480h" -}}
+      {{- end -}}
+      {{- $namespace := .Values.gatewayAPI.secretsNamespace.name -}}
+      {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" (default "" $namespace)) -}}
+        {{- fail "gatewayAPI.secretsNamespace.name must be a valid Kubernetes namespace for managed session ticket keys" -}}
+      {{- end -}}
+      {{- $interval -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{/*
 Render the Prometheus scrape annotations for the given metrics port, skipping
 the ones already set in the user annotations rendered next to them, so that
