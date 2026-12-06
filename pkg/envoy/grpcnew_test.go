@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"testing"
+	"testing/synctest"
 
 	"github.com/cilium/hive/hivetest"
 	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -228,6 +229,152 @@ func TestADSEmptyNamedSubscriptionStillProcessesACK(t *testing.T) {
 	}
 }
 
+func TestADSWaitAfterNACK(t *testing.T) {
+	const detail = "rejected listener"
+	tests := []struct {
+		name               string
+		firstResponse      bool
+		newer              bool
+		resend             bool
+		lateNACK           bool
+		expectNACK         bool
+		changeSubscription bool
+		detail             string
+	}{
+		{name: "retry initial rejection", firstResponse: true, detail: detail},
+		{name: "NACK before registration", expectNACK: true, detail: detail},
+		{name: "NACK without detail before registration", expectNACK: true},
+		{name: "newer version", newer: true, detail: detail},
+		{name: "same version resent", resend: true, detail: detail},
+		{name: "NACK from older stream after resend", lateNACK: true, detail: detail},
+		{name: "same version on subscription change", changeSubscription: true, detail: detail},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				resources := xds.Resources{Listeners: map[string]*listener.Listener{"example": {Name: "example"}}}
+				server, _ := newSeededADSServerFixture(t, resources)
+				client := newTestADSClient(t, server)
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+
+				type adsStream = discovery.AggregatedDiscoveryService_StreamAggregatedResourcesClient
+				receive := func(stream adsStream) *discovery.DiscoveryResponse {
+					response, err := stream.Recv()
+					require.NoError(t, err)
+					require.Equal(t, ListenerTypeURL, response.GetTypeUrl())
+					return response
+				}
+				var wildcard []string
+				if tt.expectNACK {
+					wildcard = []string{"*"}
+				}
+				open := func() (adsStream, context.CancelFunc, *discovery.DiscoveryResponse) {
+					streamCtx, closeStream := context.WithCancel(ctx)
+					t.Cleanup(closeStream)
+					stream, err := client.StreamAggregatedResources(streamCtx)
+					require.NoError(t, err)
+					require.NoError(t, stream.Send(&discovery.DiscoveryRequest{
+						Node:          &core.Node{Id: localNodeID},
+						TypeUrl:       ListenerTypeURL,
+						ResourceNames: wildcard,
+					}))
+					response := receive(stream)
+					require.NotEmpty(t, response.GetResources())
+					return stream, closeStream, response
+				}
+				var acceptedVersion string
+				reply := func(stream adsStream, response *discovery.DiscoveryResponse, version string, rejection *status.Status, names []string) {
+					request := &discovery.DiscoveryRequest{
+						TypeUrl: ListenerTypeURL, ResponseNonce: response.GetNonce(),
+						VersionInfo: version, ResourceNames: names,
+					}
+					if rejection != nil {
+						request.ErrorDetail = rejection.Proto()
+					}
+					require.NoError(t, stream.Send(request))
+					synctest.Wait()
+				}
+
+				stream, closeStream, rejected := open()
+				if !tt.firstResponse {
+					// ACK the initial update to settle its rollback. Envoy can
+					// reject the same version after reconnecting, leaving the
+					// cached value available for a later no-op update.
+					acceptedVersion = rejected.GetVersionInfo()
+					reply(stream, rejected, acceptedVersion, nil, wildcard)
+					closeStream()
+					stream, closeStream, rejected = open()
+					require.Equal(t, acceptedVersion, rejected.GetVersionInfo())
+				}
+				retryStream := stream
+				var retry *discovery.DiscoveryResponse
+				if tt.lateNACK {
+					retryStream, _, retry = open()
+					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+				names, nackVersion := wildcard, acceptedVersion
+				switch {
+				case tt.expectNACK:
+					// Unsubscribe from the explicit wildcard with the NACK so the
+					// rejected version remains available to a later waiter.
+					names, nackVersion = nil, ""
+				case tt.changeSubscription:
+					names, nackVersion = []string{"example"}, ""
+				}
+				reply(stream, rejected, nackVersion, status.New(codes.InvalidArgument, tt.detail), names)
+				switch {
+				case tt.firstResponse:
+					corrective := receive(stream)
+					require.NotEqual(t, rejected.GetVersionInfo(), corrective.GetVersionInfo())
+					require.Empty(t, corrective.GetResources())
+					reply(stream, corrective, corrective.GetVersionInfo(), nil, names)
+				case tt.changeSubscription:
+					retry = receive(stream)
+					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+				if tt.resend {
+					closeStream()
+					retryStream, _, retry = open()
+					require.Equal(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+				var newerDone <-chan error
+				if tt.newer {
+					more := xds.Resources{Listeners: map[string]*listener.Listener{"another": {Name: "another"}}}
+					newerDone = startADSResourceUpdate(server, ctx, xds.Resources{}, more)
+					// Keep the newer response in flight while registering the no-op wait.
+					retry = receive(retryStream)
+					require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+				if tt.firstResponse {
+					requireNoCachedResource(t, server.cache, localNodeID, ListenerTypeURL, "example")
+				}
+
+				done := startADSResourceUpdate(server, ctx, resources, resources)
+				if tt.expectNACK {
+					require.EqualError(t, <-done, fmt.Sprintf("NACK from %s for %s version %s: %s",
+						localNodeID, ListenerTypeURL, rejected.GetVersionInfo(), tt.detail))
+					return
+				}
+				synctest.Wait()
+				requireADSCompletionPending(t, done)
+				if newerDone != nil {
+					requireADSCompletionPending(t, newerDone)
+				}
+				if retry == nil {
+					retry = receive(retryStream)
+					require.NotEqual(t, rejected.GetVersionInfo(), retry.GetVersionInfo())
+				}
+				reply(retryStream, retry, retry.GetVersionInfo(), nil, names)
+				require.NoError(t, <-done)
+				if newerDone != nil {
+					require.NoError(t, <-newerDone)
+				}
+			})
+		})
+	}
+}
+
 func TestADSRejectsUnknownNodes(t *testing.T) {
 	for _, strictADS := range []bool{false, true} {
 		mode := config.EnvoyXDSModeADS
@@ -281,14 +428,15 @@ func TestADSKnownNodeEmptyStateAndReconnect(t *testing.T) {
 	}))
 	resources := xds.NewResources()
 	resources.Listeners["listener"] = &listener.Listener{Name: "listener"}
-	require.NoError(t, server.UpsertEnvoyResources(t.Context(), resources, nil))
+	updated := startADSResourceUpdate(server, ctx, xds.NewResources(), resources)
 	added, err := stream.Recv()
 	require.NoError(t, err)
 	require.Len(t, added.GetResources(), 1)
 	require.NoError(t, stream.Send(&discovery.DiscoveryRequest{
 		TypeUrl: ListenerTypeURL, VersionInfo: added.GetVersionInfo(), ResponseNonce: added.GetNonce(),
 	}))
-	require.NoError(t, server.DeleteEnvoyResources(t.Context(), resources, nil))
+	require.NoError(t, <-updated)
+	require.NoError(t, server.DeleteEnvoyResources(t.Context(), resources))
 	removed, err := stream.Recv()
 	require.NoError(t, err)
 	require.Empty(t, removed.GetResources())
