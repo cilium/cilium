@@ -45,6 +45,7 @@ multi-pool IPAM. To migrate, see
    multi-pool
    cluster-pool-to-multi-pool
    azure
+   delegated-ipam
    azure-delegated-ipam
    eni
    alibabacloud
