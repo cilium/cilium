@@ -71,16 +71,28 @@ type Controller struct {
 	// CES requests going to api-server, ensures a single CES will not be processed
 	// multiple times concurrently, and if CES is added multiple times before it
 	// can be processed, this will only be processed only once.
-	// Updates from CEP and CES in namespaces annotated as priority are added with a
-	// higher priority and thus processed first to ensure faster enforcement of the
-	// Network Policy in critical areas.
+	// Updates from CEP and CES in namespaces annotated as priority get most of the
+	// processing to ensure faster enforcement of the Network Policy in critical
+	// areas, while other namespaces still get a share. See nextPriority.
 	queue priorityqueue.PriorityQueue[CESKey]
 
 	rateLimit   rateLimitConfig
 	rateLimiter workqueue.TypedRateLimiter[CESKey]
 
-	enqueuedAt     map[CESKey]time.Time
-	enqueuedAtLock lock.Mutex
+	// The fields below up to queueStateLock are guarded by it. nextPriority
+	// uses enqueuedAt to tell a first enqueue from a re-add and updates the
+	// tags based on it, so they must change under the same lock.
+	enqueuedAt map[CESKey]time.Time
+	// virtualTime is the tag of the last dequeued CES, the clock of self-clocked
+	// fair queuing (Golestani 1994). A class that was idle restarts from here,
+	// so it cannot save up credit and burst later.
+	virtualTime int
+	// lastPriorityTag and lastStandardTag are the finish tags given to the most
+	// recently enqueued CES of each class, as in weighted fair queuing (Demers,
+	// Keshav and Shenker 1989). See nextPriority.
+	lastPriorityTag int
+	lastStandardTag int
+	queueStateLock  lock.Mutex
 
 	metrics                  *Metrics
 	workqueueMetricsProvider workqueue.MetricsProvider
