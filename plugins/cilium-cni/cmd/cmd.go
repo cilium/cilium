@@ -766,7 +766,7 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 		// datapath (to redirect reply traffic out the endpoint's ENI), so
 		// there is nothing to set when IPv4 is disabled.
 		//
-		// See nodeport_snat_fwd_ipv4 in bpf/lib/nodeport_egress.h
+		// See nodeport_snat_fwd_ipv4 in bpf/lib/nodeport_snat_fwd.h
 		if ipv4IsEnabled(ipam) {
 			ifindex, err := ifindexFromMac(ipam.IPv4.MasterMac)
 			if err == nil {
