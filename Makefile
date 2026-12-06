@@ -266,6 +266,8 @@ manifests: ## Generate K8s manifests e.g. CRD, RBAC etc.
 
 .PHONY: generate-apis
 generate-apis: generate-api generate-health-api generate-hubble-api generate-operator-api generate-kvstoremesh-api generate-sdp-api generate-datapathplugins-api generate-clustermesh-api
+	# Additionally ensure that proto files are formatted consistently.
+	$(QUIET) $(MAKE) $(SUBMAKEOPTS) -C api/v1 format
 
 generate-api: api/v1/openapi.yaml ## Generate cilium-agent client, model and server code from openapi spec.
 	@$(ECHO_GEN)api/v1/openapi.yaml
