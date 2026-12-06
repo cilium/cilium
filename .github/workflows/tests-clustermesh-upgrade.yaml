@@ -221,6 +221,7 @@ jobs:
           #   occurring in the meanwhile.
           # * Allow time for Envoy to reconnect during agent upgrades and downgrades.
           CILIUM_INSTALL_DEFAULTS=" \
+            --wait \
             --set=debug.enabled=true \
             --set=hubble.enabled=true \
             --set=routingMode=tunnel \
