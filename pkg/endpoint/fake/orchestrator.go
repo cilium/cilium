@@ -23,8 +23,8 @@ func (f *FakeOrchestrator) Reinitialize(ctx context.Context) error {
 	return nil
 }
 
-func (f *FakeOrchestrator) ReloadDatapath(ctx context.Context, ep types.Endpoint, stats *metrics.SpanStat) (string, error) {
-	return "", nil
+func (f *FakeOrchestrator) ReloadDatapath(ctx context.Context, ep types.Endpoint, stats *metrics.SpanStat) error {
+	return nil
 }
 
 func (f *FakeOrchestrator) EndpointHash(cfg types.Config) (string, error) {
