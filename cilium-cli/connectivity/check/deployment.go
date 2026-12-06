@@ -2794,22 +2794,19 @@ func (ct *ConnectivityTest) DeleteConnDisruptTestDeployment(ctx context.Context,
 	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptClientDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptServerDeploymentName, metav1.DeleteOptions{})
 
-	deployList, err := client.ListDeployment(ctx, ct.params.TestNamespace, metav1.ListOptions{LabelSelector: "kind=" + KindTestConnDisruptNSTraffic})
-	if err != nil {
-		ct.Warnf("failed to list deployments: %s %v", KindTestConnDisruptNSTraffic, err)
-	}
-	for _, deploy := range deployList.Items {
-		_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
-		_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
-	}
-
-	deployList, err = client.ListDeployment(ctx, ct.params.TestNamespace, metav1.ListOptions{LabelSelector: "kind=" + KindTestConnDisruptL7Traffic})
-	if err != nil {
-		ct.Warnf("failed to list deployments: %s %v", KindTestConnDisruptNSTraffic, err)
-	}
-	for _, deploy := range deployList.Items {
-		_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
-		_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
+	for _, kind := range []string{KindTestConnDisruptNSTraffic, KindTestConnDisruptL7Traffic} {
+		deployList, err := client.ListDeployment(ctx, ct.params.TestNamespace, metav1.ListOptions{LabelSelector: "kind=" + kind})
+		if err != nil {
+			ct.Warnf("failed to list deployments: %s %v", kind, err)
+			continue
+		}
+		if deployList == nil {
+			continue
+		}
+		for _, deploy := range deployList.Items {
+			_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
+			_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
+		}
 	}
 
 	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptServerNSTrafficDeploymentName, metav1.DeleteOptions{})
