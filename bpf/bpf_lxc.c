@@ -986,10 +986,7 @@ ct_recreate6:
 
 	case CT_RELATED:
 	case CT_REPLY:
-		/* See comment in handle_ipv4_from_lxc().
-		 *
-		 * Needed for compatibility with pre-v1.19 CT entries.
-		 */
+		/* See comment in handle_ipv4_from_lxc(). */
 		if (NODEPORT_ENABLED && ct_state->node_port &&
 		    lb_is_svc_proto(tuple->nexthdr)) {
 			send_trace_notify(ctx, TRACE_TO_NETWORK, SECLABEL_IPV6,
@@ -1906,6 +1903,11 @@ ipv6_policy(struct __ctx_buff *ctx, struct ipv6hdr *ip6, __u32 src_label,
 	}
 
 	if (ret == CT_NEW) {
+		/* See comment in ipv4_policy(). */
+		if (NODEPORT_ENABLED)
+			ct_state_new.node_port =
+				ct_has_nodeport_egress_entry6(get_ct_map6(tuple),
+							      tuple, NULL, false);
 		ct_state_new.src_sec_id = src_label;
 		ct_state_new.from_tunnel = from_tunnel;
 		ct_state_new.proxy_redirect = *proxy_port > 0;
@@ -2204,7 +2206,13 @@ ipv4_policy(struct __ctx_buff *ctx, struct iphdr *ip4, __u32 src_label,
 	}
 
 	if (ret == CT_NEW) {
-		if (NODEPORT_ENABLED && CONFIG(srv6_cfg).enable)
+		/* If the N/S LB created a NodePort egress CT entry for this
+		 * connection, also mark the endpoint's ingress CT entry as
+		 * NodePort. This allows from-container to apply reverse DNAT
+		 * before routing the reply, so that source-based routing uses
+		 * the service address instead of the backend address.
+		 */
+		if (NODEPORT_ENABLED)
 			ct_state_new.node_port =
 				ct_has_nodeport_egress_entry4(get_ct_map4(tuple),
 							      tuple, NULL, false);
