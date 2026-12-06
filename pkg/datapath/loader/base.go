@@ -50,7 +50,7 @@ func (l *loader) writeNetdevHeader(dir string) error {
 	}
 	defer f.Close()
 
-	if err := l.templateCache.WriteNetdevConfig(f, option.Config.Opts); err != nil {
+	if err := l.configWriter.WriteNetdevConfig(f, option.Config.Opts); err != nil {
 		return err
 	}
 	return nil
@@ -64,7 +64,7 @@ func (l *loader) writeNodeConfigHeader(cfg *config.Config) error {
 	}
 	defer f.Cleanup()
 
-	if err = l.templateCache.WriteNodeConfig(f, cfg); err != nil {
+	if err = l.configWriter.WriteNodeConfig(f, cfg); err != nil {
 		return fmt.Errorf("failed to write node configuration file at %s: %w", nodeConfigPath, err)
 	}
 	return f.CloseAtomicallyReplace()
@@ -341,17 +341,10 @@ func (l *loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelCon
 		return err
 	}
 
-	// Record the hash only once node_config.h, which carries the tunnel ifindex, is on disk.
-	if err := l.templateCache.UpdateDatapathHash(ctx, lnc); err != nil {
-		l.logger.Warn("Unable to hash the datapath configuration", logfields.Error, err)
-	}
-
 	if err := l.writeNetdevHeader("./"); err != nil {
 		l.logger.Warn("Unable to write netdev header", logfields.Error, err)
 		return err
 	}
-
-	// Each clang run below has its own ExecTimeout; the rest inherits ctx.
 
 	if lnc.KPRConfig.EnableSocketLB {
 		// Attach/detach progs for socketLB.

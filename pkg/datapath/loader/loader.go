@@ -5,7 +5,6 @@ package loader
 
 import (
 	"log/slog"
-	"path/filepath"
 	"sync"
 
 	"github.com/cilium/hive/cell"
@@ -21,7 +20,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/loader/types"
 	"github.com/cilium/cilium/pkg/datapath/prefilter"
 	"github.com/cilium/cilium/pkg/datapath/tables"
-	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/endpointstate"
 	"github.com/cilium/cilium/pkg/maps/callsmap"
 	"github.com/cilium/cilium/pkg/maps/registry"
@@ -38,10 +36,6 @@ const (
 // loading, and reloading datapath programs.
 type loader struct {
 	logger *slog.Logger
-
-	// templateCache is the cache of pre-compiled datapaths. Only set after
-	// a call to Reinitialize.
-	templateCache *objectCache
 
 	registry *registry.MapRegistry
 
@@ -91,7 +85,6 @@ func newLoader(p Params) *loader {
 	collLoader.runGC(p.Logger, p.JobGroup)
 	return &loader{
 		logger:              p.Logger,
-		templateCache:       newObjectCache(p.Logger, p.ConfigWriter, filepath.Join(option.Config.StateDir, defaults.TemplatesDir)),
 		registry:            p.MapRegistry,
 		sysctl:              p.Sysctl,
 		hostDpInitialized:   make(chan struct{}),
