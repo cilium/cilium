@@ -140,16 +140,16 @@ func ParseExternalRegenerationMetadata(ctx context.Context, logger *slog.Logger,
 // datapathRegenerationContext contains information related to regenerating the
 // datapath (BPF, proxy, etc.).
 type datapathRegenerationContext struct {
-	policyResult       *policyGenerateResult
-	bpfHeaderfilesHash string
-	epInfoCache        *epInfoCache
-	proxyWaitGroup     *completion.WaitGroup
-	ctCleaned          chan struct{}
-	completionCtx      context.Context
-	completionCancel   context.CancelFunc
-	currentDir         string
-	nextDir            string
-	regenerationLevel  regeneration.DatapathRegenerationLevel
+	policyResult      *policyGenerateResult
+	epInfoCache       *epInfoCache
+	proxyWaitGroup    *completion.WaitGroup
+	ctCleaned         chan struct{}
+	completionCtx     context.Context
+	completionCancel  context.CancelFunc
+	currentDir        string
+	nextDir           string
+	regenerationLevel regeneration.DatapathRegenerationLevel
+
 	// policyRevision is the revision the regeneration waits for its policy to
 	// be current at.
 	policyRevision uint64

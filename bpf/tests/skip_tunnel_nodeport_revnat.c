@@ -5,11 +5,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-/*
- * Datapath configuration settings to setup tunneling with VXLan
- * and nodeport
- */
-#define ENABLE_IPV6 1
 
 /*
  * Simulate sending traffic from pod_one on node_one to pod_two

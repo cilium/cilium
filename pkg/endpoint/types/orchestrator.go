@@ -5,7 +5,6 @@ package types
 
 import (
 	"context"
-	"io"
 
 	"github.com/cilium/cilium/pkg/datapath/loader/metrics"
 )
@@ -14,8 +13,6 @@ type Orchestrator interface {
 	Reinitialize(ctx context.Context) error
 
 	DatapathInitialized() <-chan struct{}
-	ReloadDatapath(ctx context.Context, ep Endpoint, stats *metrics.SpanStat) (string, error)
-	EndpointHash(cfg Config) (string, error)
-	WriteEndpointConfig(w io.Writer, cfg Config) error
+	ReloadDatapath(ctx context.Context, ep Endpoint, stats *metrics.SpanStat) error
 	Unload(ep Endpoint)
 }

@@ -6,7 +6,6 @@
 #include "pktgen.h"
 
 #define ETH_HLEN 0
-#define ENABLE_IPV6 1
 
 #define TEST_IP_LOCAL		v4_pod_one
 #define TEST_IP_REMOTE		v4_pod_two

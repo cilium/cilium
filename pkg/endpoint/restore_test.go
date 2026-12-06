@@ -108,7 +108,7 @@ func TestReadEPsFromDirNames(t *testing.T) {
 		// Add an unsupported option and see that it is removed on "restart"
 		ep.Options.SetValidated(unsupportedTestOption, option.OptionEnabled)
 
-		err = ep.writeHeaderfile(fullDirName)
+		err = ep.writeConfigFile(fullDirName)
 		require.NoError(t, err)
 
 		// Remove unsupported option so that equality check works after restore
@@ -126,7 +126,7 @@ func TestReadEPsFromDirNames(t *testing.T) {
 				// Change endpoint a little bit so we know which endpoint is in
 				// "256_next_fail" and with one is in the "256" directory.
 				ep.nodeMAC = mac.MAC{0x02, 0xff, 0xf2, 0x12, 0xc1, 0xc1}
-				err = ep.writeHeaderfile(failedDir)
+				err = ep.writeConfigFile(failedDir)
 				require.NoError(t, err)
 			}
 		default:
@@ -177,7 +177,7 @@ func TestReadEPsFromDirNamesWithRestoreFailure(t *testing.T) {
 	err = os.MkdirAll(fullDirName, 0o777)
 	require.NoError(t, err)
 
-	err = ep.writeHeaderfile(fullDirName)
+	err = ep.writeConfigFile(fullDirName)
 	require.NoError(t, err)
 
 	nextDir := filepath.Join(tmpDir, ep.NextDirectoryPath())
@@ -188,7 +188,7 @@ func TestReadEPsFromDirNamesWithRestoreFailure(t *testing.T) {
 	// "${EPID}_next" and with one is in the "${EPID}" directory.
 	tmpNodeMAC := ep.nodeMAC
 	ep.nodeMAC = mac.MAC{0x02, 0xff, 0xf2, 0x12, 0xc1, 0xc1}
-	err = ep.writeHeaderfile(nextDir)
+	err = ep.writeConfigFile(nextDir)
 	require.NoError(t, err)
 	ep.nodeMAC = tmpNodeMAC
 
@@ -242,7 +242,7 @@ func BenchmarkReadEPsFromDirNames(b *testing.B) {
 		err := os.MkdirAll(fullDirName, 0o777)
 		require.NoError(b, err)
 
-		err = ep.writeHeaderfile(fullDirName)
+		err = ep.writeConfigFile(fullDirName)
 		require.NoError(b, err)
 
 		epsNames = append(epsNames, ep.DirectoryPath())

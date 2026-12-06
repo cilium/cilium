@@ -6,7 +6,6 @@
 #include "pktgen.h"
 
 /* Enable code paths under test */
-#define ENABLE_IPV6 1
 
 #define MASQ_PORT		__bpf_htons(NODEPORT_PORT_MIN_NAT + 1)
 #define DIRECT_ROUTING_IFINDEX	25

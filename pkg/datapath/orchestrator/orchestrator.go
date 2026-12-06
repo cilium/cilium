@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"reflect"
 	"sync/atomic"
@@ -66,11 +65,6 @@ const (
 
 	// datapathInitDeadline matches the default startupProbe budget, failureThreshold 300 at periodSeconds 2.
 	datapathInitDeadline = 10 * time.Minute
-
-	// datapathReadyTimeout bounds how long the agent readiness is held back waiting for the endpoint
-	// template. It matches the endpoint creation timeout of the CNI plugin, beyond which waiting
-	// longer would not help, and it must stay well below datapathInitDeadline.
-	datapathReadyTimeout = 90 * time.Second
 )
 
 var DefaultConfig = Config{
@@ -159,7 +153,6 @@ func newOrchestrator(params orchestratorParams) *orchestrator {
 
 	params.JobGroup.Add(job.OneShot("datapath-device-reconciler", o.reconcileDatapathDevices))
 	params.JobGroup.Add(job.OneShot("datapath-reconciler", o.reconciler, job.WithShutdown()))
-	params.JobGroup.Add(job.OneShot("precompile-endpoint-template", o.precompileEndpointTemplate))
 
 	return o
 }
@@ -244,40 +237,6 @@ func (o *orchestrator) reconcileDatapathDevices(ctx context.Context, health cell
 			continue
 		}
 	}
-}
-
-// precompileEndpointTemplate compiles the bpf_lxc template as soon as the datapath is initialized.
-// Once the compile is over, successfully or not, or datapathReadyTimeout has elapsed, the agent
-// may be ready and the CNI configuration may be written.
-// todo(ekoops): remove this once BPF objects get pre-compiled.
-func (o *orchestrator) precompileEndpointTemplate(ctx context.Context, health cell.Health) error {
-	// A canceled job means the agent is stopping, which must not write the CNI configuration.
-	resolve := func() {
-		if ctx.Err() == nil {
-			o.params.DatapathReady.Resolve(cni.DatapathReady{})
-		}
-	}
-
-	// The compile goes on if it takes longer: only the readiness stops waiting for it.
-	timer := time.AfterFunc(datapathReadyTimeout, func() {
-		o.params.Log.Info("Endpoint template not compiled in time, no longer holding back the readiness",
-			logfields.Timeout, datapathReadyTimeout,
-		)
-		resolve()
-	})
-	defer timer.Stop()
-
-	health.OK("Waiting for the datapath")
-	select {
-	case <-o.dpInitialized:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-
-	health.OK("Pre-compiling the endpoint template")
-	err := o.params.Loader.PrecompileEndpointTemplate(ctx)
-	resolve()
-	return err
 }
 
 func (o *orchestrator) reconciler(ctx context.Context, health cell.Health) error {
@@ -568,6 +527,7 @@ func (o *orchestrator) reinitialize(ctx context.Context, localNodeConfig *config
 	o.latestLocalNodeConfig.Store(localNodeConfig)
 
 	if !o.initDone {
+		o.params.DatapathReady.Resolve(cni.DatapathReady{})
 		close(o.dpInitialized)
 		o.initDone = true
 	}
@@ -586,27 +546,17 @@ func (o *orchestrator) reinitialize(ctx context.Context, localNodeConfig *config
 	return nil
 }
 
-func (o *orchestrator) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, stats *metrics.SpanStat) (string, error) {
+func (o *orchestrator) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, stats *metrics.SpanStat) error {
 	select {
 	case <-o.dpInitialized:
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return ctx.Err()
 	}
 
 	return o.params.Loader.ReloadDatapath(ctx, ep, o.latestLocalNodeConfig.Load(), stats)
 }
 
-func (o *orchestrator) EndpointHash(cfg endpoint.Config) (string, error) {
-	<-o.dpInitialized
-	return o.params.Loader.EndpointHash(cfg, o.latestLocalNodeConfig.Load())
-}
-
 func (o *orchestrator) Unload(ep endpoint.Endpoint) {
 	<-o.dpInitialized
 	o.params.Loader.Unload(ep)
-}
-
-func (o *orchestrator) WriteEndpointConfig(w io.Writer, cfg endpoint.Config) error {
-	<-o.dpInitialized
-	return o.params.Loader.WriteEndpointConfig(w, cfg)
 }

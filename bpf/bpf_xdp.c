@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 /* Copyright Authors of Cilium */
+//go:build ignore
 
 #include <bpf/ctx/xdp.h>
 #include <bpf/api.h>
@@ -287,7 +288,7 @@ static __always_inline int check_filters(struct __ctx_buff *ctx)
 			ret = check_v4_lb(ctx);
 		break;
 	case bpf_htons(ETH_P_IPV6):
-		if (!is_defined(ENABLE_IPV6))
+		if (!CONFIG(enable_ipv6))
 			break;
 
 		if (CONFIG(enable_xdp_prefilter)) {

@@ -6,8 +6,6 @@
 #include "pktgen.h"
 #include "scapy.h"
 
-#define ENABLE_IPV6 1
-
 /* Enable CT debug output */
 #undef QUIET_CT
 

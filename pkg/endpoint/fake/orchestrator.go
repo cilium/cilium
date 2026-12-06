@@ -5,7 +5,6 @@ package fake
 
 import (
 	"context"
-	"io"
 
 	"github.com/cilium/cilium/pkg/datapath/loader/metrics"
 	"github.com/cilium/cilium/pkg/endpoint/types"
@@ -23,15 +22,7 @@ func (f *FakeOrchestrator) Reinitialize(ctx context.Context) error {
 	return nil
 }
 
-func (f *FakeOrchestrator) ReloadDatapath(ctx context.Context, ep types.Endpoint, stats *metrics.SpanStat) (string, error) {
-	return "", nil
-}
-
-func (f *FakeOrchestrator) EndpointHash(cfg types.Config) (string, error) {
-	return "", nil
-}
-
-func (f *FakeOrchestrator) WriteEndpointConfig(w io.Writer, cfg types.Config) error {
+func (f *FakeOrchestrator) ReloadDatapath(ctx context.Context, ep types.Endpoint, stats *metrics.SpanStat) error {
 	return nil
 }
 

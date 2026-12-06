@@ -4,8 +4,6 @@
 #include <bpf/ctx/skb.h>
 #include "common.h"
 
-#define ENABLE_IPV6 1
-
 #include "lib/bpf_host.h"
 
 ASSIGN_CONFIG(bool, enable_endpoint_routes, true)

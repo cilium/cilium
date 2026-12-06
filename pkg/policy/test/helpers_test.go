@@ -24,7 +24,6 @@ import (
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/crypto/certificatemanager"
 	fakeiptables "github.com/cilium/cilium/pkg/datapath/iptables/fake"
-	"github.com/cilium/cilium/pkg/datapath/loader"
 	fakeloader "github.com/cilium/cilium/pkg/datapath/loader/fake"
 	"github.com/cilium/cilium/pkg/endpoint"
 	fakeendpoint "github.com/cilium/cilium/pkg/endpoint/fake"
@@ -136,7 +135,6 @@ func newTestFixture(t testing.TB, log *slog.Logger, certMgr certificatemanager.C
 						EPBuildQueue:        f.buildGate,
 						Loader:              &fakeloader.Loader{},
 						Orchestrator:        &fakeendpoint.FakeOrchestrator{},
-						CompilationLock:     loader.NewCompilationLock(),
 						IdentityManager:     f.idmgr,
 						MonitorAgent:        &testmonitor.TestMonitorAgent{},
 						PolicyMapFactory:    &fakePolicyMapFactory{},
