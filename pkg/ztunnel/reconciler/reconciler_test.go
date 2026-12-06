@@ -21,6 +21,7 @@ import (
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/k8s/resource"
+	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/k8s/types"
 	"github.com/cilium/cilium/pkg/labels"
@@ -771,4 +772,33 @@ func TestEnrollmentReconciler_EndpointDeleted(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestIsZtunnelPod(t *testing.T) {
+	epMap2Labels := createTestEndpointWithLabels(
+		1, "kube-system", "ztunnel-cilium-abc", "/var/run/netns/ztunnel",
+		labels.Map2Labels(map[string]string{"app": "ztunnel-cilium"}, labels.LabelSourceK8s),
+	)
+	assert.True(t, isZtunnelPod(epMap2Labels), "must match real k8s labels produced by labels.Map2Labels")
+
+	epPodLabelsOnly := createTestEndpoint(2, "kube-system", "ztunnel-cilium-def", "/var/run/netns/ztunnel2")
+	epPodLabelsOnly.SetPod(&slim_corev1.Pod{
+		ObjectMeta: slim_metav1.ObjectMeta{
+			Namespace: "kube-system",
+			Labels:    map[string]string{"app": "ztunnel-cilium"},
+		},
+	})
+	assert.True(t, isZtunnelPod(epPodLabelsOnly), "must match pod metadata labels even before identity allocation")
+
+	epLegacyKey := createTestEndpointWithLabels(
+		3, "kube-system", "ztunnel-cilium-ghi", "/var/run/netns/ztunnel3",
+		labels.Labels{"k8s:app": labels.NewLabel("app", "ztunnel-cilium", labels.LabelSourceK8s)},
+	)
+	assert.True(t, isZtunnelPod(epLegacyKey))
+
+	epRegularPod := createTestEndpointWithLabels(
+		4, "kube-system", "app-pod", "/var/run/netns/app",
+		labels.Map2Labels(map[string]string{"app": "nginx"}, labels.LabelSourceK8s),
+	)
+	assert.False(t, isZtunnelPod(epRegularPod))
 }
