@@ -5,6 +5,8 @@ package loader
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -188,10 +190,22 @@ func (l *loader) Unload(ep endpoint.Endpoint) {
 	}
 }
 
-// EndpointHash hashes the specified endpoint configuration with the current
-// datapath hash cache and returns the hash as string.
+// EndpointHash hashes the runtime constants used to load the endpoint datapath.
 func (l *loader) EndpointHash(cfg endpoint.Config, lnCfg *config.Config) (string, error) {
-	return l.templateCache.baseHash.hashEndpoint(l.templateCache, lnCfg, cfg)
+	var configs []any
+	if cfg.IsHost() {
+		configs = ciliumHostConfiguration(cfg, lnCfg)
+	} else {
+		configs = endpointConfiguration(cfg, lnCfg)
+	}
+
+	h := sha256.New()
+	for _, cfg := range configs {
+		if _, err := fmt.Fprintf(h, "%+v", cfg); err != nil {
+			return "", fmt.Errorf("hashing endpoint runtime configuration: %w", err)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func (l *loader) WriteEndpointConfig(w io.Writer, e endpoint.Config) error {
