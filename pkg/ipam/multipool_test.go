@@ -792,7 +792,8 @@ func newReleasedCIDRsTestManager(t *testing.T) (*MultiPoolManager, *fakeCiliumNo
 	return &MultiPoolManager{
 		logger:                 hivetest.Logger(t),
 		ipv4Enabled:            true,
-		preallocatedIPsPerPool: preAllocatePerPool{},
+		preallocatedIPsPerPool: watermarkPerPool{},
+		minAllocatePerPool:     watermarkPerPool{},
 		pendingIPsPerPool:      newPendingAllocationsPerPool(hivetest.Logger(t)),
 		pools:                  map[Pool]*poolPair{},
 		poolsUpdated:           make(chan struct{}, 1),
@@ -1269,7 +1270,7 @@ func Test_MultiPoolManager_UpdateNodeRetries(t *testing.T) {
 			Logger:               hivetest.Logger(t),
 			IPv4Enabled:          true,
 			CiliumNodeUpdateRate: time.Millisecond,
-			PreallocMap:          preAllocatePerPool{},
+			PreallocMap:          watermarkPerPool{},
 			Node:                 localNode,
 			CNClient:             clientset.CiliumV2().CiliumNodes(),
 			JobGroup:             jg,
@@ -1411,6 +1412,100 @@ func Test_neededIPCeil(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("numIP=%d_preAlloc=%d", tt.numIP, tt.preAlloc), func(t *testing.T) {
 			assert.Equalf(t, tt.want, neededIPCeil(tt.numIP, tt.preAlloc), "neededIPCeil(%v, %v)", tt.numIP, tt.preAlloc)
+		})
+	}
+}
+
+func Test_computeNeededIPsPerPool_LinearMinAllocate(t *testing.T) {
+	tests := []struct {
+		name        string
+		ipv4Enabled bool
+		ipv6Enabled bool
+		preAlloc    int
+		minAlloc    int
+		inUse       int
+		want        types.IPAMPoolDemand
+	}{
+		{
+			name:        "min-allocate floors demand",
+			ipv4Enabled: true,
+			preAlloc:    8,
+			minAlloc:    20,
+			inUse:       1,
+			want:        types.IPAMPoolDemand{IPv4Addrs: 20},
+		},
+		{
+			name:        "demand above min-allocate is unaffected",
+			ipv4Enabled: true,
+			preAlloc:    8,
+			minAlloc:    20,
+			inUse:       15,
+			want:        types.IPAMPoolDemand{IPv4Addrs: 23},
+		},
+		{
+			name:        "no min-allocate",
+			ipv4Enabled: true,
+			preAlloc:    8,
+			inUse:       1,
+			want:        types.IPAMPoolDemand{IPv4Addrs: 9},
+		},
+		{
+			name:        "dual-stack floors only IPv4",
+			ipv4Enabled: true,
+			ipv6Enabled: true,
+			preAlloc:    8,
+			minAlloc:    20,
+			inUse:       1,
+			want:        types.IPAMPoolDemand{IPv4Addrs: 20, IPv6Addrs: 9},
+		},
+		{
+			name:        "IPv6-only does not request IPv4",
+			ipv6Enabled: true,
+			preAlloc:    8,
+			minAlloc:    20,
+			inUse:       1,
+			want:        types.IPAMPoolDemand{IPv6Addrs: 9},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logger := hivetest.Logger(t)
+			mgr := &MultiPoolManager{
+				logger:                 logger,
+				ipv4Enabled:            tt.ipv4Enabled,
+				ipv6Enabled:            tt.ipv6Enabled,
+				linearPreAlloc:         true,
+				preallocatedIPsPerPool: watermarkPerPool{"default": tt.preAlloc},
+				minAllocatePerPool:     watermarkPerPool{"default": tt.minAlloc},
+				pendingIPsPerPool:      newPendingAllocationsPerPool(logger),
+				pools:                  map[Pool]*poolPair{},
+				poolsUpdated:           make(chan struct{}, 1),
+				skipMasqueradeForPool:  func(Pool) (bool, error) { return false, nil },
+			}
+
+			var cidrs []iputil.Prefix
+			if tt.ipv4Enabled {
+				cidrs = append(cidrs, iputil.PrefixFrom(netip.MustParsePrefix("10.0.0.0/24")))
+			}
+			if tt.ipv6Enabled {
+				cidrs = append(cidrs, iputil.PrefixFrom(netip.MustParsePrefix("fd00::/120")))
+			}
+			mgr.upsertPoolLocked("default", cidrs, true, true)
+
+			for i := range tt.inUse {
+				owner := fmt.Sprintf("pod-%d", i)
+				if tt.ipv4Enabled {
+					_, err := mgr.AllocateNext(owner, "default", IPv4, false)
+					require.NoError(t, err)
+				}
+				if tt.ipv6Enabled {
+					_, err := mgr.AllocateNext(owner, "default", IPv6, false)
+					require.NoError(t, err)
+				}
+			}
+
+			demand := mgr.computeNeededIPsPerPoolLocked()
+			require.Equal(t, tt.want, demand["default"])
 		})
 	}
 }
@@ -1662,7 +1757,7 @@ func TestMultiPoolManagerWaitForAllPools(t *testing.T) {
 		mgr := &MultiPoolManager{
 			logger:                 hivetest.Logger(t),
 			ipv4Enabled:            true,
-			preallocatedIPsPerPool: preAllocatePerPool{poolA: 8, poolB: 0},
+			preallocatedIPsPerPool: watermarkPerPool{poolA: 8, poolB: 0},
 			pools:                  map[Pool]*poolPair{},
 			poolsUpdated:           make(chan struct{}, 1),
 		}
