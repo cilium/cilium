@@ -156,6 +156,9 @@ func newSlimReconciler(
 }
 
 func (r *reconciler) reconcileCES(ctx context.Context, cesName CESName) (err error) {
+	// Drop an empty CES first, so that a CEP added from here on doesn't go
+	// into it.
+	r.cesManager.dropCESIfEmpty(cesName)
 	desiredCEPsNumber := r.cesManager.getCEPCountInCES(cesName)
 	r.metrics.CiliumEndpointSliceDensity.Observe(float64(desiredCEPsNumber))
 	// Check the CES exists is in cesStore i.e. in api-server copy of CESs, if exist update or delete the CES.
