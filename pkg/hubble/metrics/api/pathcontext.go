@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/cilium/cilium/pkg/hubble/metrics/pathtemplate"
 )
 
@@ -16,6 +18,19 @@ import (
 const (
 	OnMissEmit       = "emit"
 	OnMissDropSample = "drop_sample"
+)
+
+var (
+	PathTemplateMatches = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Namespace: DefaultPrometheusNamespace,
+		Name:      "http_metric_path_template_match_total",
+		Help:      "Number of HTTP flows matched against pathContext templates, by result",
+	}, []string{"result"})
+	PathTemplateLoadErrors = prometheus.NewCounter(prometheus.CounterOpts{
+		Namespace: DefaultPrometheusNamespace,
+		Name:      "http_metric_path_template_load_errors_total",
+		Help:      "Number of dynamic metrics config loads rejected for an invalid pathContext. A rejected config is counted again on every reload interval until it is fixed",
+	})
 )
 
 // Static hubble-metrics option keys that configure PathContext, lowercased.
@@ -50,6 +65,17 @@ type OnMissPolicy struct {
 // DropOnMiss reports whether unmatched samples are dropped.
 func (p *PathContext) DropOnMiss() bool {
 	return p.OnMiss.Action == OnMissDropSample
+}
+
+// LabelValues returns every value the "path" label can take under p.
+func (p *PathContext) LabelValues() []string {
+	if p == nil {
+		return nil
+	}
+	if p.DropOnMiss() {
+		return slices.Clone(p.Templates)
+	}
+	return append(slices.Clone(p.Templates), p.OnMiss.Value)
 }
 
 // CompilePathContext validates PathContext and compiles its templates. It
