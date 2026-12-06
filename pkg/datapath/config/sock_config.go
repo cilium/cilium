@@ -14,6 +14,8 @@ import "github.com/cilium/cilium/pkg/datapath/types"
 type BPFSock struct {
 	// Disable externalIP mitigation (CVE-2020-8554).
 	DisableExternalIPMitigation bool `config:"disable_external_ip_mitigation"`
+	// Enable per flow (conntrack) per-direction statistics.
+	EnableConntrackDirAccounting bool `config:"enable_conntrack_dir_accounting"`
 	// Pass traffic with extended IP protocols.
 	EnableExtendedIPProtocols bool `config:"enable_extended_ip_protocols"`
 	// Enable IPIP health probes data path.
@@ -52,6 +54,6 @@ type BPFSock struct {
 
 func NewBPFSock(node Node) *BPFSock {
 	return &BPFSock{false, false, false, false, false, false, false, false, false,
-		false, false, 0x0, 0x0, cast[types.SocketLBConfig]([]byte{0x0, 0x0, 0x0}),
+		false, false, false, 0x0, 0x0, cast[types.SocketLBConfig]([]byte{0x0, 0x0, 0x0}),
 		0x0, 0x0, 0x0, node}
 }

@@ -34,6 +34,7 @@
 
 /* For checking statistics in conntrack map. */
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 
 /* To enable drop notifications */
 ASSIGN_CONFIG(bool, enable_drop_notify, true)
@@ -189,6 +190,14 @@ int lb4_routable_clusterip_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == ctx_full_len(ctx) - sizeof(__u32));
 
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->tx_bytes == ctx_full_len(ctx) - sizeof(__u32));
+
 	ASSERT_CTX_BUF_OFF("lb4_routable_clusterip", "Ether", ctx, sizeof(__u32),
 			   lb4_clusterip_post_dnat, sizeof(lb4_clusterip_post_dnat));
 
@@ -321,6 +330,14 @@ int lb6_routable_clusterip_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry);
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == ctx_full_len(ctx) - sizeof(__u32));
+
+	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &tuple);
+
+	if (!stats6)
+		test_fatal("no CT stats entry found");
+
+	assert(stats6->tx_packets == 1);
+	assert(stats6->tx_bytes == ctx_full_len(ctx) - sizeof(__u32));
 
 	ASSERT_CTX_BUF_OFF("lb6_routable_clusterip", "Ether", ctx, sizeof(__u32),
 			   lb6_clusterip_post_dnat, sizeof(lb6_clusterip_post_dnat));

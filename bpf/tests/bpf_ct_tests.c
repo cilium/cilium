@@ -123,13 +123,13 @@ int test_ct4_rst1_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.saddr = ip4->saddr;
 		l4_off = l3_off + ipv4_hdrlen(ip4);
 
-		ret = ct_lookup4(get_ct_map4(&tuple), &tuple, ctx, ip4, l4_off,
+		ret = ct_lookup4(get_ct_map4(&tuple), CT_STATS_SKIP, &tuple, ctx, ip4, l4_off,
 				 CT_EGRESS, SCOPE_BIDIR, &ct_state, &monitor);
 		switch (ret) {
 		case CT_NEW:
 			ct_state_new.node_port = ct_state.node_port;
-			ret = ct_create4(get_ct_map4(&tuple), &cilium_ct_any4_global, &tuple, ctx,
-					 CT_EGRESS, &ct_state_new, NULL);
+			ret = ct_create4(get_ct_map4(&tuple), CT_STATS_SKIP, &cilium_ct_any4_global,
+					 &tuple, ctx, CT_EGRESS, &ct_state_new, NULL);
 			break;
 
 		default:
@@ -181,7 +181,7 @@ int test_ct4_rst1_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.saddr = ip4->saddr;
 		l4_off = l3_off + ipv4_hdrlen(ip4);
 
-		ct_lookup4(get_ct_map4(&tuple), &tuple, ctx, ip4, l4_off,
+		ct_lookup4(get_ct_map4(&tuple), CT_STATS_SKIP, &tuple, ctx, ip4, l4_off,
 			   CT_INGRESS, SCOPE_BIDIR, NULL, &monitor);
 
 		if (data + pkt_size > data_end)

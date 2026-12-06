@@ -52,6 +52,7 @@ ASSIGN_CONFIG(bool, enable_ipv6, true)
 /* For checking statistics in conntrack map. */
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 
 /* Expected CT tuple to check for conntrack */
 #define EXPECTED_CT_TUPLE {\
@@ -171,6 +172,14 @@ int lb4_external_ips_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry);
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == sizeof(lb4_ns_external_ip_post_dnat));
+
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->tx_bytes == sizeof(lb4_ns_external_ip_post_dnat));
 #else
 	/* Ensure packet is dropped. */
 	assert(*status_code == CTX_ACT_DROP);
@@ -266,6 +275,14 @@ int lb6_external_ips_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry);
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == sizeof(lb6_ns_external_ip_post_dnat));
+
+	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &tuple);
+
+	if (!stats6)
+		test_fatal("no CT stats entry found");
+
+	assert(stats6->tx_packets == 1);
+	assert(stats6->tx_bytes == sizeof(lb6_ns_external_ip_post_dnat));
 #else
 	/* Ensure packet is dropped. */
 	assert(*status_code == CTX_ACT_DROP);
