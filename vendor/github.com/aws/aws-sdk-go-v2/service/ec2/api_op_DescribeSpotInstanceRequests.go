@@ -83,7 +83,8 @@ type DescribeSpotInstanceRequestsInput struct {
 	//   - launch.block-device-mapping.volume-size - The size of the EBS volume, in GiB.
 	//
 	//   - launch.block-device-mapping.volume-type - The type of EBS volume: gp2 or gp3
-	//   for General Purpose SSD, io1 or io2 for Provisioned IOPS SSD, st1 for
+	//   for General Purpose SSD, gp3a for General Purpose Adaptive SSD, io1 or io2 for
+	//   Provisioned IOPS SSD, io2a for Provisioned IOPS Adaptive SSD, st1 for
 	//   Throughput Optimized HDD, sc1 for Cold HDD, or standard for Magnetic.
 	//
 	//   - launch.group-id - The ID of the security group for the instance.

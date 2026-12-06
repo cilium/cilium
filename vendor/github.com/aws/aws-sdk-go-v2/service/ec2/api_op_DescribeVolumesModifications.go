@@ -48,7 +48,7 @@ type DescribeVolumesModificationsInput struct {
 	//   - original-size - The original size of the volume, in GiB.
 	//
 	//   - original-volume-type - The original volume type of the volume (standard |
-	//   io1 | io2 | gp2 | sc1 | st1).
+	//   io1 | io2 | io2a | gp2 | gp3 | gp3a | sc1 | st1).
 	//
 	//   - originalMultiAttachEnabled - Indicates whether Multi-Attach support was
 	//   enabled (true | false).
@@ -60,7 +60,7 @@ type DescribeVolumesModificationsInput struct {
 	//   - target-size - The target size of the volume, in GiB.
 	//
 	//   - target-volume-type - The target volume type of the volume (standard | io1 |
-	//   io2 | gp2 | sc1 | st1).
+	//   io2 | io2a | gp2 | gp3 | gp3a | sc1 | st1).
 	//
 	//   - targetMultiAttachEnabled - Indicates whether Multi-Attach support is to be
 	//   enabled (true | false).
