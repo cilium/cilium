@@ -223,7 +223,7 @@ jobs:
           wait: 0 # The control-plane never becomes ready, since no CNI is present
 
       - name: Install Cilium CLI
-        uses: cilium/cilium-cli@310023494d3a086c160282fefb09580a5756b1df # main
+        uses: cilium/cilium-cli@ff1bd4e158ce0247aab6dbcaeea12eed27b3eb38 # main
         with:
           skip-build: ${{ env.CILIUM_CLI_SKIP_BUILD }}
           image-repo: ${{ env.CILIUM_CLI_IMAGE_REPO }}
