@@ -1061,11 +1061,7 @@ func (driver *Driver) allocateAddrs(ctx context.Context, deviceName string, cfg 
 			if err != nil {
 				errs = append(errs, err)
 			} else {
-				// TODO: We need to use the prefix of the CIDR from which the IP was allocated
-				// rather than the IP's bit length.
-				// e.g., if the IP was allocated from a /24 CIDR (in the CiliumResourceIPPool),
-				// we should use 24 as the prefix length.
-				cfg.IPv4Addr = netip.PrefixFrom(res.IP, res.IP.BitLen())
+				cfg.IPv4Addr = netip.PrefixFrom(res.IP, res.PrefixLength)
 			}
 		}
 		if driver.ipv6Enabled && !cfg.IPv6Addr.IsValid() {
@@ -1073,9 +1069,7 @@ func (driver *Driver) allocateAddrs(ctx context.Context, deviceName string, cfg 
 			if err != nil {
 				errs = append(errs, err)
 			} else {
-				// TODO: We need to use the prefix of the CIDR from which the IP was allocated
-				// rather than the IP's bit length.
-				cfg.IPv6Addr = netip.PrefixFrom(res.IP, res.IP.BitLen())
+				cfg.IPv6Addr = netip.PrefixFrom(res.IP, res.PrefixLength)
 			}
 		}
 		if len(errs) != 0 {
