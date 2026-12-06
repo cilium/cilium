@@ -129,13 +129,12 @@ func waitingForPoolMaintenance(n *Node) bool {
 func newMaintenanceTestNode(t *testing.T, instancesAPIReady bool) *Node {
 	t.Helper()
 
+	manager := &NodeManager{k8sAPI: &k8sMockNode{}}
+	manager.stableInstancesAPI.Store(instancesAPIReady)
 	node := &Node{
 		rootLogger: hivetest.Logger(t),
 		name:       "test-node",
-		manager: &NodeManager{
-			k8sAPI:             &k8sMockNode{},
-			stableInstancesAPI: instancesAPIReady,
-		},
+		manager:    manager,
 		logLimiter: logging.NewLimiter(10*time.Second, 3), // 1 log / 10 secs, burst of 3
 		resource:   newCiliumNode("test-node", 0, 0, 0),
 		ops:        &nodeOperationsMock{},

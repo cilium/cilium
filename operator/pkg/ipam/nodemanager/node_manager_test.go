@@ -697,7 +697,6 @@ func TestNodeManagerDeleteInstanceWithoutMutex(t *testing.T) {
 
 	got := make(chan bool, 1)
 	go func() {
-		mngr.InstancesAPIIsReady()
 		got <- mngr.Get("node-foo") == nil
 	}()
 	select {
