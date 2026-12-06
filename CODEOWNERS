@@ -414,6 +414,7 @@ Makefile* @cilium/build
 /cilium-cli/connectivity/tests/host.go @cilium/sig-agent
 /cilium-cli/connectivity/tests/ipsec* @cilium/ipsec
 /cilium-cli/connectivity/tests/lrp.go @cilium/sig-lb
+/cilium-cli/connectivity/tests/network_driver_env.go @cilium/network-driver
 /cilium-cli/connectivity/tests/network_driver.go @cilium/network-driver
 /cilium-cli/connectivity/tests/pod.go @cilium/sig-agent
 /cilium-cli/connectivity/tests/service.go @cilium/sig-lb
