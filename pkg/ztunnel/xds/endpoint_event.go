@@ -81,7 +81,9 @@ func (c EndpointEventCollection) ToDeltaDiscoveryResponse() *v3.DeltaDiscoveryRe
 
 			createResources = append(createResources, res)
 		case REMOVED:
-			removedNames = append(removedNames, event.getPodUID())
+			if uid := event.getPodUID(); uid != "" {
+				removedNames = append(removedNames, uid)
+			}
 		}
 	}
 
@@ -110,18 +112,25 @@ const (
 type EndpointEvent struct {
 	Type EndpointEventType
 	*types.CiliumEndpoint
+	podUID string
+}
+
+// RemovePod removes a workload even if its CiliumEndpoint has already been deleted.
+func RemovePod(uid string) *EndpointEvent {
+	return &EndpointEvent{Type: REMOVED, podUID: uid}
 }
 
 // getPodUID returns the Pod UID from the CiliumEndpoint's OwnerReferences.
 // CiliumEndpoints are owned by Pods, so the Pod UID is available in OwnerReferences.
 // This is consistent with the ZDS server which also uses Pod UIDs.
 func (e *EndpointEvent) getPodUID() string {
-	for _, ref := range e.OwnerReferences {
-		if ref.Kind == "Pod" {
-			return string(ref.UID)
-		}
+	if e.podUID != "" {
+		return e.podUID
 	}
-	return ""
+	if e.CiliumEndpoint == nil {
+		return ""
+	}
+	return e.CiliumEndpoint.GetPodUID()
 }
 
 // ToXDSAddress transforms the embedded Endpoint into a XDS Address capable of
