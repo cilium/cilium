@@ -51,3 +51,27 @@ func TestPoolAccessor(t *testing.T) {
 	require.Len(t, got.Allocated, 1)
 	require.Empty(t, got.Allocated[0].CIDRs, "withdraw stale allocations when no eligible addresses remain")
 }
+
+func TestPoolAccessorUnreleasableCIDRs(t *testing.T) {
+	primary := netip.MustParseAddr("10.0.0.1")
+	flaggedPrimary := netip.MustParseAddr("10.0.0.2")
+	node := &ciliumv2.CiliumNode{}
+	require.Empty(t, poolAccessor.UnreleasableCIDRs(node))
+	node.Status.AlibabaCloud.ENIs = map[string]alibabaCloudTypes.ENI{
+		"secondary": {
+			Type: alibabaCloudTypes.ENITypeSecondary, PrimaryIPAddress: iputil.AddrFrom(primary),
+			PrivateIPSets: []alibabaCloudTypes.PrivateIPSet{
+				{PrivateIpAddress: iputil.AddrFrom(primary)},
+				{PrivateIpAddress: iputil.AddrFrom(flaggedPrimary), Primary: true},
+				{PrivateIpAddress: iputil.AddrFrom(netip.MustParseAddr("10.0.0.3"))},
+				{},
+			},
+		},
+	}
+	// Primary addresses on secondary ENIs are allocatable even though the
+	// operator refuses to unassign them (by either primary marker).
+	allocated := poolAccessor.FromResource(node).Allocated[0].CIDRs
+	require.Contains(t, allocated, iputil.PrefixFrom(netip.PrefixFrom(primary, 32)))
+	require.Contains(t, allocated, iputil.PrefixFrom(netip.PrefixFrom(flaggedPrimary, 32)))
+	require.ElementsMatch(t, []netip.Prefix{netip.PrefixFrom(primary, 32), netip.PrefixFrom(flaggedPrimary, 32)}, poolAccessor.UnreleasableCIDRs(node))
+}

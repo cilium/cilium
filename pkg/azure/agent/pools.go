@@ -16,6 +16,24 @@ import (
 )
 
 var poolAccessor = ipam.PoolSpecAccessors{
+	UnreleasableCIDRs: func(node *ciliumv2.CiliumNode) []netip.Prefix {
+		var cidrs []netip.Prefix
+		for _, iface := range node.Status.Azure.Interfaces {
+			// Primary IP configurations cannot be removed, even when
+			// --azure-use-primary-address exposes them for allocation.
+			if iface.IP.Is4() {
+				cidrs = append(cidrs, netip.PrefixFrom(iface.IP.Addr, 32))
+			}
+			if name := node.Spec.Azure.InterfaceName; name != "" && name != iface.Name {
+				for _, address := range iface.Addresses {
+					if address.IP.Is4() {
+						cidrs = append(cidrs, netip.PrefixFrom(address.IP.Addr, 32))
+					}
+				}
+			}
+		}
+		return cidrs
+	},
 	FromResource: func(node *ciliumv2.CiliumNode) ipamTypes.IPAMPoolSpec {
 		pools := node.Spec.IPAM.Pools
 

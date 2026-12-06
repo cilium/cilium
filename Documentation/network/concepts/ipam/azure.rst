@@ -372,19 +372,29 @@ public IP address is stored in the ``CiliumNode`` resource's
 IP Release
 ==========
 
-When the operator runs with ``--ipam-release-excess-ips`` (Helm value
-``ipam.operator.releaseExcessIPs``), it releases addresses that the agent
-removes from ``spec.ipam.pools.allocated`` after the delay configured by
-``--excess-ip-release-delay`` (Helm value ``ipam.operator.excessIPReleaseDelay``,
-default 1800 seconds). Addresses the agent adds back within the delay are kept.
-An address is released by removing its IP configuration from the network
+IP release (IPv4 only) is decided by the agent and disabled by default. Enable
+it with the Helm value ``ipam.cloudRelease.enabled=true`` (agent option
+``--ipam-cloud-release``). When release is disabled, the agent keeps every
+address assigned to the node and the operator never removes IP configurations
+from the node's interfaces.
+
+When release is enabled, the agent considers an address for release once it is
+not used by a pod and the remaining addresses still satisfy
+``spec.ipam.pre-allocate`` and ``spec.ipam.min-allocate``. The address must
+stay in that state for the delay configured with the Helm value
+``ipam.cloudRelease.delay`` (agent option ``--ipam-cloud-release-delay``,
+default ``3m``). If the address is allocated, or is needed again to satisfy
+the pre-allocation before the delay has elapsed, it is kept and the delay
+starts over the next time it becomes unused.
+
+Once the delay has elapsed, the agent stops allocating from the address,
+removes it from ``spec.ipam.pools.allocated`` and lists it in
+``spec.ipam.pools.released``. The agent does not reclaim a released address.
+The operator releases the addresses listed in ``spec.ipam.pools.released``
+without any further delay, by removing their IP configuration from the network
 interface of a standalone VM, or from the VM model of a VMSS instance. The
 primary IP configuration is never released, including with
 ``--azure-use-primary-address``.
-
-When release is disabled, addresses that the agent removes from
-``spec.ipam.pools.allocated`` stay on the network interface, and the agent
-can allocate them to pods again if demand grows.
 
 Node Termination
 ================

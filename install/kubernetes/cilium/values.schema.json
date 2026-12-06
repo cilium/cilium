@@ -4610,6 +4610,23 @@
         "ciliumNodeUpdateRate": {
           "type": "string"
         },
+        "cloudRelease": {
+          "properties": {
+            "delay": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "enabled": {
+              "type": [
+                "null",
+                "boolean"
+              ]
+            }
+          },
+          "type": "object"
+        },
         "installUplinkRoutesForDelegatedIPAM": {
           "type": "boolean"
         },
@@ -4683,12 +4700,6 @@
                 "string"
               ]
             },
-            "excessIPReleaseDelay": {
-              "type": [
-                "null",
-                "integer"
-              ]
-            },
             "externalAPILimitBurstSize": {
               "type": [
                 "null",
@@ -4700,9 +4711,6 @@
                 "null",
                 "number"
               ]
-            },
-            "releaseExcessIPs": {
-              "type": "boolean"
             }
           },
           "type": "object"
