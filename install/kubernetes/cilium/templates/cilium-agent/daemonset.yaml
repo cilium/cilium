@@ -344,6 +344,14 @@ spec:
           mountPropagation: HostToContainer
         - name: etc-cni-netd
           mountPath: {{ .Values.cni.hostConfDirMountPath }}
+        {{- if eq (include "mountCNIBinDir" .) "true" }}
+        # Required when Cilium allocates infrastructure IPs (e.g. the
+        # ingress IP) from the delegated IPAM plugin: the agent runs the
+        # plugin binary from the host's CNI bin directory.
+        - name: cni-path
+          mountPath: {{ .Values.cni.hostBinDirMountPath }}
+          readOnly: true
+        {{- end }}
         {{- if .Values.etcd.enabled }}
         - name: etcd-config-path
           mountPath: /var/lib/etcd-config

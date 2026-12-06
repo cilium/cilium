@@ -274,3 +274,12 @@ Determine if CRDs are used for identity allocation
 {{- define "identityAllocationCRD" }}
   {{- list "crd" "doublewrite-readkvstore" "doublewrite-readcrd" | has .Values.identityAllocationMode }}
 {{- end }}
+
+{{/*
+Return whether the host CNI bin directory must be mounted into the agent. This is the case
+when Cilium has to allocate infrastructure IPs (e.g. the ingress IP) from the delegated IPAM
+plugin, which the agent runs from that directory.
+*/}}
+{{- define "mountCNIBinDir" }}
+  {{- and (eq .Values.ipam.mode "delegated-plugin") (or .Values.envoyConfig.enabled .Values.ingressController.enabled .Values.gatewayAPI.enabled (and (hasKey .Values "loadBalancer") (eq .Values.loadBalancer.l7.backend "envoy"))) }}
+{{- end }}
