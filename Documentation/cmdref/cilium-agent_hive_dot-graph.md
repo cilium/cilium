@@ -96,6 +96,7 @@ cilium-agent hive dot-graph [flags]
       --enable-hubble[=true|false]                                Enable hubble server
       --enable-hubble-open-metrics[=true|false]                   Enable exporting hubble metrics in OpenMetrics format.
       --enable-ingress-controller[=true|false]                    Enables Envoy secret sync for Ingress controller related TLS secrets
+      --enable-ip-bypass[=true|false]                             Skip processing on native devices for host addresses in the IP bypass BPF maps
       --enable-ip-masq-agent[=true|false]                         Enable BPF ip-masq-agent
       --enable-ipsec[=true|false]                                 Enable IPsec
       --enable-ipsec-key-watcher[=true|false]                     Enable watcher for IPsec key. If disabled, a restart of the agent will be necessary on key rotations. (default true)

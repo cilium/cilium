@@ -239,6 +239,8 @@ func Netdev(ep endpoint.Config, lnc *Config, link netlink.Link, masq4, masq6 net
 
 	cfg.VLANFilter = vlanFilterConfig(lnc.VLANFilter, ifindex)
 
+	cfg.EnableIPBypass = lnc.EnableIPBypass
+
 	if lnc.KPRConfig.KubeProxyReplacement {
 		cfg.EnableHealthCheck = option.Config.UnsafeDaemonConfigOption.EnableHealthDatapath
 	}

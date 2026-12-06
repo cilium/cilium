@@ -4597,6 +4597,14 @@
     "installNoConntrackIptablesRules": {
       "type": "boolean"
     },
+    "ipBypass": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "ipMasqAgent": {
       "properties": {
         "enabled": {

@@ -17,6 +17,7 @@ import (
 	"github.com/cilium/cilium/pkg/maps/egressmap"
 	"github.com/cilium/cilium/pkg/maps/encrypt"
 	"github.com/cilium/cilium/pkg/maps/fragmap"
+	"github.com/cilium/cilium/pkg/maps/ipbypass"
 	"github.com/cilium/cilium/pkg/maps/l2respondermap"
 	"github.com/cilium/cilium/pkg/maps/l2v6respondermap"
 	"github.com/cilium/cilium/pkg/maps/lxcmap"
@@ -106,6 +107,9 @@ var Cell = cell.Module(
 
 	// Provides access to the subnet map.
 	subnet.Cell,
+
+	// Creates the IP bypass maps.
+	ipbypass.Cell,
 )
 
 type mapApiHandlerOut struct {

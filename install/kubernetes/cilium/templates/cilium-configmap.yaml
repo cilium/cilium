@@ -1612,6 +1612,7 @@ data:
   datapath-plugins-state-dir: {{ .Values.datapathPlugins.stateDir | quote }}
   enable-network-driver: {{ .Values.networkDriver.enabled | quote }}
   enable-qos: {{ .Values.qos.enabled | quote }}
+  enable-ip-bypass: {{ .Values.ipBypass.enabled | quote }}
 
 # Extra config allows adding arbitrary properties to the cilium config.
 # By putting it at the end of the ConfigMap, it's also possible to override existing properties.

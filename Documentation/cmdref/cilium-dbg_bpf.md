@@ -30,6 +30,7 @@ Direct access to local BPF maps
 * [cilium-dbg bpf endpoint](cilium-dbg_bpf_endpoint.md)	 - Local endpoint map
 * [cilium-dbg bpf frag](cilium-dbg_bpf_frag.md)	 - Manage the IPv4 datagram fragments
 * [cilium-dbg bpf fs](cilium-dbg_bpf_fs.md)	 - BPF filesystem mount
+* [cilium-dbg bpf ipbypass](cilium-dbg_bpf_ipbypass.md)	 - Host addresses in the IP bypass maps
 * [cilium-dbg bpf ipcache](cilium-dbg_bpf_ipcache.md)	 - Manage the IPCache mappings for IP/CIDR <-> Identity
 * [cilium-dbg bpf ipmasq](cilium-dbg_bpf_ipmasq.md)	 - ip-masq-agent CIDRs
 * [cilium-dbg bpf lb](cilium-dbg_bpf_lb.md)	 - Load-balancing configuration

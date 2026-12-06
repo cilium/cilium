@@ -21,3 +21,4 @@ from xdp_nodeport_lb4_nat_lb_tun_dynamic_pkt_defs import *
 from tc_nodeport_lb4_nat_lb_dynamic_pkt_defs import *
 from tc_nodeport_lb6_nat_lb_dynamic_pkt_defs import *
 from kpr_dsr_pkt_defs import *
+from host_ip_bypass_pkt_defs import *

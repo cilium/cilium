@@ -255,6 +255,9 @@ func (in *Config) deepEqual(other *Config) bool {
 	if in.EnableActiveConnectionTracking != other.EnableActiveConnectionTracking {
 		return false
 	}
+	if in.EnableIPBypass != other.EnableIPBypass {
+		return false
+	}
 
 	return true
 }

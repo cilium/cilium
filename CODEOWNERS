@@ -459,6 +459,7 @@ Makefile* @cilium/build
 /Documentation/contributing/ @cilium/contributing @cilium/docs-structure
 /Documentation/conf.py @cilium/docs-structure
 /Documentation/configuration/index.rst @cilium/docs-structure
+/Documentation/configuration/ip-bypass.rst @cilium/sig-datapath @cilium/docs-structure
 /Documentation/contributing/ @cilium/contributing @cilium/docs-structure
 /Documentation/contributing/development/reviewers_committers/review_vendor.rst @cilium/vendor
 /Documentation/contributing/testing/scalability.rst @cilium/sig-scalability

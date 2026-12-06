@@ -12,6 +12,7 @@ import (
 	"github.com/cilium/cilium/pkg/maps/egressmap"
 	"github.com/cilium/cilium/pkg/maps/eventsmap"
 	"github.com/cilium/cilium/pkg/maps/fragmap"
+	"github.com/cilium/cilium/pkg/maps/ipbypass"
 	ipcachemap "github.com/cilium/cilium/pkg/maps/ipcache"
 	"github.com/cilium/cilium/pkg/maps/ipmasq"
 	"github.com/cilium/cilium/pkg/maps/lxcmap"
@@ -48,7 +49,9 @@ var (
 		"ipv4_revnat_entry":    {lbmap.SockRevNat4Value{}},
 		"ipv6_revnat_tuple":    {lbmap.SockRevNat6Key{}},
 		"ipv6_revnat_entry":    {lbmap.SockRevNat6Value{}},
+		"v4addr":               {ipbypass.Key4{}},
 		"v6addr": {
+			ipbypass.Key6{},
 			neighborsmap.Key6{},
 			srv6map.PolicyValue{},
 			srv6map.SIDKey{},

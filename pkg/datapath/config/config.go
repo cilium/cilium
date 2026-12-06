@@ -298,6 +298,9 @@ type Config struct {
 
 	// EnableActiveConnectionTracking enables active connection tracking support.
 	EnableActiveConnectionTracking bool
+
+	// EnableIPBypass enables IP bypass on native devices.
+	EnableIPBypass bool
 }
 
 // DeepEqual compares two LocalNodeConfiguration structs for equality.
