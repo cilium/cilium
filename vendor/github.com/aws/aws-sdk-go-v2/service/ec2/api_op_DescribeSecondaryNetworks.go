@@ -40,23 +40,30 @@ type DescribeSecondaryNetworksInput struct {
 
 	// The filters. The following are the possible values:
 	//
-	//   - ipv4-cidr-block-association.association-id - The association ID for an IPv4
-	//   CIDR block associated with the secondary network.
+	//   - availability-zone – The Availability Zone of the secondary network.
 	//
-	//   - ipv4-cidr-block-association.cidr-block - An IPv4 CIDR block associated with
-	//   the secondary network.
-	//
-	//   - ipv4-cidr-block-association.state - The state of an IPv4 CIDR block
-	//   associated with the secondary network.
-	//
-	//   - owner-id - The ID of the Amazon Web Services account that owns the secondary
+	//   - availability-zone-id – The ID of the Availability Zone of the secondary
 	//   network.
 	//
-	//   - secondary-network-id - The ID of the secondary network.
+	//   - default-native-vlan – The default native VLAN ID of the secondary network.
 	//
-	//   - secondary-network-arn - The ARN of the secondary network.
+	//   - ipv4-cidr-block-association.association-id – The association ID for an IPv4
+	//   CIDR block associated with the secondary network.
 	//
-	//   - state - The state of the secondary network ( create-in-progress |
+	//   - ipv4-cidr-block-association.cidr-block – An IPv4 CIDR block associated with
+	//   the secondary network.
+	//
+	//   - ipv4-cidr-block-association.state – The state of an IPv4 CIDR block
+	//   associated with the secondary network.
+	//
+	//   - owner-id – The ID of the Amazon Web Services account that owns the secondary
+	//   network.
+	//
+	//   - secondary-network-id – The ID of the secondary network.
+	//
+	//   - secondary-network-arn – The ARN of the secondary network.
+	//
+	//   - state – The state of the secondary network ( create-in-progress |
 	//   create-complete | create-failed | delete-in-progress | delete-complete |
 	//   delete-failed ).
 	//
@@ -65,10 +72,12 @@ type DescribeSecondaryNetworksInput struct {
 	//   to find all resources that have a tag with the key Owner and the value TeamA ,
 	//   specify tag:Owner for the filter name and TeamA for the filter value.
 	//
-	//   - tag-key - The key of a tag assigned to the resource. Use this filter to find
+	//   - tag-key – The key of a tag assigned to the resource. Use this filter to find
 	//   all resources assigned a tag with a specific key, regardless of the tag value.
 	//
-	//   - type - The type of the secondary network ( rdma ).
+	//   - type – The type of the secondary network ( rdma | virtual-edge ).
+	//
+	//   - vlan-mode – The VLAN mode of the secondary network ( access ).
 	Filters []types.Filter
 
 	// The maximum number of results to return with a single call. To retrieve the

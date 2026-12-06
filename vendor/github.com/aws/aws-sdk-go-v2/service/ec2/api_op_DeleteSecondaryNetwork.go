@@ -9,8 +9,9 @@ import (
 	"github.com/aws/smithy-go/middleware"
 )
 
-// Deletes a secondary network. You must delete all secondary subnets in the
-// secondary network before you can delete the secondary network.
+// Deletes a secondary network. You must delete all secondary subnets, virtual
+// edge network gateways, and secondary network ACLs in the secondary network
+// before you can delete the secondary network.
 func (c *Client) DeleteSecondaryNetwork(ctx context.Context, params *DeleteSecondaryNetworkInput, optFns ...func(*Options)) (*DeleteSecondaryNetworkOutput, error) {
 	if params == nil {
 		params = &DeleteSecondaryNetworkInput{}
