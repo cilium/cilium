@@ -637,6 +637,23 @@ func PreferredIPv4Address(addrs []DeviceAddress) netip.Addr {
 	return netip.Addr{}
 }
 
+// PreferNodeIP returns nodeIP if it is one of addrs, and preferred otherwise.
+// It is used to pick the address of a device, such as the direct routing
+// device, so that the Kubernetes node IP wins over other addresses on the
+// device like a floating VIP.
+func PreferNodeIP(addrs []DeviceAddress, nodeIP, preferred netip.Addr) netip.Addr {
+	if !nodeIP.IsValid() {
+		return preferred
+	}
+	nodeIP = nodeIP.Unmap()
+	for _, addr := range addrs {
+		if addr.Addr.Unmap() == nodeIP {
+			return addr.Addr
+		}
+	}
+	return preferred
+}
+
 // SortedAddresses returns a copy of the addresses sorted by following predicates
 // (first predicate matching in this order wins):
 // - Primary (e.g. !IFA_F_SECONDARY)

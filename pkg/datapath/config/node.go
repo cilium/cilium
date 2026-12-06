@@ -62,13 +62,15 @@ func NodeConfig(lnc *Config) Node {
 	if lnc.DirectRoutingDevice != nil {
 		node.DirectRoutingDevIfIndex = uint32(lnc.DirectRoutingDevice.Index)
 		if option.Config.EnableIPv4 {
-			ipv4 := tables.PreferredIPv4Address(lnc.DirectRoutingDevice.Addrs)
+			addrs := lnc.DirectRoutingDevice.Addrs
+			ipv4 := tables.PreferNodeIP(addrs, lnc.NodeIPv4, tables.PreferredIPv4Address(addrs))
 			if ipv4.IsValid() {
 				node.IPv4DirectRouting.Addr = ipv4.As4()
 			}
 		}
 		if option.Config.EnableIPv6 {
-			ipv6 := tables.PreferredIPv6Address(lnc.DirectRoutingDevice.Addrs)
+			addrs := lnc.DirectRoutingDevice.Addrs
+			ipv6 := tables.PreferNodeIP(addrs, lnc.NodeIPv6, tables.PreferredIPv6Address(addrs))
 			if ipv6.IsValid() {
 				node.IPv6DirectRouting.Addr = ipv6.As16()
 			}
