@@ -3013,6 +3013,27 @@ func (ExportTaskState) Values() []ExportTaskState {
 	}
 }
 
+type FailoverReadiness string
+
+// Enum values for FailoverReadiness
+const (
+	FailoverReadinessReady            FailoverReadiness = "ready"
+	FailoverReadinessNotReady         FailoverReadiness = "not-ready"
+	FailoverReadinessInsufficientData FailoverReadiness = "insufficient-data"
+)
+
+// Values returns all known values for FailoverReadiness. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (FailoverReadiness) Values() []FailoverReadiness {
+	return []FailoverReadiness{
+		"ready",
+		"not-ready",
+		"insufficient-data",
+	}
+}
+
 type FastLaunchResourceType string
 
 // Enum values for FastLaunchResourceType
@@ -9736,6 +9757,23 @@ func (MoveStatus) Values() []MoveStatus {
 	}
 }
 
+type MultiAzConfigurationType string
+
+// Enum values for MultiAzConfigurationType
+const (
+	MultiAzConfigurationTypeMultiAz1 MultiAzConfigurationType = "multi-az-1"
+)
+
+// Values returns all known values for MultiAzConfigurationType. Note that this
+// can be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (MultiAzConfigurationType) Values() []MultiAzConfigurationType {
+	return []MultiAzConfigurationType{
+		"multi-az-1",
+	}
+}
+
 type MulticastSupportValue string
 
 // Enum values for MulticastSupportValue
@@ -10777,6 +10815,29 @@ func (ReplaceRootVolumeTaskState) Values() []ReplaceRootVolumeTaskState {
 		"succeeded",
 		"failed",
 		"failed-detached",
+	}
+}
+
+type ReplicationDataState string
+
+// Enum values for ReplicationDataState
+const (
+	ReplicationDataStateInSync           ReplicationDataState = "in-sync"
+	ReplicationDataStateOutOfSync        ReplicationDataState = "out-of-sync"
+	ReplicationDataStateCatchingUp       ReplicationDataState = "catching-up"
+	ReplicationDataStateInsufficientData ReplicationDataState = "insufficient-data"
+)
+
+// Values returns all known values for ReplicationDataState. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (ReplicationDataState) Values() []ReplicationDataState {
+	return []ReplicationDataState{
+		"in-sync",
+		"out-of-sync",
+		"catching-up",
+		"insufficient-data",
 	}
 }
 
@@ -13872,6 +13933,44 @@ func (TransportProtocol) Values() []TransportProtocol {
 	}
 }
 
+type TrimOnAttach string
+
+// Enum values for TrimOnAttach
+const (
+	TrimOnAttachEnabled  TrimOnAttach = "enabled"
+	TrimOnAttachDisabled TrimOnAttach = "disabled"
+)
+
+// Values returns all known values for TrimOnAttach. Note that this can be
+// expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (TrimOnAttach) Values() []TrimOnAttach {
+	return []TrimOnAttach{
+		"enabled",
+		"disabled",
+	}
+}
+
+type TrimState string
+
+// Enum values for TrimState
+const (
+	TrimStateEnabled  TrimState = "enabled"
+	TrimStateDisabled TrimState = "disabled"
+)
+
+// Values returns all known values for TrimState. Note that this can be expanded
+// in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (TrimState) Values() []TrimState {
+	return []TrimState{
+		"enabled",
+		"disabled",
+	}
+}
+
 type TrustProviderType string
 
 // Enum values for TrustProviderType
@@ -14722,6 +14821,8 @@ const (
 	VolumeTypeSc1      VolumeType = "sc1"
 	VolumeTypeSt1      VolumeType = "st1"
 	VolumeTypeGp3      VolumeType = "gp3"
+	VolumeTypeGp3a     VolumeType = "gp3a"
+	VolumeTypeIo2a     VolumeType = "io2a"
 )
 
 // Values returns all known values for VolumeType. Note that this can be expanded
@@ -14737,6 +14838,8 @@ func (VolumeType) Values() []VolumeType {
 		"sc1",
 		"st1",
 		"gp3",
+		"gp3a",
+		"io2a",
 	}
 }
 

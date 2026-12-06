@@ -5583,24 +5583,28 @@ type EbsBlockDevice struct {
 	// [Supported instance types]: https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption-requirements.html#ebs-encryption_supported_instances
 	Encrypted *bool
 
-	// The number of I/O operations per second (IOPS). For gp3 , io1 , and io2
-	// volumes, this represents the number of IOPS that are provisioned for the volume.
-	// For gp2 volumes, this represents the baseline performance of the volume and the
-	// rate at which the volume accumulates I/O credits for bursting.
+	// The number of I/O operations per second (IOPS). For gp3 , gp3a , io1 , io2 , and
+	// io2a volumes, this represents the number of IOPS that are provisioned for the
+	// volume. For gp2 volumes, this represents the baseline performance of the volume
+	// and the rate at which the volume accumulates I/O credits for bursting.
 	//
 	// The following are the supported values for each volume type:
 	//
 	//   - gp3 : 3,000 - 80,000 IOPS
 	//
+	//   - gp3a : 1,000 - 80,000 IOPS
+	//
 	//   - io1 : 100 - 64,000 IOPS
 	//
 	//   - io2 : 100 - 256,000 IOPS
 	//
-	// For io2 volumes, you can achieve up to 256,000 IOPS on [instances built on the Nitro System]. On other instances,
-	// you can achieve performance up to 32,000 IOPS.
+	//   - io2a : 100 - 256,000 IOPS
 	//
-	// This parameter is required for io1 and io2 volumes. The default for gp3 volumes
-	// is 3,000 IOPS.
+	// For io2 and io2a volumes, you can achieve up to 256,000 IOPS on [instances built on the Nitro System]. On other
+	// instances, you can achieve performance up to 32,000 IOPS.
+	//
+	// This parameter is required for io1 , io2 , and io2a volumes. The default for gp3
+	// and gp3a volumes is 3,000 IOPS.
 	//
 	// [instances built on the Nitro System]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-types.html#ec2-nitro-instances
 	Iops *int32
@@ -5616,6 +5620,11 @@ type EbsBlockDevice struct {
 	// [RequestSpotFleet]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RequestSpotFleet.html
 	KmsKeyId *string
 
+	// The Multi-Availability Zone configuration for the volume. To create a
+	// Multi-Availability Zone volume, specify the configuration type and the standby
+	// Availability Zone.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
+
 	// The ARN of the Outpost on which the snapshot is stored.
 	//
 	// This parameter is not supported when using [CreateImage].
@@ -5628,7 +5637,7 @@ type EbsBlockDevice struct {
 
 	// The throughput that the volume supports, in MiB/s.
 	//
-	// This parameter is valid only for gp3 volumes.
+	// This parameter is valid only for gp3 and gp3a volumes.
 	//
 	// Valid Range: Minimum value of 125. Maximum value of 2,000.
 	Throughput *int32
@@ -5672,9 +5681,13 @@ type EbsBlockDevice struct {
 	//
 	//   - gp3 : 1 - 65,536 GiB
 	//
+	//   - gp3a : 1 - 65,536 GiB
+	//
 	//   - io1 : 4 - 16,384 GiB
 	//
 	//   - io2 : 4 - 65,536 GiB
+	//
+	//   - io2a : 4 - 65,536 GiB
 	//
 	//   - st1 and sc1 : 125 - 16,384 GiB
 	//
@@ -5698,15 +5711,19 @@ type EbsBlockDeviceResponse struct {
 	// Indicates whether the volume is encrypted.
 	Encrypted *bool
 
-	// The number of I/O operations per second (IOPS). For gp3 , io1 , and io2
-	// volumes, this represents the number of IOPS that are provisioned for the volume.
-	// For gp2 volumes, this represents the baseline performance of the volume and the
-	// rate at which the volume accumulates I/O credits for bursting.
+	// The number of I/O operations per second (IOPS). For gp3 , gp3a , io1 , io2 , and
+	// io2a volumes, this represents the number of IOPS that are provisioned for the
+	// volume. For gp2 volumes, this represents the baseline performance of the volume
+	// and the rate at which the volume accumulates I/O credits for bursting.
 	Iops *int32
 
 	// Identifier (key ID, key alias, key ARN, or alias ARN) of the customer managed
 	// KMS key to use for EBS encryption.
 	KmsKeyId *string
+
+	// The Multi-Availability Zone configuration of the volume. Returned only for
+	// Multi-Availability Zone volumes.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
 
 	// The ID of the snapshot.
 	SnapshotId *string
@@ -5808,11 +5825,30 @@ type EbsInstanceBlockDevice struct {
 	// default EBS card index is 0.
 	EbsCardIndex *int32
 
+	// The Multi-Availability Zone configuration of the volume. Returned only for
+	// Multi-Availability Zone volumes.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
+
 	// The service provider that manages the EBS volume.
 	Operator *OperatorResponse
 
 	// The attachment state.
 	Status AttachmentStatus
+
+	// A read-only value that indicates whether the volume is reporting TRIM support
+	// to the operating system for this attachment. Amazon EBS sets this value from the
+	// volume's TrimOnAttach setting when the volume attaches, and the value doesn't
+	// change for the life of the attachment. You can't set TrimState directly. To
+	// change it, modify TrimOnAttach , then detach and reattach the volume. For
+	// volumes with Multi-Attach enabled, each attachment has its own TrimState . This
+	// value isn't returned for unattached volumes.
+	//
+	// Valid values:
+	//
+	//   - enabled : The volume reports TRIM support to the operating system.
+	//
+	//   - disabled : The volume does not report TRIM support to the operating system.
+	TrimState TrimState
 
 	// The ID of the EBS volume.
 	VolumeId *string
@@ -6767,6 +6803,18 @@ type FailedQueuedPurchaseDeletion struct {
 	noSmithyDocumentSerde
 }
 
+// Describes an Availability Zone by both its name and ID.
+type FailoverAvailabilityZone struct {
+
+	// The name of the Availability Zone.
+	AvailabilityZone *string
+
+	// The ID of the Availability Zone.
+	AvailabilityZoneId *string
+
+	noSmithyDocumentSerde
+}
+
 // Request to create a launch template for a Windows fast launch enabled AMI.
 //
 // Note - You can specify either the LaunchTemplateName or the LaunchTemplateId ,
@@ -7230,24 +7278,28 @@ type FleetEbsBlockDeviceRequest struct {
 	// [CreateImage]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateImage
 	Encrypted *bool
 
-	// The number of I/O operations per second (IOPS). For gp3 , io1 , and io2
-	// volumes, this represents the number of IOPS that are provisioned for the volume.
-	// For gp2 volumes, this represents the baseline performance of the volume and the
-	// rate at which the volume accumulates I/O credits for bursting.
+	// The number of I/O operations per second (IOPS). For gp3 , gp3a , io1 , io2 , and
+	// io2a volumes, this represents the number of IOPS that are provisioned for the
+	// volume. For gp2 volumes, this represents the baseline performance of the volume
+	// and the rate at which the volume accumulates I/O credits for bursting.
 	//
 	// The following are the supported values for each volume type:
 	//
 	//   - gp3 : 3,000 - 80,000 IOPS
 	//
+	//   - gp3a : 1,000 - 80,000 IOPS
+	//
 	//   - io1 : 100 - 64,000 IOPS
 	//
 	//   - io2 : 100 - 256,000 IOPS
 	//
-	// For io2 volumes, you can achieve up to 256,000 IOPS on [instances built on the Nitro System]. On other instances,
-	// you can achieve performance up to 32,000 IOPS.
+	//   - io2a : 100 - 256,000 IOPS
 	//
-	// This parameter is required for io1 and io2 volumes. The default for gp3 volumes
-	// is 3,000 IOPS.
+	// For io2 and io2a volumes, you can achieve up to 256,000 IOPS on [instances built on the Nitro System]. On other
+	// instances, you can achieve performance up to 32,000 IOPS.
+	//
+	// This parameter is required for io1 , io2 , and io2a volumes. The default for gp3
+	// and gp3a volumes is 3,000 IOPS.
 	//
 	// [instances built on the Nitro System]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-types.html#ec2-nitro-instances
 	Iops *int32
@@ -7263,12 +7315,17 @@ type FleetEbsBlockDeviceRequest struct {
 	// [RunInstances]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html
 	KmsKeyId *string
 
+	// The Multi-Availability Zone configuration for the volume. To create a
+	// Multi-Availability Zone volume, specify the configuration type and the standby
+	// Availability Zone.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfigurationRequest
+
 	// The ID of the snapshot.
 	SnapshotId *string
 
 	// The throughput that the volume supports, in MiB/s.
 	//
-	// This parameter is valid only for gp3 volumes.
+	// This parameter is valid only for gp3 and gp3a volumes.
 	//
 	// Valid Range: Minimum value of 125. Maximum value of 2,000.
 	Throughput *int32
@@ -7283,9 +7340,13 @@ type FleetEbsBlockDeviceRequest struct {
 	//
 	//   - gp3 : 1 - 65,536 GiB
 	//
+	//   - gp3a : 1 - 65,536 GiB
+	//
 	//   - io1 : 4 - 16,384 GiB
 	//
 	//   - io2 : 4 - 65,536 GiB
+	//
+	//   - io2a : 4 - 65,536 GiB
 	//
 	//   - st1 and sc1 : 125 - 16,384 GiB
 	//
@@ -15119,6 +15180,10 @@ type LaunchTemplateEbsBlockDevice struct {
 	// KMS key to use for EBS encryption.
 	KmsKeyId *string
 
+	// The Multi-Availability Zone configuration of the volume. Returned only for
+	// Multi-Availability Zone volumes.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
+
 	// The ID of the snapshot.
 	SnapshotId *string
 
@@ -15154,23 +15219,27 @@ type LaunchTemplateEbsBlockDeviceRequest struct {
 	// volume from a snapshot, you can't specify an encryption value.
 	Encrypted *bool
 
-	// The number of I/O operations per second (IOPS). For gp3 , io1 , and io2
-	// volumes, this represents the number of IOPS that are provisioned for the volume.
-	// For gp2 volumes, this represents the baseline performance of the volume and the
-	// rate at which the volume accumulates I/O credits for bursting.
+	// The number of I/O operations per second (IOPS). For gp3 , gp3a , io1 , io2 , and
+	// io2a volumes, this represents the number of IOPS that are provisioned for the
+	// volume. For gp2 volumes, this represents the baseline performance of the volume
+	// and the rate at which the volume accumulates I/O credits for bursting.
 	//
 	// The following are the supported values for each volume type:
 	//
 	//   - gp3 : 3,000 - 80,000 IOPS
 	//
+	//   - gp3a : 1,000 - 80,000 IOPS
+	//
 	//   - io1 : 100 - 64,000 IOPS
 	//
 	//   - io2 : 100 - 256,000 IOPS
 	//
-	// For io2 volumes, you can achieve up to 256,000 IOPS on [instances built on the Nitro System]. On other instances,
-	// you can achieve performance up to 32,000 IOPS.
+	//   - io2a : 100 - 256,000 IOPS
 	//
-	// This parameter is supported for io1 , io2 , and gp3 volumes only.
+	// For io2 and io2a volumes, you can achieve up to 256,000 IOPS on [instances built on the Nitro System]. On other
+	// instances, you can achieve performance up to 32,000 IOPS.
+	//
+	// This parameter is supported for io1 , io2 , io2a , gp3 , and gp3a volumes only.
 	//
 	// [instances built on the Nitro System]: https://docs.aws.amazon.com/ec2/latest/instancetypes/ec2-nitro-instances.html
 	Iops *int32
@@ -15179,10 +15248,16 @@ type LaunchTemplateEbsBlockDeviceRequest struct {
 	// KMS key to use for EBS encryption.
 	KmsKeyId *string
 
+	// The Multi-Availability Zone configuration for the volume. To create a
+	// Multi-Availability Zone volume, specify the configuration type and the standby
+	// Availability Zone.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfigurationRequest
+
 	// The ID of the snapshot.
 	SnapshotId *string
 
-	// The throughput to provision for a gp3 volume, with a maximum of 2,000 MiB/s.
+	// The throughput to provision for a gp3 or gp3a volume, with a maximum of 2,000
+	// MiB/s.
 	//
 	// Valid Range: Minimum value of 125. Maximum value of 2,000.
 	Throughput *int32
@@ -15220,9 +15295,13 @@ type LaunchTemplateEbsBlockDeviceRequest struct {
 	//
 	//   - gp3 : 1 - 65,536 GiB
 	//
+	//   - gp3a : 1 - 65,536 GiB
+	//
 	//   - io1 : 4 - 16,384 GiB
 	//
 	//   - io2 : 4 - 65,536 GiB
+	//
+	//   - io2a : 4 - 65,536 GiB
 	//
 	//   - st1 and sc1 : 125 - 16,384 GiB
 	//
@@ -17568,6 +17647,113 @@ type MovingAddressStatus struct {
 	noSmithyDocumentSerde
 }
 
+// The status information related to a Multi-Availability Zone volume.
+type MultiAvailabilityZoneStatusDetails struct {
+
+	// When replicationDataState is catching-up , the data that was written to the
+	// active replica while the volume was out-of-sync is being replicated to the
+	// standby replica. This value is the percentage of that data that has been
+	// replicated, from 0 to 100.
+	CatchupProgress *int32
+
+	// When replicationDataState is catching-up , the total number of bytes that were
+	// written to the active replica while the volume was out-of-sync and must be
+	// replicated to the standby replica. This value does not change during the
+	// catch-up. Use catchupProgress to monitor how much has been replicated.
+	CatchupTotalBytes *int64
+
+	// The readiness of the volume to fail over to its standby Availability Zone.
+	// Failover readiness reflects both the health of the standby Availability Zone
+	// infrastructure and the data replication state. This value is based on the most
+	// recent metric view and might not reflect the real-time state. If you need to
+	// fail over, call FailoverVolumes , which performs a real-time readiness check.
+	//
+	// Valid values:
+	//
+	//   - ready : The volume can fail over to its standby Availability Zone.
+	//
+	//   - not-ready : The volume cannot fail over at this time.
+	//
+	//   - insufficient-data : There is not enough data to determine failover readiness.
+	FailoverReadiness FailoverReadiness
+
+	// The state of data replication between the active and standby replicas of the
+	// volume.
+	//
+	// Valid values:
+	//
+	//   - in-sync : The standby replica maintains the same data as the active replica.
+	//
+	//   - catching-up : Replication has resumed and is catching up on data that was
+	//   written to the active replica while the volume was out-of-sync.
+	//
+	//   - out-of-sync : Replication has stopped and the volume was out-of-sync.
+	//
+	//   - insufficient-data : There is not enough data to determine the replication
+	//   data state.
+	ReplicationDataState ReplicationDataState
+
+	noSmithyDocumentSerde
+}
+
+// The Multi-Availability Zone configuration of a volume.
+type MultiAvailabilityZoneVolumeConfiguration struct {
+
+	// The type of Multi-Availability Zone configuration for the volume.
+	//
+	// Valid values: multi-az-1 . For this configuration, the volume is synchronously
+	// replicated to a standby replica in a second Availability Zone.
+	ConfigurationType MultiAzConfigurationType
+
+	// The standby Availability Zone of the Multi-Availability Zone volume.
+	StandbyAvailabilityZones []StandbyVolumeAvailabilityZone
+
+	noSmithyDocumentSerde
+}
+
+// The Multi-Availability Zone configuration to apply when modifying a volume.
+type MultiAvailabilityZoneVolumeConfigurationModifyRequest struct {
+
+	// The type of Multi-Availability Zone configuration for the volume. To change the
+	// standby Availability Zone, you do not need to specify this parameter, only
+	// StandbyAvailabilityZones .
+	//
+	// Valid values: multi-az-1
+	ConfigurationType MultiAzConfigurationType
+
+	// Specifies whether to force-detach the volume from any instance in the current
+	// standby Availability Zone as part of relocating the standby replica. Before EBS
+	// can relocate the standby replica, the volume must be detached from the current
+	// standby Availability Zone. Set this parameter to true to have EBS detach it for
+	// you instead of detaching it yourself first. If the volume is attached and you do
+	// not set this parameter, the request fails. Setting it to true is highly
+	// recommended when the standby Availability Zone is unavailable, because a normal
+	// detach might not complete.
+	ForceDetachStandby *bool
+
+	// The Availability Zone to move the standby replica to. You must specify exactly
+	// one.
+	StandbyAvailabilityZones []StandbyVolumeAvailabilityZoneRequest
+
+	noSmithyDocumentSerde
+}
+
+// The Multi-Availability Zone configuration to apply to a volume.
+type MultiAvailabilityZoneVolumeConfigurationRequest struct {
+
+	// The type of Multi-Availability Zone configuration for the volume.
+	//
+	// Valid values: multi-az-1 . For this configuration, the volume is synchronously
+	// replicated to a standby replica in a second Availability Zone.
+	ConfigurationType MultiAzConfigurationType
+
+	// The standby Availability Zone for the Multi-Availability Zone volume. You must
+	// specify exactly one.
+	StandbyAvailabilityZones []StandbyVolumeAvailabilityZoneRequest
+
+	noSmithyDocumentSerde
+}
+
 // Describes the cost allocation policy document for NAT gateways.
 type NatFlexCostAllocationPolicyDocument struct {
 
@@ -18000,10 +18186,10 @@ type NetworkFirewallAssociation struct {
 	//
 	//   - active : The firewall inspects traffic for the VPC.
 	//
-	//   - disabling : Amazon Web Services is removing the firewall from the VPC.
+	//   - disabling : AWS is removing the firewall from the VPC.
 	//
-	//   - pending : Amazon Web Services is setting up the firewall for the VPC. The
-	//   firewall might not inspect traffic yet.
+	//   - pending : AWS is setting up the firewall for the VPC. The firewall might not
+	//   inspect traffic yet.
 	FirewallOnboardingStatus FirewallOnboardingStatus
 
 	noSmithyDocumentSerde
@@ -24986,6 +25172,34 @@ type StaleSecurityGroup struct {
 	noSmithyDocumentSerde
 }
 
+// A standby Availability Zone of a Multi-Availability Zone volume.
+type StandbyVolumeAvailabilityZone struct {
+
+	// The name of the standby Availability Zone.
+	AvailabilityZone *string
+
+	// The ID of the standby Availability Zone.
+	AvailabilityZoneId *string
+
+	noSmithyDocumentSerde
+}
+
+// A standby Availability Zone for a Multi-Availability Zone volume.
+type StandbyVolumeAvailabilityZoneRequest struct {
+
+	// The name of the standby Availability Zone. For example, us-east-1a .
+	//
+	// Either AvailabilityZone or AvailabilityZoneId must be specified, but not both.
+	AvailabilityZone *string
+
+	// The ID of the standby Availability Zone. For example, use1-az1 .
+	//
+	// Either AvailabilityZone or AvailabilityZoneId must be specified, but not both.
+	AvailabilityZoneId *string
+
+	noSmithyDocumentSerde
+}
+
 // Describes a state change.
 type StateReason struct {
 
@@ -28829,10 +29043,10 @@ type Volume struct {
 	// Indicates whether the volume was created using fast snapshot restore.
 	FastRestored *bool
 
-	// The number of I/O operations per second (IOPS). For gp3 , io1 , and io2
-	// volumes, this represents the number of IOPS that are provisioned for the volume.
-	// For gp2 volumes, this represents the baseline performance of the volume and the
-	// rate at which the volume accumulates I/O credits for bursting.
+	// The number of I/O operations per second (IOPS). For gp3 , gp3a , io1 , io2 , and
+	// io2a volumes, this represents the number of IOPS that are provisioned for the
+	// volume. For gp2 volumes, this represents the baseline performance of the volume
+	// and the rate at which the volume accumulates I/O credits for bursting.
 	Iops *int32
 
 	// The Amazon Resource Name (ARN) of the KMS key that was used to protect the
@@ -28841,6 +29055,10 @@ type Volume struct {
 
 	// Indicates whether Amazon EBS Multi-Attach is enabled.
 	MultiAttachEnabled *bool
+
+	// The Multi-Availability Zone configuration of the volume. Returned only for
+	// Multi-Availability Zone volumes.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
 
 	// The service provider that manages the volume.
 	Operator *OperatorResponse
@@ -28875,6 +29093,23 @@ type Volume struct {
 	// The throughput that the volume supports, in MiB/s.
 	Throughput *int32
 
+	// Specifies whether the volume reports TRIM support to the operating system when
+	// the volume is attached to an EC2 instance. Amazon EBS applies this intent only
+	// when the volume attaches to an EC2 instance, and TRIM support on the volume
+	// stays the same for the life of the attachment. To check whether an attached
+	// volume is reporting TRIM support, use TrimState in the attachments of the
+	// volume. Volumes created from a snapshot don't inherit the source volume's
+	// setting. For more information, see [Amazon EBS TRIM]in the Amazon EBS User Guide.
+	//
+	// Valid values:
+	//
+	//   - enabled : The volume reports TRIM support to the operating system.
+	//
+	//   - disabled : The volume does not report TRIM support to the operating system.
+	//
+	// [Amazon EBS TRIM]: https://docs.aws.amazon.com/ebs/latest/userguide/ebs-trim.html
+	TrimOnAttach TrimOnAttach
+
 	// The Amazon Resource Name (ARN) of the volume.
 	VolumeArn *string
 
@@ -28901,6 +29136,20 @@ type VolumeAttachment struct {
 
 	// The time stamp when the attachment initiated.
 	AttachTime *time.Time
+
+	// The name of the Availability Zone of the attachment. For a Multi-Availability
+	// Zone volume, compare this value with the volume's AvailabilityZone (the active
+	// Availability Zone) and the standby Availability Zone in its
+	// MultiAvailabilityZoneConfiguration to determine whether the instance is in the
+	// active or the standby Availability Zone.
+	AvailabilityZone *string
+
+	// The ID of the Availability Zone of the attachment. For a Multi-Availability
+	// Zone volume, compare this value with the volume's AvailabilityZoneId (the
+	// active Availability Zone) and the standby Availability Zone ID in its
+	// MultiAvailabilityZoneConfiguration to determine whether the instance is in the
+	// active or the standby Availability Zone.
+	AvailabilityZoneId *string
 
 	// Indicates whether the EBS volume is deleted on instance termination.
 	DeleteOnTermination *bool
@@ -28931,6 +29180,21 @@ type VolumeAttachment struct {
 	// The attachment state of the volume.
 	State VolumeAttachmentState
 
+	// A read-only value that indicates whether the volume is reporting TRIM support
+	// to the operating system for this attachment. Amazon EBS sets this value from the
+	// volume's TrimOnAttach setting when the volume attaches, and the value doesn't
+	// change for the life of the attachment. You can't set TrimState directly. To
+	// change it, modify TrimOnAttach , then detach and reattach the volume. For
+	// volumes with Multi-Attach enabled, each attachment has its own TrimState . This
+	// value isn't returned for unattached volumes.
+	//
+	// Valid values:
+	//
+	//   - enabled : The volume reports TRIM support to the operating system.
+	//
+	//   - disabled : The volume does not report TRIM support to the operating system.
+	TrimState TrimState
+
 	// The ID of the volume.
 	VolumeId *string
 
@@ -28944,6 +29208,36 @@ type VolumeDetail struct {
 	//
 	// This member is required.
 	Size *int64
+
+	noSmithyDocumentSerde
+}
+
+// Describes a single volume that was failed over, including its active and
+// standby Availability Zones before and after the failover.
+type VolumeFailoverInfo struct {
+
+	// The name of the Availability Zone that was active before the failover.
+	SourceActiveAvailabilityZone *string
+
+	// The ID of the Availability Zone that was active before the failover.
+	SourceActiveAvailabilityZoneId *string
+
+	// The Availability Zone that was standby before the failover. Each entry includes
+	// the Availability Zone name and ID.
+	SourceStandbyAvailabilityZones []FailoverAvailabilityZone
+
+	// The name of the Availability Zone that will become active after the failover.
+	TargetActiveAvailabilityZone *string
+
+	// The ID of the Availability Zone that will become active after the failover.
+	TargetActiveAvailabilityZoneId *string
+
+	// The Availability Zone that will become standby after the failover. Each entry
+	// includes the Availability Zone name and ID.
+	TargetStandbyAvailabilityZones []FailoverAvailabilityZone
+
+	// The ID of the volume.
+	VolumeId *string
 
 	noSmithyDocumentSerde
 }
@@ -28966,11 +29260,17 @@ type VolumeModification struct {
 	// The original setting for Amazon EBS Multi-Attach.
 	OriginalMultiAttachEnabled *bool
 
+	// The Multi-Availability Zone configuration of the volume before the modification.
+	OriginalMultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
+
 	// The original size of the volume, in GiB.
 	OriginalSize *int32
 
 	// The original throughput of the volume, in MiB/s.
 	OriginalThroughput *int32
+
+	// The TrimOnAttach setting of the volume before the modification.
+	OriginalTrimOnAttach TrimOnAttach
 
 	// The original EBS volume type of the volume.
 	OriginalVolumeType VolumeType
@@ -28990,11 +29290,17 @@ type VolumeModification struct {
 	// The target setting for Amazon EBS Multi-Attach.
 	TargetMultiAttachEnabled *bool
 
+	// The Multi-Availability Zone configuration that the volume is being modified to.
+	TargetMultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
+
 	// The target size of the volume, in GiB.
 	TargetSize *int32
 
 	// The target throughput of the volume, in MiB/s.
 	TargetThroughput *int32
+
+	// The TrimOnAttach setting that the volume is being modified to.
+	TargetTrimOnAttach TrimOnAttach
 
 	// The target EBS volume type of the volume.
 	TargetVolumeType VolumeType
@@ -29019,6 +29325,10 @@ type VolumeRecycleBinInfo struct {
 
 	// The number of I/O operations per second (IOPS) for the volume.
 	Iops *int32
+
+	// The Multi-Availability Zone configuration of the volume when it was sent to the
+	// Recycle Bin. Returned only for Multi-Availability Zone volumes.
+	MultiAvailabilityZoneConfiguration *MultiAvailabilityZoneVolumeConfiguration
 
 	// The service provider that manages the volume.
 	Operator *OperatorResponse
@@ -29177,6 +29487,10 @@ type VolumeStatusItem struct {
 	//
 	// [Initialize Amazon EBS volumes]: https://docs.aws.amazon.com/ebs/latest/userguide/initalize-volume.html
 	InitializationStatusDetails *InitializationStatusDetails
+
+	// The status information related to the Multi-Availability Zone volume. Returned
+	// only for Multi-Availability Zone volumes.
+	MultiAvailabilityZoneStatusDetails *MultiAvailabilityZoneStatusDetails
 
 	// The service provider that manages the resource.
 	Operator *OperatorResponse

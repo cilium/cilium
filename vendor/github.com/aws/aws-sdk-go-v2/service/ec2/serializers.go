@@ -41738,6 +41738,76 @@ func (m *awsEc2query_serializeOpExportVerifiedAccessInstanceClientConfiguration)
 	return next.HandleSerialize(ctx, in)
 }
 
+type awsEc2query_serializeOpFailoverVolumes struct {
+}
+
+func (*awsEc2query_serializeOpFailoverVolumes) ID() string {
+	return "OperationSerializer"
+}
+
+func (m *awsEc2query_serializeOpFailoverVolumes) HandleSerialize(ctx context.Context, in middleware.SerializeInput, next middleware.SerializeHandler) (
+	out middleware.SerializeOutput, metadata middleware.Metadata, err error,
+) {
+	_, span := tracing.StartSpan(ctx, "OperationSerializer")
+	endTimer := startMetricTimer(ctx, "client.call.serialization_duration")
+	defer endTimer()
+	defer span.End()
+	request, ok := in.Request.(*smithyhttp.Request)
+	if !ok {
+		return out, metadata, &smithy.SerializationError{Err: fmt.Errorf("unknown transport type %T", in.Request)}
+	}
+
+	input, ok := in.Parameters.(*FailoverVolumesInput)
+	_ = input
+	if !ok {
+		return out, metadata, &smithy.SerializationError{Err: fmt.Errorf("unknown input parameters type %T", in.Parameters)}
+	}
+
+	operationPath := "/"
+	if len(request.Request.URL.Path) == 0 {
+		request.Request.URL.Path = operationPath
+	} else {
+		request.Request.URL.Path = path.Join(request.Request.URL.Path, operationPath)
+		if request.Request.URL.Path != "/" && operationPath[len(operationPath)-1] == '/' {
+			request.Request.URL.Path += "/"
+		}
+	}
+	request.Request.Method = "POST"
+	httpBindingEncoder, err := httpbinding.NewEncoder(request.URL.Path, request.URL.RawQuery, request.Header)
+	if err != nil {
+		return out, metadata, &smithy.SerializationError{Err: err}
+	}
+	httpBindingEncoder.SetHeader("Content-Type").String("application/x-www-form-urlencoded")
+
+	bodyWriter := bytes.NewBuffer(nil)
+	bodyEncoder := query.NewEncoder(bodyWriter)
+	body := bodyEncoder.Object()
+	body.Key("Action").String("FailoverVolumes")
+	body.Key("Version").String("2016-11-15")
+
+	if err := awsEc2query_serializeOpDocumentFailoverVolumesInput(input, bodyEncoder.Value); err != nil {
+		return out, metadata, &smithy.SerializationError{Err: err}
+	}
+
+	err = bodyEncoder.Encode()
+	if err != nil {
+		return out, metadata, &smithy.SerializationError{Err: err}
+	}
+
+	if request, err = request.SetStream(bytes.NewReader(bodyWriter.Bytes())); err != nil {
+		return out, metadata, &smithy.SerializationError{Err: err}
+	}
+
+	if request.Request, err = httpBindingEncoder.Encode(request.Request); err != nil {
+		return out, metadata, &smithy.SerializationError{Err: err}
+	}
+	in.Request = request
+
+	endTimer()
+	span.End()
+	return next.HandleSerialize(ctx, in)
+}
+
 type awsEc2query_serializeOpGetActiveVpnTunnelStatus struct {
 }
 
@@ -62624,6 +62694,13 @@ func awsEc2query_serializeDocumentEbsBlockDevice(v *types.EbsBlockDevice, value 
 		objectKey.String(*v.KmsKeyId)
 	}
 
+	if v.MultiAvailabilityZoneConfiguration != nil {
+		objectKey := object.Key("MultiAvailabilityZoneConfiguration")
+		if err := awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfiguration(v.MultiAvailabilityZoneConfiguration, objectKey); err != nil {
+			return err
+		}
+	}
+
 	if v.OutpostArn != nil {
 		objectKey := object.Key("OutpostArn")
 		objectKey.String(*v.OutpostArn)
@@ -63159,6 +63236,13 @@ func awsEc2query_serializeDocumentFleetEbsBlockDeviceRequest(v *types.FleetEbsBl
 	if v.KmsKeyId != nil {
 		objectKey := object.Key("KmsKeyId")
 		objectKey.String(*v.KmsKeyId)
+	}
+
+	if v.MultiAvailabilityZoneConfiguration != nil {
+		objectKey := object.Key("MultiAvailabilityZoneConfiguration")
+		if err := awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfigurationRequest(v.MultiAvailabilityZoneConfiguration, objectKey); err != nil {
+			return err
+		}
 	}
 
 	if v.SnapshotId != nil {
@@ -66319,6 +66403,13 @@ func awsEc2query_serializeDocumentLaunchTemplateEbsBlockDeviceRequest(v *types.L
 		objectKey.String(*v.KmsKeyId)
 	}
 
+	if v.MultiAvailabilityZoneConfiguration != nil {
+		objectKey := object.Key("MultiAvailabilityZoneConfiguration")
+		if err := awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfigurationRequest(v.MultiAvailabilityZoneConfiguration, objectKey); err != nil {
+			return err
+		}
+	}
+
 	if v.SnapshotId != nil {
 		objectKey := object.Key("SnapshotId")
 		objectKey.String(*v.SnapshotId)
@@ -67988,6 +68079,68 @@ func awsEc2query_serializeDocumentModifyVpnTunnelOptionsSpecification(v *types.M
 	if v.TunnelInsideIpv6Cidr != nil {
 		objectKey := object.Key("TunnelInsideIpv6Cidr")
 		objectKey.String(*v.TunnelInsideIpv6Cidr)
+	}
+
+	return nil
+}
+
+func awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfiguration(v *types.MultiAvailabilityZoneVolumeConfiguration, value query.Value) error {
+	object := value.Object()
+	_ = object
+
+	if len(v.ConfigurationType) > 0 {
+		objectKey := object.Key("ConfigurationType")
+		objectKey.String(string(v.ConfigurationType))
+	}
+
+	if v.StandbyAvailabilityZones != nil {
+		objectKey := object.FlatKey("StandbyAvailabilityZone")
+		if err := awsEc2query_serializeDocumentStandbyVolumeAvailabilityZoneList(v.StandbyAvailabilityZones, objectKey); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfigurationModifyRequest(v *types.MultiAvailabilityZoneVolumeConfigurationModifyRequest, value query.Value) error {
+	object := value.Object()
+	_ = object
+
+	if len(v.ConfigurationType) > 0 {
+		objectKey := object.Key("ConfigurationType")
+		objectKey.String(string(v.ConfigurationType))
+	}
+
+	if v.ForceDetachStandby != nil {
+		objectKey := object.Key("ForceDetachStandby")
+		objectKey.Boolean(*v.ForceDetachStandby)
+	}
+
+	if v.StandbyAvailabilityZones != nil {
+		objectKey := object.FlatKey("StandbyAvailabilityZone")
+		if err := awsEc2query_serializeDocumentStandbyVolumeAvailabilityZonesRequestList(v.StandbyAvailabilityZones, objectKey); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfigurationRequest(v *types.MultiAvailabilityZoneVolumeConfigurationRequest, value query.Value) error {
+	object := value.Object()
+	_ = object
+
+	if len(v.ConfigurationType) > 0 {
+		objectKey := object.Key("ConfigurationType")
+		objectKey.String(string(v.ConfigurationType))
+	}
+
+	if v.StandbyAvailabilityZones != nil {
+		objectKey := object.FlatKey("StandbyAvailabilityZone")
+		if err := awsEc2query_serializeDocumentStandbyVolumeAvailabilityZonesRequestList(v.StandbyAvailabilityZones, objectKey); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -71846,6 +71999,70 @@ func awsEc2query_serializeDocumentSpotPlacement(v *types.SpotPlacement, value qu
 		objectKey.String(string(v.Tenancy))
 	}
 
+	return nil
+}
+
+func awsEc2query_serializeDocumentStandbyVolumeAvailabilityZone(v *types.StandbyVolumeAvailabilityZone, value query.Value) error {
+	object := value.Object()
+	_ = object
+
+	if v.AvailabilityZone != nil {
+		objectKey := object.Key("AvailabilityZone")
+		objectKey.String(*v.AvailabilityZone)
+	}
+
+	if v.AvailabilityZoneId != nil {
+		objectKey := object.Key("AvailabilityZoneId")
+		objectKey.String(*v.AvailabilityZoneId)
+	}
+
+	return nil
+}
+
+func awsEc2query_serializeDocumentStandbyVolumeAvailabilityZoneList(v []types.StandbyVolumeAvailabilityZone, value query.Value) error {
+	if len(v) == 0 {
+		return nil
+	}
+	array := value.Array("Item")
+
+	for i := range v {
+		av := array.Value()
+		if err := awsEc2query_serializeDocumentStandbyVolumeAvailabilityZone(&v[i], av); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func awsEc2query_serializeDocumentStandbyVolumeAvailabilityZoneRequest(v *types.StandbyVolumeAvailabilityZoneRequest, value query.Value) error {
+	object := value.Object()
+	_ = object
+
+	if v.AvailabilityZone != nil {
+		objectKey := object.Key("AvailabilityZone")
+		objectKey.String(*v.AvailabilityZone)
+	}
+
+	if v.AvailabilityZoneId != nil {
+		objectKey := object.Key("AvailabilityZoneId")
+		objectKey.String(*v.AvailabilityZoneId)
+	}
+
+	return nil
+}
+
+func awsEc2query_serializeDocumentStandbyVolumeAvailabilityZonesRequestList(v []types.StandbyVolumeAvailabilityZoneRequest, value query.Value) error {
+	if len(v) == 0 {
+		return nil
+	}
+	array := value.Array("StandbyAvailabilityZone")
+
+	for i := range v {
+		av := array.Value()
+		if err := awsEc2query_serializeDocumentStandbyVolumeAvailabilityZoneRequest(&v[i], av); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -81093,6 +81310,13 @@ func awsEc2query_serializeOpDocumentCreateVolumeInput(v *CreateVolumeInput, valu
 		objectKey.Boolean(*v.MultiAttachEnabled)
 	}
 
+	if v.MultiAvailabilityZoneConfiguration != nil {
+		objectKey := object.Key("MultiAvailabilityZoneConfiguration")
+		if err := awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfigurationRequest(v.MultiAvailabilityZoneConfiguration, objectKey); err != nil {
+			return err
+		}
+	}
+
 	if v.Operator != nil {
 		objectKey := object.Key("Operator")
 		if err := awsEc2query_serializeDocumentOperatorRequest(v.Operator, objectKey); err != nil {
@@ -81125,6 +81349,11 @@ func awsEc2query_serializeOpDocumentCreateVolumeInput(v *CreateVolumeInput, valu
 	if v.Throughput != nil {
 		objectKey := object.Key("Throughput")
 		objectKey.Integer(*v.Throughput)
+	}
+
+	if len(v.TrimOnAttach) > 0 {
+		objectKey := object.Key("TrimOnAttach")
+		objectKey.String(string(v.TrimOnAttach))
 	}
 
 	if v.VolumeInitializationRate != nil {
@@ -92963,6 +93192,38 @@ func awsEc2query_serializeOpDocumentExportVerifiedAccessInstanceClientConfigurat
 	return nil
 }
 
+func awsEc2query_serializeOpDocumentFailoverVolumesInput(v *FailoverVolumesInput, value query.Value) error {
+	object := value.Object()
+	_ = object
+
+	if v.DryRun != nil {
+		objectKey := object.Key("DryRun")
+		objectKey.Boolean(*v.DryRun)
+	}
+
+	if v.InstanceId != nil {
+		objectKey := object.Key("InstanceId")
+		objectKey.String(*v.InstanceId)
+	}
+
+	if v.SourceActiveAvailabilityZone != nil {
+		objectKey := object.Key("SourceActiveAvailabilityZone")
+		objectKey.String(*v.SourceActiveAvailabilityZone)
+	}
+
+	if v.SourceActiveAvailabilityZoneId != nil {
+		objectKey := object.Key("SourceActiveAvailabilityZoneId")
+		objectKey.String(*v.SourceActiveAvailabilityZoneId)
+	}
+
+	if v.VolumeId != nil {
+		objectKey := object.Key("VolumeId")
+		objectKey.String(*v.VolumeId)
+	}
+
+	return nil
+}
+
 func awsEc2query_serializeOpDocumentGetActiveVpnTunnelStatusInput(v *GetActiveVpnTunnelStatusInput, value query.Value) error {
 	object := value.Object()
 	_ = object
@@ -98734,6 +98995,13 @@ func awsEc2query_serializeOpDocumentModifyVolumeInput(v *ModifyVolumeInput, valu
 		objectKey.Boolean(*v.MultiAttachEnabled)
 	}
 
+	if v.MultiAvailabilityZoneConfiguration != nil {
+		objectKey := object.Key("MultiAvailabilityZoneConfiguration")
+		if err := awsEc2query_serializeDocumentMultiAvailabilityZoneVolumeConfigurationModifyRequest(v.MultiAvailabilityZoneConfiguration, objectKey); err != nil {
+			return err
+		}
+	}
+
 	if v.Size != nil {
 		objectKey := object.Key("Size")
 		objectKey.Integer(*v.Size)
@@ -98742,6 +99010,11 @@ func awsEc2query_serializeOpDocumentModifyVolumeInput(v *ModifyVolumeInput, valu
 	if v.Throughput != nil {
 		objectKey := object.Key("Throughput")
 		objectKey.Integer(*v.Throughput)
+	}
+
+	if len(v.TrimOnAttach) > 0 {
+		objectKey := object.Key("TrimOnAttach")
+		objectKey.String(string(v.TrimOnAttach))
 	}
 
 	if v.VolumeId != nil {

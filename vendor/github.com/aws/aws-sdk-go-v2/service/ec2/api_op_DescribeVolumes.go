@@ -105,8 +105,8 @@ type DescribeVolumesInput struct {
 	//
 	//   - volume-id - The volume ID.
 	//
-	//   - volume-type - The Amazon EBS volume type ( gp2 | gp3 | io1 | io2 | st1 | sc1
-	//   | standard )
+	//   - volume-type - The Amazon EBS volume type ( gp2 | gp3 | gp3a | io1 | io2 |
+	//   io2a | st1 | sc1 | standard )
 	Filters []types.Filter
 
 	// Indicates whether to include managed resources in the output. If this parameter

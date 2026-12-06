@@ -60653,6 +60653,109 @@ func awsEc2query_deserializeOpErrorExportVerifiedAccessInstanceClientConfigurati
 	}
 }
 
+type awsEc2query_deserializeOpFailoverVolumes struct {
+}
+
+func (*awsEc2query_deserializeOpFailoverVolumes) ID() string {
+	return "OperationDeserializer"
+}
+
+func (m *awsEc2query_deserializeOpFailoverVolumes) HandleDeserialize(ctx context.Context, in middleware.DeserializeInput, next middleware.DeserializeHandler) (
+	out middleware.DeserializeOutput, metadata middleware.Metadata, err error,
+) {
+	out, metadata, err = next.HandleDeserialize(ctx, in)
+
+	response, ok := out.RawResponse.(*smithyhttp.Response)
+	if !ok {
+		if err != nil {
+			// Transport-level failure with no HTTP response to close.
+			return out, metadata, err
+		}
+		return out, metadata, &smithy.DeserializationError{Err: fmt.Errorf("unknown transport type %T", out.RawResponse)}
+	}
+
+	defer func() { smithyhttp.CloseResponseBody(ctx, response, false, err) }()
+
+	if err != nil {
+		return out, metadata, err
+	}
+
+	_, span := tracing.StartSpan(ctx, "OperationDeserializer")
+	endTimer := startMetricTimer(ctx, "client.call.deserialization_duration")
+	defer endTimer()
+	defer span.End()
+
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return out, metadata, awsEc2query_deserializeOpErrorFailoverVolumes(response, &metadata)
+	}
+	output := &FailoverVolumesOutput{}
+	out.Result = output
+
+	var buff [1024]byte
+	ringBuffer := smithyio.NewRingBuffer(buff[:])
+	body := io.TeeReader(response.Body, ringBuffer)
+	rootDecoder := xml.NewDecoder(body)
+	t, err := smithyxml.FetchRootElement(rootDecoder)
+	if err == io.EOF {
+		return out, metadata, nil
+	}
+	if err != nil {
+		var snapshot bytes.Buffer
+		io.Copy(&snapshot, ringBuffer)
+		return out, metadata, &smithy.DeserializationError{
+			Err:      fmt.Errorf("failed to decode response body, %w", err),
+			Snapshot: snapshot.Bytes(),
+		}
+	}
+
+	decoder := smithyxml.WrapNodeDecoder(rootDecoder, t)
+	err = awsEc2query_deserializeOpDocumentFailoverVolumesOutput(&output, decoder)
+	if err != nil {
+		var snapshot bytes.Buffer
+		io.Copy(&snapshot, ringBuffer)
+		err = &smithy.DeserializationError{
+			Err:      fmt.Errorf("failed to decode response body, %w", err),
+			Snapshot: snapshot.Bytes(),
+		}
+		return out, metadata, err
+	}
+
+	return out, metadata, err
+}
+
+func awsEc2query_deserializeOpErrorFailoverVolumes(response *smithyhttp.Response, metadata *middleware.Metadata) error {
+	var errorBuffer bytes.Buffer
+	if _, err := io.Copy(&errorBuffer, response.Body); err != nil {
+		return &smithy.DeserializationError{Err: fmt.Errorf("failed to copy error response body, %w", err)}
+	}
+	errorBody := bytes.NewReader(errorBuffer.Bytes())
+
+	errorCode := "UnknownError"
+	errorMessage := errorCode
+
+	errorComponents, err := ec2query.GetErrorResponseComponents(errorBody)
+	if err != nil {
+		return err
+	}
+	awsmiddleware.SetRequestIDMetadata(metadata, errorComponents.RequestID)
+	if len(errorComponents.Code) != 0 {
+		errorCode = errorComponents.Code
+	}
+	if len(errorComponents.Message) != 0 {
+		errorMessage = errorComponents.Message
+	}
+	errorBody.Seek(0, io.SeekStart)
+	switch {
+	default:
+		genericError := &smithy.GenericAPIError{
+			Code:    errorCode,
+			Message: errorMessage,
+		}
+		return genericError
+
+	}
+}
+
 type awsEc2query_deserializeOpGetActiveVpnTunnelStatus struct {
 }
 
@@ -112325,6 +112428,12 @@ func awsEc2query_deserializeDocumentEbsBlockDevice(v **types.EbsBlockDevice, dec
 				sv.KmsKeyId = ptr.String(xtv)
 			}
 
+		case strings.EqualFold("multiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.MultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
+			}
+
 		case strings.EqualFold("outpostArn", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -112511,6 +112620,12 @@ func awsEc2query_deserializeDocumentEbsBlockDeviceResponse(v **types.EbsBlockDev
 			{
 				xtv := string(val)
 				sv.KmsKeyId = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("multiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.MultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
 			}
 
 		case strings.EqualFold("snapshotId", t.Name.Local):
@@ -113029,6 +113144,12 @@ func awsEc2query_deserializeDocumentEbsInstanceBlockDevice(v **types.EbsInstance
 				sv.EbsCardIndex = ptr.Int32(int32(i64))
 			}
 
+		case strings.EqualFold("multiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.MultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
+			}
+
 		case strings.EqualFold("operator", t.Name.Local):
 			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
 			if err := awsEc2query_deserializeDocumentOperatorResponse(&sv.Operator, nodeDecoder); err != nil {
@@ -113046,6 +113167,19 @@ func awsEc2query_deserializeDocumentEbsInstanceBlockDevice(v **types.EbsInstance
 			{
 				xtv := string(val)
 				sv.Status = types.AttachmentStatus(xtv)
+			}
+
+		case strings.EqualFold("trimState", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TrimState = types.TrimState(xtv)
 			}
 
 		case strings.EqualFold("volumeId", t.Name.Local):
@@ -116930,6 +117064,136 @@ func awsEc2query_deserializeDocumentFailedQueuedPurchaseDeletionSetUnwrapped(v *
 		nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
 		destAddr := &mv
 		if err := awsEc2query_deserializeDocumentFailedQueuedPurchaseDeletion(&destAddr, nodeDecoder); err != nil {
+			return err
+		}
+		mv = *destAddr
+		sv = append(sv, mv)
+	}
+	*v = sv
+	return nil
+}
+func awsEc2query_deserializeDocumentFailoverAvailabilityZone(v **types.FailoverAvailabilityZone, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv *types.FailoverAvailabilityZone
+	if *v == nil {
+		sv = &types.FailoverAvailabilityZone{}
+	} else {
+		sv = *v
+	}
+
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		originalDecoder := decoder
+		decoder = smithyxml.WrapNodeDecoder(originalDecoder.Decoder, t)
+		switch {
+		case strings.EqualFold("availabilityZone", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZone = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("availabilityZoneId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZoneId = ptr.String(xtv)
+			}
+
+		default:
+			// Do nothing and ignore the unexpected tag element
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeDocumentFailoverAvailabilityZoneList(v *[]types.FailoverAvailabilityZone, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv []types.FailoverAvailabilityZone
+	if *v == nil {
+		sv = make([]types.FailoverAvailabilityZone, 0)
+	} else {
+		sv = *v
+	}
+
+	originalDecoder := decoder
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		switch {
+		case strings.EqualFold("item", t.Name.Local):
+			var col types.FailoverAvailabilityZone
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			destAddr := &col
+			if err := awsEc2query_deserializeDocumentFailoverAvailabilityZone(&destAddr, nodeDecoder); err != nil {
+				return err
+			}
+			col = *destAddr
+			sv = append(sv, col)
+
+		default:
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeDocumentFailoverAvailabilityZoneListUnwrapped(v *[]types.FailoverAvailabilityZone, decoder smithyxml.NodeDecoder) error {
+	var sv []types.FailoverAvailabilityZone
+	if *v == nil {
+		sv = make([]types.FailoverAvailabilityZone, 0)
+	} else {
+		sv = *v
+	}
+
+	switch {
+	default:
+		var mv types.FailoverAvailabilityZone
+		t := decoder.StartEl
+		_ = t
+		nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+		destAddr := &mv
+		if err := awsEc2query_deserializeDocumentFailoverAvailabilityZone(&destAddr, nodeDecoder); err != nil {
 			return err
 		}
 		mv = *destAddr
@@ -148115,6 +148379,12 @@ func awsEc2query_deserializeDocumentLaunchTemplateEbsBlockDevice(v **types.Launc
 				sv.KmsKeyId = ptr.String(xtv)
 			}
 
+		case strings.EqualFold("multiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.MultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
+			}
+
 		case strings.EqualFold("snapshotId", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -155843,6 +156113,157 @@ func awsEc2query_deserializeDocumentMovingAddressStatusSetUnwrapped(v *[]types.M
 	*v = sv
 	return nil
 }
+func awsEc2query_deserializeDocumentMultiAvailabilityZoneStatusDetails(v **types.MultiAvailabilityZoneStatusDetails, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv *types.MultiAvailabilityZoneStatusDetails
+	if *v == nil {
+		sv = &types.MultiAvailabilityZoneStatusDetails{}
+	} else {
+		sv = *v
+	}
+
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		originalDecoder := decoder
+		decoder = smithyxml.WrapNodeDecoder(originalDecoder.Decoder, t)
+		switch {
+		case strings.EqualFold("catchupProgress", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				i64, err := strconv.ParseInt(xtv, 10, 64)
+				if err != nil {
+					return err
+				}
+				sv.CatchupProgress = ptr.Int32(int32(i64))
+			}
+
+		case strings.EqualFold("catchupTotalBytes", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				i64, err := strconv.ParseInt(xtv, 10, 64)
+				if err != nil {
+					return err
+				}
+				sv.CatchupTotalBytes = ptr.Int64(i64)
+			}
+
+		case strings.EqualFold("failoverReadiness", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.FailoverReadiness = types.FailoverReadiness(xtv)
+			}
+
+		case strings.EqualFold("replicationDataState", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.ReplicationDataState = types.ReplicationDataState(xtv)
+			}
+
+		default:
+			// Do nothing and ignore the unexpected tag element
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(v **types.MultiAvailabilityZoneVolumeConfiguration, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv *types.MultiAvailabilityZoneVolumeConfiguration
+	if *v == nil {
+		sv = &types.MultiAvailabilityZoneVolumeConfiguration{}
+	} else {
+		sv = *v
+	}
+
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		originalDecoder := decoder
+		decoder = smithyxml.WrapNodeDecoder(originalDecoder.Decoder, t)
+		switch {
+		case strings.EqualFold("configurationType", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.ConfigurationType = types.MultiAzConfigurationType(xtv)
+			}
+
+		case strings.EqualFold("standbyAvailabilityZoneSet", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentStandbyVolumeAvailabilityZoneList(&sv.StandbyAvailabilityZones, nodeDecoder); err != nil {
+				return err
+			}
+
+		default:
+			// Do nothing and ignore the unexpected tag element
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
 func awsEc2query_deserializeDocumentNatFlexCostAllocationPolicyDocument(v **types.NatFlexCostAllocationPolicyDocument, decoder smithyxml.NodeDecoder) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -184684,6 +185105,136 @@ func awsEc2query_deserializeDocumentStaleSecurityGroupSetUnwrapped(v *[]types.St
 	*v = sv
 	return nil
 }
+func awsEc2query_deserializeDocumentStandbyVolumeAvailabilityZone(v **types.StandbyVolumeAvailabilityZone, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv *types.StandbyVolumeAvailabilityZone
+	if *v == nil {
+		sv = &types.StandbyVolumeAvailabilityZone{}
+	} else {
+		sv = *v
+	}
+
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		originalDecoder := decoder
+		decoder = smithyxml.WrapNodeDecoder(originalDecoder.Decoder, t)
+		switch {
+		case strings.EqualFold("availabilityZone", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZone = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("availabilityZoneId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZoneId = ptr.String(xtv)
+			}
+
+		default:
+			// Do nothing and ignore the unexpected tag element
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeDocumentStandbyVolumeAvailabilityZoneList(v *[]types.StandbyVolumeAvailabilityZone, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv []types.StandbyVolumeAvailabilityZone
+	if *v == nil {
+		sv = make([]types.StandbyVolumeAvailabilityZone, 0)
+	} else {
+		sv = *v
+	}
+
+	originalDecoder := decoder
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		switch {
+		case strings.EqualFold("item", t.Name.Local):
+			var col types.StandbyVolumeAvailabilityZone
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			destAddr := &col
+			if err := awsEc2query_deserializeDocumentStandbyVolumeAvailabilityZone(&destAddr, nodeDecoder); err != nil {
+				return err
+			}
+			col = *destAddr
+			sv = append(sv, col)
+
+		default:
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeDocumentStandbyVolumeAvailabilityZoneListUnwrapped(v *[]types.StandbyVolumeAvailabilityZone, decoder smithyxml.NodeDecoder) error {
+	var sv []types.StandbyVolumeAvailabilityZone
+	if *v == nil {
+		sv = make([]types.StandbyVolumeAvailabilityZone, 0)
+	} else {
+		sv = *v
+	}
+
+	switch {
+	default:
+		var mv types.StandbyVolumeAvailabilityZone
+		t := decoder.StartEl
+		_ = t
+		nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+		destAddr := &mv
+		if err := awsEc2query_deserializeDocumentStandbyVolumeAvailabilityZone(&destAddr, nodeDecoder); err != nil {
+			return err
+		}
+		mv = *destAddr
+		sv = append(sv, mv)
+	}
+	*v = sv
+	return nil
+}
 func awsEc2query_deserializeDocumentStateReason(v **types.StateReason, decoder smithyxml.NodeDecoder) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -204687,6 +205238,12 @@ func awsEc2query_deserializeDocumentVolume(v **types.Volume, decoder smithyxml.N
 				sv.MultiAttachEnabled = ptr.Bool(xtv)
 			}
 
+		case strings.EqualFold("multiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.MultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
+			}
+
 		case strings.EqualFold("operator", t.Name.Local):
 			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
 			if err := awsEc2query_deserializeDocumentOperatorResponse(&sv.Operator, nodeDecoder); err != nil {
@@ -204811,6 +205368,19 @@ func awsEc2query_deserializeDocumentVolume(v **types.Volume, decoder smithyxml.N
 				sv.Throughput = ptr.Int32(int32(i64))
 			}
 
+		case strings.EqualFold("trimOnAttach", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TrimOnAttach = types.TrimOnAttach(xtv)
+			}
+
 		case strings.EqualFold("volumeArn", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -204933,6 +205503,32 @@ func awsEc2query_deserializeDocumentVolumeAttachment(v **types.VolumeAttachment,
 				sv.AttachTime = ptr.Time(t)
 			}
 
+		case strings.EqualFold("availabilityZone", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZone = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("availabilityZoneId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZoneId = ptr.String(xtv)
+			}
+
 		case strings.EqualFold("deleteOnTermination", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -205016,6 +205612,19 @@ func awsEc2query_deserializeDocumentVolumeAttachment(v **types.VolumeAttachment,
 			{
 				xtv := string(val)
 				sv.State = types.VolumeAttachmentState(xtv)
+			}
+
+		case strings.EqualFold("trimState", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TrimState = types.TrimState(xtv)
 			}
 
 		case strings.EqualFold("volumeId", t.Name.Local):
@@ -205105,6 +205714,187 @@ func awsEc2query_deserializeDocumentVolumeAttachmentListUnwrapped(v *[]types.Vol
 		nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
 		destAddr := &mv
 		if err := awsEc2query_deserializeDocumentVolumeAttachment(&destAddr, nodeDecoder); err != nil {
+			return err
+		}
+		mv = *destAddr
+		sv = append(sv, mv)
+	}
+	*v = sv
+	return nil
+}
+func awsEc2query_deserializeDocumentVolumeFailoverInfo(v **types.VolumeFailoverInfo, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv *types.VolumeFailoverInfo
+	if *v == nil {
+		sv = &types.VolumeFailoverInfo{}
+	} else {
+		sv = *v
+	}
+
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		originalDecoder := decoder
+		decoder = smithyxml.WrapNodeDecoder(originalDecoder.Decoder, t)
+		switch {
+		case strings.EqualFold("sourceActiveAvailabilityZone", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.SourceActiveAvailabilityZone = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("sourceActiveAvailabilityZoneId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.SourceActiveAvailabilityZoneId = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("sourceStandbyAvailabilityZoneSet", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentFailoverAvailabilityZoneList(&sv.SourceStandbyAvailabilityZones, nodeDecoder); err != nil {
+				return err
+			}
+
+		case strings.EqualFold("targetActiveAvailabilityZone", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TargetActiveAvailabilityZone = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("targetActiveAvailabilityZoneId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TargetActiveAvailabilityZoneId = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("targetStandbyAvailabilityZoneSet", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentFailoverAvailabilityZoneList(&sv.TargetStandbyAvailabilityZones, nodeDecoder); err != nil {
+				return err
+			}
+
+		case strings.EqualFold("volumeId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.VolumeId = ptr.String(xtv)
+			}
+
+		default:
+			// Do nothing and ignore the unexpected tag element
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeDocumentVolumeFailoverInfoList(v *[]types.VolumeFailoverInfo, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv []types.VolumeFailoverInfo
+	if *v == nil {
+		sv = make([]types.VolumeFailoverInfo, 0)
+	} else {
+		sv = *v
+	}
+
+	originalDecoder := decoder
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		switch {
+		case strings.EqualFold("item", t.Name.Local):
+			var col types.VolumeFailoverInfo
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			destAddr := &col
+			if err := awsEc2query_deserializeDocumentVolumeFailoverInfo(&destAddr, nodeDecoder); err != nil {
+				return err
+			}
+			col = *destAddr
+			sv = append(sv, col)
+
+		default:
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeDocumentVolumeFailoverInfoListUnwrapped(v *[]types.VolumeFailoverInfo, decoder smithyxml.NodeDecoder) error {
+	var sv []types.VolumeFailoverInfo
+	if *v == nil {
+		sv = make([]types.VolumeFailoverInfo, 0)
+	} else {
+		sv = *v
+	}
+
+	switch {
+	default:
+		var mv types.VolumeFailoverInfo
+		t := decoder.StartEl
+		_ = t
+		nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+		destAddr := &mv
+		if err := awsEc2query_deserializeDocumentVolumeFailoverInfo(&destAddr, nodeDecoder); err != nil {
 			return err
 		}
 		mv = *destAddr
@@ -205272,6 +206062,12 @@ func awsEc2query_deserializeDocumentVolumeModification(v **types.VolumeModificat
 				sv.OriginalMultiAttachEnabled = ptr.Bool(xtv)
 			}
 
+		case strings.EqualFold("originalMultiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.OriginalMultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
+			}
+
 		case strings.EqualFold("originalSize", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -205304,6 +206100,19 @@ func awsEc2query_deserializeDocumentVolumeModification(v **types.VolumeModificat
 					return err
 				}
 				sv.OriginalThroughput = ptr.Int32(int32(i64))
+			}
+
+		case strings.EqualFold("originalTrimOnAttach", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.OriginalTrimOnAttach = types.TrimOnAttach(xtv)
 			}
 
 		case strings.EqualFold("originalVolumeType", t.Name.Local):
@@ -205399,6 +206208,12 @@ func awsEc2query_deserializeDocumentVolumeModification(v **types.VolumeModificat
 				sv.TargetMultiAttachEnabled = ptr.Bool(xtv)
 			}
 
+		case strings.EqualFold("targetMultiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.TargetMultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
+			}
+
 		case strings.EqualFold("targetSize", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -205431,6 +206246,19 @@ func awsEc2query_deserializeDocumentVolumeModification(v **types.VolumeModificat
 					return err
 				}
 				sv.TargetThroughput = ptr.Int32(int32(i64))
+			}
+
+		case strings.EqualFold("targetTrimOnAttach", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TargetTrimOnAttach = types.TrimOnAttach(xtv)
 			}
 
 		case strings.EqualFold("targetVolumeType", t.Name.Local):
@@ -205621,6 +206449,12 @@ func awsEc2query_deserializeDocumentVolumeRecycleBinInfo(v **types.VolumeRecycle
 					return err
 				}
 				sv.Iops = ptr.Int32(int32(i64))
+			}
+
+		case strings.EqualFold("multiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.MultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
 			}
 
 		case strings.EqualFold("operator", t.Name.Local):
@@ -206587,6 +207421,12 @@ func awsEc2query_deserializeDocumentVolumeStatusItem(v **types.VolumeStatusItem,
 		case strings.EqualFold("initializationStatusDetails", t.Name.Local):
 			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
 			if err := awsEc2query_deserializeDocumentInitializationStatusDetails(&sv.InitializationStatusDetails, nodeDecoder); err != nil {
+				return err
+			}
+
+		case strings.EqualFold("multiAvailabilityZoneStatusDetails", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneStatusDetails(&sv.MultiAvailabilityZoneStatusDetails, nodeDecoder); err != nil {
 				return err
 			}
 
@@ -213363,6 +214203,32 @@ func awsEc2query_deserializeOpDocumentAttachVolumeOutput(v **AttachVolumeOutput,
 				sv.AttachTime = ptr.Time(t)
 			}
 
+		case strings.EqualFold("availabilityZone", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZone = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("availabilityZoneId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZoneId = ptr.String(xtv)
+			}
+
 		case strings.EqualFold("deleteOnTermination", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -213446,6 +214312,19 @@ func awsEc2query_deserializeOpDocumentAttachVolumeOutput(v **AttachVolumeOutput,
 			{
 				xtv := string(val)
 				sv.State = types.VolumeAttachmentState(xtv)
+			}
+
+		case strings.EqualFold("trimState", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TrimState = types.TrimState(xtv)
 			}
 
 		case strings.EqualFold("volumeId", t.Name.Local):
@@ -220208,6 +221087,12 @@ func awsEc2query_deserializeOpDocumentCreateVolumeOutput(v **CreateVolumeOutput,
 				sv.MultiAttachEnabled = ptr.Bool(xtv)
 			}
 
+		case strings.EqualFold("multiAvailabilityZoneConfiguration", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentMultiAvailabilityZoneVolumeConfiguration(&sv.MultiAvailabilityZoneConfiguration, nodeDecoder); err != nil {
+				return err
+			}
+
 		case strings.EqualFold("operator", t.Name.Local):
 			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
 			if err := awsEc2query_deserializeDocumentOperatorResponse(&sv.Operator, nodeDecoder); err != nil {
@@ -220330,6 +221215,19 @@ func awsEc2query_deserializeOpDocumentCreateVolumeOutput(v **CreateVolumeOutput,
 					return err
 				}
 				sv.Throughput = ptr.Int32(int32(i64))
+			}
+
+		case strings.EqualFold("trimOnAttach", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TrimOnAttach = types.TrimOnAttach(xtv)
 			}
 
 		case strings.EqualFold("volumeArn", t.Name.Local):
@@ -237135,6 +238033,32 @@ func awsEc2query_deserializeOpDocumentDetachVolumeOutput(v **DetachVolumeOutput,
 				sv.AttachTime = ptr.Time(t)
 			}
 
+		case strings.EqualFold("availabilityZone", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZone = ptr.String(xtv)
+			}
+
+		case strings.EqualFold("availabilityZoneId", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.AvailabilityZoneId = ptr.String(xtv)
+			}
+
 		case strings.EqualFold("deleteOnTermination", t.Name.Local):
 			val, err := decoder.Value()
 			if err != nil {
@@ -237218,6 +238142,19 @@ func awsEc2query_deserializeOpDocumentDetachVolumeOutput(v **DetachVolumeOutput,
 			{
 				xtv := string(val)
 				sv.State = types.VolumeAttachmentState(xtv)
+			}
+
+		case strings.EqualFold("trimState", t.Name.Local):
+			val, err := decoder.Value()
+			if err != nil {
+				return err
+			}
+			if val == nil {
+				break
+			}
+			{
+				xtv := string(val)
+				sv.TrimState = types.TrimState(xtv)
 			}
 
 		case strings.EqualFold("volumeId", t.Name.Local):
@@ -240928,6 +241865,48 @@ func awsEc2query_deserializeOpDocumentExportVerifiedAccessInstanceClientConfigur
 			{
 				xtv := string(val)
 				sv.Version = ptr.String(xtv)
+			}
+
+		default:
+			// Do nothing and ignore the unexpected tag element
+			err = decoder.Decoder.Skip()
+			if err != nil {
+				return err
+			}
+
+		}
+		decoder = originalDecoder
+	}
+	*v = sv
+	return nil
+}
+
+func awsEc2query_deserializeOpDocumentFailoverVolumesOutput(v **FailoverVolumesOutput, decoder smithyxml.NodeDecoder) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	var sv *FailoverVolumesOutput
+	if *v == nil {
+		sv = &FailoverVolumesOutput{}
+	} else {
+		sv = *v
+	}
+
+	for {
+		t, done, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
+		originalDecoder := decoder
+		decoder = smithyxml.WrapNodeDecoder(originalDecoder.Decoder, t)
+		switch {
+		case strings.EqualFold("volumeFailoverSet", t.Name.Local):
+			nodeDecoder := smithyxml.WrapNodeDecoder(decoder.Decoder, t)
+			if err := awsEc2query_deserializeDocumentVolumeFailoverInfoList(&sv.VolumeFailovers, nodeDecoder); err != nil {
+				return err
 			}
 
 		default:
