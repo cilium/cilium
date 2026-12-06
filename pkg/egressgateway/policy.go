@@ -327,17 +327,17 @@ func (gwc *gatewayConfig) deriveFromPolicyGatewayConfig(manager *Manager, gc *po
 		}
 	default:
 		// If the gateway config doesn't specify any egress IP or interface, use the
-		// interface with the IPv4 default route
+		// interface with the default route
+
+		iface, err := route.NodeDeviceWithDefaultRoute(manager.logger, v4Needed, v6Needed)
+		if err != nil {
+			return fmt.Errorf("failed to find interface with default route: %w", err)
+		}
+
+		gwc.ifaceName = iface.Attrs().Name
+		gwc.egressIfindex = uint32(iface.Attrs().Index)
 
 		if v4Needed {
-			iface, err := route.NodeDeviceWithDefaultRoute(manager.logger, true, false)
-			if err != nil {
-				return fmt.Errorf("failed to find interface with IPv4 default route: %w", err)
-			}
-
-			gwc.ifaceName = iface.Attrs().Name
-			gwc.egressIfindex = uint32(iface.Attrs().Index)
-
 			egressIP4, err = netdevice.GetIfaceFirstIPv4Address(gwc.ifaceName)
 			if err != nil {
 				return fmt.Errorf("failed to retrieve IPv4 address for egress interface: %w", err)
@@ -345,19 +345,6 @@ func (gwc *gatewayConfig) deriveFromPolicyGatewayConfig(manager *Manager, gc *po
 		}
 
 		if v6Needed {
-			iface, err := route.NodeDeviceWithDefaultRoute(manager.logger, false, true)
-			if err != nil {
-				return fmt.Errorf("failed to find interface with IPv6 default route: %w", err)
-			}
-
-			// Check that the two default routes point to the same interface
-			if gwc.ifaceName != "" && iface.Attrs().Name != gwc.ifaceName {
-				return fmt.Errorf("IPv6 default route interface doesn't match IPv4 default route interface")
-			}
-
-			gwc.ifaceName = iface.Attrs().Name
-			gwc.egressIfindex = uint32(iface.Attrs().Index)
-
 			egressIP6, err = netdevice.GetIfaceFirstIPv6Address(gwc.ifaceName)
 			if err != nil {
 				return fmt.Errorf("failed to retrieve IPv6 address for egress interface: %w", err)
