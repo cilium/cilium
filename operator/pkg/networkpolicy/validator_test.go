@@ -5,6 +5,7 @@ package networkpolicy
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 
 	cilium_api_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	k8s_client "github.com/cilium/cilium/pkg/k8s/client/testutils"
@@ -158,6 +160,92 @@ func runCNPValidation(t *testing.T, cnp *cilium_api_v2.CiliumNetworkPolicy) []ci
 	require.NoError(t, err)
 
 	return updated.Status.Conditions
+}
+
+func TestCNPGroupRefProviderValidationStatus(t *testing.T) {
+	require.NoError(t, api.RegisterTestGroupRefProvider())
+
+	supported := api.GroupRef{
+		Group: ptr.To(api.TestGroupRefGroup),
+		Kind:  api.TestGroupRefKind,
+		Name:  "peers",
+	}
+
+	awsGroup := api.Groups{AWS: &api.AWSGroup{SecurityGroupsNames: []string{"peers"}}}
+	registeredGroup := api.Groups{GroupRef: &supported}
+	unknownKind := api.Groups{GroupRef: &api.GroupRef{Group: supported.Group, Kind: "UnknownGroup", Name: "peers"}}
+	unknownGroup := api.Groups{GroupRef: &api.GroupRef{Kind: supported.Kind, Name: "peers"}}
+
+	supportedRule := &api.Rule{
+		EndpointSelector: api.NewESFromLabels(),
+		Ingress: []api.IngressRule{{IngressCommonRule: api.IngressCommonRule{
+			FromGroups: []api.Groups{awsGroup, registeredGroup},
+		}}},
+	}
+	unsupportedEgress := api.EgressCommonRule{ToGroups: []api.Groups{unknownKind}}
+	unsupportedRule := &api.Rule{
+		EndpointSelector: api.NewESFromLabels(),
+		Ingress: []api.IngressRule{{IngressCommonRule: api.IngressCommonRule{
+			FromGroups: []api.Groups{awsGroup, registeredGroup, unknownKind, unknownGroup},
+		}}},
+		IngressDeny: []api.IngressDenyRule{{IngressCommonRule: api.IngressCommonRule{
+			FromGroups: []api.Groups{unknownKind},
+		}}},
+		Egress: []api.EgressRule{
+			{EgressCommonRule: api.EgressCommonRule{ToEntities: api.EntitySlice{api.EntityCluster}}},
+			{EgressCommonRule: unsupportedEgress},
+		},
+		EgressDeny: []api.EgressDenyRule{{EgressCommonRule: unsupportedEgress}},
+	}
+	require.NoError(t, unsupportedRule.Validate())
+
+	tests := []struct {
+		name         string
+		spec         *api.Rule
+		specs        api.Rules
+		wantStatus   corev1.ConditionStatus
+		wantMessages []string
+	}{
+		{
+			name:         "registered provider and AWS group",
+			spec:         supportedRule,
+			wantStatus:   corev1.ConditionTrue,
+			wantMessages: []string{"Policy validation succeeded"},
+		},
+		{
+			name:       "unsupported references",
+			spec:       unsupportedRule,
+			wantStatus: corev1.ConditionFalse,
+			wantMessages: []string{
+				`spec.ingress[0].fromGroups[2].groupRef: Unsupported group "` + api.TestGroupRefGroup + `", kind "UnknownGroup"`,
+				`spec.ingress[0].fromGroups[3].groupRef: Unsupported group "", kind "` + api.TestGroupRefKind + `"`,
+				`spec.ingressDeny[0].fromGroups[0].groupRef: Unsupported group "` + api.TestGroupRefGroup + `", kind "UnknownGroup"`,
+				`spec.egress[1].toGroups[0].groupRef: Unsupported group "` + api.TestGroupRefGroup + `", kind "UnknownGroup"`,
+				`spec.egressDeny[0].toGroups[0].groupRef: Unsupported group "` + api.TestGroupRefGroup + `", kind "UnknownGroup"`,
+			},
+		},
+		{
+			name:       "unsupported references in specs",
+			specs:      api.Rules{supportedRule, {EndpointSelector: api.NewESFromLabels(), Ingress: unsupportedRule.Ingress}},
+			wantStatus: corev1.ConditionFalse,
+			wantMessages: []string{
+				`specs[1].ingress[0].fromGroups[2].groupRef: Unsupported group "` + api.TestGroupRefGroup + `", kind "UnknownGroup"`,
+				`specs[1].ingress[0].fromGroups[3].groupRef: Unsupported group "", kind "` + api.TestGroupRefKind + `"`,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conditions := runCNPValidation(t, &cilium_api_v2.CiliumNetworkPolicy{
+				ObjectMeta: metav1.ObjectMeta{Name: "group-policy", Namespace: "foo"},
+				Spec:       tt.spec,
+				Specs:      tt.specs,
+			})
+			status, msg := validCondition(t, conditions)
+			require.Equal(t, tt.wantStatus, status)
+			require.ElementsMatch(t, tt.wantMessages, strings.Split(msg, "\n"))
+		})
+	}
 }
 
 func ingressRule() []api.IngressRule {

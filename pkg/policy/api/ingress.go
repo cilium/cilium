@@ -73,17 +73,7 @@ type IngressCommonRule struct {
 	// +kubebuilder:validation:Optional
 	FromEntities EntitySlice `json:"fromEntities,omitempty"`
 
-	// FromGroups allows policies to reference CIDRs provided by external integrations.
-	// Currently, only AWS is supported, and the rule can select by multiple sub directives.
-	// FromGroups entries are functionally equivalent to FromCIDR, and have the same
-	// limitiations. They cannot select traffic originating from within the cluster.
-	//
-	//
-	// Example:
-	// fromGroups:
-	// - aws:
-	//     securityGroupsIds:
-	//     - 'sg-XXXXXXXXXXXXX'
+	// fromGroups selects peers via externally-provided groups.
 	//
 	// +kubebuilder:validation:Optional
 	FromGroups []Groups `json:"fromGroups,omitempty"`
