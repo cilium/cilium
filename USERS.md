@@ -831,6 +831,12 @@ Users (Alphabetically)
       U: L4LB, L3/4 CNPs+CCNPs, KPR, Hubble, HostPolicy, Direct-routing, IPv4+IPv6, ClusterMesh
       Q: @oblazek
 
+    * N: Simafri
+      D: Simafri, a VPS and managed VPS hosting provider, uses Cilium as the CNI of the k3s cluster that runs its redundant external uptime monitoring.
+      U: CNI, kube-proxy replacement, CiliumNetworkPolicy isolating a CloudNativePG database
+      L: https://www.simafri.com/en/
+      Q: @simon-vasconcelos-lee
+
     * N: Simple
       D: Simple uses cilium as default CNI in Kubernetes clusters (AWS EKS) for both development and production environments.
       U: CNI, Network Policies, Hubble
