@@ -22,7 +22,7 @@ jobs:
       - name: Validate configuration
         run: |
           # renovate: datasource=docker
-          export RENOVATE_IMAGE=ghcr.io/renovatebot/renovate:45.16.2@sha256:fe17ff673cbd219048865bbe55f9e813341cbb6ea3c3fed841494e72921ab1c7
+          export RENOVATE_IMAGE=ghcr.io/renovatebot/renovate:45.16.3@sha256:6c84e7e51d517bddbb0f62c1c2d4dc5288c1d4ee6436a202b85155c981eca9e4
           docker run --rm --entrypoint "renovate-config-validator" \
             -v "${{ github.workspace }}/.github/renovate.json5":"/renovate.json5" \
             ${RENOVATE_IMAGE} --strict "/renovate.json5"
