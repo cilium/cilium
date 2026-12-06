@@ -5,6 +5,7 @@ package directory
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	cilium_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2/validator"
 	policycell "github.com/cilium/cilium/pkg/policy/cell"
 )
 
@@ -58,11 +60,14 @@ func (cfg Config) Flags(flags *pflag.FlagSet) {
 	flags.String(staticCNPPath, defaultConfig.StaticCNPPath, "Directory path to watch and load static cilium network policy yaml files.")
 }
 
-func providePolicyWatcher(p PolicyWatcherParams, cfg Config) DirectoryWatcherReadStatus {
+func providePolicyWatcher(p PolicyWatcherParams, cfg Config) (DirectoryWatcherReadStatus, error) {
 	if cfg.StaticCNPPath == "" {
-		return &sync.WaitGroup{}
+		return &sync.WaitGroup{}, nil
 	}
-	pw := newPolicyWatcher(p, cfg)
+	pw, err := newPolicyWatcher(p, cfg)
+	if err != nil {
+		return nil, err
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -77,18 +82,24 @@ func providePolicyWatcher(p PolicyWatcherParams, cfg Config) DirectoryWatcherRea
 		},
 	})
 
-	return pw
+	return pw, nil
 }
 
 // newPolicyWatcher constructs a new policy watcher.
-func newPolicyWatcher(p PolicyWatcherParams, cfg Config) *policyWatcher {
+func newPolicyWatcher(p PolicyWatcherParams, cfg Config) (*policyWatcher, error) {
+	policyValidator, err := validator.NewNPValidator(p.Logger)
+	if err != nil {
+		return nil, fmt.Errorf("creating network policy schema validator: %w", err)
+	}
+
 	w := &policyWatcher{
 		log:                p.Logger,
 		policyImporter:     p.Importer,
+		validator:          policyValidator,
 		config:             cfg,
 		clusterName:        cmtypes.LocalClusterNameForPolicies(p.ClusterMeshPolicyConfig, p.ClusterInfo.Name),
 		fileNameToCnpCache: make(map[string]*cilium_v2.CiliumNetworkPolicy),
 	}
 	w.synced.Add(1)
-	return w
+	return w, nil
 }
