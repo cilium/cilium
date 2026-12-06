@@ -6,6 +6,7 @@ package check
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,10 +15,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/cilium/cilium/cilium-cli/k8s"
 	"github.com/cilium/cilium/cilium-cli/utils/features"
 	"github.com/cilium/cilium/pkg/annotation"
+	ciliumfake "github.com/cilium/cilium/pkg/k8s/client/clientset/versioned/fake"
 )
 
 func newFakeConnectivityTest(t *testing.T, objects ...runtime.Object) (*ConnectivityTest, *k8s.Client) {
@@ -144,4 +147,24 @@ func TestDeployCCNPTestEnvCreatesNamespacesAndDeployments(t *testing.T) {
 		assert.Equal(t, ccnpDeploymentName, deployment.Name)
 		assert.Equal(t, kindCCNPName, deployment.Labels["kind"])
 	}
+}
+
+func TestDeleteConnDisruptTestDeploymentListError(t *testing.T) {
+	ct, client := newFakeConnectivityTest(t)
+	client.CiliumClientset = ciliumfake.NewSimpleClientset()
+	buf := ct.params.Writer.(*bytes.Buffer)
+
+	fakeClientset := client.Clientset.(*fake.Clientset)
+	fakeClientset.PrependReactor("list", "deployments", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("list failed")
+	})
+
+	require.NotPanics(t, func() {
+		err := ct.DeleteConnDisruptTestDeployment(context.Background(), client)
+		require.NoError(t, err)
+	})
+
+	output := buf.String()
+	assert.Contains(t, output, "failed to list deployments: "+KindTestConnDisruptNSTraffic)
+	assert.Contains(t, output, "failed to list deployments: "+KindTestConnDisruptL7Traffic)
 }
