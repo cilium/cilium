@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package features
 
 import (
@@ -93,7 +95,7 @@ func TestSameSubnet(t *testing.T) {
 			expected: false,
 		},
 		{
-			name:     "overlap both in narrow prefix",
+			name:     "overlap IPv4 both addresses resolve to the same narrower group",
 			ip1:      "10.1.1.1",
 			ip2:      "10.1.2.1",
 			topology: "10.0.0.0/8;10.1.0.0/16",
@@ -125,6 +127,13 @@ func TestSameSubnet(t *testing.T) {
 			ip1:      "10.1.1.1",
 			ip2:      "192.168.1.1",
 			topology: "10.0.0.1/8,192.168.0.0/16;10.0.0.2/8",
+			expected: false,
+		},
+		{
+			name:     "neither address matches a configured prefix",
+			ip1:      "192.0.2.1",
+			ip2:      "198.51.100.1",
+			topology: "10.0.0.0/8",
 			expected: false,
 		},
 		{
