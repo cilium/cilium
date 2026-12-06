@@ -32,6 +32,15 @@ type OnLinkConfigReady interface {
 	OnLinkConfigReady(linkConfig *connector.LinkConfig) error
 }
 
+// OnEndpointPrepared is invoked after the pod's network link pair has been created and its link
+// attributes have been populated on the endpoint creation request, and before IP addresses and
+// routes are prepared. It may be used to customize endpoint metadata, adjust state.HostAddr
+// (for example, clearing it or replacing a family's gateway), or pre-populate routes and rules
+// before default routes are appended.
+type OnEndpointPrepared interface {
+	OnEndpointPrepared(state *CmdState, ep *models.EndpointChangeRequest) error
+}
+
 // OnInterfaceConfigReady is invoked right before the pod's network interface pair is configured and
 // the endpoint creation request is sent to the daemon. It may be used to modify the endpoint
 // creation request, the command state and the CNI result accumulated so far.
@@ -59,6 +68,14 @@ func WithOnIPAMReady(f OnIPAMReady) Option {
 func WithOnLinkConfigReady(f OnLinkConfigReady) Option {
 	return func(cmd *Cmd) {
 		cmd.onLinkConfigReady = append(cmd.onLinkConfigReady, f)
+	}
+}
+
+// WithOnEndpointPrepared adds a new callback to be invoked after the pod's network link pair has
+// been created and before IP addresses and routes are prepared.
+func WithOnEndpointPrepared(f OnEndpointPrepared) Option {
+	return func(cmd *Cmd) {
+		cmd.onEndpointPrepared = append(cmd.onEndpointPrepared, f)
 	}
 }
 
