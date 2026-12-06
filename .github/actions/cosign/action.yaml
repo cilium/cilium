@@ -53,11 +53,11 @@ runs:
       id: install_cosign
       if: ${{ inputs.install_cosign == 'true' }}
       continue-on-error: true
-      uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
     - name: Install Cosign (retry)
       if: ${{ steps.install_cosign.outcome == 'failure' }}
-      uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
     # sbom-action fetches syft's installer in a single unretried download.
     - name: Generate SBOM
