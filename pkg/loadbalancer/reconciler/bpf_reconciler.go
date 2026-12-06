@@ -1179,13 +1179,13 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 	svc := fe.Service
 	proxyDelegation := svc.GetProxyDelegation()
 
-	// Check for invalid feature combinations to catch bugs at the upper layers.
-	switch {
-	case svc.SessionAffinity && !svc.ProxyRedirects.Empty():
-		return fmt.Errorf("invalid feature combination: SessionAffinity with proxy redirection is not supported")
-	case svc.LoopbackHostPort && proxyDelegation != loadbalancer.SVCProxyDelegationNone:
+	if svc.LoopbackHostPort && proxyDelegation != loadbalancer.SVCProxyDelegationNone {
 		return fmt.Errorf("invalid feature combination: HostPort loopback with proxy delegation is not supported ")
 	}
+
+	// The frontend's proxy port and affinity timeout share a BPF map field.
+	proxyRedirect := svc.ProxyRedirects.ForPort(fe.ServicePort)
+	sessionAffinity := svc.SessionAffinity && proxyRedirect == nil
 
 	// Assign/lookup an identifier for the service. May fail if we have run out of IDs.
 	// The Frontend.ID field is purely for debugging purposes.
@@ -1243,11 +1243,11 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		SvcFwdModeDSR:    forwardingMode == loadbalancer.SVCForwardingModeDSR,
 		SvcExtLocal:      svc.ExtTrafficPolicy == loadbalancer.SVCTrafficPolicyLocal,
 		SvcIntLocal:      svc.IntTrafficPolicy == loadbalancer.SVCTrafficPolicyLocal,
-		SessionAffinity:  svc.SessionAffinity,
+		SessionAffinity:  sessionAffinity,
 		IsRoutable:       isRoutable,
 		CheckSourceRange: checkSourceRange,
 		SourceRangeDeny:  checkSourceRange && fe.SourceRangesPolicy == loadbalancer.SVCSourceRangesPolicyDeny,
-		L7LoadBalancer:   svc.ProxyRedirects.Redirects(fe.ServicePort),
+		L7LoadBalancer:   proxyRedirect != nil,
 		LoopbackHostport: svc.LoopbackHostPort || proxyDelegation != loadbalancer.SVCProxyDelegationNone,
 		Quarantined:      false,
 	}
@@ -1292,7 +1292,7 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		// pruning mistake an existing Maglev table for an orphan.
 		feState.featureHistory |= frontendFeatureMaglev
 	}
-	if svc.SessionAffinity {
+	if sessionAffinity {
 		// Record the desired feature before any fallible map operation. After a
 		// restart there is no prior history, so a failed update must not let
 		// pruning mistake existing affinity matches for orphans.
@@ -1355,7 +1355,7 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		}
 		ops.backendStates[be.Address] = backendState
 
-		if svc.SessionAffinity && be.State == loadbalancer.BackendStateActive {
+		if sessionAffinity && be.State == loadbalancer.BackendStateActive {
 			affinityDesired = true
 			ops.log.Debug("Update affinity",
 				logfields.ID, feID,
@@ -1503,7 +1503,7 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		logfieldActiveCount, activeCount,
 		logfieldTerminatingCount, terminatingCount,
 		logfieldInactiveCount, inactiveCount)
-	if err := ops.upsertMaster(svcKey, svcVal, fe, activeCount, inactiveCount); err != nil {
+	if err := ops.upsertMaster(svcKey, svcVal, fe, proxyRedirect, activeCount, inactiveCount); err != nil {
 		return fmt.Errorf("upsert service master: %w", err)
 	}
 
@@ -1642,23 +1642,19 @@ func (ops *BPFOps) deleteService(svcKey maps.ServiceKey) error {
 	return ops.LBMaps.DeleteService(svcKey)
 }
 
-func (ops *BPFOps) upsertMaster(svcKey maps.ServiceKey, svcVal maps.ServiceValue, fe *loadbalancer.Frontend, activeBackends, inactiveBackends int) error {
+func (ops *BPFOps) upsertMaster(svcKey maps.ServiceKey, svcVal maps.ServiceValue, fe *loadbalancer.Frontend, proxyRedirect *loadbalancer.ProxyRedirect, activeBackends, inactiveBackends int) error {
 	svcVal.SetCount(activeBackends)
 	svcVal.SetQCount(inactiveBackends)
 	svcKey.SetBackendSlot(0)
 	svcVal.SetBackendID(0)
 	svcVal.SetLbAlg(ops.lbAlgorithm(fe))
 
-	svc := fe.Service
-
-	// Set the SessionAffinity/L7ProxyPort. These re-use the "backend ID".
-	if svc.SessionAffinity {
-		if err := svcVal.SetSessionAffinityTimeoutSec(uint32(svc.SessionAffinityTimeout.Seconds())); err != nil {
+	if proxyRedirect != nil {
+		svcVal.SetL7LBProxyPort(proxyRedirect.ProxyPort)
+	} else if fe.Service.SessionAffinity {
+		if err := svcVal.SetSessionAffinityTimeoutSec(uint32(fe.Service.SessionAffinityTimeout.Seconds())); err != nil {
 			return err
 		}
-	}
-	if pr := svc.ProxyRedirects.ForPort(fe.ServicePort); pr != nil {
-		svcVal.SetL7LBProxyPort(pr.ProxyPort)
 	}
 	return ops.upsertService(svcKey, svcVal)
 }
