@@ -283,6 +283,10 @@ spec:
           mountPath: /var/lib/cilium/etcd-config
           readOnly: true
         {{- end }}
+        {{- if .Values.gops.enabled }}
+        - name: gops-apiserver
+          mountPath: /tmp/gops
+        {{- end }}
         {{- with .Values.clustermesh.apiserver.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -378,6 +382,10 @@ spec:
         - name: etcd-config
           mountPath: /var/lib/cilium
           readOnly: true
+        {{- end }}
+        {{- if .Values.gops.enabled }}
+        - name: gops-kvstoremesh
+          mountPath: /tmp/gops
         {{- end }}
         {{- with .Values.clustermesh.apiserver.kvstoremesh.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
@@ -492,6 +500,12 @@ spec:
             path: etcd-config.yaml
           name: cilium-config
         name: etcd-config
+      {{- end }}
+      {{- if .Values.gops.enabled }}
+      - name: gops-apiserver
+        emptyDir: {}
+      - name: gops-kvstoremesh
+        emptyDir: {}
       {{- end }}
       {{- with .Values.clustermesh.apiserver.extraVolumes }}
       {{- toYaml . | nindent 6 }}

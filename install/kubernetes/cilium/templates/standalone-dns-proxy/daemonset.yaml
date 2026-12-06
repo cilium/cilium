@@ -73,6 +73,10 @@ spec:
             readOnly: true
           - mountPath: /var/run/standalone-dns-proxy
             name: runtime-dir
+          {{- if .Values.gops.enabled }}
+          - name: gops-tmp
+            mountPath: /tmp/gops
+          {{- end }}
           securityContext:
             capabilities:
               add: ["NET_ADMIN", "NET_RAW"]
@@ -84,4 +88,8 @@ spec:
         name: standalone-dns-proxy-config-path
       - emptyDir: {}
         name: runtime-dir
+      {{- if .Values.gops.enabled }}
+      - name: gops-tmp
+        emptyDir: {}
+      {{- end }}
 {{- end }}
