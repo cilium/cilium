@@ -19,7 +19,7 @@ var suitesText = `<?xml version="1.0" encoding="UTF-8"?>
               <skipped message="test2 skipped"></skipped>
           </testcase>
           <testcase name="test3" classname="test" status="failed" time="7">
-              <failure message="test3 failed" failureMessage="failure message 1" failureMessage="failure message 2" type="failure">failure &gt; expected</failure>
+              <failure message="test3 failed" failureMessage="failure message 1; failure message 2" type="failure">failure &gt; expected</failure>
           </testcase>
       </testsuite>
   </testsuites>`
