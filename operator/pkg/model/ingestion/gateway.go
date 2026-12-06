@@ -242,6 +242,10 @@ func toHTTPRoutes(
 			continue
 		}
 
+		if !helpers.IsRouteKindAllowedForListener(listener, &r) {
+			continue
+		}
+
 		if !helpers.IsListenerNamespaceAllowed(listener, r.GetNamespace(), gatewayNamespace, namespaceLabels) {
 			continue
 		}
@@ -469,6 +473,10 @@ func toGRPCRoutes(listener gatewayv1beta1.Listener,
 			continue
 		}
 
+		if !helpers.IsRouteKindAllowedForListener(listener, &r) {
+			continue
+		}
+
 		if !helpers.IsListenerNamespaceAllowed(listener, r.GetNamespace(), gatewayNamespace, namespaceLabels) {
 			continue
 		}
@@ -602,6 +610,10 @@ func toTLSRoutes(listener gatewayv1beta1.Listener, gatewayNamespace string, name
 			}
 		}
 		if !isListener {
+			continue
+		}
+
+		if !helpers.IsRouteKindAllowedForListener(listener, &r) {
 			continue
 		}
 
