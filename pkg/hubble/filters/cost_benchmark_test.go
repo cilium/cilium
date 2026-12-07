@@ -246,7 +246,12 @@ var fieldCostCases = []fieldCostCase{
 	{field: "source_port", unmeasured: true},
 	{field: "destination_port", unmeasured: true},
 	{field: "reply", unmeasured: true},
-	{field: "source_identity", unmeasured: true},
+	{
+		field:    "source_identity",
+		match:    &flowpb.FlowFilter{SourceIdentity: []uint32{1234}},
+		noMatch:  &flowpb.FlowFilter{SourceIdentity: []uint32{1235}},
+		category: cheapCategory,
+	},
 	{field: "destination_identity", unmeasured: true},
 	{field: "http_method", unmeasured: true},
 	{field: "http_header", unmeasured: true},
