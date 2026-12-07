@@ -20,11 +20,22 @@ var StrictEgressCell = cell.Module(
 	"Strict egress encryption CIDR map",
 
 	cell.Provide(newStrictEgressManager),
+	cell.Invoke(configureStrictEgressMap),
 )
 
 // StrictEgressManager owns the strict egress encryption map.
 type StrictEgressManager struct {
 	m *bpf.Map
+}
+
+// configureStrictEgressMap sizes the map to hold exactly the configured CIDRs.
+func configureStrictEgressMap(cfg *option.DaemonConfig, reg *registry.MapRegistry) error {
+	if !cfg.EnableEncryptionStrictModeEgress {
+		return nil
+	}
+	return reg.Modify(StrictEgressMapName, func(spec *registry.MapSpecPatch) {
+		spec.MaxEntries = uint32(len(cfg.EncryptionStrictEgressCIDRs))
+	})
 }
 
 func newStrictEgressManager(lifecycle cell.Lifecycle, cfg *option.DaemonConfig, reg *registry.MapRegistry) bpf.MapOut[*StrictEgressManager] {
@@ -44,9 +55,10 @@ func newStrictEgressManager(lifecycle cell.Lifecycle, cfg *option.DaemonConfig, 
 			if err := m.Recreate(); err != nil {
 				return fmt.Errorf("recreate strict egress encryption map: %w", err)
 			}
-			prefix := cfg.EncryptionStrictEgressCIDR
-			if err := m.Update(newStrictEgressKey(prefix), &StrictEgressValue{}); err != nil {
-				return errors.Join(fmt.Errorf("populate strict egress encryption map with %s: %w", prefix, err), m.Close())
+			for _, prefix := range cfg.EncryptionStrictEgressCIDRs {
+				if err := m.Update(newStrictEgressKey(prefix), &StrictEgressValue{}); err != nil {
+					return errors.Join(fmt.Errorf("populate strict egress encryption map with %s: %w", prefix, err), m.Close())
+				}
 			}
 			manager.m = m
 			return nil

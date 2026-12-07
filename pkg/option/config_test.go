@@ -298,6 +298,83 @@ func TestEnabledFunctions(t *testing.T) {
 	require.Equal(t, ipamOption.IPAMENI, d.IPAMMode())
 }
 
+func TestPopulateEncryptionStrictEgressConfig(t *testing.T) {
+	pfx := netip.MustParsePrefix
+	tests := []struct {
+		name       string
+		enabled    bool
+		cidrs      any
+		legacyCIDR string
+		want       []netip.Prefix
+		wantErr    string
+	}{
+		{
+			name:  "disabled ignores CIDRs",
+			cidrs: []string{"not-a-prefix"},
+		},
+		{
+			name:       "legacy flag only",
+			enabled:    true,
+			legacyCIDR: "10.0.0.0/24",
+			want:       []netip.Prefix{pfx("10.0.0.0/24")},
+		},
+		{
+			name:       "masked, merged with legacy flag and deduplicated",
+			enabled:    true,
+			cidrs:      []string{"10.0.0.42/24", "10.0.1.0/24"},
+			legacyCIDR: "10.0.1.1/24",
+			want:       []netip.Prefix{pfx("10.0.0.0/24"), pfx("10.0.1.0/24")},
+		},
+		{
+			name:    "comma-separated ConfigMap value",
+			enabled: true,
+			cidrs:   "10.0.0.0/24, 10.0.1.0/24",
+			want:    []netip.Prefix{pfx("10.0.0.0/24"), pfx("10.0.1.0/24")},
+		},
+		{
+			name:    "invalid prefix",
+			enabled: true,
+			cidrs:   []string{"not-a-prefix"},
+			wantErr: "cannot parse CIDR",
+		},
+		{
+			name:    "IPv6 CIDR",
+			enabled: true,
+			cidrs:   []string{"2001:db8::/64"},
+			wantErr: "is not an IPv4 CIDR",
+		},
+		{
+			name:    "enabled without CIDRs",
+			enabled: true,
+			wantErr: "requires at least one CIDR",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vp := viper.New()
+			vp.Set(EnableEncryptionStrictModeEgress, tt.enabled)
+			if tt.cidrs != nil {
+				vp.Set(EncryptionStrictEgressCIDRs, tt.cidrs)
+			}
+			if tt.legacyCIDR != "" {
+				vp.Set(EncryptionStrictEgressCIDR, tt.legacyCIDR)
+			}
+
+			cfg := &DaemonConfig{}
+			err := cfg.populateEncryptionStrictEgressConfig(vp)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.enabled, cfg.EnableEncryptionStrictModeEgress)
+			assert.Equal(t, tt.want, cfg.EncryptionStrictEgressCIDRs)
+		})
+	}
+}
+
 func TestRoutingModeHelpers(t *testing.T) {
 	tests := []struct {
 		name           string

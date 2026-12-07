@@ -177,6 +177,9 @@ The following options have been introduced in this version of Cilium:
   the maximum total entries in the shared policy map (default ``2097152``), and
   ``--bpf-policy-shared-map-endpoint-max`` caps the entries a single endpoint
   may use (default ``16384``, ``0`` for no limit). See :ref:`shared-policy-map`.
+* The ``--encryption-strict-egress-cidrs`` agent flag (Helm value
+  ``encryption.strictMode.egress.cidrs``) configures multiple CIDRs for
+  encryption strict mode egress.
 
 Changed Options
 ###############
@@ -253,6 +256,15 @@ you may need to take action to migrate to an alternative.
 
 * The ``bpf.monitorTraceIPOption`` Helm value is deprecated in favor of
   ``monitor.traceIPOption``.
+
+* The ``--encryption-strict-egress-cidr`` agent flag (Helm value
+  ``encryption.strictMode.egress.cidr``) is deprecated in favor of
+  ``--encryption-strict-egress-cidrs`` (Helm value
+  ``encryption.strictMode.egress.cidrs``) and will be removed in v1.22. If
+  set, its value is added to the CIDRs, so existing configurations continue
+  to work unchanged. Downgrading is only supported if a single CIDR is
+  configured via the deprecated option, as earlier releases ignore
+  ``encryption.strictMode.egress.cidrs``.
 
 Removed Options
 ###############

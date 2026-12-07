@@ -218,3 +218,64 @@ func TestNewLocalNodeConfigNoGoroutineLeak(t *testing.T) {
 		require.NotEmpty(t, watches)
 	}
 }
+
+func TestValidateEncryptionStrictEgressNodeIPs(t *testing.T) {
+	tests := []struct {
+		name     string
+		cfg      option.DaemonConfig
+		nodeIPv4 netip.Addr
+		wantErr  string
+	}{
+		{
+			name: "disabled",
+			cfg: option.DaemonConfig{
+				EncryptionStrictEgressCIDRs: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+			},
+		},
+		{
+			name: "node outside all prefixes",
+			cfg: option.DaemonConfig{
+				EnableEncryptionStrictModeEgress: true,
+				EncryptionStrictEgressCIDRs:      []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+			},
+			nodeIPv4: netip.MustParseAddr("198.51.100.1"),
+		},
+		{
+			name: "IPv4 node in second prefix",
+			cfg: option.DaemonConfig{
+				EnableEncryptionStrictModeEgress: true,
+				EncryptionStrictEgressCIDRs:      []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("192.0.2.0/24")},
+			},
+			nodeIPv4: netip.MustParseAddr("192.0.2.1"),
+			wantErr:  "IPv4 address 192.0.2.1 is within strict CIDR 192.0.2.0/24",
+		},
+		{
+			name: "missing IPv4 node address",
+			cfg: option.DaemonConfig{
+				EnableEncryptionStrictModeEgress: true,
+				EncryptionStrictEgressCIDRs:      []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+			},
+			wantErr: "unable to determine node IPv4 address",
+		},
+		{
+			name: "remote node identities allow overlap",
+			cfg: option.DaemonConfig{
+				EnableEncryptionStrictModeEgress:                true,
+				EncryptionStrictEgressAllowRemoteNodeIdentities: true,
+				EncryptionStrictEgressCIDRs:                     []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+			},
+			nodeIPv4: netip.MustParseAddr("192.0.2.1"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateEncryptionStrictEgressNodeIPs(&tt.cfg, tt.nodeIPv4)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}

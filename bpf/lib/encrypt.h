@@ -51,7 +51,7 @@ struct {
 	__type(key, struct strict_egress_key);
 	__type(value, struct strict_egress_value);
 	__uint(pinning, LIBBPF_PIN_BY_NAME);
-	/* Only a single strict mode CIDR is supported. */
+	/* Resized by the agent to the number of configured CIDRs. */
 	__uint(max_entries, 1);
 	__uint(map_flags, BPF_F_NO_PREALLOC | BPF_F_RDONLY_PROG_COND);
 } cilium_encrypt_strict_egress __section_maps_btf;

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -190,17 +191,8 @@ func newLocalNodeConfig(
 
 	// Validate Encryption Strict Mode Egress
 	nodeIPv4 := localNode.GetNodeIP(false)
-	if daemon.EnableEncryptionStrictModeEgress {
-		if !nodeIPv4.IsValid() {
-			return config.Config{}, nil, fmt.Errorf("unable to parse node IPv4 address %s", nodeIPv4)
-		}
-		if daemon.EncryptionStrictEgressCIDR.Contains(nodeIPv4) {
-			if !daemon.EncryptionStrictEgressAllowRemoteNodeIdentities {
-				return config.Config{}, nil, fmt.Errorf(`encryption strict mode is enabled but the node's IPv4 address
-				is within the strict CIDR range. This will cause the node to drop all traffic.
-				Please either disable encryption or set --encryption-strict-egress-allow-remote-node-identities=true`)
-			}
-		}
+	if err := validateEncryptionStrictEgressNodeIPs(daemon, nodeIPv4); err != nil {
+		return config.Config{}, nil, err
 	}
 
 	lbRSSCfg := loadbalancer.NewRSSConfig(
@@ -271,6 +263,24 @@ func newLocalNodeConfig(
 		EnableMulticast:                multicastEnabled,
 		EnableActiveConnectionTracking: activeConnectionTrackingEnabled,
 	}, watchChans, nil
+}
+
+func validateEncryptionStrictEgressNodeIPs(daemon *option.DaemonConfig, nodeIPv4 netip.Addr) error {
+	if !daemon.EnableEncryptionStrictModeEgress {
+		return nil
+	}
+
+	for _, prefix := range daemon.EncryptionStrictEgressCIDRs {
+		if !nodeIPv4.IsValid() {
+			return fmt.Errorf("unable to determine node IPv4 address required by strict CIDR %s", prefix)
+		}
+		if prefix.Contains(nodeIPv4) && !daemon.EncryptionStrictEgressAllowRemoteNodeIdentities {
+			return fmt.Errorf("encryption strict mode is enabled but the node's IPv4 address %s is within strict CIDR %s; this will cause the node to drop its own traffic; either disable strict egress encryption or set --%s=true",
+				nodeIPv4, prefix, option.EncryptionStrictEgressAllowRemoteNodeIdentities)
+		}
+	}
+
+	return nil
 }
 
 // podSubnets returns the explicitly configured pod subnets, falling back to
