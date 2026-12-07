@@ -11,41 +11,41 @@ import (
 
 // Interface provides access to all the informers in this group version.
 type Interface interface {
-	// CiliumBGPAdvertisements returns a CiliumBGPAdvertisementInformer.
+	// CiliumBGPAdvertisements returns a TypedCiliumBGPAdvertisementInformer.
 	CiliumBGPAdvertisements() TypedCiliumBGPAdvertisementInformer
-	// CiliumBGPClusterConfigs returns a CiliumBGPClusterConfigInformer.
+	// CiliumBGPClusterConfigs returns a TypedCiliumBGPClusterConfigInformer.
 	CiliumBGPClusterConfigs() TypedCiliumBGPClusterConfigInformer
-	// CiliumBGPNodeConfigs returns a CiliumBGPNodeConfigInformer.
+	// CiliumBGPNodeConfigs returns a TypedCiliumBGPNodeConfigInformer.
 	CiliumBGPNodeConfigs() TypedCiliumBGPNodeConfigInformer
-	// CiliumBGPNodeConfigOverrides returns a CiliumBGPNodeConfigOverrideInformer.
+	// CiliumBGPNodeConfigOverrides returns a TypedCiliumBGPNodeConfigOverrideInformer.
 	CiliumBGPNodeConfigOverrides() TypedCiliumBGPNodeConfigOverrideInformer
-	// CiliumBGPPeerConfigs returns a CiliumBGPPeerConfigInformer.
+	// CiliumBGPPeerConfigs returns a TypedCiliumBGPPeerConfigInformer.
 	CiliumBGPPeerConfigs() TypedCiliumBGPPeerConfigInformer
-	// CiliumCIDRGroups returns a CiliumCIDRGroupInformer.
+	// CiliumCIDRGroups returns a TypedCiliumCIDRGroupInformer.
 	CiliumCIDRGroups() TypedCiliumCIDRGroupInformer
-	// CiliumClusterwideEnvoyConfigs returns a CiliumClusterwideEnvoyConfigInformer.
+	// CiliumClusterwideEnvoyConfigs returns a TypedCiliumClusterwideEnvoyConfigInformer.
 	CiliumClusterwideEnvoyConfigs() TypedCiliumClusterwideEnvoyConfigInformer
-	// CiliumClusterwideNetworkPolicies returns a CiliumClusterwideNetworkPolicyInformer.
+	// CiliumClusterwideNetworkPolicies returns a TypedCiliumClusterwideNetworkPolicyInformer.
 	CiliumClusterwideNetworkPolicies() TypedCiliumClusterwideNetworkPolicyInformer
-	// CiliumEgressGatewayPolicies returns a CiliumEgressGatewayPolicyInformer.
+	// CiliumEgressGatewayPolicies returns a TypedCiliumEgressGatewayPolicyInformer.
 	CiliumEgressGatewayPolicies() TypedCiliumEgressGatewayPolicyInformer
-	// CiliumEndpoints returns a CiliumEndpointInformer.
+	// CiliumEndpoints returns a TypedCiliumEndpointInformer.
 	CiliumEndpoints() TypedCiliumEndpointInformer
-	// CiliumEnvoyConfigs returns a CiliumEnvoyConfigInformer.
+	// CiliumEnvoyConfigs returns a TypedCiliumEnvoyConfigInformer.
 	CiliumEnvoyConfigs() TypedCiliumEnvoyConfigInformer
-	// CiliumIdentities returns a CiliumIdentityInformer.
+	// CiliumIdentities returns a TypedCiliumIdentityInformer.
 	CiliumIdentities() TypedCiliumIdentityInformer
-	// CiliumLoadBalancerIPPools returns a CiliumLoadBalancerIPPoolInformer.
+	// CiliumLoadBalancerIPPools returns a TypedCiliumLoadBalancerIPPoolInformer.
 	CiliumLoadBalancerIPPools() TypedCiliumLoadBalancerIPPoolInformer
-	// CiliumLocalRedirectPolicies returns a CiliumLocalRedirectPolicyInformer.
+	// CiliumLocalRedirectPolicies returns a TypedCiliumLocalRedirectPolicyInformer.
 	CiliumLocalRedirectPolicies() TypedCiliumLocalRedirectPolicyInformer
-	// CiliumNetworkPolicies returns a CiliumNetworkPolicyInformer.
+	// CiliumNetworkPolicies returns a TypedCiliumNetworkPolicyInformer.
 	CiliumNetworkPolicies() TypedCiliumNetworkPolicyInformer
-	// CiliumNodes returns a CiliumNodeInformer.
+	// CiliumNodes returns a TypedCiliumNodeInformer.
 	CiliumNodes() TypedCiliumNodeInformer
-	// CiliumNodeConfigs returns a CiliumNodeConfigInformer.
+	// CiliumNodeConfigs returns a TypedCiliumNodeConfigInformer.
 	CiliumNodeConfigs() TypedCiliumNodeConfigInformer
-	// CiliumPodIPPools returns a CiliumPodIPPoolInformer.
+	// CiliumPodIPPools returns a TypedCiliumPodIPPoolInformer.
 	CiliumPodIPPools() TypedCiliumPodIPPoolInformer
 }
 

@@ -63,6 +63,10 @@ func (k *k8sNodeMock) Delete(ctx context.Context, name string, opts v1.DeleteOpt
 	panic("Delete should not be called!")
 }
 
+func (k *k8sNodeMock) DeleteWithResult(ctx context.Context, name string, opts v1.DeleteOptions) (v1.APIResult, error) {
+	panic("DeleteWithResult should not be called!")
+}
+
 func (k *k8sNodeMock) DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error {
 	panic("DeleteCollection should not be called!")
 }
