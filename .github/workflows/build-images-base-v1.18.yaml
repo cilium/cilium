@@ -56,8 +56,6 @@ jobs:
           cp ./images/runtime/update-cilium-runtime-image.sh ../cilium-base-branch/images/runtime/
           mkdir -p ../cilium-base-branch/images/builder/
           cp ./images/builder/update-cilium-builder-image.sh ../cilium-base-branch/images/builder/
-          mkdir -p ../cilium-base-branch/images/scripts/
-          cp ./images/scripts/get-image-digest.sh ../cilium-base-branch/images/scripts/
           mkdir -p ../cilium-base-branch/api/v1
           cp ./api/v1/Makefile ../cilium-base-branch/api/v1/
           cp ./Makefile.defs ../cilium-base-branch/Makefile.defs
@@ -81,11 +79,6 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           # Required by checkout v7+ to fetch fork PR code; see the NOT TRUSTED warning above.
           allow-unsafe-pr-checkout: true
-
-      - name: Set-up git
-        run: |
-          git config user.name "Cilium Imagebot"
-          git config user.email "noreply@cilium.io"
 
       - name: Generating image tag for Cilium-Runtime
         id: runtime-tag
@@ -209,26 +202,28 @@ jobs:
           path: ${{ runner.temp }}/image-digest/cilium-runtime.txt
           retention-days: 1
 
-      - name: Update Runtime Image
-        id: update-runtime-image
+      - name: Resolve the Cilium-Runtime image reference
+        id: runtime-image
+        env:
+          IMAGE: ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-runtime:${{ steps.runtime-tag.outputs.tag }}
+          DIGEST: ${{ steps.docker_build_release_runtime.outputs.digest }}
         run: |
-          if [[ "${{ steps.cilium-runtime-tag-in-repositories.outputs.exists == 'false' }}" == "true" ]]; then
-            ../cilium-base-branch/images/runtime/update-cilium-runtime-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-runtime:${{ steps.runtime-tag.outputs.tag }}@${{ steps.docker_build_release_runtime.outputs.digest }}"
-          else
-            digest=$(../cilium-base-branch/images/scripts/get-image-digest.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-runtime:${{ steps.runtime-tag.outputs.tag }}")
-            ../cilium-base-branch/images/runtime/update-cilium-runtime-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-runtime:${{ steps.runtime-tag.outputs.tag }}@${digest}"
+          if [[ -z "${DIGEST}" ]]; then
+            DIGEST="$(docker buildx imagetools inspect "${IMAGE}" --format '{{json .Manifest}}' | jq -er .digest)"
           fi
-          if ! git diff --quiet; then
-            git commit -sam "images: update cilium-{runtime,builder}"
-            echo committed="true" >> $GITHUB_OUTPUT
-          else
-            echo committed="false" >> $GITHUB_OUTPUT
-          fi
+          echo image="${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Stage the Cilium-Runtime reference for Cilium-Builder
+        env:
+          RUNTIME_IMAGE: ${{ steps.runtime-image.outputs.image }}
+        run: |
+          ../cilium-base-branch/images/runtime/update-cilium-runtime-image.sh "${RUNTIME_IMAGE}"
+          git add -- images/builder
 
       - name: Generating image tag for Cilium-Builder
         id: builder-tag
         run: |
-          echo tag="$(git ls-tree --full-tree HEAD -- ./images/builder | awk '{ print $3 }')" >> $GITHUB_OUTPUT
+          echo tag="$(git write-tree --prefix=images/builder/)" >> $GITHUB_OUTPUT
 
       - name: Checking if tag for Cilium-Builder already exists
         id: cilium-builder-tag-in-repositories
@@ -335,55 +330,42 @@ jobs:
           path: ${{ runner.temp }}/image-digest/cilium-builder.txt
           retention-days: 1
 
-      - name: Update Runtime Image
+      - name: Resolve the Cilium-Builder image reference
+        id: builder-image
+        env:
+          IMAGE: ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}
+          DIGEST: ${{ steps.docker_build_release_builder.outputs.digest }}
         run: |
-          if [[ "${{ steps.cilium-runtime-tag-in-repositories.outputs.exists == 'false' }}" == "true" ]]; then
-            ../cilium-base-branch/images/runtime/update-cilium-runtime-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-runtime:${{ steps.runtime-tag.outputs.tag }}@${{ steps.docker_build_release_runtime.outputs.digest }}"
-          else
-            digest=$(../cilium-base-branch/images/scripts/get-image-digest.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-runtime:${{ steps.runtime-tag.outputs.tag }}")
-            ../cilium-base-branch/images/runtime/update-cilium-runtime-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-runtime:${{ steps.runtime-tag.outputs.tag }}@${digest}"
+          if [[ -z "${DIGEST}" ]]; then
+            DIGEST="$(docker buildx imagetools inspect "${IMAGE}" --format '{{json .Manifest}}' | jq -er .digest)"
           fi
+          echo image="${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
 
-      - name: Update Builder Images
+      - name: Update image references
+        id: update
+        env:
+          RUNTIME_IMAGE: ${{ steps.runtime-image.outputs.image }}
+          BUILDER_IMAGE: ${{ steps.builder-image.outputs.image }}
+          BUILDER_BUILT: ${{ steps.cilium-builder-tag-in-repositories.outputs.exists == 'false' }}
         run: |
-          if [[ "${{ steps.cilium-builder-tag-in-repositories.outputs.exists == 'false' }}" == "true" ]]; then
-            ../cilium-base-branch/images/builder/update-cilium-builder-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}@${{ steps.docker_build_release_builder.outputs.digest }}"
-          else
-            digest=$(../cilium-base-branch/images/scripts/get-image-digest.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}")
-            ../cilium-base-branch/images/builder/update-cilium-builder-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}@${digest}"
-          fi
-
-      - name: Update protobuf APIs and commit changes
-        id: update-builder-image
-        run: |
-          if [[ "${{ steps.cilium-builder-tag-in-repositories.outputs.exists == 'false' }}" == "true" ]]; then
-            ../cilium-base-branch/images/builder/update-cilium-builder-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}@${{ steps.docker_build_release_builder.outputs.digest }}"
-            export CONTAINER_IMAGE=${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}@${{ steps.docker_build_release_builder.outputs.digest }}
+          git config user.name "Cilium Imagebot"
+          git config user.email "noreply@cilium.io"
+          ../cilium-base-branch/images/runtime/update-cilium-runtime-image.sh "${RUNTIME_IMAGE}"
+          ../cilium-base-branch/images/builder/update-cilium-builder-image.sh "${BUILDER_IMAGE}"
+          if [[ "${BUILDER_BUILT}" == "true" ]]; then
             # The builder image changed, so its bundled codegen tooling may
             # produce different protobuf output: regenerate it.
-            export VOLUME=$PWD/api/v1
-            make -C ../cilium-base-branch/api/v1
-          else
-            digest=$(../cilium-base-branch/images/scripts/get-image-digest.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}")
-            ../cilium-base-branch/images/builder/update-cilium-builder-image.sh "${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-builder:${{ steps.builder-tag.outputs.tag }}@${digest}"
-            # The builder image is unchanged, so regenerating protobuf would be a
-            # no-op (output is a function of the builder image and proto sources,
-            # and this workflow only triggers on image changes). Skip the
-            # expensive builder-image pull + protoc run.
+            make -C ../cilium-base-branch/api/v1 VOLUME="${PWD}/api/v1" CONTAINER_IMAGE="${BUILDER_IMAGE}"
           fi
-          if ! git diff --quiet; then
-            if [[ "${{ steps.update-runtime-image.outputs.committed }}" == "true" ]]; then
-              git commit --amend -sam "images: update cilium-{runtime,builder}"
-            else
-              git commit -sam "images: update cilium-{runtime,builder}"
-            fi
-            echo committed="true" >> $GITHUB_OUTPUT
+          if git diff --quiet HEAD; then
+            echo changed="false" >> "$GITHUB_OUTPUT"
           else
-            echo committed="false" >> $GITHUB_OUTPUT
+            git commit -sam "images: update cilium-{runtime,builder}"
+            echo changed="true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Get token
-        if: ${{ steps.update-runtime-image.outputs.committed == 'true' || steps.update-builder-image.outputs.committed == 'true' }}
+        if: ${{ steps.update.outputs.changed == 'true' }}
         id: get_token
         uses: cilium/actions-app-token@61a6271ce92ba02f49bf81c755685d59fb25a59a # v0.21.1
         with:
@@ -396,7 +378,7 @@ jobs:
         run: rm -f "${GITHUB_WORKSPACE}/pem.txt"
 
       - name: Push changes into PR
-        if: ${{ steps.update-runtime-image.outputs.committed == 'true' || steps.update-builder-image.outputs.committed == 'true' }}
+        if: ${{ steps.update.outputs.changed == 'true' }}
         env:
           GH_TOKEN: ${{ steps.get_token.outputs.app_token }}
           APP_TOKEN: ${{ steps.get_token.outputs.app_token }}
