@@ -1629,7 +1629,7 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 			for _, client := range ct.clients.clients() {
 				_, err = client.GetDaemonSet(ctx, ct.params.TestNamespace, hostNetNSDeploymentName, metav1.GetOptions{})
 				if err != nil {
-					ct.Logf("✨ [%s] Deploying %s daemonset...", hostNetNSDeploymentName, client.ClusterName())
+					ct.Logf("✨ [%s] Deploying %s daemonset...", client.ClusterName(), hostNetNSDeploymentName)
 					ds := newDaemonSet(daemonSetParameters{
 						Name:         hostNetNSDeploymentName,
 						Kind:         kindHostNetNS,
@@ -1653,7 +1653,7 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 	if ct.Features[features.NodeWithoutCilium].Enabled {
 		_, err = ct.clients.src.GetDaemonSet(ctx, ct.params.TestNamespace, hostNetNSDeploymentNameNonCilium, metav1.GetOptions{})
 		if err != nil {
-			ct.Logf("✨ [%s] Deploying %s daemonset...", hostNetNSDeploymentNameNonCilium, ct.clients.src.ClusterName())
+			ct.Logf("✨ [%s] Deploying %s daemonset...", ct.clients.src.ClusterName(), hostNetNSDeploymentNameNonCilium)
 			ds := newDaemonSet(daemonSetParameters{
 				Name:        hostNetNSDeploymentNameNonCilium,
 				Kind:        kindHostNetNS,
@@ -1758,7 +1758,7 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 		if err != nil {
 			_, err = ct.clients.src.CreateServiceAccount(ctx, ct.params.TestNamespace, k8s.NewServiceAccount(lrpClientDeploymentName), metav1.CreateOptions{})
 			if err != nil {
-				return fmt.Errorf("unable to create service account %s: %w", lrpClientDeployment, err)
+				return fmt.Errorf("unable to create service account %s: %w", lrpClientDeploymentName, err)
 			}
 		}
 
@@ -1766,7 +1766,7 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 		if err != nil {
 			_, err = ct.clients.src.CreateDeployment(ctx, ct.params.TestNamespace, lrpClientDeployment, metav1.CreateOptions{})
 			if err != nil {
-				return fmt.Errorf("unable to create deployment %s: %w", lrpClientDeployment, err)
+				return fmt.Errorf("unable to create deployment %s: %w", lrpClientDeploymentName, err)
 			}
 		}
 
@@ -1803,7 +1803,7 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 		if err != nil {
 			_, err = ct.clients.src.CreateServiceAccount(ctx, ct.params.TestNamespace, k8s.NewServiceAccount(lrpBackendDeploymentName), metav1.CreateOptions{})
 			if err != nil {
-				return fmt.Errorf("unable to create service account %s: %w", lrpBackendDeployment, err)
+				return fmt.Errorf("unable to create service account %s: %w", lrpBackendDeploymentName, err)
 			}
 		}
 
@@ -1811,7 +1811,7 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 		if err != nil {
 			_, err = ct.clients.src.CreateDeployment(ctx, ct.params.TestNamespace, lrpBackendDeployment, metav1.CreateOptions{})
 			if err != nil {
-				return fmt.Errorf("unable to create deployment %s: %w", lrpBackendDeployment, err)
+				return fmt.Errorf("unable to create deployment %s: %w", lrpBackendDeploymentName, err)
 			}
 		}
 	}
@@ -2803,7 +2803,7 @@ func (ct *ConnectivityTest) DeleteConnDisruptTestDeployment(ctx context.Context,
 
 	deployList, err = client.ListDeployment(ctx, ct.params.TestNamespace, metav1.ListOptions{LabelSelector: "kind=" + KindTestConnDisruptL7Traffic})
 	if err != nil {
-		ct.Warnf("failed to list deployments: %s %v", KindTestConnDisruptNSTraffic, err)
+		ct.Warnf("failed to list deployments: %s %v", KindTestConnDisruptL7Traffic, err)
 	}
 	for _, deploy := range deployList.Items {
 		_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
