@@ -92,38 +92,45 @@ GOTEST_COVER_OPTS =
 CODEOWNERS_PATH_EVAL := $(shell echo $(wildcard $(ROOT_DIR)/*OWNERS*) | tr ' ' ',')
 CODEOWNERS_PATH ?= "$(CODEOWNERS_PATH_EVAL)"
 
-# By default, just print go test output immediately to the terminal. If tparse
-# is installed, use it to format the output. Use -progress instead of -follow,
-# as the latter is too verbose for most of the test suite.
+# CI can use the vendored Go tools. For local builds, keep the optional
+# formatters on PATH and print raw go test output if tparse is not installed.
+ifeq ($(GOTEST_USE_GO_TOOLS),1)
+GOTEST_TPARSE = $(GO) -C "$(ROOT_DIR)" tool tparse
+GOTEST_JUNIT_REPORT = $(GO) -C "$(ROOT_DIR)" tool go-junit-report
+else
+GOTEST_TPARSE := $(if $(shell command -v tparse),tparse)
+GOTEST_JUNIT_REPORT := $(if $(shell command -v go-junit-report),go-junit-report)
+endif
+
 GOTEST_FORMATTER ?= cat
-ifneq ($(shell command -v tparse),)
+ifneq ($(GOTEST_TPARSE),)
 	GOTEST_FORMATTER_FLAGS :=
 ifneq ($(V),0)
 	GOTEST_FORMATTER_FLAGS += -follow
 endif
 ifneq ($(LOG_CODEOWNERS),)
-ifneq ($(shell command -v go-junit-report),)
+ifneq ($(GOTEST_JUNIT_REPORT),)
 	JUNIT_PATH ?= junit_results.xml
 	GOTEST_FORMATTER = tee \
-		>(go-junit-report -parser gojson \
+		>($(GOTEST_JUNIT_REPORT) -parser gojson \
 			-code-owners=$(CODEOWNERS_PATH) \
 			-code-owners-prefix github.com/cilium/cilium/ \
 			-out $(call shellquote,$(JUNIT_PATH))) \
 		>($(GO) run $(ROOT_DIR)/tools/testowners \
 			--code-owners=$(CODEOWNERS_PATH)) \
-		>(tparse $(GOTEST_FORMATTER_FLAGS)) \
+		>($(GOTEST_TPARSE) $(GOTEST_FORMATTER_FLAGS)) \
 		>$(GO_TEST_OUT) \
 		| cat
 else
 	GOTEST_FORMATTER = tee \
 		>($(GO) run $(ROOT_DIR)/tools/testowners \
 			--code-owners=$(CODEOWNERS_PATH)) \
-		>(tparse $(GOTEST_FORMATTER_FLAGS)) \
+		>($(GOTEST_TPARSE) $(GOTEST_FORMATTER_FLAGS)) \
 		>$(GO_TEST_OUT) \
 		| cat
 endif
 else
-	GOTEST_FORMATTER = tparse $(GOTEST_FORMATTER_FLAGS)
+	GOTEST_FORMATTER = $(GOTEST_TPARSE) $(GOTEST_FORMATTER_FLAGS)
 endif
 endif
 ifneq ($(GOTEST_FORMATTER),cat)

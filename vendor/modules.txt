@@ -26,6 +26,10 @@ cel.dev/cel-go/parser/gen
 # cel.dev/expr v0.25.3
 ## explicit; go 1.23.0
 cel.dev/expr
+# charm.land/lipgloss/v2 v2.1.0
+## explicit; go 1.26.7
+charm.land/lipgloss/v2
+charm.land/lipgloss/v2/table
 # dario.cat/mergo v1.0.2
 ## explicit; go 1.13
 dario.cat/mergo
@@ -156,6 +160,9 @@ github.com/ProtonMail/go-crypto/openpgp/packet
 github.com/ProtonMail/go-crypto/openpgp/s2k
 github.com/ProtonMail/go-crypto/openpgp/x25519
 github.com/ProtonMail/go-crypto/openpgp/x448
+# github.com/acarl005/stripansi v0.0.0-20180116102854-5a71ef0e047d
+## explicit
+github.com/acarl005/stripansi
 # github.com/alecthomas/participle/v2 v2.1.0
 ## explicit; go 1.18
 github.com/alecthomas/participle/v2/lexer
@@ -327,6 +334,26 @@ github.com/chai2010/gettext-go
 github.com/chai2010/gettext-go/mo
 github.com/chai2010/gettext-go/plural
 github.com/chai2010/gettext-go/po
+# github.com/charmbracelet/colorprofile v0.4.3
+## explicit; go 1.25.0
+github.com/charmbracelet/colorprofile
+# github.com/charmbracelet/ultraviolet v0.0.0-20260811164956-006e29f97886
+## explicit; go 1.25.0
+github.com/charmbracelet/ultraviolet
+# github.com/charmbracelet/x/ansi v0.11.9
+## explicit; go 1.24.2
+github.com/charmbracelet/x/ansi
+github.com/charmbracelet/x/ansi/kitty
+github.com/charmbracelet/x/ansi/parser
+# github.com/charmbracelet/x/term v0.2.2
+## explicit; go 1.24.0
+github.com/charmbracelet/x/term
+# github.com/charmbracelet/x/termios v0.1.1
+## explicit; go 1.18
+github.com/charmbracelet/x/termios
+# github.com/charmbracelet/x/windows v0.2.2
+## explicit; go 1.23.0
+github.com/charmbracelet/x/windows
 # github.com/cilium/charts v0.0.0-20261118170742-fcb6f96cc96b
 ## explicit; go 1.17
 github.com/cilium/charts
@@ -381,6 +408,16 @@ github.com/cilium/endpointslice-controller/util/endpointslice
 # github.com/cilium/fake v0.7.0
 ## explicit; go 1.22
 github.com/cilium/fake
+# github.com/cilium/go-junit-report/v2 v2.3.1
+## explicit; go 1.21.0
+github.com/cilium/go-junit-report/v2/cmd/go-junit-report
+github.com/cilium/go-junit-report/v2/gtr
+github.com/cilium/go-junit-report/v2/internal/codeowners
+github.com/cilium/go-junit-report/v2/internal/gojunitreport
+github.com/cilium/go-junit-report/v2/junit
+github.com/cilium/go-junit-report/v2/parser/gotest
+github.com/cilium/go-junit-report/v2/parser/gotest/internal/collector
+github.com/cilium/go-junit-report/v2/parser/gotest/internal/reader
 # github.com/cilium/hive v1.0.6
 ## explicit; go 1.23.0
 github.com/cilium/hive
@@ -418,6 +455,12 @@ github.com/cilium/stream
 # github.com/cilium/workerpool v1.4.0
 ## explicit; go 1.22
 github.com/cilium/workerpool
+# github.com/clipperhouse/displaywidth v0.11.0
+## explicit; go 1.18
+github.com/clipperhouse/displaywidth
+# github.com/clipperhouse/uax29/v2 v2.7.0
+## explicit; go 1.18
+github.com/clipperhouse/uax29/v2/graphemes
 # github.com/cloudflare/cfssl v1.7.2
 ## explicit; go 1.27
 github.com/cloudflare/cfssl/api
@@ -1234,6 +1277,9 @@ github.com/liggitt/tabwriter
 # github.com/lthibault/jitterbug/v2 v2.2.2
 ## explicit; go 1.14
 github.com/lthibault/jitterbug/v2
+# github.com/lucasb-eyer/go-colorful v1.4.1
+## explicit; go 1.12
+github.com/lucasb-eyer/go-colorful
 # github.com/mackerelio/go-osstat v0.2.8
 ## explicit; go 1.25.0
 github.com/mackerelio/go-osstat/loadavg
@@ -1244,8 +1290,8 @@ github.com/mattn/go-colorable
 # github.com/mattn/go-isatty v0.0.20
 ## explicit; go 1.15
 github.com/mattn/go-isatty
-# github.com/mattn/go-runewidth v0.0.13
-## explicit; go 1.9
+# github.com/mattn/go-runewidth v0.0.31
+## explicit; go 1.23
 github.com/mattn/go-runewidth
 # github.com/mattn/go-shellwords v1.0.17
 ## explicit; go 1.13
@@ -1272,6 +1318,12 @@ github.com/mdlayher/packet
 # github.com/mdlayher/socket v0.7.0
 ## explicit; go 1.26.0
 github.com/mdlayher/socket
+# github.com/mfridman/tparse v0.20.0
+## explicit; go 1.26.7
+github.com/mfridman/tparse
+github.com/mfridman/tparse/internal/app
+github.com/mfridman/tparse/internal/utils
+github.com/mfridman/tparse/parse
 # github.com/miekg/dns v1.1.72
 ## explicit; go 1.24.0
 github.com/miekg/dns
@@ -1304,6 +1356,9 @@ github.com/modern-go/reflect2
 # github.com/monochromegane/go-gitignore v0.0.0-20200626010858-205db1a8cc00
 ## explicit
 github.com/monochromegane/go-gitignore
+# github.com/muesli/cancelreader v0.2.2
+## explicit; go 1.17
+github.com/muesli/cancelreader
 # github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822
 ## explicit
 github.com/munnerz/goautoneg
@@ -1472,7 +1527,7 @@ github.com/prometheus/common/model
 github.com/prometheus/procfs
 github.com/prometheus/procfs/internal/fs
 github.com/prometheus/procfs/internal/parsers
-# github.com/rivo/uniseg v0.4.4
+# github.com/rivo/uniseg v0.4.7
 ## explicit; go 1.18
 github.com/rivo/uniseg
 # github.com/rubenv/sql-migrate v1.8.1
@@ -1640,6 +1695,9 @@ github.com/x448/float16
 # github.com/xlab/treeprint v1.2.0
 ## explicit; go 1.13
 github.com/xlab/treeprint
+# github.com/xo/terminfo v1.3.1
+## explicit; go 1.25
+github.com/xo/terminfo
 # github.com/zmap/zcrypto v0.0.0-20230310154051-c8b263fd8300
 ## explicit; go 1.16
 github.com/zmap/zcrypto/cryptobyte
