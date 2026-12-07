@@ -715,6 +715,34 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 		}
 
 		for _, client := range ct.ClientPods() {
+			targetEntries = append(targetEntries,
+				check.BPFEgressGatewayPolicyEntry{
+					SourceIP:  client.Pod.Status.PodIP,
+					DestCIDR:  "0.0.0.0/0",
+					EgressIP:  egressIP,
+					GatewayIP: egressGatewayNodeInternalIP.String(),
+				})
+
+			var clientIPv6 string
+			if ipv6Enabled && len(client.Pod.Status.PodIPs) > 1 {
+				for _, podIP := range client.Pod.Status.PodIPs {
+					if ip := net.ParseIP(podIP.IP); ip != nil && ip.To4() == nil {
+						clientIPv6 = podIP.IP
+						break
+					}
+				}
+
+				if clientIPv6 != "" {
+					targetEntries = append(targetEntries,
+						check.BPFEgressGatewayPolicyEntry{
+							SourceIP:  clientIPv6,
+							DestCIDR:  "::/0",
+							EgressIP:  egressIPv6,
+							GatewayIP: egressGatewayNodeInternalIP.String(),
+						})
+				}
+			}
+
 			for _, nodeWithoutCiliumName := range t.NodesWithoutCilium() {
 				nodeWithoutCilium, err := ciliumPod.K8sClient.GetNode(ctx, nodeWithoutCiliumName, metav1.GetOptions{})
 				if err != nil {
@@ -728,48 +756,22 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 				targetEntries = append(targetEntries,
 					check.BPFEgressGatewayPolicyEntry{
 						SourceIP:  client.Pod.Status.PodIP,
-						DestCIDR:  "0.0.0.0/0",
-						EgressIP:  egressIP,
-						GatewayIP: egressGatewayNodeInternalIP.String(),
-					})
-
-				targetEntries = append(targetEntries,
-					check.BPFEgressGatewayPolicyEntry{
-						SourceIP:  client.Pod.Status.PodIP,
 						DestCIDR:  fmt.Sprintf("%s/32", nodeWithoutCilium.Status.Addresses[0].Address),
 						EgressIP:  egressIP,
 						GatewayIP: "Excluded CIDR",
 					})
 
-				if ipv6Enabled && len(client.Pod.Status.PodIPs) > 1 {
-					var clientIPv6 string
-					for _, podIP := range client.Pod.Status.PodIPs {
-						if ip := net.ParseIP(podIP.IP); ip != nil && ip.To4() == nil {
-							clientIPv6 = podIP.IP
+				if clientIPv6 != "" {
+					for _, addr := range nodeWithoutCilium.Status.Addresses {
+						if ip := net.ParseIP(addr.Address); ip != nil && ip.To4() == nil {
+							targetEntries = append(targetEntries,
+								check.BPFEgressGatewayPolicyEntry{
+									SourceIP:  clientIPv6,
+									DestCIDR:  fmt.Sprintf("%s/128", addr.Address),
+									EgressIP:  egressIPv6,
+									GatewayIP: "Excluded CIDR",
+								})
 							break
-						}
-					}
-
-					if clientIPv6 != "" {
-						targetEntries = append(targetEntries,
-							check.BPFEgressGatewayPolicyEntry{
-								SourceIP:  clientIPv6,
-								DestCIDR:  "::/0",
-								EgressIP:  egressIPv6,
-								GatewayIP: egressGatewayNodeInternalIP.String(),
-							})
-
-						for _, addr := range nodeWithoutCilium.Status.Addresses {
-							if ip := net.ParseIP(addr.Address); ip != nil && ip.To4() == nil {
-								targetEntries = append(targetEntries,
-									check.BPFEgressGatewayPolicyEntry{
-										SourceIP:  clientIPv6,
-										DestCIDR:  fmt.Sprintf("%s/128", addr.Address),
-										EgressIP:  egressIPv6,
-										GatewayIP: "Excluded CIDR",
-									})
-								break
-							}
 						}
 					}
 				}
