@@ -271,7 +271,7 @@ func (s *egressGateway) Run(ctx context.Context, t *check.Test) {
 
 		return targetEntries, nil
 	}, func(ciliumPod check.Pod) ([]check.BPFEgressGatewayPolicyEntry, error) {
-		return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod)
+		return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod, ipv6Enabled)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -568,7 +568,7 @@ func (s *egressGatewayMultigateway) Run(ctx context.Context, t *check.Test) {
 
 		return targetEntries, nil
 	}, func(ciliumPod check.Pod) ([]check.BPFEgressGatewayPolicyEntry, error) {
-		return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod)
+		return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod, ipv6Enabled)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -780,7 +780,7 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 
 		return targetEntries, nil
 	}, func(ciliumPod check.Pod) ([]check.BPFEgressGatewayPolicyEntry, error) {
-		return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod)
+		return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod, ipv6Enabled)
 	})
 	if err != nil {
 		t.Fatal(err)
