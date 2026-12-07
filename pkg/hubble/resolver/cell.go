@@ -22,5 +22,6 @@ var Cell = cell.Module(
 		NewPodMetadataGetter,
 		NewLinkGetter,
 		NewLocalNodeGetter,
+		NewNodeLabelsGetter,
 	),
 )

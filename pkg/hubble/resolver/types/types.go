@@ -86,6 +86,14 @@ type LocalNodeGetter interface {
 	NodeInfo() (name string, labels []string)
 }
 
+// NodeLabelsGetter resolves sorted key=val node labels for an IP address.
+type NodeLabelsGetter interface {
+	// GetNodeLabels returns the sorted key=val labels of the node owning ip
+	// (either directly as a node address or via its owning host in IPCache).
+	// When clusterName is non-empty, resolution is scoped to that cluster.
+	GetNodeLabels(ip netip.Addr, clusterName string) []string
+}
+
 // PodMetadataGetter returns pod metadata based on identifiers received from
 // datapath trace events.
 type PodMetadataGetter interface {
