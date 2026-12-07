@@ -660,8 +660,8 @@ func newConnDisruptCNPForEgressGateway(ns string) *ciliumv2.CiliumNetworkPolicy 
 	}
 }
 
-func newConnDisruptCEGP(ns, gwNode string) *ciliumv2.CiliumEgressGatewayPolicy {
-	return &ciliumv2.CiliumEgressGatewayPolicy{
+func newConnDisruptCEGP(ns, gwNode string, ipv6Enabled bool) *ciliumv2.CiliumEgressGatewayPolicy {
+	cegp := ciliumv2.CiliumEgressGatewayPolicy{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       ciliumv2.CEGPKindDefinition,
 			APIVersion: ciliumv2.SchemeGroupVersion.String(),
@@ -690,6 +690,12 @@ func newConnDisruptCEGP(ns, gwNode string) *ciliumv2.CiliumEgressGatewayPolicy {
 			EgressGateways: []ciliumv2.EgressGateway{},
 		},
 	}
+
+	if ipv6Enabled {
+		cegp.Spec.DestinationCIDRs = append(cegp.Spec.DestinationCIDRs, iputil.PrefixFrom(netip.MustParsePrefix("::/0")))
+	}
+
+	return &cegp
 }
 
 func (ct *ConnectivityTest) ingresses() map[string]string {
@@ -1155,11 +1161,16 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 	if ct.params.ConnDisruptTestSetup && ct.params.TestNamespaceIndex == 0 {
 		// The only node-pinned pods here, so admit them before the unpinned ones.
 		if ct.ShouldRunConnDisruptEgressGateway() {
+			var ipv6Enabled bool
+			if status, ok := ct.Feature(features.IPv6); ok && status.Enabled && versioncheck.MustCompile(">=1.20.0")(ct.CiliumVersion) {
+				ipv6Enabled = true
+			}
+
 			gatewayNode, nonGatewayNode, err := ct.getGatewayAndNonGatewayNodes()
 			if err != nil {
 				return err
 			}
-			cegp := newConnDisruptCEGP(ct.params.TestNamespace, gatewayNode)
+			cegp := newConnDisruptCEGP(ct.params.TestNamespace, gatewayNode, ipv6Enabled)
 			ct.Logf("✨ [%s] Deploying %s CiliumEgressGatewayPolicy...", ct.K8sClient().ClusterName(), cegp.Name)
 			_, err = ct.K8sClient().ApplyGeneric(ctx, cegp)
 			if err != nil {
@@ -1194,7 +1205,7 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 
 			if err := WaitForEgressGatewayBpfPolicyEntries(ctx, ct.logExecRetry, ct.CiliumPods(), testPods,
 				func(ciliumPod Pod) ([]BPFEgressGatewayPolicyEntry, error) {
-					return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod)
+					return ct.GetConnDisruptEgressPolicyEntries(ctx, ciliumPod, ipv6Enabled)
 				}, func(ciliumPod Pod) ([]BPFEgressGatewayPolicyEntry, error) {
 					return nil, nil
 				}); err != nil {
@@ -2300,30 +2311,28 @@ func (ct *ConnectivityTest) GetGatewayNodeInternalIP(egressGatewayNode string, i
 	return netip.Addr{}
 }
 
-func (ct *ConnectivityTest) getConnDisruptClientEgressGatewayPodIPs(ctx context.Context) ([]string, error) {
+func (ct *ConnectivityTest) getConnDisruptClientEgressGatewayPods(ctx context.Context) ([]corev1.Pod, error) {
 	var appLabels []string
 	appLabels = append(appLabels, fmt.Sprintf("app=%s", testConnDisruptClientEgressGatewayOnGatewayNodeAppLabel))
 	appLabels = append(appLabels, fmt.Sprintf("app=%s", testConnDisruptClientEgressGatewayOnNonGatewayNodeAppLabel))
 
-	var podIPs []string
+	var pods []corev1.Pod
 	for _, appLabel := range appLabels {
 		connDisruptPods, err := listLivePods(ctx, ct.K8sClient(), ct.Params().TestNamespace, metav1.ListOptions{LabelSelector: appLabel})
 		if err != nil {
 			return nil, fmt.Errorf("unable to list pods with lable %s: %w", appLabel, err)
 		}
 
-		for _, connDisruptPod := range connDisruptPods {
-			podIPs = append(podIPs, connDisruptPod.Status.PodIP)
-		}
+		pods = append(pods, connDisruptPods...)
 	}
 
-	return podIPs, nil
+	return pods, nil
 }
 
-func (ct *ConnectivityTest) GetConnDisruptEgressPolicyEntries(ctx context.Context, ciliumPod Pod) ([]BPFEgressGatewayPolicyEntry, error) {
+func (ct *ConnectivityTest) GetConnDisruptEgressPolicyEntries(ctx context.Context, ciliumPod Pod, ipv6Enabled bool) ([]BPFEgressGatewayPolicyEntry, error) {
 	var targetEntries []BPFEgressGatewayPolicyEntry
 
-	podIPs, err := ct.getConnDisruptClientEgressGatewayPodIPs(ctx)
+	pods, err := ct.getConnDisruptClientEgressGatewayPods(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -2338,19 +2347,43 @@ func (ct *ConnectivityTest) GetConnDisruptEgressPolicyEntries(ctx context.Contex
 		return nil, nil
 	}
 
-	egressIP := "0.0.0.0"
-	if ciliumPod.Pod.Spec.NodeName == gatewayNode {
-		egressIP = gatewayIP.String()
+	egressGatewayNodeInternalIPv6 := ct.GetGatewayNodeInternalIP(gatewayNode, true)
+	if ipv6Enabled && !egressGatewayNodeInternalIPv6.IsValid() {
+		return nil, nil
 	}
 
-	for _, podIP := range podIPs {
+	egressIP := "0.0.0.0"
+	egressIPv6 := "::"
+	if ciliumPod.Pod.Spec.NodeName == gatewayNode {
+		egressIP = gatewayIP.String()
+		if ipv6Enabled {
+			egressIPv6 = egressGatewayNodeInternalIPv6.String()
+		}
+	}
+
+	for _, pod := range pods {
 		targetEntries = append(targetEntries,
 			BPFEgressGatewayPolicyEntry{
-				SourceIP:  podIP,
+				SourceIP:  pod.Status.PodIP,
 				DestCIDR:  "0.0.0.0/0",
 				EgressIP:  egressIP,
 				GatewayIP: gatewayIP.String(),
 			})
+
+		if ipv6Enabled && pod.Status.PodIPs != nil {
+			for _, podIP := range pod.Status.PodIPs {
+				if net.ParseIP(podIP.IP).To4() == nil {
+					targetEntries = append(targetEntries,
+						BPFEgressGatewayPolicyEntry{
+							SourceIP:  podIP.IP,
+							DestCIDR:  "::/0",
+							EgressIP:  egressIPv6,
+							GatewayIP: gatewayIP.String(),
+						})
+					break
+				}
+			}
+		}
 	}
 
 	return targetEntries, nil
