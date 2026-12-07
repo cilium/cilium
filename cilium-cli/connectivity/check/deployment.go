@@ -1182,21 +1182,8 @@ func (ct *ConnectivityTest) deploy(ctx context.Context) error {
 				return err
 			}
 
-			if err := ct.createTestConnDisruptClientDeployment(ctx, testConnDisruptClientEgressGatewayOnGatewayNodeDeploymentName, KindTestConnDisruptEgressGateway,
-				testConnDisruptClientEgressGatewayOnGatewayNodeAppLabel, fmt.Sprintf("test-conn-disrupt-egw.%s.svc.cluster.local.:8000", ct.params.TestNamespace),
-				1, false, map[string]string{"kubernetes.io/hostname": gatewayNode}, ""); err != nil {
+			if err := ct.createTestConnDisruptClientDeploymentForEGWTraffic(ctx, ipv6Enabled, gatewayNode, nonGatewayNode); err != nil {
 				return err
-			}
-			if err := ct.createTestConnDisruptClientDeployment(ctx, testConnDisruptClientEgressGatewayOnNonGatewayNodeDeploymentName, KindTestConnDisruptEgressGateway,
-				testConnDisruptClientEgressGatewayOnNonGatewayNodeAppLabel, fmt.Sprintf("test-conn-disrupt-egw.%s.svc.cluster.local.:8000", ct.params.TestNamespace),
-				1, false, map[string]string{"kubernetes.io/hostname": nonGatewayNode}, ""); err != nil {
-				return err
-			}
-			for _, clientDeploy := range []string{testConnDisruptClientEgressGatewayOnGatewayNodeDeploymentName, testConnDisruptClientEgressGatewayOnNonGatewayNodeDeploymentName} {
-				err := WaitForDeployment(ctx, ct, ct.clients.dst, ct.params.TestNamespace, clientDeploy)
-				if err != nil {
-					ct.Failf("%s deployment is not ready: %s", clientDeploy, err)
-				}
 			}
 
 			testPods := append(
@@ -2178,6 +2165,71 @@ func (ct *ConnectivityTest) createTestConnDisruptClientDeployment(ctx context.Co
 	return err
 }
 
+func (ct *ConnectivityTest) createTestConnDisruptClientDeploymentForEGWTraffic(ctx context.Context, ipv6Enabled bool, gatewayNode, nonGatewayNode string) error {
+	serverPods, err := listLivePods(ctx, ct.clients.src, ct.params.TestNamespace, metav1.ListOptions{LabelSelector: fmt.Sprintf("app=%s", testConnDisruptServerEgressGatewayAppLabel)})
+	if err != nil {
+		return err
+	}
+
+	targets := make(map[features.IPFamily][]string)
+	for _, serverPod := range serverPods {
+		for _, podIPAddr := range serverPod.Status.PodIPs {
+			podIP, err := netip.ParseAddr(podIPAddr.IP)
+			if err != nil {
+				continue
+			}
+
+			family := features.IPFamilyV4
+			if podIP.Unmap().Is6() {
+				family = features.IPFamilyV6
+			}
+
+			targets[family] = append(targets[family], podIPAddr.IP)
+		}
+	}
+
+	var deployErr error
+	ct.ForEachIPFamily(func(family features.IPFamily) {
+		if family == features.IPFamilyV6 && !ipv6Enabled {
+			return
+		}
+
+		for i, target := range targets[family] {
+			targetAddress := net.JoinHostPort(target, "8000")
+
+			clientDeploymentName := fmt.Sprintf("%s-%s-%d", testConnDisruptClientEgressGatewayOnGatewayNodeDeploymentName, family, i)
+			if err := ct.createTestConnDisruptClientDeployment(ctx, clientDeploymentName, KindTestConnDisruptEgressGateway,
+				testConnDisruptClientEgressGatewayOnGatewayNodeAppLabel, targetAddress, 1, false, map[string]string{"kubernetes.io/hostname": gatewayNode}, ""); err != nil {
+				deployErr = errors.Join(deployErr, err)
+				return
+			}
+
+			ct.testConnDisruptClientEgressGatewayDeploymentNames = append(ct.testConnDisruptClientEgressGatewayDeploymentNames, clientDeploymentName)
+
+			clientDeploymentName = fmt.Sprintf("%s-%s-%d", testConnDisruptClientEgressGatewayOnNonGatewayNodeDeploymentName, family, i)
+			if err := ct.createTestConnDisruptClientDeployment(ctx, clientDeploymentName, KindTestConnDisruptEgressGateway,
+				testConnDisruptClientEgressGatewayOnNonGatewayNodeAppLabel, targetAddress, 1, false, map[string]string{"kubernetes.io/hostname": nonGatewayNode}, ""); err != nil {
+				deployErr = errors.Join(deployErr, err)
+				return
+			}
+
+			ct.testConnDisruptClientEgressGatewayDeploymentNames = append(ct.testConnDisruptClientEgressGatewayDeploymentNames, clientDeploymentName)
+		}
+	})
+	if deployErr != nil {
+		return deployErr
+	}
+
+	for _, deployment := range ct.testConnDisruptClientEgressGatewayDeploymentNames {
+		err := WaitForDeployment(ctx, ct, ct.clients.dst, ct.params.TestNamespace, deployment)
+		if err != nil {
+			ct.Failf("%s deployment is not ready: %s", deployment, err)
+		}
+	}
+
+	return nil
+}
+
 func (ct *ConnectivityTest) createTestConnDisruptClientDeploymentForNSTraffic(ctx context.Context) error {
 	nodes, err := ct.getBackendNodeAndNonBackendNode(ctx)
 	if err != nil {
@@ -2742,8 +2794,7 @@ func (ct *ConnectivityTest) deploymentList() (srcList []string, dstList []string
 		}
 		if ct.ShouldRunConnDisruptEgressGateway() {
 			srcList = append(srcList, testConnDisruptServerEgressGatewayDeploymentName)
-			dstList = append(dstList, testConnDisruptClientEgressGatewayOnGatewayNodeDeploymentName,
-				testConnDisruptClientEgressGatewayOnNonGatewayNodeDeploymentName)
+			dstList = append(dstList, ct.testConnDisruptClientEgressGatewayDeploymentNames...)
 		}
 	}
 
@@ -2843,18 +2894,23 @@ func (ct *ConnectivityTest) DeleteConnDisruptTestDeployment(ctx context.Context,
 		_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
 	}
 
+	deployList, err = client.ListDeployment(ctx, ct.params.TestNamespace, metav1.ListOptions{LabelSelector: "kind=" + KindTestConnDisruptEgressGateway})
+	if err != nil {
+		ct.Warnf("failed to list deployments: %s %v", KindTestConnDisruptEgressGateway, err)
+	}
+	for _, deploy := range deployList.Items {
+		_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
+		_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, deploy.Name, metav1.DeleteOptions{})
+	}
+
 	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptServerNSTrafficDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptServerL7TrafficDeploymentName, metav1.DeleteOptions{})
-	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptClientEgressGatewayOnGatewayNodeDeploymentName, metav1.DeleteOptions{})
-	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptClientEgressGatewayOnNonGatewayNodeDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteDeployment(ctx, ct.params.TestNamespace, testConnDisruptServerEgressGatewayDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, testConnDisruptClientDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, testConnDisruptServerDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, testConnDisruptServerNSTrafficDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, testConnDisruptServerL7TrafficDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, testConnDisruptServerEgressGatewayDeploymentName, metav1.DeleteOptions{})
-	_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, testConnDisruptClientEgressGatewayOnGatewayNodeDeploymentName, metav1.DeleteOptions{})
-	_ = client.DeleteServiceAccount(ctx, ct.params.TestNamespace, testConnDisruptClientEgressGatewayOnNonGatewayNodeDeploymentName, metav1.DeleteOptions{})
 	_ = client.DeleteService(ctx, ct.params.TestNamespace, testConnDisruptServiceName, metav1.DeleteOptions{})
 	_ = client.DeleteService(ctx, ct.params.TestNamespace, testConnDisruptNSTrafficServiceName, metav1.DeleteOptions{})
 	_ = client.DeleteService(ctx, ct.params.TestNamespace, testConnDisruptL7TrafficServiceName, metav1.DeleteOptions{})
