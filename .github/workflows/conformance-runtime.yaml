@@ -292,10 +292,22 @@ jobs:
             # install the same Go toolchain version as current HEAD.
             go install golang.org/dl/go${{ env.go-version }}@latest
             go${{ env.go-version }} download
+            # Retry tool installs on transient module proxy or checksum server failures.
+            retry() {
+              local delay
+              for delay in 5 10; do
+                if "$@"; then
+                  return 0
+                fi
+                echo "::warning::$* failed, retrying in ${delay}s" >&2
+                sleep "$delay"
+              done
+              "$@"
+            }
             # renovate: datasource=github-releases depName=mfridman/tparse
-            go${{ env.go-version}} install github.com/mfridman/tparse@baf229e8494613f134bc0e1f4cb9dc9b12f66442
+            retry go${{ env.go-version }} install github.com/mfridman/tparse@baf229e8494613f134bc0e1f4cb9dc9b12f66442
             # renovate: datasource=github-releases depName=cilium/go-junit-report/v2/cmd/go-junit-report
-            go${{ env.go-version}} install github.com/cilium/go-junit-report/v2/cmd/go-junit-report@cc2d3acf69eeefab6f9a23ad61b175cd1d570623 # v2.3.0
+            retry go${{ env.go-version }} install github.com/cilium/go-junit-report/v2/cmd/go-junit-report@cc2d3acf69eeefab6f9a23ad61b175cd1d570623 # v2.3.0
             # Use go cache and module cache from the host that is shared with the VM.
             mkdir -p /go-caches
             tar --use-compress-program=zstd -xpf /host/go-build-cache.tar.zst --same-owner -C /go-caches || true
