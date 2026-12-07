@@ -1221,8 +1221,7 @@ encryption:
       # items:
       #   type: string
       # @schema
-      # -- CIDRs for the Encryption Pod2Pod strict egress mode. Only IPv4
-      # CIDRs are supported.
+      # -- IPv4 and IPv6 CIDRs for the Encryption Pod2Pod strict egress mode.
       cidrs: []
       # -- CIDR for the Encryption Pod2Pod strict egress mode.
       # Deprecated in favor of encryption.strictMode.egress.cidrs, will be removed in v1.22.

@@ -93,6 +93,29 @@ func TestPrivilegedStrictEgressMap(t *testing.T) {
 	stop()
 }
 
+func TestPrivilegedStrictEgressMapAddressFamilies(t *testing.T) {
+	setupStrictEgressTest(t)
+
+	manager, stop, err := startStrictEgressHive(t, &option.DaemonConfig{
+		EnableEncryptionStrictModeEgress: true,
+		EncryptionStrictEgressCIDRs: []netip.Prefix{
+			netip.MustParsePrefix("0.0.0.0/0"),
+			netip.MustParsePrefix("2001:db8::/64"),
+		},
+	})
+	require.NoError(t, err)
+	defer stop()
+
+	require.ElementsMatch(t, []string{"0.0.0.0/0", "2001:db8::/64"}, dumpStrictEgressMap(t, manager.m))
+	require.True(t, lookupStrictEgressMap(manager.m, "192.0.2.1"))
+	require.True(t, lookupStrictEgressMap(manager.m, "2001:db8::1"))
+	require.False(t, lookupStrictEgressMap(manager.m, "2001:db8:1::1"))
+	// Entries only match addresses of their own family, even a catch-all
+	// IPv4 prefix doesn't match IPv6 addresses.
+	require.False(t, lookupStrictEgressMap(manager.m, "::1"))
+	require.False(t, lookupStrictEgressMap(manager.m, "c000:201::"))
+}
+
 func TestPrivilegedStrictEgressMapDisabled(t *testing.T) {
 	setupStrictEgressTest(t)
 

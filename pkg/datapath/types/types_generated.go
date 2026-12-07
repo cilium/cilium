@@ -1051,6 +1051,10 @@ type StrictEncryptionCfg struct {
 		_    structs.HostLayout
 		Addr [4]uint8
 	}
+	IPv6EncryptIface struct {
+		_    structs.HostLayout
+		Addr [16]uint8
+	}
 	AllowRemoteNodes bool
 	_                [3]byte
 }

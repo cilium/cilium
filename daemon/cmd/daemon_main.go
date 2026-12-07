@@ -334,7 +334,7 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.MarkDeprecated(option.EncryptionStrictEgressCIDR, fmt.Sprintf("use --%s instead. This option will be removed in v1.22", option.EncryptionStrictEgressCIDRs))
 	option.BindEnv(vp, option.EncryptionStrictEgressCIDR)
 
-	flags.StringSlice(option.EncryptionStrictEgressCIDRs, nil, "In strict-mode-egress encryption, all unencrypted traffic with source and destination addresses in these CIDRs will be dropped. Only IPv4 CIDRs are supported.")
+	flags.StringSlice(option.EncryptionStrictEgressCIDRs, nil, "In strict-mode-egress encryption, all unencrypted traffic with source and destination addresses in these CIDRs will be dropped.")
 	option.BindEnv(vp, option.EncryptionStrictEgressCIDRs)
 
 	flags.Bool(option.EncryptionStrictEgressAllowRemoteNodeIdentities, false, "Allows unencrypted traffic from pods to remote node identities within the strict mode CIDRs. This is required when tunneling is used or direct routing is used and the node CIDR and pod CIDRs overlap.")

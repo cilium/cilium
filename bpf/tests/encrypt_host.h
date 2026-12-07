@@ -70,13 +70,15 @@ int check(const struct __ctx_buff *ctx, __u32 expected_result)
 
 	test_init();
 
-	/* With strict mode, the expected results rely on the strict CIDR
+	/* With strict mode, the expected results rely on the strict CIDRs
 	 * populated by encrypt_host_strict.h before any test runs. Fail instead
-	 * of silently testing without it.
+	 * of silently testing without them.
 	 */
 	if (CONFIG(strict_egress_encryption).enabled) {
 		assert(strict_egress_lookup4(SRC_POD_V4));
 		assert(strict_egress_lookup4(DST_POD_V4));
+		assert(strict_egress_lookup6(SRC_POD_V6));
+		assert(strict_egress_lookup6(DST_POD_V6));
 	}
 
 	data = (void *)(long)ctx->data;
@@ -370,7 +372,10 @@ int encrypt_v6_3_no_src_mark_setup(struct __ctx_buff *ctx)
 CHECK(PROG_TYPE, "encrypt_v6_3_no_src_mark")
 int encrypt_v6_3_no_src_mark_check(const struct __ctx_buff *ctx)
 {
-	return check(ctx, CTX_ACT_OK);
+	__u32 expected_result = CONFIG(strict_egress_encryption).enabled ?
+				CTX_ACT_DROP : CTX_ACT_OK;
+
+	return check(ctx, expected_result);
 }
 
 PKTGEN(PROG_TYPE, "encrypt_v6_4_no_src_mark_with_src_entry")

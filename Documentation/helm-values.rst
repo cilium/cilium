@@ -1209,7 +1209,7 @@
      - string
      - ``""``
    * - :spelling:ignore:`encryption.strictMode.egress.cidrs`
-     - CIDRs for the Encryption Pod2Pod strict egress mode. Only IPv4 CIDRs are supported.
+     - IPv4 and IPv6 CIDRs for the Encryption Pod2Pod strict egress mode.
      - list
      - ``[]``
    * - :spelling:ignore:`encryption.strictMode.egress.enabled`

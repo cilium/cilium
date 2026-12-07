@@ -339,7 +339,7 @@ func newCiliumEncryptStrictEgressSpec(btf *btf.Spec) *ebpf.MapSpec {
 		Key:        anyTypeByName(btf, "strict_egress_key"),
 		ValueSize:  1,
 		Value:      anyTypeByName(btf, "strict_egress_value"),
-		MaxEntries: 1,
+		MaxEntries: 2,
 		Flags:      unix.BPF_F_NO_PREALLOC | unix.BPF_F_RDONLY_PROG,
 		Pinning:    ebpf.PinByName,
 	}

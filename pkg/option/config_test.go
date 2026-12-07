@@ -338,10 +338,10 @@ func TestPopulateEncryptionStrictEgressConfig(t *testing.T) {
 			wantErr: "cannot parse CIDR",
 		},
 		{
-			name:    "IPv6 CIDR",
+			name:    "both address families",
 			enabled: true,
-			cidrs:   []string{"2001:db8::/64"},
-			wantErr: "is not an IPv4 CIDR",
+			cidrs:   []string{"10.0.0.0/24", "2001:db8::1/64"},
+			want:    []netip.Prefix{pfx("10.0.0.0/24"), pfx("2001:db8::/64")},
 		},
 		{
 			name:    "enabled without CIDRs",

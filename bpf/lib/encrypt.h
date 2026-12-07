@@ -7,11 +7,13 @@
 #include <bpf/api.h>
 #include <linux/if_ether.h>
 #include <linux/ip.h>
+#include <linux/ipv6.h>
 
 #include "lib/common.h"
 #include "lib/config.h"
 #include "lib/eps.h"
 #include "lib/ipv4.h"
+#include "lib/ipv6.h"
 #include "lib/identity.h"
 
 struct strict_egress_key {
@@ -39,7 +41,11 @@ struct strict_encryption_cfg {
 	 * allow host-originated egress traffic in strict mode.
 	 */
 	union v4addr ipv4_encrypt_iface;
-	/* Whether unencrypted IPv4 traffic to remote nodes within the strict
+	/* The primary IPv6 address of the local node. Used as an exception to
+	 * allow host-originated egress traffic in strict mode.
+	 */
+	union v6addr ipv6_encrypt_iface;
+	/* Whether unencrypted traffic to remote nodes within the strict
 	 * CIDR is allowed.
 	 */
 	bool allow_remote_nodes;
@@ -51,8 +57,10 @@ struct {
 	__type(key, struct strict_egress_key);
 	__type(value, struct strict_egress_value);
 	__uint(pinning, LIBBPF_PIN_BY_NAME);
-	/* Resized by the agent to the number of configured CIDRs. */
-	__uint(max_entries, 1);
+	/* Resized by the agent to the number of configured CIDRs. The default
+	 * fits the one CIDR per address family used by the BPF tests.
+	 */
+	__uint(max_entries, 2);
 	__uint(map_flags, BPF_F_NO_PREALLOC | BPF_F_RDONLY_PROG_COND);
 } cilium_encrypt_strict_egress __section_maps_btf;
 
@@ -81,12 +89,24 @@ static __always_inline bool strict_egress_lookup4(__be32 addr)
 	return map_lookup_elem(&cilium_encrypt_strict_egress, &key);
 }
 
+static __always_inline bool strict_egress_lookup6(const union v6addr *addr)
+{
+	struct strict_egress_key key = {
+		.lpm.prefixlen = STRICT_EGRESS_STATIC_PREFIX + 128,
+		.family = ENDPOINT_KEY_IPV6,
+		.ip6 = *addr,
+	};
+
+	return map_lookup_elem(&cilium_encrypt_strict_egress, &key);
+}
+
 /* strict_allow checks whether the packet is allowed to pass through the strict mode. */
 static __always_inline bool
 strict_allow(struct __ctx_buff *ctx, __be16 proto) {
 	const struct remote_endpoint_info *dest_info;
 	bool in_strict_cidr = false;
 	struct iphdr *ip4;
+	struct ipv6hdr *ip6;
 	void *data, *data_end;
 
 	switch (proto) {
@@ -116,6 +136,34 @@ strict_allow(struct __ctx_buff *ctx, __be16 proto) {
 				return true;
 		}
 		return !in_strict_cidr;
+	case bpf_htons(ETH_P_IPV6): {
+		union v6addr router_ip = CONFIG(router_ipv6);
+		union v6addr encrypt_iface =
+			CONFIG(strict_egress_encryption).ipv6_encrypt_iface;
+
+		if (!CONFIG(enable_ipv6))
+			return true;
+
+		if (!revalidate_data(ctx, &data, &data_end, &ip6))
+			return true;
+
+		/* Allow traffic that is sent from the node. */
+		if (ipv6_addr_equals((union v6addr *)&ip6->saddr, &router_ip) ||
+		    ipv6_addr_equals((union v6addr *)&ip6->saddr, &encrypt_iface))
+			return true;
+
+		in_strict_cidr = strict_egress_lookup6((union v6addr *)&ip6->daddr) &&
+				 strict_egress_lookup6((union v6addr *)&ip6->saddr);
+
+		if (CONFIG(enable_tunnel_mode) ||
+		    CONFIG(strict_egress_encryption).allow_remote_nodes) {
+			/* Allow pod to remote-node communication. */
+			dest_info = lookup_ip6_remote_endpoint((union v6addr *)&ip6->daddr, 0);
+			if (dest_info && identity_is_remote_node(dest_info->sec_identity))
+				return true;
+		}
+		return !in_strict_cidr;
+	}
 	default:
 		return true;
 	}

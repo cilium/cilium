@@ -220,57 +220,72 @@ func TestNewLocalNodeConfigNoGoroutineLeak(t *testing.T) {
 }
 
 func TestValidateEncryptionStrictEgressNodeIPs(t *testing.T) {
+	pfx := netip.MustParsePrefix
+	addr := netip.MustParseAddr
 	tests := []struct {
 		name     string
 		cfg      option.DaemonConfig
 		nodeIPv4 netip.Addr
+		nodeIPv6 netip.Addr
 		wantErr  string
 	}{
 		{
 			name: "disabled",
 			cfg: option.DaemonConfig{
-				EncryptionStrictEgressCIDRs: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+				EncryptionStrictEgressCIDRs: []netip.Prefix{pfx("192.0.2.0/24")},
 			},
 		},
 		{
-			name: "node outside all prefixes",
+			name: "nodes outside all prefixes",
 			cfg: option.DaemonConfig{
 				EnableEncryptionStrictModeEgress: true,
-				EncryptionStrictEgressCIDRs:      []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+				EncryptionStrictEgressCIDRs:      []netip.Prefix{pfx("192.0.2.0/24"), pfx("2001:db8::/64")},
 			},
-			nodeIPv4: netip.MustParseAddr("198.51.100.1"),
+			nodeIPv4: addr("198.51.100.1"),
+			nodeIPv6: addr("2001:db8:1::1"),
 		},
 		{
 			name: "IPv4 node in second prefix",
 			cfg: option.DaemonConfig{
 				EnableEncryptionStrictModeEgress: true,
-				EncryptionStrictEgressCIDRs:      []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("192.0.2.0/24")},
+				EncryptionStrictEgressCIDRs:      []netip.Prefix{pfx("198.51.100.0/24"), pfx("192.0.2.0/24")},
 			},
-			nodeIPv4: netip.MustParseAddr("192.0.2.1"),
+			nodeIPv4: addr("192.0.2.1"),
 			wantErr:  "IPv4 address 192.0.2.1 is within strict CIDR 192.0.2.0/24",
 		},
 		{
-			name: "missing IPv4 node address",
+			name: "IPv6 node in prefix",
 			cfg: option.DaemonConfig{
 				EnableEncryptionStrictModeEgress: true,
-				EncryptionStrictEgressCIDRs:      []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+				EncryptionStrictEgressCIDRs:      []netip.Prefix{pfx("2001:db8::/64")},
 			},
-			wantErr: "unable to determine node IPv4 address",
+			nodeIPv6: addr("2001:db8::1"),
+			wantErr:  "IPv6 address 2001:db8::1 is within strict CIDR 2001:db8::/64",
+		},
+		{
+			name: "missing node address of the CIDR's family",
+			cfg: option.DaemonConfig{
+				EnableEncryptionStrictModeEgress: true,
+				EncryptionStrictEgressCIDRs:      []netip.Prefix{pfx("2001:db8::/64")},
+			},
+			nodeIPv4: addr("198.51.100.1"),
+			wantErr:  "unable to determine node IPv6 address",
 		},
 		{
 			name: "remote node identities allow overlap",
 			cfg: option.DaemonConfig{
 				EnableEncryptionStrictModeEgress:                true,
 				EncryptionStrictEgressAllowRemoteNodeIdentities: true,
-				EncryptionStrictEgressCIDRs:                     []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+				EncryptionStrictEgressCIDRs:                     []netip.Prefix{pfx("192.0.2.0/24"), pfx("2001:db8::/64")},
 			},
-			nodeIPv4: netip.MustParseAddr("192.0.2.1"),
+			nodeIPv4: addr("192.0.2.1"),
+			nodeIPv6: addr("2001:db8::1"),
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateEncryptionStrictEgressNodeIPs(&tt.cfg, tt.nodeIPv4)
+			err := validateEncryptionStrictEgressNodeIPs(&tt.cfg, tt.nodeIPv4, tt.nodeIPv6)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 				return

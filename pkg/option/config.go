@@ -2353,10 +2353,6 @@ func (c *DaemonConfig) populateEncryptionStrictEgressConfig(vp *viper.Viper) err
 				if err != nil {
 					return fmt.Errorf("cannot parse CIDR %q from --%s: %w", rawPrefix, flag, err)
 				}
-				if !prefix.Addr().Is4() {
-					return fmt.Errorf("CIDR %s from --%s is not an IPv4 CIDR", prefix, flag)
-				}
-
 				prefix = prefix.Masked()
 				if !slices.Contains(c.EncryptionStrictEgressCIDRs, prefix) {
 					c.EncryptionStrictEgressCIDRs = append(c.EncryptionStrictEgressCIDRs, prefix)
@@ -2569,9 +2565,6 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 
 	if err := c.populateEncryptionStrictEgressConfig(vp); err != nil {
 		logging.Fatal(logger, "Invalid encryption strict egress configuration", logfields.Error, err)
-	}
-	if c.EnableEncryptionStrictModeEgress && c.EnableIPv6 {
-		logger.Info("Encryption strict mode only supports IPv4. IPv6 traffic is not protected and can be leaked.")
 	}
 
 	c.EnableEncryptionStrictModeIngress = vp.GetBool(EnableEncryptionStrictModeIngress)

@@ -156,6 +156,7 @@ func baseHostPermutations() *loadPermutationBuilder {
 			if v {
 				t.StrictEgressEncryption.Enabled = true
 				t.StrictEgressEncryption.IPv4EncryptIface = types.V4Addr{Addr: [4]byte{10, 0, 0, 1}}
+				t.StrictEgressEncryption.IPv6EncryptIface = types.V6Addr{Addr: [16]byte{0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}}
 				t.StrictEgressEncryption.AllowRemoteNodes = true
 			}
 		}),
