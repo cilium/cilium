@@ -64,8 +64,25 @@ elif [ -d "$LOCAL_CCACHE_DIR" ]; then
 	MOUNT_CCACHE_DIR=(-v "$LOCAL_CCACHE_DIR:$USER_PATH/.cache/ccache")
 fi
 
+# Docker create normally pulls a missing image implicitly. Pull it explicitly
+# to retry transient download failures, then disable pulling during creation.
+if ! docker image inspect "$CILIUM_BUILDER_IMAGE" >/dev/null 2>&1; then
+	for attempt in 1 2 3; do
+		if docker pull "$CILIUM_BUILDER_IMAGE"; then
+			break
+		fi
+		if [ "$attempt" -eq 3 ]; then
+			echo "Builder image pull failed after $attempt attempts" >&2
+			exit 1
+		fi
+		delay=$((attempt * 5))
+		echo "Builder image pull attempt $attempt/3 failed; retrying in ${delay}s..." >&2
+		sleep "$delay"
+	done
+fi
+
 set +u # Workaround for macOS and BASH 3.2 that treats an empty array as "unbound variable".
-CONTAINER=$(docker create \
+CONTAINER=$(docker create --pull=never \
 	"${MOUNT_GOCACHE_DIR[@]}" \
 	"${MOUNT_GOMODCACHE_DIR[@]}" \
 	"${MOUNT_CCACHE_DIR[@]}" \
