@@ -2552,6 +2552,10 @@
      - base64 encoded PEM values for the Hubble relay server key (deprecated). Use existingSecret instead.
      - string
      - ``""``
+   * - :spelling:ignore:`hubble.relay.tmpVolume`
+     - Configure the temporary volume for Hubble Relay.
+     - object
+     - ``{}``
    * - :spelling:ignore:`hubble.relay.tolerations`
      - Node tolerations for pod assignment on nodes with taints ref: https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
      - list
