@@ -527,6 +527,7 @@ Makefile* @cilium/build
 /examples/datapath-plugin/ @cilium/sig-datapath @cilium/loader
 /examples/hubble/ @cilium/sig-hubble
 /examples/kubernetes-egress-gateway/ @cilium/egress-gateway
+/examples/kubernetes-multi-pool/ @cilium/sig-ipam @cilium/docs-structure
 /examples/kubernetes/ @cilium/sig-k8s
 /examples/kubernetes/clustermesh/ @cilium/sig-clustermesh
 /examples/kubernetes/gateway/ @cilium/sig-servicemesh
