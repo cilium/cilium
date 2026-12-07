@@ -103,7 +103,7 @@ func NewCiliumLocalRedirectPolicyInformerWithOptions(client versioned.Interface,
 // Always prefer using an informer factory to get a shared informer instead of getting an independent
 // one. This reduces memory footprint and number of connections to the server.
 func NewTypedCiliumLocalRedirectPolicyInformerWithOptions(client versioned.Interface, namespace string, options internalinterfaces.InformerOptions) CiliumLocalRedirectPolicyIndexInformer {
-	gvr := schema.GroupVersionResource{Group: "cilium.io", Version: "v2", Resource: "ciliumlocalredirectpolicys"}
+	gvr := schema.GroupVersionResource{Group: "cilium.io", Version: "v2", Resource: "ciliumlocalredirectpolicies"}
 	identifier := options.InformerName.WithResource(gvr)
 	tweakListOptions := options.TweakListOptions
 	return cache.NewTypedSharedIndexInformer[*apisciliumiov2.CiliumLocalRedirectPolicy](cache.NewSharedIndexInformerWithOptions(

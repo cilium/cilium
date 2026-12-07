@@ -64,12 +64,13 @@ var _ error = (*ErrResourceNotCached)(nil)
 type InformersOpts struct {
 	HTTPClient            *http.Client
 	Scheme                *runtime.Scheme
-	Mapper                meta.RESTMapper
+	Mapper                meta.RESTMapperWithContext
 	ResyncPeriod          time.Duration
 	Namespace             string
 	NewInformer           func(cache.ListerWatcher, runtime.Object, time.Duration, cache.Indexers) cache.SharedIndexInformer
 	Selector              Selector
 	Transform             cache.TransformFunc
+	DropManagedFields     *bool
 	UnsafeDisableDeepCopy bool
 	EnableWatchBookmarks  bool
 	WatchErrorHandler     cache.WatchErrorHandlerWithContext
@@ -98,6 +99,7 @@ func NewInformers(config *rest.Config, options *InformersOpts) *Informers {
 		namespace:             options.Namespace,
 		selector:              options.Selector,
 		transform:             options.Transform,
+		dropManagedFields:     options.DropManagedFields,
 		unsafeDisableDeepCopy: options.UnsafeDisableDeepCopy,
 		enableWatchBookmarks:  options.EnableWatchBookmarks,
 		newInformer:           newInformer,
@@ -152,7 +154,7 @@ type Informers struct {
 	config *rest.Config
 
 	// mapper maps GroupVersionKinds to Resources
-	mapper meta.RESTMapper
+	mapper meta.RESTMapperWithContext
 
 	// tracker tracks informers keyed by their type and groupVersionKind
 	tracker tracker
@@ -195,6 +197,10 @@ type Informers struct {
 	transform             cache.TransformFunc
 	unsafeDisableDeepCopy bool
 	enableWatchBookmarks  bool
+
+	// dropManagedFields overrides DropManagedFields of the rest.Config used by the ListWatches.
+	// If nil, the value of the rest.Config is used.
+	dropManagedFields *bool
 
 	// NewInformer allows overriding of the shared index informer constructor for testing.
 	newInformer func(cache.ListerWatcher, runtime.Object, time.Duration, cache.Indexers) cache.SharedIndexInformer
@@ -268,22 +274,22 @@ func (ip *Informers) waitForStarted(ctx context.Context) bool {
 	}
 }
 
-// getHasSyncedFuncs returns all the HasSynced functions for the informers in this map.
-func (ip *Informers) getHasSyncedFuncs() []cache.InformerSynced {
+// getHasSyncedCheckers returns all the HasSynced checkers for the informers in this map.
+func (ip *Informers) getHasSyncedCheckers() []cache.DoneChecker {
 	ip.mu.RLock()
 	defer ip.mu.RUnlock()
 
-	res := make([]cache.InformerSynced, 0,
+	res := make([]cache.DoneChecker, 0,
 		len(ip.tracker.Structured)+len(ip.tracker.Unstructured)+len(ip.tracker.Metadata),
 	)
 	for _, i := range ip.tracker.Structured {
-		res = append(res, i.Informer.HasSynced)
+		res = append(res, i.Informer.HasSyncedChecker())
 	}
 	for _, i := range ip.tracker.Unstructured {
-		res = append(res, i.Informer.HasSynced)
+		res = append(res, i.Informer.HasSyncedChecker())
 	}
 	for _, i := range ip.tracker.Metadata {
-		res = append(res, i.Informer.HasSynced)
+		res = append(res, i.Informer.HasSyncedChecker())
 	}
 	return res
 }
@@ -293,7 +299,7 @@ func (ip *Informers) WaitForCacheSync(ctx context.Context) bool {
 	if !ip.waitForStarted(ctx) {
 		return false
 	}
-	return cache.WaitForCacheSync(ctx.Done(), ip.getHasSyncedFuncs()...)
+	return cache.WaitFor(ctx, "cache sync", ip.getHasSyncedCheckers()...)
 }
 
 // Peek attempts to get the informer for the GVK, but does not start one if one does not exist.
@@ -314,7 +320,7 @@ func (ip *Informers) Get(ctx context.Context, gvk schema.GroupVersionKind, obj r
 			return false, nil, &ErrResourceNotCached{GVK: gvk}
 		}
 		var err error
-		if i, started, err = ip.addInformerToMap(gvk, obj); err != nil {
+		if i, started, err = ip.addInformerToMap(ctx, gvk, obj); err != nil {
 			return started, nil, err
 		}
 	}
@@ -324,9 +330,9 @@ func (ip *Informers) Get(ctx context.Context, gvk schema.GroupVersionKind, obj r
 		shouldBlock = *opts.BlockUntilSynced
 	}
 
-	if shouldBlock && started && !i.Informer.HasSynced() {
+	if shouldBlock && started && !cache.IsDone(i.Informer.HasSyncedChecker()) {
 		// Wait for it to sync before returning the Informer so that folks don't read from a stale cache.
-		if !cache.WaitForCacheSync(ctx.Done(), i.Informer.HasSynced) {
+		if !cache.WaitFor(ctx, "informer sync", i.Informer.HasSyncedChecker()) {
 			return started, nil, apierrors.NewTimeoutError(fmt.Sprintf("failed waiting for %T Informer to sync", obj), 0)
 		}
 	}
@@ -361,7 +367,7 @@ func (ip *Informers) informersByType(obj runtime.Object) map[schema.GroupVersion
 }
 
 // addInformerToMap either returns an existing informer or creates a new informer, adds it to the map and returns it.
-func (ip *Informers) addInformerToMap(gvk schema.GroupVersionKind, obj runtime.Object) (*Cache, bool, error) {
+func (ip *Informers) addInformerToMap(ctx context.Context, gvk schema.GroupVersionKind, obj runtime.Object) (*Cache, bool, error) {
 	ip.mu.Lock()
 	defer ip.mu.Unlock()
 
@@ -372,8 +378,15 @@ func (ip *Informers) addInformerToMap(gvk schema.GroupVersionKind, obj runtime.O
 		return i, ip.started, nil
 	}
 
+	// Kubernetes APIs work against Resources, not GroupVersionKinds.  Map the
+	// groupVersionKind to the Resource API we will use.
+	mapping, err := ip.mapper.RESTMappingWithContext(ctx, gvk.GroupKind(), gvk.Version)
+	if err != nil {
+		return nil, false, err
+	}
+
 	// Create a NewSharedIndexInformer and add it to the map.
-	listWatcher, err := ip.makeListWatcher(gvk, obj)
+	listWatcher, err := ip.makeListWatcher(gvk, mapping, obj)
 	if err != nil {
 		return nil, false, err
 	}
@@ -405,11 +418,6 @@ func (ip *Informers) addInformerToMap(gvk schema.GroupVersionKind, obj runtime.O
 		return nil, false, err
 	}
 
-	mapping, err := ip.mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
-	if err != nil {
-		return nil, false, err
-	}
-
 	// Create the new entry and set it in the map.
 	i := &Cache{
 		Informer: sharedIndexInformer,
@@ -431,18 +439,17 @@ func (ip *Informers) addInformerToMap(gvk schema.GroupVersionKind, obj runtime.O
 	return i, ip.started, nil
 }
 
-func (ip *Informers) makeListWatcher(gvk schema.GroupVersionKind, obj runtime.Object) (*cache.ListWatch, error) {
-	// Kubernetes APIs work against Resources, not GroupVersionKinds.  Map the
-	// groupVersionKind to the Resource API we will use.
-	mapping, err := ip.mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
-	if err != nil {
-		return nil, err
-	}
-
+func (ip *Informers) makeListWatcher(gvk schema.GroupVersionKind, mapping *meta.RESTMapping, obj runtime.Object) (*cache.ListWatch, error) {
 	// Figure out if the GVK we're dealing with is global, or namespace scoped.
 	var namespace string
 	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
 		namespace = restrictNamespaceBySelector(ip.namespace, ip.selector)
+	}
+
+	// Copy the config to not modify the (shared) config of the caller.
+	cfg := rest.CopyConfig(ip.config)
+	if ip.dropManagedFields != nil {
+		cfg.DropManagedFields = *ip.dropManagedFields
 	}
 
 	switch obj.(type) {
@@ -452,7 +459,6 @@ func (ip *Informers) makeListWatcher(gvk schema.GroupVersionKind, obj runtime.Ob
 	case runtime.Unstructured:
 		// If the rest configuration has a negotiated serializer passed in,
 		// we should remove it and use the one that the dynamic client sets for us.
-		cfg := rest.CopyConfig(ip.config)
 		cfg.NegotiatedSerializer = nil
 		dynamicClient, err := dynamic.NewForConfigAndClient(cfg, ip.httpClient)
 		if err != nil {
@@ -483,7 +489,6 @@ func (ip *Informers) makeListWatcher(gvk schema.GroupVersionKind, obj runtime.Ob
 	case *metav1.PartialObjectMetadata, *metav1.PartialObjectMetadataList:
 		// Always clear the negotiated serializer and use the one
 		// set from the metadata client.
-		cfg := rest.CopyConfig(ip.config)
 		cfg.NegotiatedSerializer = nil
 
 		// Grab the metadata metadataClient.
@@ -531,7 +536,7 @@ func (ip *Informers) makeListWatcher(gvk schema.GroupVersionKind, obj runtime.Ob
 	// Structured.
 	//
 	default:
-		client, err := apiutil.RESTClientForGVK(gvk, false, false, ip.config, ip.codecs, ip.httpClient)
+		client, err := apiutil.RESTClientForGVK(gvk, false, false, cfg, ip.codecs, ip.httpClient)
 		if err != nil {
 			return nil, err
 		}

@@ -1494,6 +1494,10 @@ func (k *fakeK8sCiliumNodeAPIResource) Delete(ctx context.Context, name string, 
 	panic("unimplemented")
 }
 
+func (k *fakeK8sCiliumNodeAPIResource) DeleteWithResult(ctx context.Context, name string, opts v1.DeleteOptions) (v1.APIResult, error) {
+	panic("unimplemented")
+}
+
 func (k *fakeK8sCiliumNodeAPIResource) DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error {
 	panic("unimplemented")
 }
