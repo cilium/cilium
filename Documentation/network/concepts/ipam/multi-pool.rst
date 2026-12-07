@@ -18,6 +18,8 @@ Architecture
 .. image:: multi-pool.png
     :align: center
 
+.. _ipam_crd_multi_pool_pool_selection:
+
 When running in the Multi-Pool IPAM mode, Cilium chooses the pool for a pod in the
 following precedence order:
 
@@ -321,6 +323,8 @@ PodCIDRs from it.
          maskSize: 24
          pool: []
 
+.. _ipam_crd_multi_pool_default_pool:
+
 Per-Node Default Pool
 ---------------------
 
@@ -424,6 +428,8 @@ PodCIDRs allocated from ``CiliumPodIPPools`` can be announced to the network by 
 :ref:`bgp_control_plane` (:ref:`bgp-adverts-multipool`). Alternatively,
 the ``autoDirectNodeRoutes`` Helm option can be used to enable automatic routing
 between nodes on a L2 network.
+
+.. _masquerade_behaviour:
 
 Masquerade Behaviour
 --------------------
