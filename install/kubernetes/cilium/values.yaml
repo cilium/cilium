@@ -1216,7 +1216,17 @@ encryption:
     egress:
       # -- Enable strict egress encryption.
       enabled: false
+      # @schema
+      # type: array
+      # items:
+      #   type: string
+      # @schema
+      # -- CIDRs for the Encryption Pod2Pod strict egress mode. Only IPv4
+      # CIDRs are supported.
+      cidrs: []
       # -- CIDR for the Encryption Pod2Pod strict egress mode.
+      # Deprecated in favor of encryption.strictMode.egress.cidrs, will be removed in v1.22.
+      # If set, it is added to encryption.strictMode.egress.cidrs.
       cidr: ""
       # -- Allow dynamic lookup of remote node identities.
       # This is required when tunneling is used or direct routing is used and the node CIDR and pod CIDR overlap.

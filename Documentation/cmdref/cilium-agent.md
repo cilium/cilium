@@ -200,8 +200,8 @@ cilium-agent [flags]
       --enable-wireguard[=true|false]                                        Enable WireGuard
       --enable-xt-socket-fallback[=true|false]                               Enable fallback for missing xt_socket module (default true)
       --enable-ztunnel[=true|false]                                          Use zTunnel as Cilium's encryption infrastructure
-      --encryption-strict-egress-allow-remote-node-identities[=true|false]   Allows unencrypted traffic from pods to remote node identities within the strict mode CIDR. This is required when tunneling is used or direct routing is used and the node CIDR and pod CIDR overlap.
-      --encryption-strict-egress-cidr string                                 In strict-mode-egress encryption, all unencrypted traffic coming from this CIDR and going to this same CIDR will be dropped.
+      --encryption-strict-egress-allow-remote-node-identities[=true|false]   Allows unencrypted traffic from pods to remote node identities within the strict mode CIDRs. This is required when tunneling is used or direct routing is used and the node CIDR and pod CIDRs overlap.
+      --encryption-strict-egress-cidrs strings                               In strict-mode-egress encryption, all unencrypted traffic with source and destination addresses in these CIDRs will be dropped. Only IPv4 CIDRs are supported.
       --endpoint-bpf-prog-watchdog-interval duration                         Interval to trigger endpoint BPF programs load check watchdog (default 30s)
       --endpoint-policy-update-timeout duration                              Timeout duration for Endpoint policy updates (default 10s)
       --endpoint-queue-size int                                              Size of EventQueue per-endpoint (default 25)

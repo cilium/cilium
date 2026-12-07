@@ -68,22 +68,27 @@ func TestPrivilegedStrictEgressMap(t *testing.T) {
 
 	cfg := &option.DaemonConfig{
 		EnableEncryptionStrictModeEgress: true,
-		EncryptionStrictEgressCIDR:       netip.MustParsePrefix("192.0.2.42/24"),
+		EncryptionStrictEgressCIDRs: []netip.Prefix{
+			netip.MustParsePrefix("192.0.2.0/24"),
+			netip.MustParsePrefix("203.0.113.0/24"),
+		},
 	}
 	manager, stop, err := startStrictEgressHive(t, cfg)
 	require.NoError(t, err)
 
 	require.FileExists(t, bpf.MapPath(hivetest.Logger(t), StrictEgressMapName))
-	// Host bits are masked.
-	require.Equal(t, []string{"192.0.2.0/24"}, dumpStrictEgressMap(t, manager.m))
+	require.Equal(t, uint32(2), manager.m.MaxEntries())
+	require.ElementsMatch(t, []string{"192.0.2.0/24", "203.0.113.0/24"}, dumpStrictEgressMap(t, manager.m))
 	require.True(t, lookupStrictEgressMap(manager.m, "192.0.2.1"))
+	require.True(t, lookupStrictEgressMap(manager.m, "203.0.113.1"))
 	require.False(t, lookupStrictEgressMap(manager.m, "198.51.100.1"))
 	stop()
 
 	// The map is recreated on start, so entries from a previous run are gone.
-	cfg.EncryptionStrictEgressCIDR = netip.MustParsePrefix("198.51.100.0/24")
+	cfg.EncryptionStrictEgressCIDRs = []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")}
 	manager, stop, err = startStrictEgressHive(t, cfg)
 	require.NoError(t, err)
+	require.Equal(t, uint32(1), manager.m.MaxEntries())
 	require.Equal(t, []string{"198.51.100.0/24"}, dumpStrictEgressMap(t, manager.m))
 	stop()
 }

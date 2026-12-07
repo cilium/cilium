@@ -1633,6 +1633,12 @@
                 "cidr": {
                   "type": "string"
                 },
+                "cidrs": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "enabled": {
                   "type": "boolean"
                 }
