@@ -2331,7 +2331,7 @@ func (c *DaemonConfig) SetupLogging(vp *viper.Viper, tag string) {
 	}
 }
 
-func (c *DaemonConfig) populateEncryptionStrictEgressConfig(vp *viper.Viper) error {
+func (c *DaemonConfig) populateEncryptionStrictEgressConfig(logger *slog.Logger, vp *viper.Viper) error {
 	c.EnableEncryptionStrictModeEgress = vp.GetBool(EnableEncryptionStrictModeEgress)
 	c.EncryptionStrictEgressAllowRemoteNodeIdentities = vp.GetBool(EncryptionStrictEgressAllowRemoteNodeIdentities)
 	c.EncryptionStrictEgressCIDRs = nil
@@ -2354,10 +2354,12 @@ func (c *DaemonConfig) populateEncryptionStrictEgressConfig(vp *viper.Viper) err
 				if err != nil {
 					return fmt.Errorf("cannot parse CIDR %q from --%s: %w", rawPrefix, flag, err)
 				}
-				if !prefix.Addr().Is4() {
-					return fmt.Errorf("CIDR %s from --%s is not an IPv4 CIDR", prefix, flag)
+				switch {
+				case prefix.Addr().Is4() && !c.EnableIPv4:
+					return fmt.Errorf("CIDR %s from --%s requires --%s", prefix, flag, EnableIPv4Name)
+				case prefix.Addr().Is6() && !c.EnableIPv6:
+					return fmt.Errorf("CIDR %s from --%s requires --%s", prefix, flag, EnableIPv6Name)
 				}
-
 				prefix = prefix.Masked()
 				if !slices.Contains(c.EncryptionStrictEgressCIDRs, prefix) {
 					c.EncryptionStrictEgressCIDRs = append(c.EncryptionStrictEgressCIDRs, prefix)
@@ -2369,6 +2371,18 @@ func (c *DaemonConfig) populateEncryptionStrictEgressConfig(vp *viper.Viper) err
 	if len(c.EncryptionStrictEgressCIDRs) == 0 {
 		return fmt.Errorf("--%s requires at least one CIDR in --%s",
 			EnableEncryptionStrictModeEgress, EncryptionStrictEgressCIDRs)
+	}
+
+	// Strict mode only covers address families with a configured CIDR.
+	hasIPv4 := slices.ContainsFunc(c.EncryptionStrictEgressCIDRs, func(p netip.Prefix) bool { return p.Addr().Is4() })
+	hasIPv6 := slices.ContainsFunc(c.EncryptionStrictEgressCIDRs, func(p netip.Prefix) bool { return p.Addr().Is6() })
+	if c.EnableIPv4 && !hasIPv4 {
+		logger.Warn(fmt.Sprintf("Encryption strict mode egress has no IPv4 CIDR in --%s. Unencrypted IPv4 pod traffic is not dropped and can be leaked.",
+			EncryptionStrictEgressCIDRs))
+	}
+	if c.EnableIPv6 && !hasIPv6 {
+		logger.Warn(fmt.Sprintf("Encryption strict mode egress has no IPv6 CIDR in --%s. Unencrypted IPv6 pod traffic is not dropped and can be leaked.",
+			EncryptionStrictEgressCIDRs))
 	}
 
 	return nil
@@ -2571,11 +2585,8 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 
 	c.EnableIdentityMark = vp.GetBool(EnableIdentityMark)
 
-	if err := c.populateEncryptionStrictEgressConfig(vp); err != nil {
+	if err := c.populateEncryptionStrictEgressConfig(logger, vp); err != nil {
 		logging.Fatal(logger, "Invalid encryption strict egress configuration", logfields.Error, err)
-	}
-	if c.EnableEncryptionStrictModeEgress && c.EnableIPv6 {
-		logger.Info("Encryption strict mode only supports IPv4. IPv6 traffic is not protected and can be leaked.")
 	}
 
 	c.EnableEncryptionStrictModeIngress = vp.GetBool(EnableEncryptionStrictModeIngress)

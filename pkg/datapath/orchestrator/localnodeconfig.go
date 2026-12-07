@@ -191,7 +191,8 @@ func newLocalNodeConfig(
 
 	// Validate Encryption Strict Mode Egress
 	nodeIPv4 := localNode.GetNodeIP(false)
-	if err := validateEncryptionStrictEgressNodeIPs(daemon, nodeIPv4); err != nil {
+	nodeIPv6 := localNode.GetNodeIP(true)
+	if err := validateEncryptionStrictEgressNodeIPs(daemon, nodeIPv4, nodeIPv6); err != nil {
 		return config.Config{}, nil, err
 	}
 
@@ -204,8 +205,8 @@ func newLocalNodeConfig(
 	return config.Config{
 		ClusterID:                      localNode.ClusterID,
 		ClusterIDBits:                  clusterInfo.GetClusterIDBits(),
-		NodeIPv4:                       localNode.GetNodeIP(false),
-		NodeIPv6:                       localNode.GetNodeIP(true),
+		NodeIPv4:                       nodeIPv4,
+		NodeIPv6:                       nodeIPv6,
 		CiliumInternalIPv4:             localNode.GetCiliumInternalIPv4(),
 		CiliumInternalIPv6:             localNode.GetCiliumInternalIPv6(),
 		CiliumNetIfIndex:               uint32(ciliumNetDevice.Index),
@@ -265,18 +266,23 @@ func newLocalNodeConfig(
 	}, watchChans, nil
 }
 
-func validateEncryptionStrictEgressNodeIPs(daemon *option.DaemonConfig, nodeIPv4 netip.Addr) error {
+func validateEncryptionStrictEgressNodeIPs(daemon *option.DaemonConfig, nodeIPv4, nodeIPv6 netip.Addr) error {
 	if !daemon.EnableEncryptionStrictModeEgress {
 		return nil
 	}
 
 	for _, prefix := range daemon.EncryptionStrictEgressCIDRs {
-		if !nodeIPv4.IsValid() {
-			return fmt.Errorf("unable to determine node IPv4 address required by strict CIDR %s", prefix)
+		nodeIP, family := nodeIPv4, "IPv4"
+		if prefix.Addr().Is6() {
+			nodeIP, family = nodeIPv6, "IPv6"
 		}
-		if prefix.Contains(nodeIPv4) && !daemon.EncryptionStrictEgressAllowRemoteNodeIdentities {
-			return fmt.Errorf("encryption strict mode is enabled but the node's IPv4 address %s is within strict CIDR %s; this will cause the node to drop its own traffic; either disable strict egress encryption or set --%s=true",
-				nodeIPv4, prefix, option.EncryptionStrictEgressAllowRemoteNodeIdentities)
+
+		if !nodeIP.IsValid() {
+			return fmt.Errorf("unable to determine node %s address required by strict CIDR %s", family, prefix)
+		}
+		if prefix.Contains(nodeIP) && !daemon.EncryptionStrictEgressAllowRemoteNodeIdentities {
+			return fmt.Errorf("encryption strict mode is enabled but the node's %s address %s is within strict CIDR %s; this will cause the node to drop its own traffic; either disable strict egress encryption or set --%s=true",
+				family, nodeIP, prefix, option.EncryptionStrictEgressAllowRemoteNodeIdentities)
 		}
 	}
 

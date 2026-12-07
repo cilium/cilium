@@ -64,6 +64,7 @@ func TestNetdevStrictEgressEncryptionConfig(t *testing.T) {
 	ep := testutils.NewTestEndpoint(t)
 	link := &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Index: 1}}
 	nodeIPv4 := "10.0.0.1"
+	nodeIPv6 := "fd00::1"
 
 	for _, tt := range []struct {
 		name                      string
@@ -89,7 +90,7 @@ func TestNetdevStrictEgressEncryptionConfig(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			option.Config.EnableEncryptionStrictModeEgress = tt.enabled
 			option.Config.EncryptionStrictEgressAllowRemoteNodeIdentities = tt.allowRemoteNodeIdentities
-			lnc := &Config{NodeIPv4: netip.MustParseAddr(nodeIPv4)}
+			lnc := &Config{NodeIPv4: netip.MustParseAddr(nodeIPv4), NodeIPv6: netip.MustParseAddr(nodeIPv6)}
 
 			cfg, ok := Netdev(&ep, lnc, link, netip.Addr{}, netip.Addr{}).(*BPFHost)
 			require.True(t, ok)
@@ -98,6 +99,7 @@ func TestNetdevStrictEgressEncryptionConfig(t *testing.T) {
 
 			if tt.enabled {
 				assert.Equal(t, netip.MustParseAddr(nodeIPv4).As4(), cfg.StrictEgressEncryption.IPv4EncryptIface.Addr)
+				assert.Equal(t, netip.MustParseAddr(nodeIPv6).As16(), cfg.StrictEgressEncryption.IPv6EncryptIface.Addr)
 			}
 		})
 	}
