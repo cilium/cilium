@@ -2088,13 +2088,11 @@ func (ct *ConnectivityTest) createTestConnDisruptServerDeployAndSvc(ctx context.
 		}
 
 		if enabled, _ := ct.Features.MatchRequirements(features.RequireEnabled(features.CNP)); enabled {
-			for _, client := range ct.Clients() {
-				cnp := cnpFunc(ct.params.TestNamespace)
-				ct.Logf("✨ [%s] Deploying %s CiliumNetworkPolicy...", client.ClusterName(), cnp.Name)
-				_, err = client.ApplyGeneric(ctx, cnp)
-				if err != nil {
-					return fmt.Errorf("unable to create CiliumNetworkPolicy %s: %w", cnp.Name, err)
-				}
+			cnp := cnpFunc(ct.params.TestNamespace)
+			ct.Logf("✨ [%s] Deploying %s CiliumNetworkPolicy...", client.ClusterName(), cnp.Name)
+			_, err = client.ApplyGeneric(ctx, cnp)
+			if err != nil {
+				return fmt.Errorf("unable to create CiliumNetworkPolicy %s: %w", cnp.Name, err)
 			}
 		}
 	}
