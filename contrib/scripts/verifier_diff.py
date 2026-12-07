@@ -50,7 +50,7 @@ def load_json(file_path) -> dict:
 
 def organize_data(data, key: str) -> dict:
     """
-    Organize data into dict keyed by (collection, build, load, program).
+    Organize data into dict keyed by (collection, load, program).
 
     Args:
         data (list): List of JSON entries.
@@ -60,25 +60,26 @@ def organize_data(data, key: str) -> dict:
     """
     organized = {}
     for entry in data:
+        # Before clang removal, JSON entries had a build field which is no longer supported.
+        if "build" in entry:
+            raise ValueError("Legacy verifier results with build permutations are not supported")
         if key not in entry:
             logging.error(f"Key '{key}' not found in data.")
             break
         if not isinstance(entry[key], (int, float)) or not str(entry[key]).isnumeric():
             logging.error(f"Key '{key}' doesn't have a numeric value.")
             break
-        k = (entry["collection"], entry["build"],
-             entry["load"], entry["program"])
+        k = (entry["collection"], entry["load"], entry["program"])
         organized[k] = int(entry[key])
     return organized
 
 
-def _plot_group(collection: str, build: str, load: str, programs: str,
-                vals1: list[float], vals2: list[float], key: str, outdir: str):
-    """Plot comparison for a specific collection/build/load group.
+def _plot_group(collection: str, load: str, programs: str,
+                 vals1: list[float], vals2: list[float], key: str, outdir: str):
+    """Plot comparison for a specific collection/load group.
 
     Args:
         collection (str): Collection name.
-        build (str): Build identifier.
         load (str): Load identifier.
         programs (list[str]): List of program names.
         vals1 (list[float]): Values from the first file.
@@ -100,7 +101,7 @@ def _plot_group(collection: str, build: str, load: str, programs: str,
 
     plt.yticks(y_pos, programs)
     plt.xlabel(key)
-    plt.title(f"Collection {collection} - Build {build} - Load {load}")
+    plt.title(f"Collection {collection} - Load {load}")
     plt.legend()
 
     max_val = max(vals1 + vals2)
@@ -117,7 +118,7 @@ def _plot_group(collection: str, build: str, load: str, programs: str,
     plt.tight_layout()
     collect_dir = os.path.join(outdir, collection)
     os.makedirs(collect_dir, exist_ok=True)
-    outfile = os.path.join(collect_dir, f"states-build{build}-load{load}.png")
+    outfile = os.path.join(collect_dir, f"states-load{load}.png")
     plt.savefig(outfile)
     plt.close()
     logging.debug(f"Saved plot: {outfile}")
@@ -139,24 +140,24 @@ def plot_comparison(file1: str, file2: str, outdir: str, key: str, jobs: int):
     data1 = organize_data(load_json(file1), key)
     data2 = organize_data(load_json(file2), key)
 
-    # Collect all unique (collection, build, load) triples
-    groups = set((c, b, l) for c, b, l, _ in data1.keys()) | set(
-        (c, b, l) for c, b, l, _ in data2.keys())
+    # Collect all unique (collection, load) pairs.
+    groups = set((c, l) for c, l, _ in data1.keys()) | set(
+        (c, l) for c, l, _ in data2.keys())
 
     tasks = []
-    for collection, build, load in groups:
-        # Collect all programs for this collection/build/load
+    for collection, load in groups:
+        # Collect all programs for this collection/load.
         programs = sorted(set(
-            [p for c, b, l, p in data1.keys()
-             if c == collection and b == build and l == load] +
-            [p for c, b, l, p in data2.keys()
-             if c == collection and b == build and l == load]
+            [p for c, l, p in data1.keys()
+             if c == collection and l == load] +
+            [p for c, l, p in data2.keys()
+             if c == collection and l == load]
         ))
 
         if not programs:
             logging.debug(
                 f"No programs found for collection {collection}, "
-                f"build {build}, load {load}, skipping.")
+                f"load {load}, skipping.")
             continue
 
         vals1 = []
@@ -164,12 +165,12 @@ def plot_comparison(file1: str, file2: str, outdir: str, key: str, jobs: int):
         filtered_programs = []
 
         for prog in programs:
-            v1 = data1.get((collection, build, load, prog), 0)
-            v2 = data2.get((collection, build, load, prog), 0)
+            v1 = data1.get((collection, load, prog), 0)
+            v2 = data2.get((collection, load, prog), 0)
             if v1 == v2:
                 logging.debug(
                     f"Program {prog} unchanged ({v1}) for "
-                    f"collection {collection}, build {build}, "
+                    f"collection {collection}, "
                     f"load {load}, skipping.")
                 continue
             filtered_programs.append(prog)
@@ -178,11 +179,11 @@ def plot_comparison(file1: str, file2: str, outdir: str, key: str, jobs: int):
 
         if not filtered_programs:
             logging.debug(
-                f"All programs unchanged for collection {collection} "
-                f"build {build} load {load}, skipping.")
+                f"All programs unchanged for collection {collection}, "
+                f"load {load}, skipping.")
             continue
 
-        tasks.append((collection, build, load, filtered_programs, vals1, vals2, key, outdir))
+        tasks.append((collection, load, filtered_programs, vals1, vals2, key, outdir))
 
     if not tasks:
         logging.info(f"Skipping plots generation, all programs unchanged with {key=}.")
@@ -250,18 +251,17 @@ def store_stats(file1: str, file2: str, outdir: str, key: str, fmt: str, jobs: i
     data2 = organize_data(load_json(file2), key)
 
     rows = []
-    for collection, build, load, program in sorted(set(data1.keys()) | set(data2.keys())):
-        v1 = data1.get((collection, build, load, program), 0)
-        v2 = data2.get((collection, build, load, program), 0)
+    for collection, load, program in sorted(set(data1.keys()) | set(data2.keys())):
+        v1 = data1.get((collection, load, program), 0)
+        v2 = data2.get((collection, load, program), 0)
         if v1 == v2:
                 logging.debug(
                     f"Program {program} unchanged for "
-                    f"collection {collection}, build {build}, "
+                    f"collection {collection}, "
                     f"load {load}, skipping.")
                 continue
         rows.append({
             "collection": collection,
-            "build": build,
             "load": load,
             "program": program,
             "file1": v1,
