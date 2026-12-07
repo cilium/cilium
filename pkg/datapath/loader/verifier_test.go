@@ -5,6 +5,7 @@ package loader
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -19,14 +20,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/rlimit"
 	"github.com/cilium/hive/hivetest"
 
+	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
-	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/testutils"
 )
@@ -36,35 +38,17 @@ const (
 )
 
 var (
-	flagCiliumBasePath = flag.String("cilium-base-path", "", "Cilium checkout base path")
-	flagKernelName     = flag.String("kernel-name", "netnext", "Name of the kernel under test")
-	flagKernelVersion  = flag.String("kernel-version", kernelVersionNetNext.String(), "Kernel version to assume for verifier tests for the purposes of selecting build permutations.")
-	flagResultDir      = flag.String("result-dir", "", "Directory to write verifier complexity results and verifier logs to (temp directory if empty)")
-	flagKeepObject     = flag.Bool("keep-object", false, "Keep compiled object files in the result directory (default: false)")
-	flagFullLog        = flag.Bool("full-log", false, "Write full verifier log to file (default: false)")
+	flagKernelName = flag.String("kernel-name", "netnext", "Name of the kernel under test")
+	flagResultDir  = flag.String("result-dir", "", "Directory to write verifier complexity results and verifier logs to (temp directory if empty)")
+	flagKeepObject = flag.Bool("keep-object", false, "Keep embedded object files in the result directory (default: false)")
+	flagFullLog    = flag.Bool("full-log", false, "Write full verifier log to file (default: false)")
 )
 
-// TestPrivilegedVerifier compiles and loads BPF programs with various configurations
-// to test the verifier's complexity and performance.
-// There are permutations of both compile time configuration and load time configuration.
-// The test name schema is: `TestPrivilegedVerifier/<program type>/<build>/<load>`
-// Where `build` and `load` are the permutation number.
+// TestPrivilegedVerifier loads embedded BPF programs with various runtime
+// configurations to test the verifier's complexity and performance.
+// The test name schema is: `TestPrivilegedVerifier/<program type>/<load>`.
 func TestPrivilegedVerifier(t *testing.T) {
 	testutils.PrivilegedTest(t)
-
-	if *flagKernelVersion == "" {
-		t.Fatal("Kernel version must be specified")
-	}
-	kv, err := kernelVersionFromString(*flagKernelVersion)
-	if err != nil {
-		t.Fatalf("Invalid kernel version '%s': %v", *flagKernelVersion, err)
-	}
-	t.Logf("Using kernel version: %s", *flagKernelVersion)
-
-	if *flagCiliumBasePath == "" {
-		t.Skip("Skipping verifier complexity tests, Cilium base path must be specified")
-		return
-	}
 
 	var records verifierComplexityRecords
 
@@ -94,142 +78,99 @@ func TestPrivilegedVerifier(t *testing.T) {
 	})
 
 	for _, c := range collections {
-		c.Run(t, kv, &records)
+		c.Run(t, &records)
 	}
 }
 
 var collections = []collection{
 	{
 		name:             "LXC",
-		progDir:          "bpf_lxc",
 		loadPermutations: lxcLoadPermutations,
 		collection:       "lxc",
-		source:           endpointProg,
-		output:           endpointObj,
+		object:           endpointObj,
 	},
 	{
 		name:             "Host",
-		progDir:          "bpf_host",
 		loadPermutations: hostLoadPermutations,
 		collection:       "host",
-		source:           hostEndpointProg,
-		output:           hostEndpointObj,
+		object:           hostEndpointObj,
 	},
 	{
 		name:             "Overlay",
-		progDir:          "bpf_overlay",
 		loadPermutations: overlayLoadPermutations,
 		collection:       "overlay",
-		source:           overlayProg,
-		output:           overlayObj,
+		object:           overlayObj,
 	},
 	{
 		name:             "Sock",
-		progDir:          "bpf_sock",
 		loadPermutations: sockLoadPermutations,
 		collection:       "sock",
-		source:           socketProg,
-		output:           socketObj,
+		object:           socketObj,
 	},
 	{
 		name:             "Wireguard",
-		progDir:          "bpf_wireguard",
 		loadPermutations: wireguardLoadPermutations,
 		collection:       "wireguard",
-		source:           wireguardProg,
-		output:           wireguardObj,
+		object:           wireguardObj,
 	},
 	{
 		name:             "XDP",
-		progDir:          "bpf_xdp",
 		loadPermutations: xdpLoadPermutations,
 		collection:       "xdp",
-		source:           xdpProg,
-		output:           xdpObj,
+		object:           xdpObj,
 	},
 }
 
 type collection struct {
 	name             string
-	progDir          string
 	loadPermutations *loadPermutationBuilder
 	collection       string
-	source           string
-	output           string
+	object           string
 }
 
-func (c *collection) Run(t *testing.T, kv kernelVersion, records *verifierComplexityRecords) {
+func (c *collection) Run(t *testing.T, records *verifierComplexityRecords) {
 	t.Run(c.name, func(t *testing.T) {
 		t.Parallel()
-		i := 1
-		for perm := range buildPermutations(c.progDir, kv, c.loadPermutations) {
-			t.Run(strconv.Itoa(i), compileAndLoad(perm, c.collection, c.source, c.output, kv, i, records))
-			i++
-		}
-	})
-}
-
-func compileAndLoad(perm buildPermutation, collection, source, output string, kv kernelVersion,
-	build int, records *verifierComplexityRecords) func(t *testing.T) {
-	return func(t *testing.T) {
-		t.Parallel()
-
-		stateDir := t.TempDir()
-		dirInfo := &directoryInfo{
-			Library: path.Join(*flagCiliumBasePath, defaults.BpfDir),
-			Runtime: stateDir,
-			State:   stateDir,
-			Output:  stateDir,
-		}
-
-		log := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
-
-		// Add the BPF_ASSERTIONS option to the compilation options, to enable load time assertions we only want while
-		// testing the code, not in production.
-		options := append(slices.Clone(perm.options), "-DBPF_ASSERTIONS")
-
-		objFileName, err := compile(t.Context(), log, &progInfo{
-			Source:     source,
-			Output:     output,
-			OutputType: outputObject,
-			Options:    options,
-		}, dirInfo)
+		object, err := dpbpf.Collections.ReadFile(c.object)
 		if err != nil {
-			t.Fatalf("Failed to compile %s program: %v", collection, err)
+			t.Fatalf("Failed to read embedded BPF object %s: %v", c.object, err)
 		}
 
-		t.Logf("Compiled %s program: %s", collection, objFileName)
-
-		spec, err := ebpf.LoadCollectionSpec(objFileName)
+		spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(object))
 		if err != nil {
-			t.Fatalf("Failed to load BPF collection spec: %v", err)
+			t.Fatalf("Failed to load BPF collection spec %s: %v", c.object, err)
 		}
 		// Do not attempt to pin maps
 		for _, m := range spec.Maps {
 			m.Pinning = ebpf.PinNone
 		}
 
+		// dump the BPF object to disk. This may happen when one of the load permutations produces an
+		// error while loading or when specifically requested. Sync once to ensure the file is only
+		// written once.
+		dumpObject := sync.OnceValue(func() error {
+			return os.WriteFile(path.Join(*flagResultDir, c.object), object, 0644)
+		})
+
 		ii := 0
-		for constants := range perm.loadPermutations {
+		for constants := range c.loadPermutations.build() {
 			t.Run(strconv.Itoa(ii), loadAndRecordComplexity(
-				objFileName,
 				spec,
 				constants,
-				collection,
-				kv, build, ii,
+				c.collection,
+				ii,
 				records,
+				dumpObject,
 			))
 			ii++
 		}
 
 		if *flagKeepObject {
-			dst := path.Join(*flagResultDir, fmt.Sprintf("%s_%d.o", collection, build))
-			if err := os.Rename(objFileName, dst); err != nil {
-				t.Fatalf("Failed to move object file to result directory: %v", err)
+			if err := dumpObject(); err != nil {
+				t.Fatalf("Failed to write BPF object to result directory: %v", err)
 			}
 		}
-	}
-
+	})
 }
 
 // formatState used by writeVerifierLog to write verifier logs (with layout %+v) to file through the
@@ -271,13 +212,12 @@ func extractProgNamePrefix(loadErr error, verifierErr *ebpf.VerifierError) strin
 var fullLogSem = make(chan struct{}, 2)
 
 func loadAndRecordComplexity(
-	objectFile string,
 	spec *ebpf.CollectionSpec,
 	constants any,
 	collection string,
-	kv kernelVersion,
-	build, load int,
+	load int,
 	records *verifierComplexityRecords,
+	dumpObject func() error,
 ) func(t *testing.T) {
 	return func(t *testing.T) {
 		t.Parallel()
@@ -334,33 +274,16 @@ func loadAndRecordComplexity(
 
 		if verifierErr, ok := errors.AsType[*ebpf.VerifierError](loadErr); ok {
 			// Write full verifier log to a path on disk for offline analysis.
-			fullLogFile := path.Join(*flagResultDir, fmt.Sprintf("%s_%d_%d_verifier.log", collection, build, load))
+			fullLogFile := path.Join(*flagResultDir, fmt.Sprintf("%s_%d_verifier.log", collection, load))
 			if err := writeVerifierLog(fullLogFile, verifierErr); err != nil {
 				t.Errorf("Failed to write the full verifier log to %s: %v", fullLogFile, err)
 			} else {
 				t.Log("Full verifier log at", fullLogFile)
 			}
 
-			// Copy the object file to the result directory, so it can be inspected together with the
-			// verifier log.
-			// Use os.O_EXCL, so we error when the file already exists. This prevents us from writing
-			// the same object file multiple times.
-			dst, err := os.OpenFile(path.Join(*flagResultDir, fmt.Sprintf("%s_%d.o", collection, build)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
-			if err == nil {
-				src, err := os.Open(objectFile)
-				if err != nil {
-					t.Fatalf("Failed to open object file %s: %v", objectFile, err)
-				}
-
-				_, err = io.Copy(dst, src)
-				if err != nil {
-					t.Fatalf("Failed to copy object file %s to result directory: %v", objectFile, err)
-				}
-
-				src.Close()
-				dst.Close()
-			} else if !os.IsExist(err) {
-				t.Fatalf("Failed to create object file in result directory: %v", err)
+			// Keep the embedded object for inspection alongside the verifier log.
+			if err := dumpObject(); err != nil {
+				t.Fatalf("Failed to write BPF object to result directory: %v", err)
 			}
 
 			// Print unverified instruction count.
@@ -382,7 +305,7 @@ func loadAndRecordComplexity(
 		defer coll.Close()
 
 		for _, n := range slices.Sorted(maps.Keys(coll.Programs)) {
-			fullLogFile := path.Join(*flagResultDir, fmt.Sprintf("%s_%d_%d_%s_verifier.log", collection, build, load, n))
+			fullLogFile := path.Join(*flagResultDir, fmt.Sprintf("%s_%d_%s_verifier.log", collection, load, n))
 			p := coll.Programs[n]
 			s := spec.Programs[n]
 
@@ -405,7 +328,6 @@ func loadAndRecordComplexity(
 			r := verifierComplexityRecord{
 				Kernel:     *flagKernelName,
 				Collection: collection,
-				Build:      strconv.Itoa(build),
 				Load:       strconv.Itoa(load),
 				Program:    n,
 			}
@@ -518,7 +440,6 @@ func parseStackDepth(t *testing.T, s *ebpf.ProgramSpec, verifierLogs string, las
 type verifierComplexityRecord struct {
 	Kernel     string `json:"kernel"`
 	Collection string `json:"collection"`
-	Build      string `json:"build"`
 	Load       string `json:"load"`
 	Program    string `json:"program"`
 
@@ -563,73 +484,6 @@ func (ve *verifierComplexityRecords) WriteToFile(filename string) error {
 		return fmt.Errorf("failed to write result file: %w", err)
 	}
 	return nil
-}
-
-type kernelVersion int
-
-const (
-	kernelVersion510 kernelVersion = iota
-	kernelVersion61
-	kernelVersionNetNext
-	_kernelVersionMax
-)
-
-func (kv kernelVersion) String() string {
-	switch kv {
-	case kernelVersion510:
-		return "510"
-	case kernelVersion61:
-		return "61"
-	case kernelVersionNetNext:
-		return "netnext"
-	default:
-		return "unknown"
-	}
-}
-
-func kernelVersionFromString(s string) (kernelVersion, error) {
-	switch s {
-	case "510":
-		return kernelVersion510, nil
-	case "61":
-		return kernelVersion61, nil
-	case "netnext":
-		return kernelVersionNetNext, nil
-	default:
-		return _kernelVersionMax, fmt.Errorf("unknown kernel version: %s", s)
-	}
-}
-
-type buildPermutation struct {
-	options          []string
-	loadPermutations iter.Seq[[]any]
-}
-
-func buildPermutations(progDir string, kernel kernelVersion, loadPerm *loadPermutationBuilder) iter.Seq[buildPermutation] {
-	return func(yield func(buildPermutation) bool) {
-		dir := path.Join(*flagCiliumBasePath, "bpf", "complexity-tests", kernel.String(), progDir)
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-
-		for _, file := range entries {
-			filePath := path.Join(dir, file.Name())
-			contents, err := os.ReadFile(filePath)
-			if err != nil {
-				continue
-			}
-
-			optionsSlice := strings.Split(string(contents), "\n")
-
-			if !yield(buildPermutation{
-				options:          optionsSlice,
-				loadPermutations: loadPerm.build(),
-			}) {
-				return
-			}
-		}
-	}
 }
 
 type loadPermutationBuilder struct {
