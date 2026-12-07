@@ -54,15 +54,14 @@ jobs:
       # To be able to access the repository with actions/checkout
       contents: read
     steps:
-      - name: Checkout base or default branch (trusted)
+      - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.event.repository.default_branch }}
+          ref: ${{ inputs.context-ref || github.sha }}
           persist-credentials: false
-          path: trusted
 
       - name: Set Environment Variables
-        uses: ./trusted/.github/actions/set-env-variables
+        uses: ./.github/actions/set-env-variables
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,34 +71,40 @@ jobs:
           path: untrusted
 
       - name: Set runtime image env variable
-        uses: ./trusted/.github/actions/set-runtime-image
+        uses: ./.github/actions/set-runtime-image
         with:
           repository: ${{ env.CILIUM_RUNTIME_IMAGE_PREFIX }}
           path: untrusted/.github/actions/set-runtime-image/runtime-image.txt
 
+      # The steps below run only trusted scripts, which read the pull request's tree as data.
       - uses: docker://quay.io/cilium/image-maker:7de7f1c855ce063bdbe57fdfb28599a3ad5ec8f1@sha256:dde8500cbfbb6c41433d376fdfcb3831e2df9cec50cf4f49e8553dc6eba74e72
         name: Run make lint
+        env:
+          MAKER_CONTAINER: "true"
         with:
-          entrypoint: make
-          args: -C untrusted/images lint
+          entrypoint: bash
+          # An absolute path, because a pull request can make untrusted/images a symbolic link.
+          args: -c "cd untrusted/images && /github/workspace/images/scripts/lint.sh"
 
-      - uses: docker://quay.io/cilium/image-maker:7de7f1c855ce063bdbe57fdfb28599a3ad5ec8f1@sha256:dde8500cbfbb6c41433d376fdfcb3831e2df9cec50cf4f49e8553dc6eba74e72
-        name: Check if builder image is up-to-date
-        with:
-          entrypoint: make
-          args: -C untrusted/images check-builder-image
+      - name: Check if builder image is up-to-date
+        working-directory: untrusted
+        env:
+          CHECK: "true"
+        run: |
+          "${GITHUB_WORKSPACE}/images/scripts/update-cilium-builder-image.sh"
 
-      - uses: docker://quay.io/cilium/image-maker:7de7f1c855ce063bdbe57fdfb28599a3ad5ec8f1@sha256:dde8500cbfbb6c41433d376fdfcb3831e2df9cec50cf4f49e8553dc6eba74e72
-        name: Check if runtime image is up-to-date
-        with:
-          entrypoint: make
-          args: -C untrusted/images check-runtime-image RUNTIME_IMAGE=${{ env.CILIUM_RUNTIME_IMAGE }}
+      - name: Check if runtime image is up-to-date
+        working-directory: untrusted
+        env:
+          CHECK: "true"
+        run: |
+          "${GITHUB_WORKSPACE}/images/scripts/update-cilium-runtime-image.sh" "${CILIUM_RUNTIME_IMAGE_PREFIX}cilium-runtime" images/runtime
 
       - uses: docker://quay.io/cilium/image-maker:7de7f1c855ce063bdbe57fdfb28599a3ad5ec8f1@sha256:dde8500cbfbb6c41433d376fdfcb3831e2df9cec50cf4f49e8553dc6eba74e72
         name: Check Cilium Envoy image
         with:
-          entrypoint: make
-          args: -C untrusted/images check-envoy-image
+          entrypoint: bash
+          args: -c "cd untrusted && /github/workspace/images/scripts/check-cilium-envoy-image.sh"
 
   merge-upload-and-status:
     name: Merge Upload and Status
