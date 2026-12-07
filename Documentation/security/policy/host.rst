@@ -57,14 +57,6 @@ layer 7 DNS rules, but no other kinds of layer 7 rules.
         verification policy is disabled or the Cilium image is white-listed. This issue
         was `fixed <https://github.com/kubernetes/kubernetes/pull/133114>`_ in v1.35.
 
-.. attention::
-
-    Host L7 DNS policies are incompletely compatible with per-endpoint routes. If
-    per-endpoint routes are enabled, the DNS proxy will work as long as the upstream
-    DNS servers to which the host and any host-networking pods direct DNS requests
-    are external to the cluster, but if upstream DNS is in-cluster (e.g. kube-dns)
-    then those DNS requests will time out.
-
 
 .. _KubeletEnsureSecretPulledImages: https://kubernetes.io/docs/concepts/containers/images/#ensureimagepullcredentialverification
 .. _image credential providers: https://kubernetes.io/docs/tasks/administer-cluster/kubelet-credential-provider
