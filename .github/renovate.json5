@@ -982,6 +982,13 @@
       "maxMajorIncrement": 0
     },
     {
+      // binfmt tags each QEMU release as qemu-vX.Y.Z.
+      "matchDepNames": [
+        "docker.io/tonistiigi/binfmt"
+      ],
+      "versioning": "regex:^qemu-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
       // Images from the image-tools repository that have a semantic + timestamp-based versioning scheme
       // See https://github.com/cilium/image-tools/pull/413
       // See each image for an example version tag
@@ -1249,6 +1256,7 @@
         "# renovate: datasource=(?<datasource>.*?) depName=(?<depName>.*)\\s+.+image-version: \"(?<currentValue>.*)\"",
         "# renovate: datasource=(?<datasource>.*?) depName=(?<depName>.*)\\s+.+lvhImage: \"(?<currentValue>.*)\"",
         "# renovate: datasource=(?<datasource>.*?)\\s+.+kube-image: \"(?<depName>.*):(?<currentValue>.*)@(?<currentDigest>sha256:[a-f0-9]+)\"",
+        "# renovate: datasource=(?<datasource>.*?)\\s+[A-Z_]+_IMAGE: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
         "# renovate: datasource=(?<datasource>.*?) depName=(?<depName>.*?) branch=(?<currentValue>.*?)\\s+.+_ref: (?<currentDigest>.*)",
         "# renovate: datasource=(?<datasource>.*?) depName=(?<depName>.*?)\\s+.+_SHA: (?<currentDigest>[a-f0-9]{40}) # (?<currentValue>.*)"
       ]
