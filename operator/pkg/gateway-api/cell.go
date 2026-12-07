@@ -244,6 +244,7 @@ type gatewayAPIParams struct {
 	// Preconditions is injected from private provider
 	Preconditions *gatewayAPIPreconditions
 
+	IngestionExtensions   []IngestionExtension   `group:"gateway-api-ingestion-extensions"`
 	TranslationExtensions []TranslationExtension `group:"gateway-api-translation-extensions"`
 	AdditionalResources   []resource.Resource    `group:"gateway-api-resources"`
 }
@@ -251,6 +252,11 @@ type gatewayAPIParams struct {
 func initGatewayAPIController(params gatewayAPIParams) error {
 	if !params.Preconditions.Enabled {
 		return nil
+	}
+
+	ingestionExtensions, err := NewIngestionExtensions(params.IngestionExtensions)
+	if err != nil {
+		return fmt.Errorf("failed to configure Gateway ingestion extensions: %w", err)
 	}
 
 	installedOptionalKinds := params.Preconditions.InstalledOptionalKinds
@@ -317,6 +323,7 @@ func initGatewayAPIController(params gatewayAPIParams) error {
 		cfg.HostNetworkConfig.Enabled,
 		nodeLabelSelector,
 		params.GatewayApiConfig.GatewayAPIInferenceExtensionEnabled,
+		ingestionExtensions,
 		params.TranslationExtensions,
 		params.AdditionalResources,
 	); err != nil {
@@ -461,6 +468,7 @@ func registerReconcilers(
 	hostNetworkEnabled bool,
 	hostNetworkLabel v1.LabelSelector,
 	inferenceExtensionEnabled bool,
+	ingestionExtensions IngestionExtensions,
 	translationExtensions []TranslationExtension,
 	additionalResources []resource.Resource,
 ) error {
@@ -473,7 +481,10 @@ func registerReconcilers(
 		SetupWithManager(mgr ctrlRuntime.Manager) error
 	}{
 		newGatewayClassReconciler(mgr, logger, controllerName),
-		newGatewayReconciler(mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel, inferenceExtensionEnabled, translationExtensions, additionalResources),
+		newGatewayReconciler(
+			mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel,
+			inferenceExtensionEnabled, ingestionExtensions, translationExtensions, additionalResources,
+		),
 		newGammaReconciler(mgr, translator, logger, controllerName),
 		newGatewayClassConfigReconciler(mgr, logger),
 		newEndpointSliceReconciler(mgr, logger),

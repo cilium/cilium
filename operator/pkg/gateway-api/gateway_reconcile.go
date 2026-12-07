@@ -222,6 +222,13 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		MergedListeners:     listenerStatusResult.MergedAndValidListeners,
 		InferencePools:      inputs.InferencePools,
 	})
+	m, err = r.ingestionExtensions.Apply(ctx, gw, &inputs, m)
+	if err != nil {
+		setGatewayProgrammed(
+			gw, metav1.ConditionFalse, "Unable to apply ingestion extensions", gatewayv1.GatewayReasonNoResources,
+		)
+		return r.handleReconcileErrorWithStatus(ctx, err, original, gw)
+	}
 
 	// Step 4: Translate the listeners into Cilium model
 	cec, svc, eps, err := r.translator.Translate(m)

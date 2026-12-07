@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"testing"
 
@@ -35,6 +36,7 @@ import (
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers/testhelpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
+	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/operator/pkg/model/translation"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -134,6 +136,7 @@ func Test_Conformance(t *testing.T) {
 		hostNetwork          bool
 		nodeLabelSelector    metav1.LabelSelector
 		proxyProtocol        bool
+		ingestionExtension   bool
 	}{
 		{
 			name: "gateway-http-listener-isolation",
@@ -315,7 +318,9 @@ func Test_Conformance(t *testing.T) {
 		{name: "httproute-weight", gateway: []gwDetails{gatewaySameNamespace}},
 		{name: "httproute-service-types", gateway: []gwDetails{gatewaySameNamespace}},
 		{name: "httproute-invalid-parentref-types", gateway: []gwDetails{gatewaySameNamespace}},
-		{name: "httproute-simple-same-namespace", gateway: []gwDetails{gatewaySameNamespace}},
+		{
+			name: "httproute-simple-same-namespace", gateway: []gwDetails{gatewaySameNamespace}, ingestionExtension: true,
+		},
 		{name: "httproute-serviceimport-backend", gateway: []gwDetails{gatewaySameNamespace}},
 		{
 			name: "httproute-invalid-serviceimport-no-crd", gateway: []gwDetails{gatewaySameNamespace},
@@ -507,6 +512,26 @@ func Test_Conformance(t *testing.T) {
 				logger:                        logger,
 				controllerName:                defaultControllerName,
 				resourceRegistry:              resourceRegistry,
+			}
+			if tt.ingestionExtension {
+				extension := testIngestionExtension{
+					name: "test-direct-response",
+					apply: func(m *model.Model) (*model.Model, error) {
+						require.NotEmpty(t, m.HTTP)
+						require.Equal(t, string(gatewayv1.HTTPProtocolType), m.HTTP[0].GatewayAPIProtocol)
+						require.NotEmpty(t, m.HTTP[0].Routes)
+						require.NotNil(t, m.HTTP[0].Routes[0].SourceRule)
+						updated := *m
+						updated.HTTP = slices.Clone(m.HTTP)
+						listener := &updated.HTTP[0]
+						listener.Routes = slices.Clone(listener.Routes)
+						listener.Routes[0].DirectResponse = &model.DirectResponse{StatusCode: http.StatusTeapot}
+						return &updated, nil
+					},
+				}
+				runner, err := NewIngestionExtensions([]IngestionExtension{extension})
+				require.NoError(t, err)
+				r.ingestionExtensions = runner
 			}
 
 			// Reconcile all related HTTPRoute objects

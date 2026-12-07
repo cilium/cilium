@@ -54,6 +54,7 @@ type gatewayReconciler struct {
 	controllerName                      string
 	gatewayAPIInferenceExtensionEnabled bool
 	resourceRegistry                    resource.Registry
+	ingestionExtensions                 IngestionExtensions
 	translationExtensions               []TranslationExtension
 }
 
@@ -65,6 +66,7 @@ func newGatewayReconciler(
 	hostNetworkEnabled bool,
 	hostNetworkLabel metav1.LabelSelector,
 	gatewayAPIInferenceExtensionEnabled bool,
+	ingestionExtensions IngestionExtensions,
 	translationExtensions []TranslationExtension,
 	additionalResources []resource.Resource,
 ) *gatewayReconciler {
@@ -106,6 +108,7 @@ func newGatewayReconciler(
 		controllerName:                      controllerName,
 		gatewayAPIInferenceExtensionEnabled: gatewayAPIInferenceExtensionEnabled,
 		resourceRegistry:                    resource.NewGatewayRegistry(resourceConfig, additionalResources...),
+		ingestionExtensions:                 ingestionExtensions,
 		translationExtensions:               translationExtensions,
 	}
 }
