@@ -126,7 +126,8 @@ const (
 
 	L7LoadBalancer Feature = "loadbalancer-l7"
 
-	RHEL Feature = "rhel"
+	RHEL  Feature = "rhel"
+	RHEL8 Feature = "rhel-8"
 
 	ExternalEnvoyProxy Feature = "external-envoy-proxy"
 
