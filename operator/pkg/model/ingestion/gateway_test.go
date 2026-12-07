@@ -200,6 +200,7 @@ func TestExtractRoutesSetsHTTPRouteRuleSource(t *testing.T) {
 	require.Len(t, routes, 2)
 	require.NotNil(t, routes[0].SourceRule)
 	require.NotNil(t, routes[1].SourceRule)
+	assert.NotEqual(t, routes[0].GetBackendAggregationKey(), routes[1].GetBackendAggregationKey())
 	assert.Equal(t, "route", routes[0].SourceRule.Source.Name)
 	assert.Equal(t, "default", routes[0].SourceRule.Source.Namespace)
 	assert.Equal(t, "HTTPRoute", routes[0].SourceRule.Source.Kind)
@@ -207,6 +208,31 @@ func TestExtractRoutesSetsHTTPRouteRuleSource(t *testing.T) {
 	assert.Equal(t, 0, routes[0].SourceRule.MatchIndex)
 	assert.Equal(t, 1, routes[1].SourceRule.RuleIndex)
 	assert.Equal(t, 0, routes[1].SourceRule.MatchIndex)
+}
+
+func TestExtractGRPCRoutesSetsRuleSource(t *testing.T) {
+	route := gatewayv1.GRPCRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "route", Namespace: "apps"},
+		Spec: gatewayv1.GRPCRouteSpec{Rules: []gatewayv1.GRPCRouteRule{
+			{},
+			{Matches: []gatewayv1.GRPCRouteMatch{
+				{Method: &gatewayv1.GRPCMethodMatch{Service: ptr.To("service"), Method: ptr.To("first")}},
+				{Method: &gatewayv1.GRPCMethodMatch{Service: ptr.To("service"), Method: ptr.To("second")}},
+			}},
+		}},
+	}
+	routes := extractGRPCRoutes(hivetest.Logger(t), nil, route, nil, nil, nil, nil)
+	require.Len(t, routes, 3)
+	for index, want := range []struct{ rule, match int }{{0, 0}, {1, 0}, {1, 1}} {
+		source := routes[index].SourceRule
+		require.NotNil(t, source)
+		assert.Equal(t, "GRPCRoute", source.Source.Kind)
+		assert.Equal(t, "apps", source.Source.Namespace)
+		assert.Equal(t, "route", source.Source.Name)
+		assert.Equal(t, want.rule, source.RuleIndex)
+		assert.Equal(t, want.match, source.MatchIndex)
+		assert.Equal(t, routes[index].GetMatchKey(), routes[index].GetBackendAggregationKey())
+	}
 }
 
 func TestHTTPGatewayAPIFiltersSelectorNamespacesPerListener(t *testing.T) {

@@ -85,6 +85,7 @@ type Listener interface {
 //   - Address
 //   - Port
 type HTTPListener struct {
+	GatewayAPIProtocol string `json:"-"`
 	// Name of the HTTPListener
 	Name string `json:"name,omitempty"`
 	// Sources is a slice of fully qualified resources this HTTPListener is sourced
@@ -355,8 +356,6 @@ type FullyQualifiedResource struct {
 	UID       string `json:"uid,omitempty"`
 }
 
-// HTTPRouteRule identifies the Gateway API HTTPRoute rule and match that
-// produced a model HTTPRoute.
 type HTTPRouteRule struct {
 	Source     FullyQualifiedResource
 	RuleIndex  int
@@ -560,10 +559,9 @@ type HTTPCookieSessionPersistence struct {
 
 // HTTPRoute holds all the details needed to route HTTP traffic to a backend.
 type HTTPRoute struct {
-	Name string `json:"name,omitempty"`
-	// SourceRule identifies the Gateway API HTTPRoute rule and match that
-	// produced this route when rule identity must be preserved internally.
-	SourceRule *HTTPRouteRule `json:"-"`
+	Name                 string         `json:"name,omitempty"`
+	SourceRule           *HTTPRouteRule `json:"-"`
+	MergeBackendsByMatch bool           `json:"-"`
 	// Hostnames that the route should match
 	Hostnames []string `json:"hostnames,omitempty"`
 	// SourceHostnames preserves the Gateway API route hostnames before intersection
@@ -728,11 +726,9 @@ func (r *HTTPRoute) GetMatchKey() string {
 }
 
 // GetBackendAggregationKey returns the key used to group backend actions into a
-// single Envoy route. Gateway API routes use rule identity so identical matches
-// from different rules remain separate and retain rule precedence. Legacy
-// callers without rule identity keep the existing match-key aggregation.
+// single Envoy route.
 func (r *HTTPRoute) GetBackendAggregationKey() string {
-	if r.SourceRule == nil {
+	if r.SourceRule == nil || r.MergeBackendsByMatch {
 		return r.GetMatchKey()
 	}
 	return r.SourceRule.key()

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -40,7 +42,13 @@ func TestGammaConformance(t *testing.T) {
 			expected := []model.HTTPListener{}
 			readOutput(t, fmt.Sprintf("%s/%s/%s", basedGammaTestdataDir, rewriteTestName(name), "output-listeners.yaml"), &expected)
 
-			require.Equal(t, expected, listeners, "Listeners did not match")
+			diff := cmp.Diff(expected, listeners, cmpopts.IgnoreFields(model.HTTPRoute{}, "SourceRule", "MergeBackendsByMatch"))
+			require.Empty(t, diff)
+			for i, listener := range listeners {
+				for j, route := range listener.Routes {
+					require.Equal(t, expected[i].Routes[j].GetBackendAggregationKey(), route.GetBackendAggregationKey())
+				}
+			}
 		})
 	}
 }

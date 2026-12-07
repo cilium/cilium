@@ -184,7 +184,7 @@ func toGammaHTTPRoutes(
 				res.Gamma = true
 				emptyBackendTLSPolicyMap := make(helpers.BackendTLSPolicyServiceMap)
 				res.Routes = extractRoutes(log, int32(portVal), []string{res.Hostname}, hr, services, []mcsapiv1beta1.ServiceImport{}, grants, emptyBackendTLSPolicyMap, nil)
-				retainDuplicateRuleSources(res.Routes)
+				setDuplicateRuleAggregation(res.Routes)
 				resHTTP = append(resHTTP, res)
 			}
 
@@ -194,14 +194,9 @@ func toGammaHTTPRoutes(
 	return resHTTP
 }
 
-// retainDuplicateRuleSources retains rule identity for duplicate matches within
-// one HTTPRoute. GAMMA groups other backends by match criteria.
-func retainDuplicateRuleSources(routes []model.HTTPRoute) {
+func setDuplicateRuleAggregation(routes []model.HTTPRoute) {
 	ruleIndexesByMatch := map[string]map[int]struct{}{}
 	for i := range routes {
-		if routes[i].SourceRule == nil {
-			continue
-		}
 		key := routes[i].GetMatchKey()
 		if _, ok := ruleIndexesByMatch[key]; !ok {
 			ruleIndexesByMatch[key] = map[int]struct{}{}
@@ -210,13 +205,8 @@ func retainDuplicateRuleSources(routes []model.HTTPRoute) {
 	}
 
 	for i := range routes {
-		if routes[i].SourceRule == nil {
-			continue
-		}
 		key := routes[i].GetMatchKey()
-		if len(ruleIndexesByMatch[key]) < 2 {
-			routes[i].SourceRule = nil
-		}
+		routes[i].MergeBackendsByMatch = len(ruleIndexesByMatch[key]) < 2
 	}
 }
 
