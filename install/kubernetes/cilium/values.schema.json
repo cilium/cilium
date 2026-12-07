@@ -4479,6 +4479,10 @@
               "required": [],
               "type": "object"
             },
+            "tmpVolume": {
+              "required": [],
+              "type": "object"
+            },
             "tolerations": {
               "items": {
                 "required": []
