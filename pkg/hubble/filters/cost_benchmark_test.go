@@ -252,7 +252,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{SourceIdentity: []uint32{1235}},
 		category: cheapCategory,
 	},
-	{field: "destination_identity", unmeasured: true},
+	{
+		field:    "destination_identity",
+		match:    &flowpb.FlowFilter{DestinationIdentity: []uint32{5678}},
+		noMatch:  &flowpb.FlowFilter{DestinationIdentity: []uint32{5679}},
+		category: cheapCategory,
+	},
 	{field: "http_method", unmeasured: true},
 	{field: "http_header", unmeasured: true},
 	{field: "tcp_flags", unmeasured: true},

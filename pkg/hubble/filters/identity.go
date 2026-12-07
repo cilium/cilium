@@ -42,8 +42,11 @@ func (i *IdentityFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilte
 		fs = append(fs, filterByIdentity(identities, sourceEndpoint))
 	}
 
-	if ff.GetDestinationIdentity() != nil {
-		fs = append(fs, filterByIdentity(ff.GetDestinationIdentity(), destinationEndpoint))
+	if identities := ff.GetDestinationIdentity(); identities != nil {
+		if err := b.Charge(CheapCost(len(identities))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByIdentity(identities, destinationEndpoint))
 	}
 
 	return fs, nil
