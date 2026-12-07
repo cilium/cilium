@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -253,6 +255,48 @@ func (ipc *IPCache) getHostIPCache(ip string) (net.IP, uint8) {
 func (ipc *IPCache) getHostIPCacheRLocked(ip string) (net.IP, uint8) {
 	ipKeyPair := ipc.ipToHostIPCache[ip]
 	return ipKeyPair.IP, ipKeyPair.Key
+}
+
+// LookupHostIP returns the host IP associated with addr in the IPCache.
+// It checks the bare endpoint address first and returns its host IP if the
+// entry exists and has a host IP; otherwise it falls back to the single-IP
+// prefix key (/32 for IPv4, /128 for IPv6).
+func (ipc *IPCache) LookupHostIP(addr cmtypes.AddrCluster) (netip.Addr, bool) {
+	ip := addr.Addr()
+	if !ip.IsValid() {
+		return netip.Addr{}, false
+	}
+
+	ip = ip.Unmap()
+
+	var buf [64]byte
+	key := ip.AppendTo(buf[:0])
+	addrLen := len(key)
+	if clusterID := addr.ClusterID(); clusterID != 0 {
+		key = append(key, '@')
+		key = strconv.AppendUint(key, uint64(clusterID), 10)
+	}
+
+	ipc.mutex.RLock()
+	ipKeyPair, ok := ipc.ipToHostIPCache[string(key)]
+	if !ok || len(ipKeyPair.IP) == 0 {
+		if ip.Is4() {
+			key = slices.Insert(key, addrLen, '/', '3', '2')
+		} else {
+			key = slices.Insert(key, addrLen, '/', '1', '2', '8')
+		}
+		ipKeyPair, ok = ipc.ipToHostIPCache[string(key)]
+	}
+	ipc.mutex.RUnlock()
+	if !ok || len(ipKeyPair.IP) == 0 {
+		return netip.Addr{}, false
+	}
+
+	hostIP, ok := netip.AddrFromSlice(ipKeyPair.IP)
+	if !ok {
+		return netip.Addr{}, false
+	}
+	return hostIP.Unmap(), true
 }
 
 // GetK8sMetadata returns Kubernetes metadata for the given IP address.
