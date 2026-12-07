@@ -372,10 +372,16 @@ jobs:
           APP_PEM: ${{ secrets.AUTO_COMMITTER_PEM_202411 }}
           APP_ID: ${{ secrets.AUTO_COMMITTER_APP_ID_202411 }}
 
+      # The action leaves the App key in the workspace as pem.txt.
+      - name: Remove the App key file
+        if: ${{ always() }}
+        run: rm -f "${GITHUB_WORKSPACE}/pem.txt"
+
       - name: Push changes into PR
         if: ${{ steps.update-runtime-image.outputs.committed == 'true' || steps.update-builder-image.outputs.committed == 'true' }}
         env:
           GH_TOKEN: ${{ steps.get_token.outputs.app_token }}
+          APP_TOKEN: ${{ steps.get_token.outputs.app_token }}
           pr_number: ${{ github.event.pull_request.number }}
           pr_author: ${{ github.event.pull_request.user.login }}
           ref: ${{ github.event.pull_request.head.ref || github.head_ref || github.ref_name }}
@@ -401,10 +407,10 @@ jobs:
               gh -R ${repository} pr ready ${pr_number} --undo
             fi
           fi
-          git diff HEAD^
-          url="https://x-access-token:${{ steps.get_token.outputs.app_token }}@github.com/${{ env.repository }}.git"
+          git show --stat HEAD
+          url="https://x-access-token:${APP_TOKEN}@github.com/${repository}.git"
           for attempt in 1 2 3; do
-            if git push "${url}" HEAD:"$ref"; then
+            if git push "${url}" HEAD:"refs/heads/${ref}"; then
               break
             fi
             if [ "${attempt}" -eq 3 ]; then
