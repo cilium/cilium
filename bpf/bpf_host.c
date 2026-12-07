@@ -1906,6 +1906,7 @@ from_host_to_lxc(struct __ctx_buff *ctx, __be16 proto, __s8 *ext_err)
 	void *data, *data_end;
 	struct iphdr *ip4;
 	struct ipv6hdr *ip6;
+	bool from_proxy = tc_index_from_egress_proxy(ctx);
 
 	switch (proto) {
 	case bpf_htons(ETH_P_IPV6):
@@ -1917,7 +1918,7 @@ from_host_to_lxc(struct __ctx_buff *ctx, __be16 proto, __s8 *ext_err)
 		if (!revalidate_data(ctx, &data, &data_end, &ip6))
 			return DROP_INVALID;
 
-		ret = ipv6_host_policy_egress(ctx, false, HOST_ID, 0, ip6, &trace, ext_err);
+		ret = ipv6_host_policy_egress(ctx, from_proxy, HOST_ID, 0, ip6, &trace, ext_err);
 		break;
 	case bpf_htons(ETH_P_IP):
 		if (!CONFIG(enable_ipv4)) {
@@ -1934,7 +1935,7 @@ from_host_to_lxc(struct __ctx_buff *ctx, __be16 proto, __s8 *ext_err)
 		 * src_id is HOST_ID. Therefore, we don't need to pass a value
 		 * for the last parameter. That avoids an ipcache lookup.
 		 */
-		ret = ipv4_host_policy_egress(ctx, false, HOST_ID, 0, ip4, &trace, ext_err);
+		ret = ipv4_host_policy_egress(ctx, from_proxy, HOST_ID, 0, ip4, &trace, ext_err);
 		break;
 	case bpf_htons(ETH_P_ARP):
 		if (!CONFIG(enable_ipv4)) {
@@ -1998,7 +1999,7 @@ int cil_host_policy(struct __ctx_buff *ctx __maybe_unused)
 		__u32 lxc_id = ctx_load_meta(ctx, CB_DST_ENDPOINT_ID);
 
 		ret = from_host_to_lxc(ctx, proto, &ext_err);
-		if (IS_ERR(ret))
+		if (IS_ERR(ret) || ret == CTX_ACT_REDIRECT)
 			goto drop_err;
 
 		local_delivery_fill_meta(ctx, src_sec_identity, false, false,
