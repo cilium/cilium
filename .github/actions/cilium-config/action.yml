@@ -193,7 +193,15 @@ runs:
             ENCRYPT="--helm-set=encryption.enabled=true --helm-set=encryption.type=${{ inputs.encryption }}"
             if [ "${{ inputs.encryption-strict-egress }}" != "" ]; then
               ENCRYPT+=" --helm-set=encryption.strictMode.egress.enabled=${{ inputs.encryption-strict-egress }}"
+              # Older charts used by the upgrade tests only know the deprecated
+              # cidr value and ignore cidrs. Drop cidr once the oldest chart
+              # tested knows cidrs (v1.21).
               ENCRYPT+=" --helm-set=encryption.strictMode.egress.cidr=10.244.0.0/16"
+              STRICT_EGRESS_CIDRS="10.244.0.0/16"
+              if [ "${{ inputs.ipv6 }}" != "false" ]; then
+                STRICT_EGRESS_CIDRS+=",fd00:10:244::/56"
+              fi
+              ENCRYPT+=" --helm-set=encryption.strictMode.egress.cidrs='{${STRICT_EGRESS_CIDRS}}'"
             fi
             if [ "${{ inputs.encryption-strict-ingress }}" != "" ]; then
               ENCRYPT+=" --helm-set=encryption.strictMode.ingress.enabled=${{ inputs.encryption-strict-ingress }}"
