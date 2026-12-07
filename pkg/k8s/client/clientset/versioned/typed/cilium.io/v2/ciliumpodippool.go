@@ -27,6 +27,7 @@ type CiliumPodIPPoolInterface interface {
 	Create(ctx context.Context, ciliumPodIPPool *ciliumiov2.CiliumPodIPPool, opts v1.CreateOptions) (*ciliumiov2.CiliumPodIPPool, error)
 	Update(ctx context.Context, ciliumPodIPPool *ciliumiov2.CiliumPodIPPool, opts v1.UpdateOptions) (*ciliumiov2.CiliumPodIPPool, error)
 	Delete(ctx context.Context, name string, opts v1.DeleteOptions) error
+	DeleteWithResult(ctx context.Context, name string, opts v1.DeleteOptions) (v1.APIResult, error)
 	DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error
 	Get(ctx context.Context, name string, opts v1.GetOptions) (*ciliumiov2.CiliumPodIPPool, error)
 	List(ctx context.Context, opts v1.ListOptions) (*ciliumiov2.CiliumPodIPPoolList, error)

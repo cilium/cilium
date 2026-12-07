@@ -102,13 +102,13 @@ func (r ConditionEvaluationResult) IsUnevaluatable() bool {
 func (c ConditionsMap) Evaluate(ctx context.Context, data ConditionsData, evaluateConditionFn EvaluateConditionFunc) (Decision, string, error) {
 	// This is a translation between the generic, private function, and the interface we want to expose to callers.
 	return partiallyEvaluateConditionsMapInternal(ctx, c, data, func(ctx context.Context, cond Condition, condData ConditionsData) ConditionEvaluationResult {
-		// Because we never return "unevaluatable", the returned ConditionsAwareDecision is always one of Allow/Deny/NoOpinion, and thus can we split it into unconditionalParts
+		// Because we never return "unevaluatable", the returned ConditionsAwareDecision is always one of Allow/Deny/NoOpinion, and thus can we split it into UnconditionalParts
 		applied, err := evaluateConditionFn(ctx, cond, condData)
 		if err != nil {
 			return ConditionEvaluationResultError(err)
 		}
 		return ConditionEvaluationResultBoolean(applied)
-	}).unconditionalParts()
+	}).UnconditionalPartsOrError()
 }
 
 // partiallyEvaluateConditionsMapInternal evaluates the ConditionsMap primarily using the Conditions' own Evaluate() function,
@@ -244,9 +244,11 @@ func PartiallyEvaluateConditionsAwareDecision(ctx context.Context, unevaluatedDe
 
 		collectTailAfterConditionalDecision := false
 		for authorizerName, unevaluatedSubDecision := range unevaluatedDecision.UnionedDecisions() {
-			// If collectAndShortcircuitOnly == true, a conditional decision that couldn't
-			// be evaluated to Allow/Deny/NoOpinion was encountered during a previous
-			// loop iteration. Then all latter decisions stay unevaluated.
+			// If collectTailAfterConditionalDecision == true, a conditional decision that could
+			// not be reduced to Allow/Deny/NoOpinion was encountered during a previous
+			// loop iteration. All later decisions stay unevaluated to preserve the lazy
+			// chain semantics (a later leaf must not be evaluated before the still-conditional
+			// leaf above it has resolved).
 			if collectTailAfterConditionalDecision {
 				newDecisionChain.Add(authorizerName, unevaluatedSubDecision)
 				continue
@@ -274,7 +276,66 @@ func PartiallyEvaluateConditionsAwareDecision(ctx context.Context, unevaluatedDe
 		// If all decisions were NoOpinions, the constructor folds into a single NoOpinion decision.
 		return newDecisionChain.ToDecision()
 	default:
-		// No simplification possible
+		// Already fully evaluated (Allow/Deny/NoOpinion leaf); nothing to reduce.
 		return unevaluatedDecision
 	}
+}
+
+// CouldBenefitFromBuiltinEvaluation reports whether PartiallyEvaluateConditionsAwareDecision with a builtin
+// evaluator whose Recognizes function is recognizes could possibly return a different decision than d.
+// It mirrors the evaluation order: unions are walked depth-first, skipping NoOpinion leaves and stopping
+// at Allow/Deny leaves, up to the first ConditionsMap. Of that ConditionsMap, only the highest-priority
+// non-empty effect (Deny > NoOpinion > Allow) is inspected first; if none of those conditions is recognized,
+// the ConditionsMap is returned unrefined, and the rest of the chain is left untouched.
+//
+// TODO(luxas): Conditions that can evaluate themselves through Condition.Evaluate() could make progress too,
+// but there is currently no way of telling whether a condition can do that without calling Evaluate. Taking
+// them into account requires adding such a capability signal to the Condition interface.
+func CouldBenefitFromBuiltinEvaluation(d ConditionsAwareDecision, recognizes func(Condition) bool) bool {
+	if recognizes == nil {
+		return false
+	}
+	if d.IsUnconditional() {
+		return false
+	}
+	cm, ok := firstConditionsMapToEvaluate(d)
+	if !ok {
+		return false
+	}
+	switch {
+	case len(cm.denyConditions) != 0:
+		return recognizesAny(cm.DenyConditions(), recognizes)
+	case len(cm.noOpinionConditions) != 0:
+		return recognizesAny(cm.NoOpinionConditions(), recognizes)
+	case len(cm.allowConditions) != 0:
+		return recognizesAny(cm.AllowConditions(), recognizes)
+	default:
+		return false // should be unreachable, as a ConditionsMap has at least one deny or allow condition, but to be safe
+	}
+}
+
+func recognizesAny(conditions iter.Seq[Condition], recognizes func(Condition) bool) bool {
+	for cond := range conditions {
+		if recognizes(cond) {
+			return true
+		}
+	}
+	return false
+}
+
+// firstConditionsMapToEvaluate returns the first ConditionsMap that PartiallyEvaluateConditionsAwareDecision
+// would evaluate, if any.
+func firstConditionsMapToEvaluate(d ConditionsAwareDecision) (ConditionsMap, bool) {
+	switch {
+	case d.IsConditionsMap():
+		return d.ConditionsMap(), true
+	case d.IsUnion():
+		for _, subDecision := range d.UnionedDecisions() {
+			cm, ok := firstConditionsMapToEvaluate(subDecision)
+			if ok {
+				return cm, ok
+			}
+		}
+	}
+	return ConditionsMap{}, false
 }

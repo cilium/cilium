@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"k8s.io/apimachinery/pkg/sharding"
 	"k8s.io/client-go/tools/cache"
 )
 
@@ -65,6 +66,10 @@ func (i *dummyInformer) SetWatchErrorHandlerWithContext(handler cache.WatchError
 }
 func (i *dummyInformer) SetTransform(handler cache.TransformFunc) error {
 	i.logger.Error(fmt.Sprintf("called not implemented function %s.SetTransform", i.name))
+	return nil
+}
+func (i *dummyInformer) SetShardSelector(selector sharding.Selector) error {
+	i.logger.Error(fmt.Sprintf("called not implemented function %s.SetShardSelector", i.name))
 	return nil
 }
 func (i *dummyInformer) IsStopped() bool {
