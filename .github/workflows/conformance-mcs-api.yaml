@@ -245,12 +245,6 @@ jobs:
           # renovate: datasource=golang-version depName=go
           go-version: 1.27.4
 
-      - name: Install go-junit-report
-        timeout-minutes: 15
-        run: |
-          # renovate: datasource=github-releases depName=cilium/go-junit-report/v2/cmd/go-junit-report
-          go install github.com/cilium/go-junit-report/v2/cmd/go-junit-report@4cdc5c96cb4e406fccf943536b5bfcae7a0fb826 # v2.3.1
-
       - name: Install Cilium in cluster1
         id: install-cilium
         run: |
@@ -302,7 +296,7 @@ jobs:
           JUNIT_PATH="cilium-junits/${{ env.job_name }} (${{ join(matrix.*, ', ') }}) - mcs-api-conformance.xml" \
           CODEOWNERS_PATH="${CILIUM_CLI_CODE_OWNERS_PATHS}" \
           MCS_API_TEST_FLAGS="-contexts ${{ env.contextName1 }},${{ env.contextName2 }}" \
-          make mcs-api-conformance
+          make mcs-api-conformance GOTEST_USE_GO_TOOLS=1
 
       - name: Run basic CLI tests (${{ join(matrix.*, ', ') }})
         shell: bash
