@@ -248,7 +248,7 @@ jobs:
       - name: Install go-junit-report
         timeout-minutes: 15
         run: |
-          # renovate: datasource=github-releases depName=cilium/go-junit-report/v2/cmd/go-junit-report
+          # renovate: datasource=github-releases depName=cilium/go-junit-report
           go install github.com/cilium/go-junit-report/v2/cmd/go-junit-report@4cdc5c96cb4e406fccf943536b5bfcae7a0fb826 # v2.3.1
 
       - name: Install Cilium in cluster1

@@ -1197,6 +1197,17 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/^images/builder/install-test-formatters\\.sh$/"
+      ],
+      // Look up the release by repository and update both the tag comment and commit SHA.
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>\\S+)[ \\t]*\\r?\\n[ \\t]*(?:retry[ \\t]+)?go(?:\\$\\{\\{[ \\t]*env\\.go-version[ \\t]*\\}\\})?[ \\t]+install[ \\t]+\\S+@(?<currentDigest>[a-f0-9]{40})[ \\t]+#[ \\t]+(?<currentValue>v\\S+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
         "/images/builder/install-protoc.sh/",
         "/images/builder/install-protoplugins.sh/",
         "/images/runtime/build-cni.sh/",
