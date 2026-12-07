@@ -4,7 +4,9 @@
 package filters
 
 import (
+	"flag"
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 
@@ -122,6 +124,40 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 	},
 }}
 
+// measureCost enables TestFieldCostCategory, which measures the cost of each
+// FlowFilter field and takes too long, and depends too much on the machine,
+// to run by default.
+var measureCost = flag.Bool("measure-cost", false, "measure the cost of each FlowFilter field in TestFieldCostCategory")
+
+// measureCostRuns is how many times TestFieldCostCategory measures a field
+// and the reference. More runs give a more stable ratio, and take longer.
+var measureCostRuns = flag.Int("measure-cost-runs", 3, "how many times TestFieldCostCategory measures each field and the reference")
+
+// measureCostCommand returns the command that runs TestFieldCostCategory for
+// field only.
+func measureCostCommand(field protoreflect.Name) string {
+	return fmt.Sprintf("go test ./pkg/hubble/filters -run 'TestFieldCostCategory/^%s$' -measure-cost -v", field)
+}
+
+// costCategory says how the cost of evaluating a FlowFilter field compares
+// with that of the reference field, verdict.
+type costCategory int
+
+const (
+	// cheapCategory is a field whose entry costs no more than CheapCost(1):
+	// its filter only compares each entry with a value of the flow, and it
+	// charges CheapCost for its entries.
+	cheapCategory costCategory = iota + 1
+	// costlyCategory is a field whose entry costs more than CheapCost(1): its
+	// filter does more than compare each entry with a value of the flow, and
+	// it needs a cost of its own.
+	costlyCategory
+)
+
+// referenceField is the FlowFilter field whose cost with one entry is the
+// unit of the other fields' costs.
+const referenceField protoreflect.Name = "verdict"
+
 // fieldCostCase is the cost benchmark of one FlowFilter field.
 type fieldCostCase struct {
 	// field is the name of the FlowFilter field, the one set in noMatch and
@@ -135,6 +171,9 @@ type fieldCostCase struct {
 	// doesn't match costEvent. The benchmarks repeat that entry, so that every
 	// entry is compared.
 	noMatch *flowpb.FlowFilter
+	// category is the cost category of the field, as measured by
+	// TestFieldCostCategory.
+	category costCategory
 	// unmeasured marks a case whose field isn't measured yet: tests and
 	// benchmarks skip it, and it only sets field.
 	unmeasured bool
@@ -194,9 +233,10 @@ var fieldCostCases = []fieldCostCase{
 	{field: "destination_cluster_name", unmeasured: true},
 	{field: "traffic_direction", unmeasured: true},
 	{
-		field:   "verdict",
-		match:   &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_DROPPED}},
-		noMatch: &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_FORWARDED}},
+		field:    "verdict",
+		match:    &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_DROPPED}},
+		noMatch:  &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_FORWARDED}},
+		category: cheapCategory,
 	},
 	{field: "drop_reason_desc", unmeasured: true},
 	{field: "interface", unmeasured: true},
@@ -234,7 +274,14 @@ func TestFieldCostCasesCoverFlowFilterFields(t *testing.T) {
 	for i := range allFlowFilterFields.Len() {
 		name := allFlowFilterFields.Get(i).Name()
 		hasCase := slices.ContainsFunc(fieldCostCases, func(c fieldCostCase) bool { return c.field == name })
-		assert.True(t, hasCase, "FlowFilter field %q has no case in fieldCostCases", name)
+		// Use t.Errorf rather than an assert: this message guides contributors, and
+		// an assert would bury it under its own error and values.
+		if !hasCase {
+			t.Errorf("FlowFilter field %q has no case in fieldCostCases. Add one in "+
+				"pkg/hubble/filters/cost_benchmark_test.go, as the %q case: a match FlowFilter whose entry matches "+
+				"costEvent, and a noMatch FlowFilter whose entry doesn't. Then run %q to find its cost category",
+				name, referenceField, measureCostCommand(name))
+		}
 	}
 }
 
@@ -260,8 +307,81 @@ func TestFieldCostCasesCompareEveryEntry(t *testing.T) {
 			require.NoError(t, err, "building the noMatch FlowFilter")
 			require.Len(t, noMatch, 1, "filter functions built for the noMatch FlowFilter")
 			assert.False(t, noMatch.MatchAll(costEvent), "the noMatch FlowFilter must not match costEvent")
+
+			// Use t.Errorf rather than an assert: this message guides contributors, and
+			// an assert would bury it under its own error and values.
+			if c.category == 0 {
+				t.Errorf("%s has no cost category: run %q to find it", c.field, measureCostCommand(c.field))
+			}
 		})
 	}
+}
+
+// TestFieldCostCategory measures each case with one entry against the
+// reference field, and checks that its category matches the measurement. It
+// only runs with -measure-cost, and tells what to do for each category. Select
+// a field with -run, as in measureCostCommand, to measure only that field and
+// the reference.
+func TestFieldCostCategory(t *testing.T) {
+	if !*measureCost {
+		t.Skipf("measures costs, run for example %q", measureCostCommand("source_identity"))
+	}
+	reference := fieldCostCases[slices.IndexFunc(fieldCostCases, func(c fieldCostCase) bool { return c.field == referenceField })]
+
+	for _, c := range fieldCostCases {
+		t.Run(c.name(), func(t *testing.T) {
+			if c.unmeasured {
+				t.Skip("not measured yet")
+			}
+			// Measure noMatch, the worst case: a matching entry stops the
+			// comparison, while a non-matching one compares every entry.
+			referenceNs, fieldNs := measureFieldCost(t, reference.noMatch, c.noMatch)
+			ratio := fieldNs / referenceNs
+
+			measured := cheapCategory
+			advice := "set its cost category in its case, category: cheapCategory, and charge it as VerdictFilter does: " +
+				"b.Charge(CheapCost(len(entries)))"
+			// A field is cheap only if CheapCost doesn't undercharge it.
+			if ratio > float64(CheapCost(1)) {
+				measured = costlyCategory
+				advice = "its filter does more than compare each entry with a value of the flow: " +
+					"set its cost category in its case, category: costlyCategory, give it a cost of its own, and ask a reviewer to check it"
+			}
+
+			t.Logf("%s: %.1f ns, %s: %.1f ns, %.1f× %s", c.field, fieldNs, referenceField, referenceNs, ratio, referenceField)
+			// Use t.Errorf rather than an assert: this message guides contributors, and
+			// an assert would bury it under its own error and values.
+			if c.category != measured {
+				t.Errorf("%s costs %.1f× %s with one entry: %s", c.field, ratio, referenceField, advice)
+			}
+		})
+	}
+}
+
+// measureFieldCost returns the time in nanoseconds of evaluating reference
+// and ff against costEvent. It measures them alternately, measureCostRuns
+// times each, so that a change in the machine's load affects both, and keeps
+// the shortest time of each to reduce noise.
+func measureFieldCost(t *testing.T, reference, ff *flowpb.FlowFilter) (referenceNs, ffNs float64) {
+	measure := func(ff *flowpb.FlowFilter) float64 {
+		result := testing.Benchmark(func(b *testing.B) {
+			runFilterBenchmark(b, ff, []*v1.Event{costEvent})
+		})
+		require.NotZero(t, result.N, "the benchmark of %v did not run", ff)
+		return float64(result.T.Nanoseconds()) / float64(result.N)
+	}
+	require.Positive(t, *measureCostRuns, "-measure-cost-runs")
+
+	// Keep the shortest time rather than the average: noise, such as another
+	// process or a garbage collection, only ever adds time to a measurement,
+	// so the shortest one is the closest to the cost of the code itself, while
+	// a single slow run would shift an average.
+	referenceNs, ffNs = math.Inf(1), math.Inf(1)
+	for range *measureCostRuns {
+		referenceNs = min(referenceNs, measure(reference))
+		ffNs = min(ffNs, measure(ff))
+	}
+	return referenceNs, ffNs
 }
 
 // TestFieldCostCasesChargeCheapCost checks that every measured case charges
@@ -281,7 +401,30 @@ func TestFieldCostCasesChargeCheapCost(t *testing.T) {
 				b := &Budget{limit: NoLimit}
 				_, err := buildFilter(t.Context(), repeated(c.noMatch, n), b, auxFilters)
 				require.NoError(t, err, "building the FlowFilter with %d entries", n)
-				assert.GreaterOrEqual(t, b.spent, CheapCost(n), "cost charged for %d entries", n)
+				if b.spent < CheapCost(n) {
+					mistake := "doesn't charge its cost"
+					if b.spent > 0 {
+						mistake = "doesn't charge for each of its entries"
+					}
+					// How to charge depends on the field's cost category.
+					var advice string
+					switch c.category {
+					case cheapCategory:
+						advice = "In its OnBuildFilter, call b.Charge(CheapCost(len(entries))) as VerdictFilter does"
+					case costlyCategory:
+						advice = "As a costly field, it needs a cost of its own, at least CheapCost of its entries: " +
+							"charge it in its OnBuildFilter, and ask a reviewer to check it"
+					default:
+						advice = fmt.Sprintf("Find its cost category first, with %q, to know how to charge it",
+							measureCostCommand(c.field))
+					}
+					// Use t.Errorf rather than an assert: this message guides
+					// contributors, and an assert would bury it under its own
+					// error and values.
+					t.Errorf("%s charges %d for %d entries, less than CheapCost(%d) = %d: it %s. %s",
+						c.field, b.spent, n, n, CheapCost(n), mistake, advice)
+					return
+				}
 			}
 		})
 	}
