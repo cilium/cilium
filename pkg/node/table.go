@@ -80,12 +80,9 @@ func (n *Node) TableRow() []string {
 
 var _ statedb.TableWritable = &Node{}
 
-// addressClusters returns the normalized, cluster-aware addresses associated
-// with the node. The optional predicate omits configured Cilium internal
-// router addresses that may intentionally be shared by every node.
-func (n *Node) addressClusters(
-	omitStaticLocalRouterIP func(netip.Addr) bool,
-) iter.Seq[cmtypes.AddrCluster] {
+// Addresses returns the normalized, cluster-aware addresses associated
+// with the node.
+func (n *Node) Addresses() iter.Seq[cmtypes.AddrCluster] {
 	return func(yield func(cmtypes.AddrCluster) bool) {
 		yieldAddr := func(addr netip.Addr, clusterID uint32) bool {
 			if !addr.IsValid() {
@@ -95,11 +92,6 @@ func (n *Node) addressClusters(
 		}
 
 		for _, address := range n.IPAddresses {
-			if address.Type == addressing.NodeCiliumInternalIP &&
-				omitStaticLocalRouterIP != nil &&
-				omitStaticLocalRouterIP(address.IP.Addr) {
-				continue
-			}
 			clusterID := uint32(0)
 			if address.Type == addressing.NodeCiliumInternalIP {
 				clusterID = n.addressClusterID
@@ -251,7 +243,7 @@ var (
 		Name: "address",
 		FromObject: func(obj *Node) index.KeySet {
 			keys := make([]index.Key, 0, len(obj.IPAddresses)+4)
-			for addr := range obj.addressClusters(nil) {
+			for addr := range obj.Addresses() {
 				keys = append(keys, nodeAddressKey(addr))
 			}
 			if len(keys) == 0 {
