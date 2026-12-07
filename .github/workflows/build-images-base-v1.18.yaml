@@ -80,6 +80,16 @@ jobs:
           allow-unsafe-pr-checkout: true
           path: untrusted
 
+      - name: Check the image build contexts
+        run: |
+          for dir in images/runtime images/builder; do
+            if [[ "$(git -C untrusted ls-tree HEAD -- "${dir}" | cut -d ' ' -f 1-2)" != "040000 tree" ]] ||
+               [[ "$(git -C untrusted ls-tree HEAD -- "${dir}/Dockerfile" | cut -d ' ' -f 1-2)" != "100644 blob" ]]; then
+              echo "::error::${dir} must be a directory with a regular Dockerfile"
+              exit 1
+            fi
+          done
+
       - name: Generating image tag for Cilium-Runtime
         id: runtime-tag
         run: |
@@ -357,6 +367,10 @@ jobs:
           if [[ "${BUILDER_BUILT}" == "true" ]]; then
             # The builder image changed, so its bundled codegen tooling may
             # produce different protobuf output: regenerate it.
+            if [[ "$(realpath -e api/v1)" != "${PWD}/api/v1" ]]; then
+              echo "::error::api/v1 must be a directory in the pull request"
+              exit 1
+            fi
             make -C "${GITHUB_WORKSPACE}/api/v1" VOLUME="${PWD}/api/v1" CONTAINER_IMAGE="${BUILDER_IMAGE}"
           fi
           if git diff --quiet HEAD; then
