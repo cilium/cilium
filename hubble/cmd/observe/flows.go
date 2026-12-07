@@ -358,6 +358,12 @@ func newFlowsCmdHelper(usage cmdUsage, vp *viper.Viper, ofilter *flowFilter) *co
 		"node-label", ofilter,
 		`Show only flows observed on nodes matching the given label filter (e.g. "key1=value1", "io.cilium/egress-gateway")`))
 	filterFlags.Var(filterVar(
+		"from-node-label", ofilter,
+		`Show only flows originating from nodes matching the given label filter (e.g. "key1=value1", "topology.kubernetes.io/zone=zone-a")`))
+	filterFlags.Var(filterVar(
+		"to-node-label", ofilter,
+		`Show only flows terminating at nodes matching the given label filter (e.g. "key1=value1", "topology.kubernetes.io/zone=zone-b")`))
+	filterFlags.Var(filterVar(
 		"from-cluster", ofilter,
 		"Show all flows originating from endpoints known to be in the given cluster name"))
 	filterFlags.Var(filterVar(
