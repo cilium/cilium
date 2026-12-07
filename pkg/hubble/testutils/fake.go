@@ -412,6 +412,19 @@ var NoopIPGetter = FakeIPGetter{
 	},
 }
 
+// FakeNodeLabelsGetter is used for unit tests that need NodeLabelsGetter.
+type FakeNodeLabelsGetter struct {
+	OnGetNodeLabels func(ip netip.Addr, clusterName string) []string
+}
+
+// GetNodeLabels implements resolverTypes.NodeLabelsGetter.
+func (f *FakeNodeLabelsGetter) GetNodeLabels(ip netip.Addr, clusterName string) []string {
+	if f.OnGetNodeLabels != nil {
+		return f.OnGetNodeLabels(ip, clusterName)
+	}
+	panic("OnGetNodeLabels not set")
+}
+
 // FakeServiceGetter is used for unit tests that need ServiceGetter.
 type FakeServiceGetter struct {
 	OnGetServiceByAddr func(ip netip.Addr, port uint16, proto u8proto.U8proto) *flowpb.Service
