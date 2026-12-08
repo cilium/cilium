@@ -170,7 +170,7 @@ func TestRegisterSharedPolicyReconciliation(t *testing.T) {
 			if tc.group {
 				jobs = g
 			}
-			f.registerSharedPolicy(&cell.DefaultLifecycle{}, &registry.MapRegistry{}, jobs, tc.interval)
+			f.registerSharedPolicy(&cell.DefaultLifecycle{}, &registry.MapRegistry{}, jobs, tc.interval, nil)
 			require.Len(t, g.jobs, tc.jobs)
 		})
 	}

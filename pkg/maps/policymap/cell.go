@@ -22,6 +22,7 @@ import (
 	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	mapregistry "github.com/cilium/cilium/pkg/maps/registry"
+	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/option"
 	policyTypes "github.com/cilium/cilium/pkg/policy/types"
 )
@@ -112,6 +113,11 @@ type factory struct {
 	// overlayGen orders the syncs of each endpoint to the shared policy map, see
 	// RuleSetAllocator.epGen.
 	overlayGen atomic.Uint64
+	// sharedMapMaxEntries is the maximum number of entries of the shared policy map.
+	sharedMapMaxEntries uint32
+	// sharedMapPressure is the pressure metric of the shared policy map, or nil if it is
+	// disabled.
+	sharedMapPressure metricsGauge
 }
 
 func newFactory(logger *slog.Logger, mapRegistry *mapregistry.MapRegistry, stats *StatsMap,
@@ -175,6 +181,9 @@ type createFactoryParams struct {
 	// JobGroup runs the periodic reconciliation of the shared policy map. It is optional
 	// so that tests can create the factory without a job registry.
 	JobGroup job.Group `optional:"true"`
+	// MetricsRegistry reports the pressure of the shared policy map. It is optional so
+	// that tests can create the factory without a metrics registry.
+	MetricsRegistry *metrics.Registry `optional:"true"`
 }
 
 func createFactory(in createFactoryParams) Factory {
@@ -212,7 +221,7 @@ func createFactory(in createFactoryParams) Factory {
 
 	f := newFactory(in.Log, in.MapRegistry, in.Stats, in.BpfPolicyMapMax, in.BpfPolicyStatsMapMax)
 	if in.DaemonConfig.EnableSharedPolicy {
-		f.registerSharedPolicy(in.Lifecycle, in.MapRegistry, in.JobGroup, in.DaemonConfig.PolicyMapFullReconciliationInterval)
+		f.registerSharedPolicy(in.Lifecycle, in.MapRegistry, in.JobGroup, in.DaemonConfig.PolicyMapFullReconciliationInterval, in.MetricsRegistry)
 	}
 	return f
 }
