@@ -156,29 +156,35 @@ func filterByHTTPPaths(pathRegexps []*regexp.Regexp) FilterFunc {
 type HTTPFilter struct{}
 
 // OnBuildFilter builds a HTTP filter
-func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetHttpStatusCode() != nil {
+	if codes := ff.GetHttpStatusCode(); codes != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http status code requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		hsf, err := filterByHTTPStatusCode(ff.GetHttpStatusCode())
+		if err := b.Charge(CheapCost(len(codes))); err != nil {
+			return nil, err
+		}
+		hsf, err := filterByHTTPStatusCode(codes)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http status code filter: %w", err)
 		}
 		fs = append(fs, hsf)
 	}
 
-	if ff.GetHttpMethod() != nil {
+	if methods := ff.GetHttpMethod(); methods != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http method requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		fs = append(fs, filterByHTTPMethods(ff.GetHttpMethod()))
+		if err := b.Charge(CheapCost(len(methods))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByHTTPMethods(methods))
 	}
 
 	if paths := ff.GetHttpPath(); paths != nil {

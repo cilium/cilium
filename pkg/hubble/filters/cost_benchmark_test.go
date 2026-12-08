@@ -306,7 +306,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{EventType: []*flowpb.EventTypeFilter{{Type: 4, MatchSubType: true, SubType: 2}}},
 		category: cheapCategory,
 	},
-	{field: "http_status_code", unmeasured: true},
+	{
+		field:    "http_status_code",
+		match:    &flowpb.FlowFilter{HttpStatusCode: []string{"200"}},
+		noMatch:  &flowpb.FlowFilter{HttpStatusCode: []string{"201"}},
+		category: cheapCategory,
+	},
 	{
 		field:    "protocol",
 		match:    &flowpb.FlowFilter{Protocol: []string{"tcp"}},
@@ -343,7 +348,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DestinationIdentity: []uint32{5679}},
 		category: cheapCategory,
 	},
-	{field: "http_method", unmeasured: true},
+	{
+		field:    "http_method",
+		match:    &flowpb.FlowFilter{HttpMethod: []string{"GET"}},
+		noMatch:  &flowpb.FlowFilter{HttpMethod: []string{"GEX"}},
+		category: cheapCategory,
+	},
 	{field: "http_header", unmeasured: true},
 	{
 		field:    "tcp_flags",
