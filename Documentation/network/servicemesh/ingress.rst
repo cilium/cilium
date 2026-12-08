@@ -269,7 +269,7 @@ and to add the capability ``NET_BIND_SERVICE`` to the respective
 :ref:`Cilium Envoy container via Helm values<envoy>`:
 
 * Standalone DaemonSet mode: ``envoy.securityContext.capabilities.envoy``
-* Embedded mode: ``securityContext.capabilities.ciliumAgent``
+* Embedded mode: ``securityContext.extraCapabilities.ciliumAgent``
 
 Configure the following Helm values to allow privileged port bindings in host
 network mode:
@@ -306,9 +306,8 @@ network mode:
               capabilities:
                 keepCapNetBindService: true
           securityContext:
-            capabilities:
+            extraCapabilities:
               ciliumAgent:
-              # Add NET_BIND_SERVICE to the list (keep the others!)
               - NET_BIND_SERVICE
 
 Deploy Cilium Ingress listeners on subset of nodes
