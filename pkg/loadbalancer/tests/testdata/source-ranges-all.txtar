@@ -10,8 +10,10 @@ db/cmp frontends frontend_ranges.table
 db/cmp backends backends.table 
 
 # Validate map contents
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.expected lbmaps.actual
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.expected lbmaps.actual
+}
 
 # Set the deny source range policy
 sed 'placeholder: placeholder' 'service.cilium.io/src-ranges-policy: deny' service.yaml
@@ -20,8 +22,10 @@ db/cmp services services_deny.table
 db/cmp frontends frontend_ranges_deny.table
 
 # Validate that the master service entries now have 'source-range+deny' set.
-lb/maps-dump lbmaps.actual
-* cmp lbmaps_deny.expected lbmaps.actual
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps_deny.expected lbmaps.actual
+}
 
 # Explicitly set to "allow"
 sed 'service.cilium.io/src-ranges-policy: deny' 'service.cilium.io/src-ranges-policy: allow' service.yaml
@@ -30,15 +34,19 @@ db/cmp services services.table
 db/cmp frontends frontend_ranges.table
 
 # Validate that the service entries are back to allow.
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.expected lbmaps.actual
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.expected lbmaps.actual
+}
 
 # Cleanup
 k8s/delete service.yaml endpointslice.yaml
 
 # Maps and tables should be empty
-* db/empty services frontends backends
-* lb/maps-empty
+retry {
+  db/empty services frontends backends
+  lb/maps-empty
+}
 
 #####
 

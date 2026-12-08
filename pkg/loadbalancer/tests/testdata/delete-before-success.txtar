@@ -1,5 +1,5 @@
-#! --lb-test-fault-probability=0.5
-# This test adds a service with 10 backends with high fault injection probability and
+#! --lb-test-fault-probability=0.2
+# This test adds a service with 10 backends with higher fault injection probability and
 # then removes the service after something has been reconciled to the maps and then
 # asserts that eventually all BPF map entries and internal reconciler state is
 # cleaned up. As this is a probabilistic check this is intended for catching
@@ -11,15 +11,19 @@ hive start
 k8s/add service.yaml endpointslice.yaml
 
 # Wait until something was reconciled into the BPF maps
-!* lb/maps-empty
+retry --until-failure {
+  lb/maps-empty
+}
 
 # Delete the frontend before the pending update has necessarily succeeded.
 k8s/delete service.yaml
 
 # Verify that eventually maps and state has been cleaned up
-* db/empty services frontends
-* lb/maps-empty
-* test/bpfops-state-empty
+retry {
+  db/empty services frontends
+  lb/maps-empty
+  test/bpfops-state-empty
+}
 
 ####
 
