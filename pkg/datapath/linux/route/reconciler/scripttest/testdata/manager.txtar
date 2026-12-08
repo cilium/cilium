@@ -29,16 +29,20 @@ add-route owner2 route2.yaml
 db/cmp desired-routes desired-routes-both.table
 
 # Selected route should be present in the kernel
-route/list --table=2000
-* cmp stdout route2.txt
+retry {
+  route/list --table=2000
+  cmp stdout route2.txt
+}
 
 # Remove owner2, route from owner1 should be selected
 remove-owner owner2
 db/cmp desired-routes desired-routes-owner1.table
 
 # Route from owner1 should be present in the kernel
-route/list --table=2000
-* cmp stdout route1.txt
+retry {
+  route/list --table=2000
+  cmp stdout route1.txt
+}
 
 # Stop hive properly
 hive/stop

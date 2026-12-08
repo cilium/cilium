@@ -21,22 +21,28 @@ add-owner owner1
 add-route owner1 route1.yaml
 
 # Wait until the route is reconciled
-route/list --table=2000
-* cmp stdout route1.txt
+retry {
+  route/list --table=2000
+  cmp stdout route1.txt
+}
 
 # Delete the route
 route/del --table=2000 10.2.3.4/32
 
 # It should be re-added
-route/list --table=2000
-* cmp stdout route1.txt
+retry {
+  route/list --table=2000
+  cmp stdout route1.txt
+}
 
 # modify the route to add mtu
 route/replace --table=2000 --mtu=1000 --dev veth1 --proto kernel 10.2.3.4/32
 
 # It should be reverted back
-route/list --table=2000
-* cmp stdout route1.txt
+retry {
+  route/list --table=2000
+  cmp stdout route1.txt
+}
 
 # Stop hive properly
 hive/stop

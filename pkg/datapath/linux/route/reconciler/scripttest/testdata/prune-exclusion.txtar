@@ -21,8 +21,10 @@ add-route owner1 route3.yaml
 db/cmp desired-routes desired-routes-before.table
 
 # Confirm all routes were installed and persisted to the WAL.
-route/list --table=2000
-* cmp stdout routes-before.txt
+retry {
+  route/list --table=2000
+  cmp stdout routes-before.txt
+}
 
 # Stop and restart hive, simulate an agent restart.
 hive stop
@@ -50,8 +52,10 @@ db/cmp desired-routes desired-routes-after.table
 # Route 1 is there because we re-added it.
 # Route 2 is still there because it was excluded from pruning.
 # Route 3 is gone because it was not re-added and not excluded.
-route/list --table=2000
-* cmp stdout routes-after.txt
+retry {
+  route/list --table=2000
+  cmp stdout routes-after.txt
+}
 
 hive/stop
 
