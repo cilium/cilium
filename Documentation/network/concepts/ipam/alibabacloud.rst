@@ -97,14 +97,11 @@ this buffer when sizing vSwitches and node pools.
 IP release
 ----------
 
-Releasing excess IP addresses is disabled by default. Enable it with the
-operator option ``--alibaba-cloud-release-excess-ips``. The agent relinquishes
-unused host prefixes by removing them from ``spec.ipam.pools.allocated`` while
-retaining the addresses needed for its allocation buffer. The operator uses
-this information and the allocation watermarks to select excess addresses,
-groups them by secondary ENI, and releases them through the ECS API.
-Primary addresses of ENIs are never released, even when they are not in use
-by pods.
+.. include:: cloud-ip-release.inc
+
+Cilium operator groups the released addresses by secondary ENI and releases them
+through the ECS API. Primary addresses of ENIs are never released, even when
+they are not in use by pods.
 
 Verification and troubleshooting
 ================================
@@ -120,9 +117,10 @@ Inspect ``kubectl get ciliumnodes -o yaml`` and the operator logs:
   agent. These include addresses kept as an allocation buffer, so the field
   is not a list of only the IPs currently assigned to pods.
 
-When checking IP release, verify that the operator option is enabled and that
-the agent has relinquished the prefixes. Primary addresses and addresses needed
-to satisfy allocation watermarks are retained.
+When checking IP release, verify that the agent option ``--ipam-cloud-release``
+is enabled and that the agent lists the prefixes in
+``spec.ipam.pools.released``. Primary addresses and addresses needed to satisfy
+allocation watermarks are retained.
 
 If allocation fails, check RAM permissions, instance ENI limits, vSwitch
 capacity, and metadata and API connectivity. If pods have addresses but cannot
