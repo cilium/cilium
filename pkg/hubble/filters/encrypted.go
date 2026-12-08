@@ -29,11 +29,14 @@ func filterByEncrypted(encryptedParams []bool) FilterFunc {
 type EncryptedFilter struct{}
 
 // OnBuildFilter builds an encrypted filter
-func (e *EncryptedFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (e *EncryptedFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetEncrypted() != nil {
-		fs = append(fs, filterByEncrypted(ff.GetEncrypted()))
+	if encrypted := ff.GetEncrypted(); encrypted != nil {
+		if err := b.Charge(CheapCost(len(encrypted))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByEncrypted(encrypted))
 	}
 
 	return fs, nil
