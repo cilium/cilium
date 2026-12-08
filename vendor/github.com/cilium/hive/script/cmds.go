@@ -970,7 +970,16 @@ func Help() Cmd {
 
 			if remoteAutocomplete {
 				out := new(strings.Builder)
-				for cmd := range maps.Keys(s.engine.Cmds) {
+				for cmd := range s.engine.Cmds {
+					if len(args) > 0 && !strings.HasPrefix(cmd, args[0]) {
+						continue
+					}
+					fmt.Fprintln(out, cmd)
+				}
+				for cmd := range s.engine.BlockCmds {
+					if _, exists := s.engine.Cmds[cmd]; exists {
+						continue
+					}
 					if len(args) > 0 && !strings.HasPrefix(cmd, args[0]) {
 						continue
 					}
@@ -1345,6 +1354,8 @@ func Stop() Cmd {
 type stopError struct {
 	msg string
 }
+
+func (stopError) ScriptTermination() {}
 
 func (s stopError) Error() string {
 	if s.msg == "" {

@@ -42,6 +42,12 @@ func DefaultCmds() map[string]script.Cmd {
 	return cmds
 }
 
+// DefaultBlockCmds returns the default block commands available in script
+// tests.
+func DefaultBlockCmds() map[string]script.BlockCmd {
+	return script.DefaultBlockCmds()
+}
+
 // DefaultConds returns a set of broadly useful script conditions.
 //
 // This set includes all of the conditions in script.DefaultConds,
@@ -79,6 +85,13 @@ func (lb *logBuffer) Flush() error {
 // When the script completes, Run closes the state.
 func Run(t testing.TB, e *script.Engine, s *script.State, filename string, testScript io.Reader) {
 	t.Helper()
+	if e.BlockCmds == nil {
+		// Engines may be shared by parallel tests. Supply defaults without
+		// changing the caller's configuration.
+		local := *e
+		local.BlockCmds = DefaultBlockCmds()
+		e = &local
+	}
 	err := func() (err error) {
 		log := &logBuffer{t: t}
 		log.WriteString("\n") // Start output on a new line for consistent indentation.
@@ -143,6 +156,8 @@ type skipError struct {
 	msg string
 }
 
+func (skipError) ScriptTermination() {}
+
 func (s skipError) Error() string {
 	if s.msg == "" {
 		return "skip"
@@ -163,13 +178,22 @@ func CachedExec() script.Cond {
 }
 
 type testOptions struct {
-	noParallel bool
+	noParallel    bool
+	scriptTimeout time.Duration
 }
 
 type testOpt = func(*testOptions)
 
 // NoParallel runs the test sequentially instead of in parallel (e.g. does not call [testing.T.Parallel]).
 func NoParallel(o *testOptions) { o.noParallel = true }
+
+// WithScriptTimeout limits each script's context to timeout, starting after
+// the subtest acquires a parallel slot (or immediately for sequential tests).
+// Any earlier deadline from the context passed to [Test] or the go test
+// timeout still applies. A non-positive timeout adds no deadline.
+func WithScriptTimeout(timeout time.Duration) testOpt {
+	return func(o *testOptions) { o.scriptTimeout = timeout }
+}
 
 func Test(t *testing.T, ctx context.Context, newEngine func(tb testing.TB, args []string) *script.Engine, env []string, pattern string, opts ...testOpt) {
 	var o testOptions
@@ -221,8 +245,15 @@ func Test(t *testing.T, ctx context.Context, newEngine func(tb testing.TB, args 
 				t.Parallel()
 			}
 
+			scriptCtx := ctx
+			if o.scriptTimeout > 0 {
+				var cancel context.CancelFunc
+				scriptCtx, cancel = context.WithTimeout(ctx, o.scriptTimeout)
+				defer cancel()
+			}
+
 			workdir := t.TempDir()
-			s, err := script.NewState(ctx, workdir, env)
+			s, err := script.NewState(scriptCtx, workdir, env)
 			if err != nil {
 				t.Fatal(err)
 			}

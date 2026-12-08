@@ -52,7 +52,7 @@ func Help(progname string, analyzers []*analysis.Analyzer, args []string) {
 			return analyzers[i].Name < analyzers[j].Name
 		})
 		for _, a := range analyzers {
-			title := strings.Split(a.Doc, "\n\n")[0]
+			title, _, _ := strings.Cut(a.Doc, "\n\n")
 			fmt.Printf("    %-12s %s\n", a.Name, title)
 		}
 		fmt.Println("\nBy default all analyzers are run.")
