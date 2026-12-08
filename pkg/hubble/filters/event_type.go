@@ -65,11 +65,14 @@ func filterByEventType(types []*flowpb.EventTypeFilter) FilterFunc {
 type EventTypeFilter struct{}
 
 // OnBuildFilter builds an event type filter
-func (e *EventTypeFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (e *EventTypeFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	types := ff.GetEventType()
 	if len(types) > 0 {
+		if err := b.Charge(CheapCost(len(types))); err != nil {
+			return nil, err
+		}
 		fs = append(fs, filterByEventType(types))
 	}
 

@@ -300,7 +300,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{Interface: []*flowpb.NetworkInterface{{Name: "ethX"}}},
 		category: cheapCategory,
 	},
-	{field: "event_type", unmeasured: true},
+	{
+		field:    "event_type",
+		match:    &flowpb.FlowFilter{EventType: []*flowpb.EventTypeFilter{{Type: 4, MatchSubType: true, SubType: 3}}},
+		noMatch:  &flowpb.FlowFilter{EventType: []*flowpb.EventTypeFilter{{Type: 4, MatchSubType: true, SubType: 2}}},
+		category: cheapCategory,
+	},
 	{field: "http_status_code", unmeasured: true},
 	{field: "protocol", unmeasured: true},
 	{field: "source_port", unmeasured: true},
