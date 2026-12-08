@@ -29,21 +29,29 @@ db/cmp frontends frontends3.table
 db/cmp envoy-resources envoy-resources.table
 
 # Check BPF maps. The service should have L7 redirect set.
-lb/maps-dump lbmaps.out
-* cmp lbmaps.out lbmaps.expected
+retry {
+  lb/maps-dump lbmaps.out
+  cmp lbmaps.out lbmaps.expected
+}
 
 # Check that right updates towards Envoy happened.
-* envoy/cmp envoy1.expected
+retry {
+  envoy/cmp envoy1.expected
+}
 
 # Cleanup
 k8s/delete cec.yaml
 
 # Proxy redirect should be gone and CEC table should be empty
 db/cmp services services.table
-* db/empty ciliumenvoyconfigs envoy-resources
+retry {
+  db/empty ciliumenvoyconfigs envoy-resources
+}
 
 # The listener should now be deleted.
-* envoy/cmp envoy2.expected
+retry {
+  envoy/cmp envoy2.expected
+}
 
 # ---------------------------------------------
 

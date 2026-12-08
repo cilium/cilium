@@ -21,9 +21,11 @@ db/cmp envoy-resources envoy.table
 
 # Validate BPF maps. The "basic-ingress" (port 80) frontends should be redirected to proxy.
 # Matching with grep so we don't need to deal with ID allocation ordering issues.
-lb/maps-dump maps.actual
-* grep '0.0.0.0:31988/TCP.*L7Proxy=1000' maps.actual
-* grep '10.96.171.236:80/TCP.*L7Proxy=1000' maps.actual
+retry {
+  lb/maps-dump maps.actual
+  grep '0.0.0.0:31988/TCP.*L7Proxy=1000' maps.actual
+  grep '10.96.171.236:80/TCP.*L7Proxy=1000' maps.actual
+}
 
 # The https NodePort and ClusterIP frontends should not be redirected according
 # to 'services.ports' in cec.yaml.
@@ -31,7 +33,9 @@ lb/maps-dump maps.actual
 ! grep '0.0.0.0:30979/TCP.*L7Proxy=1000' maps.actual
 
 # Validate the resources sent to Envoy
-* envoy/cmp envoy.expected
+retry {
+  envoy/cmp envoy.expected
+}
 
 ###
 

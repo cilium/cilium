@@ -13,7 +13,9 @@ db/cmp ciliumenvoyconfigs cec_a.table
 db/cmp envoy-resources envoy-resources-a.table
 
 # Envoy should be updated
-* envoy/cmp envoy_a.expected
+retry {
+  envoy/cmp envoy_a.expected
+}
 
 # Update the node labels to flip the selected CECs
 set-node-labels foo=b
@@ -23,7 +25,9 @@ db/cmp ciliumenvoyconfigs cec_b.table
 db/cmp envoy-resources envoy-resources-b.table
 
 # Envoy should be updated
-* envoy/cmp envoy_b.expected
+retry {
+  envoy/cmp envoy_b.expected
+}
 
 # ---------------------------------------------
 
