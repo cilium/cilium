@@ -276,7 +276,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DestinationClusterName: []string{"cluster-X"}},
 		category: cheapCategory,
 	},
-	{field: "traffic_direction", unmeasured: true},
+	{
+		field:    "traffic_direction",
+		match:    &flowpb.FlowFilter{TrafficDirection: []flowpb.TrafficDirection{flowpb.TrafficDirection_EGRESS}},
+		noMatch:  &flowpb.FlowFilter{TrafficDirection: []flowpb.TrafficDirection{flowpb.TrafficDirection_INGRESS}},
+		category: cheapCategory,
+	},
 	{
 		field:    "verdict",
 		match:    &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_DROPPED}},
