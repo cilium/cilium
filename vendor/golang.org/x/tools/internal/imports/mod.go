@@ -310,6 +310,7 @@ func (r *ModuleResolver) ClearForNewScan() Resolver {
 //
 // TODO(rfindley): move this to a new env.go, consolidating ProcessEnv methods.
 func (e *ProcessEnv) ClearModuleInfo() {
+	e.resolverErr = nil
 	if r, ok := e.resolver.(*ModuleResolver); ok {
 		resolver, err := newModuleResolver(e, e.ModCache)
 		if err != nil {
