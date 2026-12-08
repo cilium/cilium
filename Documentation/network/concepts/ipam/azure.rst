@@ -372,19 +372,12 @@ public IP address is stored in the ``CiliumNode`` resource's
 IP Release
 ==========
 
-When the operator runs with ``--ipam-release-excess-ips`` (Helm value
-``ipam.operator.releaseExcessIPs``), it releases addresses that the agent
-removes from ``spec.ipam.pools.allocated`` after the delay configured by
-``--excess-ip-release-delay`` (Helm value ``ipam.operator.excessIPReleaseDelay``,
-default 1800 seconds). Addresses the agent adds back within the delay are kept.
-An address is released by removing its IP configuration from the network
-interface of a standalone VM, or from the VM model of a VMSS instance. The
-primary IP configuration is never released, including with
-``--azure-use-primary-address``.
+.. include:: cloud-ip-release.inc
 
-When release is disabled, addresses that the agent removes from
-``spec.ipam.pools.allocated`` stay on the network interface, and the agent
-can allocate them to pods again if demand grows.
+Cilium operator releases an address by removing its IP configuration from the
+network interface of a standalone VM, or from the VM model of a VMSS instance.
+The primary IP configuration is never released, including with
+``--azure-use-primary-address``.
 
 Node Termination
 ================
