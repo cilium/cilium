@@ -74,18 +74,19 @@ func (hr *HTTPRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var HTTPRoutesResult = NewResultKey[[]gatewayv1.HTTPRoute]()
+
 var _ Loadable = (*HTTPRouteResource)(nil)
 
-func (hr *HTTPRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *HTTPRouteResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadParentRoutes
 }
 
-func (hr *HTTPRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - HTTPRoutes should always be loaded.
-func (hr *HTTPRouteResource) ShouldLoad() bool {
-	return true
+func (r *HTTPRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	var list gatewayv1.HTTPRouteList
+	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayHTTPRouteIndex, indexers.HTTPRouteListenerSetIndex, "HTTPRoutes"); err != nil {
+		return err
+	}
+	HTTPRoutesResult.Set(out, list.Items)
+	return nil
 }

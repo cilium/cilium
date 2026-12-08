@@ -71,18 +71,19 @@ func (tr *TLSRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var TLSRoutesResult = NewResultKey[[]gatewayv1.TLSRoute]()
+
 var _ Loadable = (*TLSRouteResource)(nil)
 
-func (tr *TLSRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *TLSRouteResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadParentRoutes
 }
 
-func (tr *TLSRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - TLSRoutes should always be loaded.
-func (tr *TLSRouteResource) ShouldLoad() bool {
-	return true
+func (r *TLSRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	var list gatewayv1.TLSRouteList
+	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayTLSRouteIndex, indexers.TLSRouteListenerSetIndex, "TLSRoutes"); err != nil {
+		return err
+	}
+	TLSRoutesResult.Set(out, list.Items)
+	return nil
 }

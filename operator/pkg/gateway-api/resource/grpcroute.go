@@ -71,18 +71,19 @@ func (grpcr *GRPCRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var GRPCRoutesResult = NewResultKey[[]gatewayv1.GRPCRoute]()
+
 var _ Loadable = (*GRPCRouteResource)(nil)
 
-func (grpcr *GRPCRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *GRPCRouteResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadParentRoutes
 }
 
-func (grpcr *GRPCRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - GRPCRoutes should always be loaded.
-func (grpcr *GRPCRouteResource) ShouldLoad() bool {
-	return true
+func (r *GRPCRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	var list gatewayv1.GRPCRouteList
+	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayGRPCRouteIndex, indexers.GRPCRouteListenerSetIndex, "GRPCRoutes"); err != nil {
+		return err
+	}
+	GRPCRoutesResult.Set(out, list.Items)
+	return nil
 }

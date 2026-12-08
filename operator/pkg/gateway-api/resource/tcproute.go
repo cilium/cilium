@@ -71,18 +71,19 @@ func (tcpr *TCPRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var TCPRoutesResult = NewResultKey[[]gatewayv1.TCPRoute]()
+
 var _ Loadable = (*TCPRouteResource)(nil)
 
-func (tcpr *TCPRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *TCPRouteResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadParentRoutes && r.registryConfig.IncludeTCPRoutes
 }
 
-func (tcpr *TCPRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - TCPRoutes are optional.
-func (tcpr *TCPRouteResource) ShouldLoad() bool {
-	return tcpr.registryConfig.IncludeTCPRoutes
+func (r *TCPRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	var list gatewayv1.TCPRouteList
+	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayTCPRouteIndex, indexers.TCPRouteListenerSetIndex, "TCPRoutes"); err != nil {
+		return err
+	}
+	TCPRoutesResult.Set(out, list.Items)
+	return nil
 }

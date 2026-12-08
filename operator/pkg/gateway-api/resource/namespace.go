@@ -5,6 +5,7 @@ package resource
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	corev1 "k8s.io/api/core/v1"
@@ -60,18 +61,29 @@ func (ns *NamespaceResource) HasStatusSubresource() bool {
 	return false
 }
 
-// Ensure the Loadable interface is implemented.
+var (
+	ListenerSetNamespacesResult = NewResultKey[[]corev1.Namespace]()
+	RouteNamespacesResult       = NewResultKey[[]corev1.Namespace]()
+)
+
 var _ Loadable = (*NamespaceResource)(nil)
 
-func (ns *NamespaceResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (ns *NamespaceResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadListenerSetNamespaces || (req.Phase == LoadGatewayInputs && req.NeedNamespaceLabels)
 }
 
-func (ns *NamespaceResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - Namespaces should always be loaded.
-func (ns *NamespaceResource) ShouldLoad() bool {
-	return true
+func (ns *NamespaceResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	var list corev1.NamespaceList
+	if req.Phase == LoadListenerSetNamespaces {
+		if err := reader.List(ctx, &list, client.MatchingLabelsSelector{Selector: req.NamespaceSelector}); err != nil {
+			return err
+		}
+		ListenerSetNamespacesResult.Set(out, list.Items)
+		return nil
+	}
+	if err := reader.List(ctx, &list); err != nil {
+		return fmt.Errorf("failed to list Namespaces: %w", err)
+	}
+	RouteNamespacesResult.Set(out, list.Items)
+	return nil
 }

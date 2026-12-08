@@ -21,6 +21,7 @@ import (
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers/testhelpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
 )
 
 func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
@@ -168,9 +169,9 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 		WithIndex(&gatewayv1.TLSRoute{}, indexers.GatewayTLSRouteIndex, indexers.IndexTLSRouteByGateway).
 		Build()
 
-	loader := NewTranslationInputLoader(c, logger, "io.cilium/gateway-controller", helpers.ResourceConfig{
+	loader := NewTranslationInputLoader(c, resource.NewGatewayRegistry(helpers.ResourceConfig{
 		IncludeServiceImports: true,
-	})
+	}).GetLoaders())
 
 	inputs, err := loader.Load(t.Context(), logger, gw, gwc)
 	require.NoError(t, err)

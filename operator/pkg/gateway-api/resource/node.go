@@ -4,7 +4,6 @@
 package resource
 
 import (
-	"context"
 	"log/slog"
 
 	corev1 "k8s.io/api/core/v1"
@@ -57,21 +56,5 @@ func (n *NodeResource) GetWatchHandlers(c client.Client, logger *slog.Logger, sc
 }
 
 func (n *NodeResource) HasStatusSubresource() bool {
-	return false
-}
-
-// Ensure the Loadable interface is implemented.
-var _ Loadable = (*NodeResource)(nil)
-
-func (n *NodeResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
-}
-
-func (n *NodeResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - Nodes are not loaded as translation inputs.
-func (n *NodeResource) ShouldLoad() bool {
 	return false
 }

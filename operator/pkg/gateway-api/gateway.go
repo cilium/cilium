@@ -80,12 +80,13 @@ func newGatewayReconciler(
 		TCPUDPUnsupportedReason: hostNetworkTCPUDPRouteUnsupportedReason,
 		OwningGatewayLabel:      owningGatewayLabel,
 	}
+	registry := resource.NewGatewayRegistry(resourceConfig, additionalResources...)
 
 	return &gatewayReconciler{
 		client:               mgr.GetClient(),
 		scheme:               mgr.GetScheme(),
 		translator:           translator,
-		inputLoader:          loading.NewTranslationInputLoader(mgr.GetClient(), scopedLog, controllerName, resourceConfig),
+		inputLoader:          loading.NewTranslationInputLoader(mgr.GetClient(), registry.GetLoaders()),
 		gatewayStatusManager: NewGatewayStatusManager(mgr.GetClient(), scopedLog, hostNetworkLabel),
 		listenerStatusManager: NewListenerStatusManager(
 			mgr.GetClient(),
@@ -105,7 +106,7 @@ func newGatewayReconciler(
 		logger:                              scopedLog,
 		controllerName:                      controllerName,
 		gatewayAPIInferenceExtensionEnabled: gatewayAPIInferenceExtensionEnabled,
-		resourceRegistry:                    resource.NewGatewayRegistry(resourceConfig, additionalResources...),
+		resourceRegistry:                    registry,
 		translationExtensions:               translationExtensions,
 	}
 }

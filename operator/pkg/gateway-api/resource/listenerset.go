@@ -5,6 +5,7 @@ package resource
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -63,18 +64,20 @@ func (lsr *ListenerSetResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var ListenerSetsResult = NewResultKey[[]gatewayv1.ListenerSet]()
+
 var _ Loadable = (*ListenerSetResource)(nil)
 
-func (lsr *ListenerSetResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (lsr *ListenerSetResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadListenerSets && lsr.registryConfig.IncludeListenerSets
 }
 
-func (lsr *ListenerSetResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - ListenerSets are optional.
-func (lsr *ListenerSetResource) ShouldLoad() bool {
-	return lsr.registryConfig.IncludeListenerSets
+func (lsr *ListenerSetResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	var list gatewayv1.ListenerSetList
+	key := client.ObjectKeyFromObject(req.Parent)
+	if err := reader.List(ctx, &list, client.MatchingFields{indexers.ListenerSetGatewayIndex: key.String()}); err != nil {
+		return fmt.Errorf("failed to list ListenerSets: %w", err)
+	}
+	ListenerSetsResult.Set(out, list.Items)
+	return nil
 }

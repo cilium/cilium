@@ -64,18 +64,26 @@ func (s *ServiceResource) HasStatusSubresource() bool {
 	return false
 }
 
-// Ensure the Loadable interface is implemented.
+var ServicesResult = NewResultKey[[]corev1.Service]()
+
 var _ Loadable = (*ServiceResource)(nil)
 
-func (s *ServiceResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *ServiceResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadServices
 }
 
-func (s *ServiceResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - Services should always be loaded.
-func (s *ServiceResource) ShouldLoad() bool {
-	return true
+func (r *ServiceResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	services := make([]corev1.Service, 0, len(req.BackendKeys))
+	if err := loadReferencedBackends(req.BackendKeys, func(key client.ObjectKey) error {
+		var service corev1.Service
+		if err := reader.Get(ctx, key, &service); err != nil {
+			return err
+		}
+		services = append(services, service)
+		return nil
+	}); err != nil {
+		return err
+	}
+	ServicesResult.Set(out, services)
+	return nil
 }

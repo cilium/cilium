@@ -4,7 +4,6 @@
 package resource
 
 import (
-	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -29,12 +28,6 @@ type Watchable interface {
 	GetWatchHandlers(client.Client, *slog.Logger, *runtime.Scheme, string) []handler.EventHandler
 }
 
-type Loadable interface {
-	Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error
-	List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error
-	ShouldLoad() bool
-}
-
 type TrackStatus interface {
 	HasStatusSubresource() bool
 }
@@ -50,10 +43,12 @@ type Resource interface {
 type Registry interface {
 	AddResource(Resource)
 	GetResources() []Resource
+	GetLoaders() []Loadable
 }
 
 type GatewayRegistry struct {
 	resources      []Resource
+	loaders        []Loadable
 	registryConfig helpers.ResourceConfig
 }
 
@@ -65,6 +60,8 @@ type GatewayRegistry struct {
 // in the cluster. Use the registryConfig to determine this.
 func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resource) *GatewayRegistry {
 	gr := &GatewayRegistry{
+		// The GatewayClass controller handles watches for its configuration.
+		loaders:        []Loadable{gatewayClassConfigLoader{}},
 		registryConfig: r,
 	}
 
@@ -72,10 +69,10 @@ func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resourc
 	gr.AddResource(NewGRPCRouteResource(gr.registryConfig))
 	gr.AddResource(NewTLSRouteResource(gr.registryConfig))
 	gr.AddResource(NewBackendTLSPolicyResource(gr.registryConfig))
+	gr.AddResource(NewNamespaceResource(gr.registryConfig))
 	gr.AddResource(NewReferenceGrantResource(gr.registryConfig))
 	gr.AddResource(NewConfigMapResource(gr.registryConfig))
 	gr.AddResource(NewSecretResource(gr.registryConfig))
-	gr.AddResource(NewNamespaceResource(gr.registryConfig))
 	gr.AddResource(NewServiceResource(gr.registryConfig))
 	gr.AddResource(NewNodeResource(gr.registryConfig))
 
@@ -100,16 +97,24 @@ func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resourc
 		gr.AddResource(NewEndpointSliceResource(gr.registryConfig))
 	}
 
-	for i := range additionalResources {
-		gr.AddResource(additionalResources[i])
+	for _, r := range gr.resources {
+		if loader, ok := r.(Loadable); ok {
+			gr.loaders = append(gr.loaders, loader)
+		}
 	}
+	gr.resources = append(gr.resources, additionalResources...)
 	return gr
 }
 
+// AddResource registers a resource for watches and indexes.
 func (gr *GatewayRegistry) AddResource(r Resource) {
 	gr.resources = append(gr.resources, r)
 }
 
 func (gr *GatewayRegistry) GetResources() []Resource {
 	return gr.resources
+}
+
+func (gr *GatewayRegistry) GetLoaders() []Loadable {
+	return gr.loaders
 }

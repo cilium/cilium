@@ -5,6 +5,7 @@ package resource
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -55,18 +56,19 @@ func (ip *InferencePoolResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var InferencePoolsResult = NewResultKey[[]gateway_inf_ext.InferencePool]()
+
 var _ Loadable = (*InferencePoolResource)(nil)
 
-func (ip *InferencePoolResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *InferencePoolResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadGatewayInputs && r.registryConfig.IncludeInferencePools
 }
 
-func (ip *InferencePoolResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - InferencePools are optional.
-func (ip *InferencePoolResource) ShouldLoad() bool {
-	return ip.registryConfig.IncludeInferencePools
+func (r *InferencePoolResource) Load(ctx context.Context, reader client.Reader, _ LoadRequest, out *LoadResults) error {
+	var list gateway_inf_ext.InferencePoolList
+	if err := reader.List(ctx, &list); err != nil {
+		return fmt.Errorf("failed to list Inference Pools: %w", err)
+	}
+	InferencePoolsResult.Set(out, list.Items)
+	return nil
 }

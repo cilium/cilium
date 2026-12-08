@@ -499,7 +499,7 @@ func Test_Conformance(t *testing.T) {
 				client:                        c,
 				scheme:                        c.Scheme(),
 				translator:                    gatewayAPITranslator,
-				inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, resourceConfig),
+				inputLoader:                   loading.NewTranslationInputLoader(c, resourceRegistry.GetLoaders()),
 				gatewayStatusManager:          NewGatewayStatusManager(c, logger, tt.nodeLabelSelector),
 				listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
 				routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
@@ -897,7 +897,7 @@ func Test_gatewayReconciler_Reconcile_GRPCRouteOrdering(t *testing.T) {
 		scheme:                        scheme,
 		logger:                        logger,
 		controllerName:                defaultControllerName,
-		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, helpers.ResourceConfig{}),
+		inputLoader:                   loading.NewTranslationInputLoader(c, resourceRegistry.GetLoaders()),
 		translator:                    gatewayApiTranslation.NewTranslator(translation.NewCECTranslator(config), config),
 		gatewayStatusManager:          NewGatewayStatusManager(c, logger),
 		listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
@@ -1035,12 +1035,12 @@ func Test_gatewayReconciler_Reconcile_cleansUpResourcesOnHandoff(t *testing.T) {
 			r := &gatewayReconciler{
 				client: c,
 				scheme: c.Scheme(),
-				inputLoader: loading.NewTranslationInputLoader(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), defaultControllerName, helpers.ResourceConfig{
+				inputLoader: loading.NewTranslationInputLoader(c, resource.NewGatewayRegistry(helpers.ResourceConfig{
 					IncludeTCPRoutes:      helpers.HasTCPRouteSupport(c.Scheme()),
 					IncludeUDPRoutes:      helpers.HasUDPRouteSupport(c.Scheme()),
 					IncludeServiceImports: helpers.HasServiceImportSupport(c.Scheme()),
 					IncludeListenerSets:   helpers.HasListenerSetSupport(c.Scheme()),
-				}),
+				}).GetLoaders()),
 				gatewayStatusManager:  NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))),
 				listenerStatusManager: NewListenerStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), defaultControllerName, resourceConfig),
 				logger:                hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)),
@@ -1106,7 +1106,7 @@ func Test_gatewayReconciler_Reconcile_deletesOwnedCECWithoutListeners(t *testing
 	c := clientBuilder.Build()
 	r := &gatewayReconciler{
 		client:                        c,
-		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, helpers.ResourceConfig{}),
+		inputLoader:                   loading.NewTranslationInputLoader(c, resourceRegistry.GetLoaders()),
 		gatewayStatusManager:          NewGatewayStatusManager(c, logger),
 		listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
 		routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),

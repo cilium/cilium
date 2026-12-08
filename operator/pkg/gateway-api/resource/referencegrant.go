@@ -5,6 +5,7 @@ package resource
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -55,18 +56,19 @@ func (rg *ReferenceGrantResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var ReferenceGrantsResult = NewResultKey[[]gatewayv1.ReferenceGrant]()
+
 var _ Loadable = (*ReferenceGrantResource)(nil)
 
-func (rg *ReferenceGrantResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *ReferenceGrantResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadGatewayInputs
 }
 
-func (rg *ReferenceGrantResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - ReferenceGrants should always be loaded.
-func (rg *ReferenceGrantResource) ShouldLoad() bool {
-	return true
+func (r *ReferenceGrantResource) Load(ctx context.Context, reader client.Reader, _ LoadRequest, out *LoadResults) error {
+	var list gatewayv1.ReferenceGrantList
+	if err := reader.List(ctx, &list); err != nil {
+		return fmt.Errorf("failed to list ReferenceGrants: %w", err)
+	}
+	ReferenceGrantsResult.Set(out, list.Items)
+	return nil
 }

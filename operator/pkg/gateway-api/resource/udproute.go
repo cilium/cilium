@@ -71,18 +71,19 @@ func (udpr *UDPRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var UDPRoutesResult = NewResultKey[[]gatewayv1.UDPRoute]()
+
 var _ Loadable = (*UDPRouteResource)(nil)
 
-func (udpr *UDPRouteResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *UDPRouteResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadParentRoutes && r.registryConfig.IncludeUDPRoutes
 }
 
-func (udpr *UDPRouteResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - UDPRoutes are optional.
-func (udpr *UDPRouteResource) ShouldLoad() bool {
-	return udpr.registryConfig.IncludeUDPRoutes
+func (r *UDPRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	var list gatewayv1.UDPRouteList
+	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayUDPRouteIndex, indexers.UDPRouteListenerSetIndex, "UDPRoutes"); err != nil {
+		return err
+	}
+	UDPRoutesResult.Set(out, list.Items)
+	return nil
 }

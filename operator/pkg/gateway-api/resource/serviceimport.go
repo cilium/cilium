@@ -63,18 +63,26 @@ func (si *ServiceImportResource) HasStatusSubresource() bool {
 	return false
 }
 
-// Ensure the Loadable interface is implemented.
+var ServiceImportsResult = NewResultKey[[]mcsapiv1beta1.ServiceImport]()
+
 var _ Loadable = (*ServiceImportResource)(nil)
 
-func (si *ServiceImportResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *ServiceImportResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadServiceImports && r.registryConfig.IncludeServiceImports
 }
 
-func (si *ServiceImportResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - ServiceImports are optional.
-func (si *ServiceImportResource) ShouldLoad() bool {
-	return si.registryConfig.IncludeServiceImports
+func (r *ServiceImportResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
+	serviceImports := make([]mcsapiv1beta1.ServiceImport, 0, len(req.BackendKeys))
+	if err := loadReferencedBackends(req.BackendKeys, func(key client.ObjectKey) error {
+		var serviceImport mcsapiv1beta1.ServiceImport
+		if err := reader.Get(ctx, key, &serviceImport); err != nil {
+			return err
+		}
+		serviceImports = append(serviceImports, serviceImport)
+		return nil
+	}); err != nil {
+		return err
+	}
+	ServiceImportsResult.Set(out, serviceImports)
+	return nil
 }

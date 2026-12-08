@@ -5,6 +5,7 @@ package resource
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -61,18 +62,19 @@ func (btlsp *BackendTLSPolicyResource) HasStatusSubresource() bool {
 	return true
 }
 
-// Ensure the Loadable interface is implemented.
+var BackendTLSPoliciesResult = NewResultKey[[]gatewayv1.BackendTLSPolicy]()
+
 var _ Loadable = (*BackendTLSPolicyResource)(nil)
 
-func (btlsp *BackendTLSPolicyResource) Get(ctx context.Context, reader client.Reader, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	return reader.Get(ctx, key, obj, opts...)
+func (r *BackendTLSPolicyResource) ShouldLoad(req LoadRequest) bool {
+	return req.Phase == LoadGatewayInputs
 }
 
-func (btlsp *BackendTLSPolicyResource) List(ctx context.Context, reader client.Reader, list client.ObjectList, opts ...client.ListOption) error {
-	return reader.List(ctx, list, opts...)
-}
-
-// ShouldLoad - BackendTLSPolicies should always be loaded.
-func (btlsp *BackendTLSPolicyResource) ShouldLoad() bool {
-	return true
+func (r *BackendTLSPolicyResource) Load(ctx context.Context, reader client.Reader, _ LoadRequest, out *LoadResults) error {
+	var list gatewayv1.BackendTLSPolicyList
+	if err := reader.List(ctx, &list); err != nil {
+		return fmt.Errorf("failed to list BackendTLSPolicies: %w", err)
+	}
+	BackendTLSPoliciesResult.Set(out, list.Items)
+	return nil
 }
