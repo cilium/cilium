@@ -11,12 +11,16 @@ hive/start
 example/hello foo
 stdout 'Hello, foo'
 
-# Check that call count equals 1
-example/counts
-stdout '1 SayHello()'
+# Retry the read and assertion together until the call count equals 1
+retry {
+  example/counts
+  stdout '1 SayHello()'
+}
 
-# The file 'foo' should not be the same as 'bar'
-! cmp foo bar
+# Retry until the comparison fails: 'foo' and 'bar' should differ
+retry --until-failure {
+  cmp foo bar
+}
 
 # The 'break' command breaks into an interactive prompt.
 # (commented out to not break the test)
