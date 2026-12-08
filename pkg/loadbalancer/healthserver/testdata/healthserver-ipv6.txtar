@@ -35,12 +35,16 @@ db/cmp frontends frontends.table
 db/cmp backends backends.table
 
 # Check the BPF maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.expected lbmaps.actual
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.expected lbmaps.actual
+}
 
 # Validate health server response
-* http/get http://$HEALTHADDR:$HEALTHPORT1 healthserver.actual
-cmp healthserver.expected healthserver.actual
+retry {
+  http/get http://$HEALTHADDR:$HEALTHPORT1 healthserver.actual
+  cmp healthserver.expected healthserver.actual
+}
 
 # Test changing the health check port
 k8s/update service2.yaml
@@ -52,9 +56,11 @@ replace $HEALTHPORT1 $HEALTHPORT2 backends.table
 db/cmp backends backends.table
 
 # Check that $HEALTHPORT2 now responds and old port does not.
-* http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
-* cmp healthserver.expected healthserver.actual
-!* http/get http://$HEALTHADDR:$HEALTHPORT1 healthserver.actual
+retry {
+  http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
+  cmp healthserver.expected healthserver.actual
+  ! http/get http://$HEALTHADDR:$HEALTHPORT1 healthserver.actual
+}
 
 # Setting the traffic policy to Cluster makes the service
 # unqualified for health server, removing it.
@@ -65,14 +71,18 @@ k8s/update service2_tpcluster.yaml
 db/cmp frontends frontends_tpcluster.table
 
 # The health checker server should be down now.
-!* http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
+retry --until-failure {
+  http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
+}
 
 # Restore health checking for next test.
 k8s/update service2.yaml
 
 # Response should be 200
-* http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
-* cmp healthserver.expected healthserver.actual
+retry {
+  http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
+  cmp healthserver.expected healthserver.actual
+}
 
 # Test without local backends
 k8s/update endpointslice2.yaml
@@ -80,16 +90,21 @@ replace '$HEALTHPORT' $HEALTHPORT2 frontends_nobackends.table
 db/cmp frontends frontends_nobackends.table
 
 # Response should now be 503
-* http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
-* cmp healthserver-unhealthy.expected healthserver.actual
+retry {
+  http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
+  cmp healthserver-unhealthy.expected healthserver.actual
+}
 
 # Test removing the health check port
 k8s/update service_no_health.yaml
 
 # Both ports should now stop responding
-# "!*" means expect failure and retry if needed
-!* http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
-!* http/get http://$HEALTHADDR:$HEALTHPORT1 healthserver.actual
+retry --until-failure {
+  http/get http://$HEALTHADDR:$HEALTHPORT2 healthserver.actual
+}
+retry --until-failure {
+  http/get http://$HEALTHADDR:$HEALTHPORT1 healthserver.actual
+}
 
 db/cmp frontends frontends_nohealthcheck.table
 db/cmp backends backends_othernode.table
