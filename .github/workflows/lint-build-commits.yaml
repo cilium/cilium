@@ -413,7 +413,7 @@ jobs:
 
       - name: Install ginkgo
         run: |
-          go install github.com/onsi/ginkgo/ginkgo@cc0216944b25a88d3259699a029d4e601fb8a222 # v1.12.1
+          go install github.com/onsi/ginkgo/ginkgo
 
       - name: Check if ginkgo test suite build works for every commit
         run: |
