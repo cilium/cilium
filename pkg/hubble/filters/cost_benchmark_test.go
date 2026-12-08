@@ -363,7 +363,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{TraceId: []string{"4bf92f3577b34da6a3ce929d0e0e473X"}},
 		category: cheapCategory,
 	},
-	{field: "ip_trace_id", unmeasured: true},
+	{
+		field:    "ip_trace_id",
+		match:    &flowpb.FlowFilter{IpTraceId: []uint64{42}},
+		noMatch:  &flowpb.FlowFilter{IpTraceId: []uint64{43}},
+		category: cheapCategory,
+	},
 	{field: "encrypted", unmeasured: true},
 	{field: "source_fqdn", unmeasured: true},
 	{field: "destination_fqdn", unmeasured: true},
