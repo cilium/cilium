@@ -61,19 +61,25 @@ func filterByNamespacedName(names []string, getName func(*v1.Event) (ns, name st
 type PodFilter struct{}
 
 // OnBuildFilter builds a Kubernetes pod name filter
-func (p *PodFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (p *PodFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetSourcePod() != nil {
-		pf, err := filterByNamespacedName(ff.GetSourcePod(), sourcePod)
+	if pods := ff.GetSourcePod(); pods != nil {
+		if err := b.Charge(CheapCost(len(pods))); err != nil {
+			return nil, err
+		}
+		pf, err := filterByNamespacedName(pods, sourcePod)
 		if err != nil {
 			return nil, err
 		}
 		fs = append(fs, pf)
 	}
 
-	if ff.GetDestinationPod() != nil {
-		pf, err := filterByNamespacedName(ff.GetDestinationPod(), destinationPod)
+	if pods := ff.GetDestinationPod(); pods != nil {
+		if err := b.Charge(CheapCost(len(pods))); err != nil {
+			return nil, err
+		}
+		pf, err := filterByNamespacedName(pods, destinationPod)
 		if err != nil {
 			return nil, err
 		}
