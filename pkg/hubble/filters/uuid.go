@@ -25,10 +25,13 @@ func filterByUUID(uuids []string) FilterFunc {
 type UUIDFilter struct{}
 
 // OnBuildFilter builds a flow identifier filter.
-func (e *UUIDFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (e *UUIDFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ids := ff.GetUuid(); len(ids) > 0 {
+		if err := b.Charge(CheapCost(len(ids))); err != nil {
+			return nil, err
+		}
 		fs = append(fs, filterByUUID(ids))
 	}
 

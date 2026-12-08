@@ -216,7 +216,12 @@ var fieldCostEntries = []int{1, 10, 100}
 
 // fieldCostCases has one case for each FlowFilter field.
 var fieldCostCases = []fieldCostCase{
-	{field: "uuid", unmeasured: true},
+	{
+		field:    "uuid",
+		match:    &flowpb.FlowFilter{Uuid: []string{"8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6f"}},
+		noMatch:  &flowpb.FlowFilter{Uuid: []string{"8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6X"}},
+		category: cheapCategory,
+	},
 	{field: "source_ip", unmeasured: true},
 	{field: "source_ip_xlated", unmeasured: true},
 	{field: "destination_ip", unmeasured: true},
