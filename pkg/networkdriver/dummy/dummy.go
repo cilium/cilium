@@ -69,7 +69,7 @@ func (mgr *DummyManager) Type() types.DeviceManagerType {
 // Run publishes the synthesised dummy devices once, then blocks until ctx is
 // cancelled. Dummy devices are static — derived purely from config — so a
 // single publish at startup is sufficient.
-func (mgr *DummyManager) Run(ctx context.Context, publish func([]types.Device)) error {
+func (mgr *DummyManager) Run(ctx context.Context, publish func([]types.Device), reclaim func()) error {
 	var devices []types.Device
 	for i := 0; i < mgr.config.Count; i++ {
 		devices = append(devices, &DummyDevice{

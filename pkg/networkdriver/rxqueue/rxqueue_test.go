@@ -38,7 +38,7 @@ func publishedDevices(t *testing.T, mgr *RXQueueManager) []types.Device {
 	var devices []types.Device
 	require.NoError(t, mgr.Run(ctx, func(current []types.Device) {
 		devices = current
-	}))
+	}, func() {}))
 	return devices
 }
 

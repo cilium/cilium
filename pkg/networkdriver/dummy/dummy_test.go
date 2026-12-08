@@ -116,7 +116,7 @@ func TestRun(t *testing.T) {
 			mgr.Run(ctx, func(devs []types.Device) {
 				published = devs
 				cancel() // one publish is enough
-			})
+			}, func() {})
 		}()
 		<-done
 
@@ -137,7 +137,7 @@ func TestRun(t *testing.T) {
 			mgr.Run(ctx, func(devs []types.Device) {
 				published = devs
 				cancel()
-			})
+			}, func() {})
 		}()
 		<-done
 
