@@ -16,8 +16,10 @@ k8s/add service.yaml endpointslice.yaml
 db/cmp backends backends.table
 
 # Compare LB maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-case1-pre.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-case1-pre.expected
+}
 
 # Add the override
 k8s/add pod.yaml lrp-svc.yaml
@@ -28,12 +30,16 @@ db/cmp desired-skiplbmap skiplbmap.table
 
 # Compare LB maps. The original backends become orphans and
 # are removed a new backend is created for the pod.
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-case1.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-case1.expected
+}
 
 # Compare SkipLB map
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.expected
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.expected
+}
 
 # Turn off the redirect. The SkipLB map entry should be removed.
 cp lrp-svc.yaml lrp-svc-noredirect.yaml
@@ -41,18 +47,22 @@ replace 'skipRedirectFromBackend: true' 'skipRedirectFromBackend: false' lrp-svc
 k8s/update lrp-svc-noredirect.yaml
 
 # Compare SkipLB map (should be empty now)
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+}
 
 # Cleanup
 k8s/delete pod.yaml service.yaml endpointslice.yaml lrp-svc.yaml
 db/delete desired-skiplbmap pod-cookie.yaml
 
 # Wait until empty
-* db/empty frontends localredirectpolicies services desired-skiplbmap
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
-* lb/maps-empty
+retry {
+  db/empty frontends localredirectpolicies services desired-skiplbmap
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+  lb/maps-empty
+}
 
 ### Case 2: 1) pod,service,eps, 2) LRP, 3) cookie
 
@@ -67,12 +77,16 @@ db/cmp frontends frontends.table
 db/cmp desired-skiplbmap skiplbmap-nocookie.table
 
 # Compare LB maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-case2.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-case2.expected
+}
 
 # Compare SkipLB map (should be empty since no cookie yet)
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+}
 
 # Add the cookie. Here we rely on the [desiredSkipLBMap] struct being
 # trivially serializable, allowing us to manipulate it.
@@ -84,8 +98,10 @@ db/insert desired-skiplbmap skiplbmap.yaml
 
 # Should have the SkipLBMap entry again
 db/cmp desired-skiplbmap skiplbmap.table
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.expected
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.expected
+}
 
 # Change the pod labels and check that SkipLB entries are cleaned up.
 sed 'app: proxy' 'app: foo' pod.yaml
@@ -93,8 +109,10 @@ k8s/update pod.yaml
 db/cmp desired-skiplbmap skiplbmap-noredirect.table
 
 # Check the map
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+}
 
 # Revert the change
 sed 'app: foo' 'app: proxy' pod.yaml
@@ -102,8 +120,10 @@ k8s/update pod.yaml
 db/cmp desired-skiplbmap skiplbmap.table
 
 # Check the map again
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.expected
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.expected
+}
 
 # Cleanup
 k8s/delete lrp-svc.yaml
@@ -113,10 +133,12 @@ k8s/delete pod.yaml service.yaml endpointslice.yaml
 db/delete desired-skiplbmap pod-cookie.yaml
 
 # Wait until empty
-* db/empty frontends localredirectpolicies services desired-skiplbmap
-* lb/maps-empty
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
+retry {
+  db/empty frontends localredirectpolicies services desired-skiplbmap
+  lb/maps-empty
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+}
 
 -- pod-cookie.yaml --
 podnamespacedname: test/lrp-pod

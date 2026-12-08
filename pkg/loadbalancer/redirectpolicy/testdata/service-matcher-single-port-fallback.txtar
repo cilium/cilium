@@ -19,8 +19,10 @@ db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
 # Verify service maps
-lb/maps-dump lbmaps-initial.actual
-* cmp lbmaps-initial.actual lbmaps-initial.expected
+retry {
+  lb/maps-dump lbmaps-initial.actual
+  cmp lbmaps-initial.actual lbmaps-initial.expected
+}
 
 # Add the serviceMatcher LRP with matching toPort[]
 k8s/add lrp-tcp.yaml
@@ -32,12 +34,16 @@ db/cmp frontends frontends-lrp-tcp.table
 db/cmp backends backends-lrp-tcp.table
 
 # Verify service maps
-lb/maps-dump lbmaps-lrp-tcp.actual
-* cmp lbmaps-lrp-tcp.actual lbmaps-lrp-tcp.expected
+retry {
+  lb/maps-dump lbmaps-lrp-tcp.actual
+  cmp lbmaps-lrp-tcp.actual lbmaps-lrp-tcp.expected
+}
 
 # Verify the REST API model output
-lrp/list lrp-tcp.actual
-* cmp lrp-tcp.actual lrp-tcp.expected
+retry {
+  lrp/list lrp-tcp.actual
+  cmp lrp-tcp.actual lrp-tcp.expected
+}
 
 # Delete the serviceMatcher
 k8s/delete lrp-tcp.yaml
@@ -48,11 +54,13 @@ db/cmp services services-initial.table
 db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
-lb/maps-dump lbmaps-reverted1.actual
-* cmp lbmaps-reverted1.actual lbmaps-reverted1.expected
+retry {
+  lb/maps-dump lbmaps-reverted1.actual
+  cmp lbmaps-reverted1.actual lbmaps-reverted1.expected
 
-lrp/list lrp-empty.actual
-* cmp lrp-empty.actual lrp-empty.expected
+  lrp/list lrp-empty.actual
+  cmp lrp-empty.actual lrp-empty.expected
+}
 
 # Now we add the serviceMatcher LRP where frontend toPort[0] is set
 # UDP, but the backend toPort[0] is still set TCP. This should fail
@@ -65,11 +73,13 @@ db/cmp services services-initial.table
 db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
-lb/maps-dump lbmaps-reverted1.actual
-* cmp lbmaps-reverted1.actual lbmaps-reverted1.expected
+retry {
+  lb/maps-dump lbmaps-reverted1.actual
+  cmp lbmaps-reverted1.actual lbmaps-reverted1.expected
 
-lrp/list lrp-empty.actual
-* cmp lrp-empty.actual lrp-empty.expected
+  lrp/list lrp-empty.actual
+  cmp lrp-empty.actual lrp-empty.expected
+}
 
 hive/stop
 

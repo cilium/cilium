@@ -55,8 +55,10 @@ db/cmp frontends frontends-lrp.table
 
 # The LRP should be removed.
 k8s/delete lrp-pod.yaml lrp-addr.yaml
-* db/empty services
-* db/empty frontends
+retry {
+  db/empty services
+  db/empty frontends
+}
 
 hive/stop
 

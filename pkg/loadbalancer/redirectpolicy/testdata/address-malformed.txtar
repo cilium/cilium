@@ -8,7 +8,9 @@ k8s/add lrp-addr-malformed.yaml
 k8s/add pod.yaml
 
 # Tables and maps should be empty.
-* db/empty services frontends backends localredirectpolicies
+retry {
+  db/empty services frontends backends localredirectpolicies
+}
 
 # Delete the LRP.
 k8s/delete lrp-addr-malformed.yaml
@@ -17,14 +19,20 @@ k8s/delete lrp-addr-malformed.yaml
 k8s/add lrp-addr-malformed.yaml
 
 # Tables and maps should still be empty.
-* db/empty services frontends backends localredirectpolicies
+retry {
+  db/empty services frontends backends localredirectpolicies
+}
 
 # Unspecified IPv4 and IPv6 addressMatchers should also be rejected.
 k8s/add lrp-addr-unspecified-v4.yaml lrp-addr-unspecified-v6.yaml pod.yaml
-* db/empty services frontends backends localredirectpolicies
+retry {
+  db/empty services frontends backends localredirectpolicies
+}
 
 k8s/delete lrp-addr-unspecified-v4.yaml lrp-addr-unspecified-v6.yaml pod.yaml
-* db/empty services frontends backends localredirectpolicies
+retry {
+  db/empty services frontends backends localredirectpolicies
+}
 
 -- lrp-addr-malformed.yaml --
 apiVersion: "cilium.io/v2"
