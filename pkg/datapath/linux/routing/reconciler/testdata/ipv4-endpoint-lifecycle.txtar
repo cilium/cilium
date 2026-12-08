@@ -9,8 +9,10 @@ hive start
 ipam/start
 
 # Wait for the production ENI device configurator before reconciling routing.
-link/list
-* stdout 'cilium-rr-test dummy <up(?:[|][^>]*)?>\n +mtu: 1500, [^\n]*\n +hwaddr: 02:ca:fe:00:00:01\n(?: +addr: [^\n]*\n)* +addr: 192[.]0[.]2[.]5/24(?: |$)'
+retry {
+  link/list
+  stdout 'cilium-rr-test dummy <up(?:[|][^>]*)?>\n +mtu: 1500, [^\n]*\n +hwaddr: 02:ca:fe:00:00:01\n(?: +addr: [^\n]*\n)* +addr: 192[.]0[.]2[.]5/24(?: |$)'
+}
 
 # Endpoint creation installs both endpoint rules and the shared ENI routes.
 endpoint/add pod-a 192.0.2.10
@@ -30,11 +32,13 @@ stdout '0.0.0.0/0.*via 192.0.2.1.*table 11'
 endpoint/del pod-a
 
 # Wait for asynchronous rule deletion without replaying endpoint/del.
-rule/list --family=ipv4 --priority=20 --protocol=kernel
-* empty stdout
+retry {
+  rule/list --family=ipv4 --priority=20 --protocol=kernel
+  empty stdout
 
-rule/list --family=ipv4 --priority=111 --protocol=kernel
-* empty stdout
+  rule/list --family=ipv4 --priority=111 --protocol=kernel
+  empty stdout
+}
 
 route/list --table=11
 stdout '192.0.2.1/32.*dev cilium-rr-test.*scope link.*table 11'
