@@ -7,7 +7,7 @@ k8s/add driver-cluster-config.yaml
 
 # Verify node config is created
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
 # Re-add the same node (identical labels) — manager should skip reconciliation
 
@@ -15,7 +15,7 @@ k8s/add kind-worker-node.yaml
 
 # Node config should still be present and unchanged
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
 # Re-add the same cluster config (identical spec and nodeSelector) — manager should skip reconciliation
 
@@ -23,7 +23,7 @@ k8s/add driver-cluster-config.yaml
 
 # Node config should still be present and unchanged
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
 hive stop
 

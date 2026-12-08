@@ -8,23 +8,28 @@ k8s/add node-b.yaml
 
 k8s/add driver-cluster-config-a.yaml
 
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
-* cmp node-a-config-expected.yaml node-a-config-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
+  cmp node-a-config-expected.yaml node-a-config-actual.yaml
+}
 
 k8s/add driver-cluster-config-b.yaml
 
 # driver-cluster-config-b partially overlaps with driver-cluster-config-a, so it
 # should be marked conflicting.
 
-* db/cmp netdriver-cluster-config cluster-config.table
+db/cmp netdriver-cluster-config cluster-config.table
 
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdriverclusterconfigs driver-cluster-config-b -o cluster-config-b-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdriverclusterconfigs driver-cluster-config-b -o cluster-config-b-actual.yaml
+}
 cmp cluster-config-b-expected.yaml cluster-config-b-actual.yaml
 
 # The conflicting config is globally disabled: even though node-b is not selected
 # by driver-cluster-config-a, it must not receive driver-cluster-config-b.
-
-* k8s/list cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs '' -o node-configs-actual.yaml
+retry {
+  k8s/list cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs '' -o node-configs-actual.yaml
+}
 cmp node-configs-expected.yaml node-configs-actual.yaml
 
 hive stop

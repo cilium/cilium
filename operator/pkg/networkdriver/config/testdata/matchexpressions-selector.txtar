@@ -15,10 +15,12 @@ k8s/add driver-cluster-config.yaml
 # Only kind-worker-2 satisfies all matchExpressions (role in [worker, gpu-worker],
 # role NotIn [excluded], and label "gpu" Exists).
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker-2 -o kind-worker-2-config-actual.yaml
-* cmp kind-worker-2-config-expected.yaml kind-worker-2-config-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker-2 -o kind-worker-2-config-actual.yaml
+  cmp kind-worker-2-config-expected.yaml kind-worker-2-config-actual.yaml
+}
 
 hive stop
 

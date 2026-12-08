@@ -7,10 +7,12 @@ k8s/add driver-cluster-config.yaml
 
 hive start
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
-* cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
+  cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+}
 
 hive stop
 

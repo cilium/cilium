@@ -10,9 +10,12 @@ k8s/add cluster-config-b.yaml
 
 # Verify cluster-config-b is conflicting and node-a has a NodeConfig from config-a.
 
-* db/cmp netdriver-cluster-config cluster-config-conflicting.table
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
-* cmp node-a-config-expected.yaml node-a-config-actual.yaml
+db/cmp netdriver-cluster-config cluster-config-conflicting.table
+
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
+  cmp node-a-config-expected.yaml node-a-config-actual.yaml
+}
 
 # Add node-a again with identical labels — manager detects no label change and
 # returns early from handleCiliumNodeEvent (labels.Equals guard), skipping
@@ -20,9 +23,12 @@ k8s/add cluster-config-b.yaml
 
 k8s/add node-a.yaml
 
-* db/cmp netdriver-cluster-config cluster-config-conflicting.table
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
-* cmp node-a-config-expected.yaml node-a-config-actual.yaml
+db/cmp netdriver-cluster-config cluster-config-conflicting.table
+
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
+  cmp node-a-config-expected.yaml node-a-config-actual.yaml
+}
 
 # Add cluster-config-b again with identical spec — manager detects no spec
 # change and returns early from handleClusterConfigEvent (DeepEqual guard),
@@ -30,9 +36,12 @@ k8s/add node-a.yaml
 
 k8s/add cluster-config-b.yaml
 
-* db/cmp netdriver-cluster-config cluster-config-conflicting.table
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
-* cmp node-a-config-expected.yaml node-a-config-actual.yaml
+db/cmp netdriver-cluster-config cluster-config-conflicting.table
+
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs node-a -o node-a-config-actual.yaml
+  cmp node-a-config-expected.yaml node-a-config-actual.yaml
+}
 
 hive stop
 

@@ -5,32 +5,39 @@ hive start
 k8s/add driver-cluster-config.yaml
 
 # No nodes yet — table must be empty
-
-* db/empty netdriver-node-config
+retry {
+  db/empty netdriver-node-config
+}
 
 # Node joins the cluster and is matched by the cluster config
 
 k8s/add kind-worker-node.yaml
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
-* cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
+  cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+}
 
 # Node is deleted from the cluster — its NodeConfig must be removed
 
 k8s/delete kind-worker-node.yaml
 
-* db/empty netdriver-node-config
+retry {
+  db/empty netdriver-node-config
+}
 
 # Node re-joins the cluster — the NodeConfig must be re-created
 
 k8s/add kind-worker-node.yaml
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual-2.yaml
-* cmp kind-worker-config-expected.yaml kind-worker-config-actual-2.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual-2.yaml
+  cmp kind-worker-config-expected.yaml kind-worker-config-actual-2.yaml
+}
 
 hive stop
 
