@@ -37,11 +37,14 @@ func filterByReplyField(replyParams []bool) FilterFunc {
 type ReplyFilter struct{}
 
 // OnBuildFilter builds a reply filter
-func (r *ReplyFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (r *ReplyFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetReply() != nil {
-		fs = append(fs, filterByReplyField(ff.GetReply()))
+	if replies := ff.GetReply(); replies != nil {
+		if err := b.Charge(CheapCost(len(replies))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByReplyField(replies))
 	}
 
 	return fs, nil

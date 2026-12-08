@@ -325,7 +325,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DestinationPort: []string{"8081"}},
 		category: cheapCategory,
 	},
-	{field: "reply", unmeasured: true},
+	{
+		field:    "reply",
+		match:    &flowpb.FlowFilter{Reply: []bool{true}},
+		noMatch:  &flowpb.FlowFilter{Reply: []bool{false}},
+		category: cheapCategory,
+	},
 	{
 		field:    "source_identity",
 		match:    &flowpb.FlowFilter{SourceIdentity: []uint32{1234}},
