@@ -45,17 +45,35 @@ retry {
 db/cmp services services-no-echo.table
 db/cmp backends backends-only-redirects.table
 
-# Re-add the service we're redirecting to check that it's
-# reprocessed.
+# Temporarily prevent the policy from matching pods so that the ordinary
+# service backends are allocated before the redirect backends.
+sed 'app: proxy' 'app: absent' lrp-svc.yaml
+k8s/update lrp-svc.yaml
+retry {
+  db/empty backends
+}
+
+# Re-add the service and wait for its ordinary backends to reach the maps.
 k8s/add service.yaml endpointslice.yaml
+db/cmp services services.table
+db/cmp frontends frontends-before.table
+retry {
+  lb/maps-dump
+  stdout 'BE: ID=7 ADDR=10\.244\.1\.1:7070/UDP STATE=active'
+  stdout 'BE: ID=8 ADDR=10\.244\.1\.1:8080/TCP STATE=active'
+}
+
+# Restore the selector and verify deterministic redirect backend IDs.
+sed 'app: absent' 'app: proxy' lrp-svc.yaml
+k8s/update lrp-svc.yaml
 db/cmp localredirectpolicies lrp.table
 db/cmp services services.table
 db/cmp frontends frontends.table
 
 # Compare maps after re-adding
 retry {
-  lb/maps-dump lbmaps.actual
-  cmp lbmaps.actual maps-readded.expected
+  lb/maps-dump
+  cmp stdout maps-readded.expected
 }
 
 # Changing the backend port name removes the frontend redirect
