@@ -711,6 +711,19 @@ func (sc *SelectorCache) CanSkipUpdate(added, deleted identity.IdentityMap) bool
 	return true
 }
 
+// FindCachedSelectorByKey finds the cached selector corresponding to the given key in the
+// selector cache, returning nil if none can be found.
+func (sc *SelectorCache) FindCachedSelectorByKey(key string) types.CachedSelector {
+	sc.mutex.RLock()
+	idSel, ok := sc.selectors.Get(key)
+	sc.mutex.RUnlock()
+	if !ok {
+		return nil
+	}
+
+	return idSel
+}
+
 // updateSelector updates the selections of the given selector as follows:
 // - remove deleted identities from the selections
 // - add the added identity to the selections for each matching identity
