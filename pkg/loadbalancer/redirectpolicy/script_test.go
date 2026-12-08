@@ -56,9 +56,6 @@ func TestScript(t *testing.T) {
 	version.Force(k8sTestutils.DefaultVersion)
 	nodeTypes.SetName("testnode")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
-
 	var opts []hivetest.LogOption
 	if *debug {
 		opts = append(opts, hivetest.LogLevel(slog.LevelDebug))
@@ -66,7 +63,7 @@ func TestScript(t *testing.T) {
 	}
 
 	scripttest.Test(t,
-		ctx,
+		t.Context(),
 		func(t testing.TB, args []string) *script.Engine {
 			log := hivetest.Logger(t, opts...)
 			h := hive.New(
@@ -129,7 +126,7 @@ func TestScript(t *testing.T) {
 				Cmds:          cmds,
 				RetryInterval: 10 * time.Millisecond,
 			}
-		}, []string{}, "testdata/*.txtar")
+		}, []string{}, "testdata/*.txtar", scripttest.WithScriptTimeout(10*time.Second))
 }
 
 type fakeSkipLBMap struct {

@@ -73,11 +73,8 @@ func TestScript(t *testing.T) {
 	}
 	log := hivetest.Logger(t, opts...)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
-
 	scripttest.Test(t,
-		ctx,
+		t.Context(),
 		func(t testing.TB, args []string) *script.Engine {
 			var svcWriter *writer.Writer
 
@@ -147,7 +144,7 @@ func TestScript(t *testing.T) {
 			}
 		}, []string{
 			fmt.Sprintf("HEALTHADDR=%s", cmtypes.AddrClusterFrom(healthserver.ChooseHealthServerLoopbackAddressForTesting(), 0)),
-		}, "testdata/*.txtar")
+		}, "testdata/*.txtar", scripttest.WithScriptTimeout(10*time.Second))
 }
 
 var httpGetCmd = script.Command(
