@@ -199,6 +199,22 @@ func (p *Repository) addListLocked(entries types.PolicyEntries) (ruleSlice, uint
 	return newRules, p.BumpRevision()
 }
 
+// AddListForResource inserts a list of policy entries into the repository for a given resource ID.
+func (p *Repository) AddListForResource(rID ipcachetypes.ResourceID, entries types.PolicyEntries) (ruleSlice, uint64) {
+	newRules := make(ruleSlice, 0, len(entries))
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	for _, r := range entries {
+		newRule := p.newRule(*r, ruleKey{resource: rID, idx: p.nextID})
+		newRules = append(newRules, newRule)
+		p.insert(newRule)
+		p.nextID++
+	}
+
+	return newRules, p.BumpRevision()
+}
+
 func (p *Repository) insert(r *rule) {
 	p.rules[r.key] = r
 	namespace := r.key.resource.Namespace()
