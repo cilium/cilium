@@ -3,8 +3,10 @@
 hive/start
 
 # Assert that the ClusterConfig has been correctly created
-kvstore/list -o json cilium/cluster-config config.actual
-* cmp config.actual config.expected
+retry {
+  kvstore/list -o json cilium/cluster-config config.actual
+  cmp config.actual config.expected
+}
 
 # ---
 

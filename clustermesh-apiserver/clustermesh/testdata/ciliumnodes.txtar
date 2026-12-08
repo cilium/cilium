@@ -7,30 +7,38 @@ k8s/add node-1.yaml node-2.yaml
 
 # Assert that the synced key gets created. We compare on the key only as the
 # value is the timestamp at which synchronization completed
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster3/cilium/state/nodes/v1$' synced.actual
+retry {
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster3/cilium/state/nodes/v1$' synced.actual
+}
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-1 node-1.actual
-* cmp node-1.actual node-1.expected
-kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-2 node-2.actual
-* cmp node-2.actual node-2.expected
+retry {
+  kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-1 node-1.actual
+  cmp node-1.actual node-1.expected
+  kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-2 node-2.actual
+  cmp node-2.actual node-2.expected
+}
 
 # Update one of the CiliumNodes
 replace '10.244.0.134' '10.244.0.135' node-1.yaml
 k8s/update node-1.yaml
 
 # Wait for synchronization
-replace '10.244.0.134' '10.244.0.135' node-1.expected
-kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-1 node-1.actual
-* cmp node-1.actual node-1.expected
+retry {
+  replace '10.244.0.134' '10.244.0.135' node-1.expected
+  kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-1 node-1.actual
+  cmp node-1.actual node-1.expected
+}
 
 # Delete one of the CiliumNodes
 k8s/delete node-2.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-2 node-2.actual
-* empty node-2.actual
+retry {
+  kvstore/list -o json cilium/state/nodes/v1/cluster3/test-node-2 node-2.actual
+  empty node-2.actual
+}
 
 # ---
 

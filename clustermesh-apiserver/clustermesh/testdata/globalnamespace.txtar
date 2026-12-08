@@ -10,33 +10,43 @@ k8s/add endpoint-1.yaml endpoint-2.yaml
 
 # Assert that the synced key gets created. We compare on the key only as the
 # value is the timestamp at which synchronization completed
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+retry {
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+}
 
 # Wait for synchronization. Only endpoint-1 should be synced as it is in a global namespace
-kvstore/list -o json cilium/state/ip ips-1.actual
-* cmp ips-1.actual ips-1.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1.actual
+  cmp ips-1.actual ips-1.expected
+}
 
 # Annotate namespace-2 as global
 k8s/update namespace-2-annotated.yaml
 
 # Wait for synchronization. Now both endpoints should be synced
-kvstore/list -o json cilium/state/ip ips-1+2.actual
-* cmp ips-1+2.actual ips-1+2.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+2.actual
+  cmp ips-1+2.actual ips-1+2.expected
+}
 
 # Annotate namespace-2 as non-global
 k8s/update namespace-2.yaml
 
 # Wait for synchronization. Only endpoint-1 should remain synced
-kvstore/list -o json cilium/state/ip ips-1.actual
-* cmp ips-1.actual ips-1.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1.actual
+  cmp ips-1.actual ips-1.expected
+}
 
 # Delete namespace-1
 k8s/delete namespace-1.yaml
 
 # Wait for synchronization. No endpoints should remain synced
-kvstore/list -o json cilium/state/ip ips-empty.actual
-* empty ips-empty.actual
+retry {
+  kvstore/list -o json cilium/state/ip ips-empty.actual
+  empty ips-empty.actual
+}
 
 # ---
 

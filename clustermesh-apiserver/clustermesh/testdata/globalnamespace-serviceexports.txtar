@@ -13,34 +13,44 @@ k8s/add service-alpha.yaml service-beta.yaml
 k8s/add serviceexport-alpha.yaml serviceexport-beta.yaml
 
 # Assert that the synced key gets created
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster3/cilium/state/serviceexports/v1$' synced.actual
+retry {
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster3/cilium/state/serviceexports/v1$' synced.actual
+}
 
 # Wait for synchronization. Only service export in ns-alpha should be synced (global namespace)
 # The service export in ns-beta should NOT be synced because its namespace is not global
-kvstore/list -o json cilium/state/serviceexports serviceexports-1.actual
-* cmp serviceexports-1.actual serviceexports-1.expected
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports-1.actual
+  cmp serviceexports-1.actual serviceexports-1.expected
+}
 
 # Annotate ns-beta as global
 k8s/update namespace-beta-annotated.yaml
 
 # Wait for synchronization. Now both service exports should be synced
-kvstore/list -o json cilium/state/serviceexports serviceexports-1+2.actual
-* cmp serviceexports-1+2.actual serviceexports-1+2.expected
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports-1+2.actual
+  cmp serviceexports-1+2.actual serviceexports-1+2.expected
+}
 
 # Remove global annotation from ns-beta
 k8s/update namespace-beta.yaml
 
 # Wait for synchronization. Only service export in ns-alpha should remain synced
-kvstore/list -o json cilium/state/serviceexports serviceexports-1.actual
-* cmp serviceexports-1.actual serviceexports-1.expected
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports-1.actual
+  cmp serviceexports-1.actual serviceexports-1.expected
+}
 
 # Delete the service export in ns-alpha
 k8s/delete serviceexport-alpha.yaml
 
 # Wait for synchronization. No service exports should remain synced
-kvstore/list -o json cilium/state/serviceexports serviceexports-empty.actual
-* empty serviceexports-empty.actual
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports-empty.actual
+  empty serviceexports-empty.actual
+}
 
 # ---
 

@@ -5,7 +5,9 @@ k8s/add serviceexport-crd-v1alpha1.yaml
 hive/start
 
 # The failed CRD check must fail and we shouldn't have created the synced marker
-* health --levels=degraded --match=job-serviceexport-sync
+retry {
+  health --levels=degraded --match=job-serviceexport-sync
+}
 kvstore/list -o plain cilium/synced synced.actual
 ! grep -q '^# cilium/synced/cluster1/cilium/state/serviceexports/v1$' synced.actual
 
@@ -14,10 +16,12 @@ k8s/update serviceexport-crd-v1beta1.yaml
 k8s/add namespace.yaml service.yaml serviceexport.yaml
 
 # Verify that the sync job recovers without a restart
-kvstore/list -o json cilium/state/serviceexports serviceexports.actual
-* cmp serviceexports.actual serviceexports.expected
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster1/cilium/state/serviceexports/v1$' synced.actual
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports.actual
+  cmp serviceexports.actual serviceexports.expected
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster1/cilium/state/serviceexports/v1$' synced.actual
+}
 health/ok --match=job-serviceexport-sync
 
 # ----

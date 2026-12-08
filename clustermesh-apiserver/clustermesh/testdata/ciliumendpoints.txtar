@@ -10,12 +10,16 @@ k8s/add endpoint-1.yaml endpoint-2.yaml
 
 # Assert that the synced key gets created. We compare on the key only as the
 # value is the timestamp at which synchronization completed
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+retry {
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+}
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+2.actual
-* cmp ips-1+2.actual ips-1+2.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+2.actual
+  cmp ips-1+2.actual ips-1+2.expected
+}
 
 # Update one of the CiliumEndpoints
 cp endpoint-1.yaml endpoint-1-v2.yaml
@@ -24,90 +28,114 @@ replace 'ipv6:' '# ipv6:' endpoint-1-v2.yaml
 k8s/update endpoint-1-v2.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+2-v2.actual
-* cmp ips-1+2-v2.actual ips-1+2-v2.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+2-v2.actual
+  cmp ips-1+2-v2.actual ips-1+2-v2.expected
+}
 
 # Add one more CiliumEndpoint
 k8s/add endpoint-3.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+2+3.actual
-* cmp ips-1+2+3.actual ips-1+2+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+2+3.actual
+  cmp ips-1+2+3.actual ips-1+2+3.expected
+}
 
 # Delete one of the CiliumEndpoints
 k8s/delete endpoint-2.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+3.actual
-* cmp ips-1+3.actual ips-1+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+3.actual
+  cmp ips-1+3.actual ips-1+3.expected
+}
 
 # Add one more CiliumEndpoint; the IPv4 address overlaps with that of endpoint-3
 k8s/add endpoint-4.yaml
 
 # Wait for synchronization. The entry for the IP of endpoint-3 should be preserved
 # as the primary entry.
-kvstore/list -o json cilium/state/ip ips-1+4+3.actual
-* cmp ips-1+4+3.actual ips-1+4+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+4+3.actual
+  cmp ips-1+4+3.actual ips-1+4+3.expected
+}
 
 # Delete endpoint-4.
 k8s/delete endpoint-4.yaml
 
 # Wait for synchronization. The entry for endpoint-3 remains the primary entry.
-kvstore/list -o json cilium/state/ip ips-1+3.actual
-* cmp ips-1+3.actual ips-1+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+3.actual
+  cmp ips-1+3.actual ips-1+3.expected
+}
 
 # Add endpoint-4 again
 k8s/add endpoint-4.yaml
 
 # Wait for synchronization. The entry for the IP of endpoint-3 should be preserved
 # as the primary entry.
-kvstore/list -o json cilium/state/ip ips-1+4+3.actual
-* cmp ips-1+4+3.actual ips-1+4+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+4+3.actual
+  cmp ips-1+4+3.actual ips-1+4+3.expected
+}
 
 # Delete endpoint-3.
 k8s/delete endpoint-3.yaml
 
 # Wait for synchronization. The entry for endpoint-4 should become the primary entry
 # after endpoint-3 is deleted.
-kvstore/list -o json cilium/state/ip ips-1+4.actual
-* cmp ips-1+4.actual ips-1+4.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+4.actual
+  cmp ips-1+4.actual ips-1+4.expected
+}
 
 # Add endpoint-3 again
 k8s/add endpoint-3.yaml
 
 # Wait for synchronization. The entry for the IP of endpoint-4 should be preserved
 # as the primary entry
-kvstore/list -o json cilium/state/ip ips-1+3+4.actual
-* cmp ips-1+3+4.actual ips-1+3+4.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+3+4.actual
+  cmp ips-1+3+4.actual ips-1+3+4.expected
+}
 
 # Trigger an update for endpoint-4
 k8s/update endpoint-4.yaml
 
 # Wait for synchronization. The entry for the IP of endpoint-4 should be updated.
-kvstore/list -o json cilium/state/ip ips-1+3+4.actual
-* cmp ips-1+3+4.actual ips-1+3+4.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+3+4.actual
+  cmp ips-1+3+4.actual ips-1+3+4.expected
+}
 
 # Delete endpoint-4.
 k8s/delete endpoint-4.yaml
 
 # Wait for synchronization. The entry for endpoint-3 should become the primary entry
 # after endpoint-4 is deleted.
-kvstore/list -o json cilium/state/ip ips-1+3.actual
-* cmp ips-1+3.actual ips-1+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+3.actual
+  cmp ips-1+3.actual ips-1+3.expected
+}
 
 # Delete endpoint-3.
 k8s/delete endpoint-3.yaml
 
 # Wait for synchronization. No entry for the IP of endpoint-3 should exist anymore.
-kvstore/list -o json cilium/state/ip ips-1.actual
-* cmp ips-1.actual ips-1.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1.actual
+  cmp ips-1.actual ips-1.expected
+}
 
 # Annotate namespace-1 as non-global
 k8s/update namespace-1-annotated.yaml
 
 # Wait for synchronization. No endpoints should remain synced
-kvstore/list -o json cilium/state/ip ips-empty.actual
-* empty ips-empty.actual
+retry {
+  kvstore/list -o json cilium/state/ip ips-empty.actual
+  empty ips-empty.actual
+}
 
 # ---
 
