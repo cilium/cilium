@@ -6382,6 +6382,15 @@
           },
           "type": "object"
         },
+        "extraCapabilities": {
+          "properties": {
+            "ciliumAgent": {
+              "items": {},
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
         "privileged": {
           "type": "boolean"
         },

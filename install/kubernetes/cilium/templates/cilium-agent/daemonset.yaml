@@ -296,6 +296,9 @@ spec:
             {{- with .Values.securityContext.capabilities.ciliumAgent }}
             {{- toYaml . | nindent 14 }}
             {{- end }}
+            {{- with .Values.securityContext.extraCapabilities.ciliumAgent }}
+            {{- toYaml . | nindent 14 }}
+            {{- end }}
             drop:
               - ALL
           {{- end }}

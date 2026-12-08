@@ -4036,6 +4036,10 @@
      - Capabilities for the ``mount-cgroup`` init container
      - list
      - ``["SYS_ADMIN","SYS_CHROOT","SYS_PTRACE"]``
+   * - :spelling:ignore:`securityContext.extraCapabilities.ciliumAgent`
+     - Additional capabilities for the ``cilium-agent`` container that are appended to ``securityContext.capabilities.ciliumAgent``
+     - list
+     - ``[]``
    * - :spelling:ignore:`securityContext.privileged`
      - Run the pod with elevated privileges
      - bool
