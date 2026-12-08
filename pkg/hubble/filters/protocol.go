@@ -87,11 +87,14 @@ func filterByProtocol(protocols []string) (FilterFunc, error) {
 type ProtocolFilter struct{}
 
 // OnBuildFilter builds a L4 protocol filter
-func (p *ProtocolFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (p *ProtocolFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetProtocol() != nil {
-		pf, err := filterByProtocol(ff.GetProtocol())
+	if protocols := ff.GetProtocol(); protocols != nil {
+		if err := b.Charge(CheapCost(len(protocols))); err != nil {
+			return nil, err
+		}
+		pf, err := filterByProtocol(protocols)
 		if err != nil {
 			return nil, fmt.Errorf("invalid protocol filter: %w", err)
 		}

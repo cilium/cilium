@@ -307,7 +307,12 @@ var fieldCostCases = []fieldCostCase{
 		category: cheapCategory,
 	},
 	{field: "http_status_code", unmeasured: true},
-	{field: "protocol", unmeasured: true},
+	{
+		field:    "protocol",
+		match:    &flowpb.FlowFilter{Protocol: []string{"tcp"}},
+		noMatch:  &flowpb.FlowFilter{Protocol: []string{"udp"}},
+		category: cheapCategory,
+	},
 	{field: "source_port", unmeasured: true},
 	{field: "destination_port", unmeasured: true},
 	{field: "reply", unmeasured: true},
