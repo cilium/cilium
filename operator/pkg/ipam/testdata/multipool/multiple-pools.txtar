@@ -7,8 +7,10 @@ k8s/add ippool-green.yaml
 k8s/add test-node1-v1.yaml
 
 # CIDRs from the green pool have been assigned to "test-node1" node
-k8s/get cilium.io.v2.ciliumnodes test-node1 -o actual.yaml
-* cmp expected-v1.yaml actual.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node1 -o actual.yaml
+  cmp expected-v1.yaml actual.yaml
+}
 
 # Add red IP pool
 k8s/add ippool-red.yaml
@@ -17,15 +19,19 @@ k8s/add ippool-red.yaml
 k8s/add test-node1-v2.yaml
 
 # Check that CIDRs from the red pool have been assigned to "test-node1" node
-k8s/get cilium.io.v2.ciliumnodes test-node1 -o actual.yaml
-* cmp expected-v2.yaml actual.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node1 -o actual.yaml
+  cmp expected-v2.yaml actual.yaml
+}
 
 # Add "test-node2" node requesting CIDRs from the green pool
 k8s/add test-node2-v1.yaml
 
 # Check that CIDRs from the green pool have been assigned to "test-node2" node
-k8s/get cilium.io.v2.ciliumnodes test-node2 -o actual.yaml
-* cmp expected-v3.yaml actual.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node2 -o actual.yaml
+  cmp expected-v3.yaml actual.yaml
+}
 
 # Add blue IP pool
 k8s/add ippool-blue.yaml
@@ -34,8 +40,10 @@ k8s/add ippool-blue.yaml
 k8s/add test-node3-v1.yaml
 
 # CIDRs from the blue pool have been assigned to "test-node3" node
-k8s/get cilium.io.v2.ciliumnodes test-node3 -o actual.yaml
-* cmp expected-v4.yaml actual.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node3 -o actual.yaml
+  cmp expected-v4.yaml actual.yaml
+}
 
 hive stop
 
