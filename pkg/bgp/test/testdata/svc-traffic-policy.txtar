@@ -19,36 +19,46 @@ k8s/add cilium-node.yaml bgp-node-config.yaml bgp-peer-config.yaml bgp-advertise
 gobgp/wait-state 10.99.4.102 ESTABLISHED
 
 # Validate that only ClusterIP with iTP=Cluster is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-tp-cluster.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-tp-cluster.expected routes.actual
+}
 
 # Add endpoints for the LB service (local endpoint exists)
 k8s/add endpoints-local.yaml
 
 # Validate that all svc IPs are advertised now
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 # Update endpoints for the LB service (local endpoint does not exist)
 k8s/update endpoints-non-local.yaml
 
 # Validate that only ClusterIP with iTP=Cluster is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-tp-cluster.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-tp-cluster.expected routes.actual
+}
 
 # Update endpoints for the LB service (local endpoint exists)
 k8s/update endpoints-local.yaml
 
 # Validate that all svc IPs are advertised now
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 # Delete endpoints of the LB service
 k8s/delete endpoints-local.yaml
 
 # Validate that only ClusterIP with iTP=Cluster is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-tp-cluster.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-tp-cluster.expected routes.actual
+}
 
 #####
 

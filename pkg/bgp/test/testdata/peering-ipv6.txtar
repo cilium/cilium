@@ -15,12 +15,16 @@ k8s/add cilium-node.yaml bgp-node-config.yaml bgp-peer-config.yaml bgp-advertise
 gobgp/wait-state fd00::aa:bb:cc:112 ESTABLISHED
 
 # Validate peering state
-gobgp/peers -o peers.actual
-* cmp gobgp-peers.expected peers.actual
+retry {
+  gobgp/peers -o peers.actual
+  cmp gobgp-peers.expected peers.actual
+}
 
 # Validate routes
-gobgp/routes -o routes.actual ipv6 unicast
-* cmp gobgp-routes.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual ipv6 unicast
+  cmp gobgp-routes.expected routes.actual
+}
 
 #####
 

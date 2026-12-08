@@ -18,12 +18,16 @@ k8s/add bgp-node-config-1.yaml
 gobgp/wait-state -s test0 10.99.0.110 ESTABLISHED
 
 # Validate peering state (server 65010)
-gobgp/peers -s test0 -o peers.actual
-* cmp gobgp-peers-65001.expected peers.actual
+retry {
+  gobgp/peers -s test0 -o peers.actual
+  cmp gobgp-peers-65001.expected peers.actual
+}
 
 # Validate PodCIDR routes (server 65010)
-gobgp/routes -s test0 -o routes.actual
-* cmp gobgp-routes-podcidr-65001.expected routes.actual
+retry {
+  gobgp/routes -s test0 -o routes.actual
+  cmp gobgp-routes-podcidr-65001.expected routes.actual
+}
 
 # Configure BGP on Cilium - add second and third peer
 k8s/update bgp-node-config-2.yaml
@@ -35,58 +39,82 @@ gobgp/wait-state -s test1 10.99.0.110 ESTABLISHED
 gobgp/wait-state -s test2 10.99.0.110 ESTABLISHED
 
 # Validate peering state (server 65011)
-gobgp/peers -s test1 -o peers.actual
-* cmp gobgp-peers-65001.expected peers.actual
+retry {
+  gobgp/peers -s test1 -o peers.actual
+  cmp gobgp-peers-65001.expected peers.actual
+}
 
 # Validate PodCIDR routes (server 65011)
-gobgp/routes -s test1 -o routes.actual
-* cmp gobgp-routes-podcidr-65001.expected routes.actual
+retry {
+  gobgp/routes -s test1 -o routes.actual
+  cmp gobgp-routes-podcidr-65001.expected routes.actual
+}
 
 # Validate peering state (server 65012)
-gobgp/peers -s test2 -o peers.actual
-* cmp gobgp-peers-65002.expected peers.actual
+retry {
+  gobgp/peers -s test2 -o peers.actual
+  cmp gobgp-peers-65002.expected peers.actual
+}
 
 # Validate PodCIDR routes (server 65012)
-gobgp/routes -s test2 -o routes.actual
-* cmp gobgp-routes-podcidr-65002.expected routes.actual
+retry {
+  gobgp/routes -s test2 -o routes.actual
+  cmp gobgp-routes-podcidr-65002.expected routes.actual
+}
 
 # Add a k8s service
 k8s/add service.yaml
 
 # Validate PodCIDR + Service routes (server 65010)
-gobgp/routes -s test0 -o routes.actual
-* cmp gobgp-routes-all-65001.expected routes.actual
+retry {
+  gobgp/routes -s test0 -o routes.actual
+  cmp gobgp-routes-all-65001.expected routes.actual
+}
 
 # Validate PodCIDR + Service routes (server 65011)
-gobgp/routes -s test1 -o routes.actual
-* cmp gobgp-routes-all-65001.expected routes.actual
+retry {
+  gobgp/routes -s test1 -o routes.actual
+  cmp gobgp-routes-all-65001.expected routes.actual
+}
 
 # Validate PodCIDR + Service routes (server 65012)
-gobgp/routes -s test2 -o routes.actual
-* cmp gobgp-routes-all-65002.expected routes.actual
+retry {
+  gobgp/routes -s test2 -o routes.actual
+  cmp gobgp-routes-all-65002.expected routes.actual
+}
 
 # Validate peers on Cilium
-bgp/peers -o peers.actual --no-uptime
-* cmp cilium-peers.expected peers.actual
+retry {
+  bgp/peers -o peers.actual --no-uptime
+  cmp cilium-peers.expected peers.actual
+}
 
 # Validate advertised routes on Cilium
-bgp/routes -o routes.actual --no-age out ipv4 unicast
-* cmp cilium-routes.expected routes.actual
+retry {
+  bgp/routes -o routes.actual --no-age out ipv4 unicast
+  cmp cilium-routes.expected routes.actual
+}
 
 # Validate route-policies on Cilium
-bgp/route-policies -o policies.actual
-* cmp cilium-route-policies.expected policies.actual
+retry {
+  bgp/route-policies -o policies.actual
+  cmp cilium-route-policies.expected policies.actual
+}
 
 # Configure BGP on Cilium - remove second and third peer
 k8s/update bgp-node-config-1.yaml
 
 # Validate peering state (server 65010)
-gobgp/peers -s test0 -o peers.actual
-* cmp gobgp-peers-65001.expected peers.actual
+retry {
+  gobgp/peers -s test0 -o peers.actual
+  cmp gobgp-peers-65001.expected peers.actual
+}
 
 # Validate PodCIDR + Service routes (server 65010)
-gobgp/routes -s test0 -o routes.actual
-* cmp gobgp-routes-all-65001.expected routes.actual
+retry {
+  gobgp/routes -s test0 -o routes.actual
+  cmp gobgp-routes-all-65001.expected routes.actual
+}
 
 #####
 

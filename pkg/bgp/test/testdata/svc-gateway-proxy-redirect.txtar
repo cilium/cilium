@@ -32,8 +32,10 @@ svc/set-proxy-redirect default/cilium-gateway-my-gateway
 
 # Validate that LoadBalancer IP is advertised with eTP=Local and no backends
 # (because ProxyRedirect is set, indicating local Envoy is handling traffic)
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-gateway.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-gateway.expected routes.actual
+}
 
 #####
 
