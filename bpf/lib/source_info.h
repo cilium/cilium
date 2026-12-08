@@ -58,6 +58,7 @@ __id_for_file(const char *const header_name)
 	_strcase_(114, "ipv6.h");
 	_strcase_(115, "classifiers.h");
 	_strcase_(116, "nodeport_snat.h");
+	_strcase_(117, "nodeport_snat_fwd.h");
 
 	/* @@ source files list end */
 
