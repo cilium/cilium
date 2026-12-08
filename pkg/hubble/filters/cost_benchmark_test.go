@@ -24,12 +24,13 @@ import (
 // costEvent is the flow every field cost benchmark evaluates. It sets every
 // attribute that a FlowFilter field compares, so that no filter returns early
 // on a missing attribute. Its lists have typical sizes, as the cost of some
-// fields grows with them: 10 labels per endpoint, 15 node labels, 1 workload
-// per endpoint and 10 HTTP headers. Labels and HTTP headers are sorted, and
-// HTTP header keys are in canonical form, as in flows decoded by Hubble. Its
-// addresses are IPv6 addresses with eight groups of four digits, the longest
-// to parse, as the IP filter parses the flow's address to compare it with
-// prefixes.
+// fields grows with them: 10 labels per endpoint, 15 node labels and 1
+// workload per endpoint. It has httpHeaderCount HTTP headers, the number the
+// cost of the HTTP header filter assumes. Labels and HTTP headers are sorted,
+// and HTTP header keys are in canonical form, as in flows decoded by Hubble.
+// Its addresses are IPv6 addresses with eight groups of four digits, the
+// longest to parse, as the IP filter parses the flow's address to compare it
+// with prefixes.
 var costEvent = &v1.Event{Event: &flowpb.Flow{
 	Uuid:             "8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6f",
 	Verdict:          flowpb.Verdict_DROPPED,
@@ -96,11 +97,21 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 		Headers: []*flowpb.HTTPHeader{
 			{Key: "Accept", Value: "application/json"},
 			{Key: "Accept-Encoding", Value: "gzip"},
+			{Key: "Accept-Language", Value: "en-US"},
+			{Key: "Authorization", Value: "HUBBLE_REDACTED"},
+			{Key: "Cache-Control", Value: "no-cache"},
 			{Key: "Connection", Value: "keep-alive"},
 			{Key: "Content-Length", Value: "128"},
 			{Key: "Content-Type", Value: "application/json"},
+			{Key: "Cookie", Value: "HUBBLE_REDACTED"},
+			{Key: "Origin", Value: "http://frontend.default.svc"},
 			{Key: "User-Agent", Value: "Go-http-client/1.1"},
+			{Key: "X-B3-Parentspanid", Value: "a3ce929d0e0e4736"},
+			{Key: "X-B3-Sampled", Value: "1"},
+			{Key: "X-B3-Spanid", Value: "00f067aa0ba902b7"},
 			{Key: "X-B3-Traceid", Value: "4bf92f3577b34da6a3ce929d0e0e4736"},
+			{Key: "X-Envoy-Attempt-Count", Value: "1"},
+			{Key: "X-Envoy-Internal", Value: "true"},
 			{Key: "X-Forwarded-For", Value: "fd12:3456:789a:bcde:f012:3456:789a:1023"},
 			{Key: "X-Forwarded-Proto", Value: "http"},
 			{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5f"},
@@ -126,6 +137,13 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 		"topology.kubernetes.io/zone=eu-west-1a",
 	},
 }}
+
+// TestCostEventHTTPHeaders checks that costEvent has the number of HTTP
+// headers the cost of the HTTP header filter assumes, so that the http_header
+// case measures the flow it is charged for.
+func TestCostEventHTTPHeaders(t *testing.T) {
+	assert.Len(t, costEvent.GetFlow().GetL7().GetHttp().GetHeaders(), httpHeaderCount, "HTTP headers of costEvent")
+}
 
 // measureCost enables TestFieldCostCategory and TestCostlyFieldCharge, which
 // measure the cost of each FlowFilter field and take too long, and depend too
@@ -375,7 +393,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{HttpMethod: []string{"GEX"}},
 		category: cheapCategory,
 	},
-	{field: "http_header", unmeasured: true},
+	{
+		field:    "http_header",
+		match:    &flowpb.FlowFilter{HttpHeader: []*flowpb.HTTPHeader{{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5f"}}},
+		noMatch:  &flowpb.FlowFilter{HttpHeader: []*flowpb.HTTPHeader{{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5X"}}},
+		category: costlyCategory,
+	},
 	{
 		field:    "tcp_flags",
 		match:    &flowpb.FlowFilter{TcpFlags: []*flowpb.TCPFlags{{SYN: true}}},

@@ -111,6 +111,13 @@ func filterByHTTPUrls(urlRegexps []*regexp.Regexp) FilterFunc {
 	}
 }
 
+// httpHeaderCount is the number of headers the cost of the HTTP header
+// filter assumes a flow has. The filter compares each entry with each header
+// of the flow, and the request cannot bound their number: assume twice the 10
+// headers of a typical request, so that only flows with unusually many
+// headers cost more than charged.
+const httpHeaderCount = 20
+
 func filterByHTTPHeaders(headers []*flowpb.HTTPHeader) FilterFunc {
 	return func(ev *v1.Event) bool {
 		http := ev.GetFlow().GetL7().GetHttp()
@@ -213,13 +220,18 @@ func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b
 		fs = append(fs, filterByHTTPUrls(urlRegexps))
 	}
 
-	if ff.GetHttpHeader() != nil {
+	if headers := ff.GetHttpHeader(); headers != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http headers requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		fs = append(fs, filterByHTTPHeaders(ff.GetHttpHeader()))
+		// Comparing an entry with a header of the flow is cheap, and the
+		// filter compares each entry with each header.
+		if err := b.Charge(CheapCost(len(headers) * httpHeaderCount)); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByHTTPHeaders(headers))
 	}
 
 	return fs, nil

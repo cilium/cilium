@@ -4,6 +4,7 @@
 package filters
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -575,5 +576,42 @@ func TestHTTPFilters(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// BenchmarkHTTPHeaderFilterCost measures the HTTP header filter against a
+// flow none of whose headers the entries match, for each number of flow
+// headers, kind of flow header keys and number of entries in
+// fieldCostEntries. It backs httpHeaderCount: the filter compares each entry
+// with each header of the flow, and compares the values too when the keys are
+// the same. 100 headers of the same key is the worst case Envoy accepts by
+// default. Run it with BenchmarkFieldCost/verdict/entries=1, the Cost unit,
+// when changing httpHeaderCount.
+func BenchmarkHTTPHeaderFilterCost(b *testing.B) {
+	const value = "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5f"
+	// entry has the same key length as the distinct keys, and a value that
+	// differs from the flow's in its last byte, so that each comparison
+	// compares whole strings.
+	entry := &flowpb.HTTPHeader{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5X"}
+	keys := []struct {
+		name string
+		key  func(i int) string
+	}{
+		{name: "distinct", key: func(i int) string { return fmt.Sprintf("X-Header-%03d", i) }},
+		{name: "same", key: func(int) string { return entry.Key }},
+	}
+	for _, flowHeaders := range []int{10, httpHeaderCount, 100} {
+		for _, k := range keys {
+			headers := make([]*flowpb.HTTPHeader, flowHeaders)
+			for i := range headers {
+				headers[i] = &flowpb.HTTPHeader{Key: k.key(i), Value: value}
+			}
+			ev := &v1.Event{Event: &flowpb.Flow{L7: &flowpb.Layer7{Record: &flowpb.Layer7_Http{Http: &flowpb.HTTP{Headers: headers}}}}}
+			for _, n := range fieldCostEntries {
+				b.Run(fmt.Sprintf("headers=%d/keys=%s/entries=%d", flowHeaders, k.name, n), func(b *testing.B) {
+					runFilterBenchmark(b, repeated(&flowpb.FlowFilter{HttpHeader: []*flowpb.HTTPHeader{entry}}, n), []*v1.Event{ev})
+				})
+			}
+		}
 	}
 }
