@@ -918,15 +918,44 @@ The important default commands are:
 - ``exec cmd args...``: Execute an external program (``$PATH`` needs to be set!)
 - ``replace old new file``: Replace text in a file
 - ``empty``: Check if file is empty
+- ``retry { ... }``: Repeat a block of commands until all commands succeed
 
 The commands can be modified with prefixes:
 
 - ``! cmd args...``: Fail if the command succeeds
-- ``* cmd args...``: Retry all commands in the section until this succeeds
-- ``!* cmd args...``: Retry all commands in the section until this fails
 
 A section is defined by a ``# comment`` line and consists of all commands between the
 comment and the next comment.
+
+Use ``retry`` blocks to wait for asynchronous changes. Each attempt runs the block
+from the beginning, stopping at the first failed command. Include both the command
+that reads the current state and the assertion so that every attempt reads fresh
+state:
+
+.. code-block:: shell
+
+   retry {
+     example/counts
+     stdout '1 SayHello()'
+   }
+
+To wait until a command fails, use ``retry --until-failure``. For example, to wait
+until two files differ:
+
+.. code-block:: shell
+
+   retry --until-failure {
+     cmp actual expected
+   }
+
+Only put commands that are safe to repeat inside a retry block. Perform setup
+such as ``k8s/add`` before the block. Commands such as ``db/cmp`` already wait for
+the expected state and do not need an enclosing retry block.
+
+.. note::
+
+   The ``retry`` command is preferred to the legacy ``*`` retry prefix because
+   the block explicitly defines which commands are repeated.
 
 New commands should use the naming scheme ``<component>/<command>``, e.g. ``hive/start`` and not
 build sub-commands. This makes ``help`` more useful and makes it easier to discover the commands.
