@@ -13,8 +13,10 @@ db/cmp frontends frontends-rollout.table
 db/cmp backends backends-rollout.table
 
 # Check BPF maps: "test" uses the new pod, "test1" falls back to the terminating pod.
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual lbmaps-rollout.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual lbmaps-rollout.expected
+}
 
 -- frontends-old.table --
 Address                    Type          ServiceName                       Backends            RedirectTo  Status

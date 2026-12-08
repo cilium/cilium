@@ -16,8 +16,10 @@ db/insert desired-skiplbmap pod-cookie.yaml
 k8s/add pod.yaml lrp.yaml
 
 # Wait until frontend is created
-db/show frontends
-* stdout '169.254.169.255:8080/TCP.*10.244.2.1:80/TCP.*Done'
+retry {
+  db/show frontends
+  stdout '169.254.169.255:8080/TCP.*10.244.2.1:80/TCP.*Done'
+}
 
 # Add IPv6 and check the tables.
 k8s/add lrp-ipv6.yaml
@@ -27,12 +29,16 @@ db/cmp frontends frontends.table
 db/cmp desired-skiplbmap skiplbmap.table
 
 # Compare LB maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-case1.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-case1.expected
+}
 
 # Compare SkipLB map
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.expected
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.expected
+}
 
 # Turn off the redirect. The SkipLB map entry should be removed.
 cp lrp.yaml lrp-noredirect.yaml
@@ -42,18 +48,22 @@ replace 'skipRedirectFromBackend: true' 'skipRedirectFromBackend: false' lrp-ipv
 k8s/update lrp-noredirect.yaml lrp-ipv6-noredirect.yaml
 
 # Compare SkipLB map (should be empty now)
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+}
 
 # Cleanup
 k8s/delete pod.yaml lrp.yaml lrp-ipv6.yaml
 db/delete desired-skiplbmap pod-cookie.yaml
 
 # Wait until empty
-* db/empty frontends localredirectpolicies services desired-skiplbmap
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
-* lb/maps-empty
+retry {
+  db/empty frontends localredirectpolicies services desired-skiplbmap
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+  lb/maps-empty
+}
 
 ### Case 2: 1) pod & LRP 2) cookie
 
@@ -61,8 +71,10 @@ skiplbmap skiplbmap.actual
 k8s/add pod.yaml lrp.yaml
 
 # Wait until IPv4 frontend is created
-db/show frontends
-* stdout '169.254.169.255:8080/TCP.*10.244.2.1:80/TCP.*Done'
+retry {
+  db/show frontends
+  stdout '169.254.169.255:8080/TCP.*10.244.2.1:80/TCP.*Done'
+}
 
 # Add IPv6 and check the tables.
 k8s/add lrp-ipv6.yaml
@@ -75,12 +87,16 @@ db/cmp frontends frontends.table
 db/cmp desired-skiplbmap skiplbmap-nocookie.table
 
 # Compare LB maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-case2.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-case2.expected
+}
 
 # Compare SkipLB map (should be empty since no cookie yet)
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+}
 
 # Add the cookie. Here we rely on the [desiredSkipLBMap] struct being
 # trivially serializable, allowing us to manipulate it.
@@ -91,19 +107,23 @@ db/insert desired-skiplbmap skiplbmap.yaml
 
 # Should have the SkipLBMap entry again
 db/cmp desired-skiplbmap skiplbmap.table
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.expected
+retry {
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.expected
+}
 
 # Cleanup
 k8s/delete pod.yaml lrp.yaml lrp-ipv6.yaml
 db/delete desired-skiplbmap pod-cookie.yaml
 
 # Wait until empty
-* db/empty frontends localredirectpolicies services desired-skiplbmap
-db/show desired-skiplbmap
-skiplbmap skiplbmap.actual
-* cmp skiplbmap.actual skiplbmap.empty
-* lb/maps-empty
+retry {
+  db/empty frontends localredirectpolicies services desired-skiplbmap
+  db/show desired-skiplbmap
+  skiplbmap skiplbmap.actual
+  cmp skiplbmap.actual skiplbmap.empty
+  lb/maps-empty
+}
 
 ###
 

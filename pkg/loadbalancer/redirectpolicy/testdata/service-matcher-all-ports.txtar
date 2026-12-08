@@ -15,8 +15,10 @@ db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
 # Verify service maps
-lb/maps-dump lbmaps-initial.actual
-* cmp lbmaps-initial.actual lbmaps-initial.expected
+retry {
+  lb/maps-dump lbmaps-initial.actual
+  cmp lbmaps-initial.actual lbmaps-initial.expected
+}
 
 # Add the serviceMatcher LRP. This will insert a pseudo-service for the
 # LRP, but should not affect any frontends.
@@ -28,11 +30,13 @@ db/cmp services services-lrp.table
 db/cmp frontends frontends-lrp.table
 db/cmp backends backends-lrp.table
 
-lb/maps-dump lbmaps-lrp.actual
-* cmp lbmaps-lrp.actual lbmaps-lrp.expected
+retry {
+  lb/maps-dump lbmaps-lrp.actual
+  cmp lbmaps-lrp.actual lbmaps-lrp.expected
 
-lrp/list lrp.actual
-* cmp lrp.actual lrp.expected
+  lrp/list lrp.actual
+  cmp lrp.actual lrp.expected
+}
 
 # Now introduce a second pod with port mappings. This should trigger
 # redirect of VIPs to backend2 pod only.
@@ -43,11 +47,13 @@ k8s/update eps4-v2.yaml eps6-v2.yaml
 db/cmp frontends frontends-lrp-pod2.table
 db/cmp backends backends-lrp-pod2.table
 
-lb/maps-dump lbmaps-lrp-pod2.actual
-* cmp lbmaps-lrp-pod2.actual lbmaps-lrp-pod2.expected
+retry {
+  lb/maps-dump lbmaps-lrp-pod2.actual
+  cmp lbmaps-lrp-pod2.actual lbmaps-lrp-pod2.expected
 
-lrp/list lrp-pod2.actual
-* cmp lrp-pod2.actual lrp-pod2.expected
+  lrp/list lrp-pod2.actual
+  cmp lrp-pod2.actual lrp-pod2.expected
+}
 
 # Now introduce a third pod, with port mapping only on one container, and
 # only on IPv6. This should cause an update only to a single FE.
@@ -58,11 +64,13 @@ k8s/update eps6-v3.yaml
 db/cmp frontends frontends-lrp-pod2-pod3.table
 db/cmp backends backends-lrp-pod2-pod3.table
 
-lb/maps-dump lbmaps-lrp-pod2-pod3.actual
-* cmp lbmaps-lrp-pod2-pod3.actual lbmaps-lrp-pod2-pod3.expected
+retry {
+  lb/maps-dump lbmaps-lrp-pod2-pod3.actual
+  cmp lbmaps-lrp-pod2-pod3.actual lbmaps-lrp-pod2-pod3.expected
 
-lrp/list lrp-pod2-pod3.actual
-* cmp lrp-pod2-pod3.actual lrp-pod2-pod3.expected
+  lrp/list lrp-pod2-pod3.actual
+  cmp lrp-pod2-pod3.actual lrp-pod2-pod3.expected
+}
 
 # Now delete the LRP. This should restore everything to initial values.
 k8s/delete lrp.yaml
@@ -73,11 +81,13 @@ db/cmp services services-initial.table
 db/cmp frontends frontends-nolrp-pod2-pod3.table
 db/cmp backends backends-nolrp-pod2-pod3.table
 
-lb/maps-dump lbmaps-nolrp-pod2-pod3.actual
-* cmp lbmaps-nolrp-pod2-pod3.actual lbmaps-nolrp-pod2-pod3.expected
+retry {
+  lb/maps-dump lbmaps-nolrp-pod2-pod3.actual
+  cmp lbmaps-nolrp-pod2-pod3.actual lbmaps-nolrp-pod2-pod3.expected
 
-lrp/list lrp-deleted.actual
-* cmp lrp-deleted.actual lrp-deleted.expected
+  lrp/list lrp-deleted.actual
+  cmp lrp-deleted.actual lrp-deleted.expected
+}
 
 -- lrp-initial.table --
 Name   Type   Service   FrontendType   Frontends   BackendSelector

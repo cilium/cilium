@@ -6,8 +6,10 @@ db/cmp services services-before.table
 db/cmp frontends frontends-before.table
 
 # Compare maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-before.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-before.expected
+}
 
 # Add service-name based redirect
 k8s/add lrp-svc.yaml
@@ -16,8 +18,10 @@ db/cmp services services.table
 db/cmp frontends frontends.table
 
 # Compare maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps.expected
+}
 
 # Updating the k8s objects doesn't change anything
 k8s/update pod.yaml service.yaml endpointslice.yaml
@@ -26,14 +30,18 @@ db/cmp services services.table
 db/cmp frontends frontends.table
 
 # Compare maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps.expected
+}
 
 # Remove service and endpoints.
 k8s/delete service.yaml endpointslice.yaml
 
 # Check that only backends for the pseudo-service are present.
-* db/empty frontends
+retry {
+  db/empty frontends
+}
 db/cmp services services-no-echo.table
 db/cmp backends backends-only-redirects.table
 
@@ -45,8 +53,10 @@ db/cmp services services.table
 db/cmp frontends frontends.table
 
 # Compare maps after re-adding
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-readded.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-readded.expected
+}
 
 # Changing the backend port name removes the frontend redirect
 sed 'name: "tcp"' 'name: "foo"' lrp-svc.yaml
@@ -60,7 +70,9 @@ db/cmp frontends frontends.table
 k8s/delete lrp-svc.yaml
 
 # Policy table is now empty
-* db/empty localredirectpolicies
+retry {
+  db/empty localredirectpolicies
+}
 db/cmp services services-before.table
 
 # Adding it back gets us to the same state as before
@@ -75,8 +87,10 @@ db/cmp services services-before.table
 db/cmp frontends frontends-before.table
 
 # Compare maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-after.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-after.expected
+}
 
 -- lrp.table --
 Name           Type     FrontendType                Frontends
