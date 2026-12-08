@@ -226,9 +226,26 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{Uuid: []string{"8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6X"}},
 		category: cheapCategory,
 	},
-	{field: "source_ip", unmeasured: true},
-	{field: "source_ip_xlated", unmeasured: true},
-	{field: "destination_ip", unmeasured: true},
+	// The IP cases hold prefixes rather than addresses: a prefix makes the
+	// filter parse the flow's address, which costs more than comparing it.
+	{
+		field:    "source_ip",
+		match:    &flowpb.FlowFilter{SourceIp: []string{"fd12:3456:789a:bcde::/64"}},
+		noMatch:  &flowpb.FlowFilter{SourceIp: []string{"fd12:3456:789a:bcdf::/64"}},
+		category: costlyCategory,
+	},
+	{
+		field:    "source_ip_xlated",
+		match:    &flowpb.FlowFilter{SourceIpXlated: []string{"fd12:3456:789a:bcde::/64"}},
+		noMatch:  &flowpb.FlowFilter{SourceIpXlated: []string{"fd12:3456:789a:bcdf::/64"}},
+		category: costlyCategory,
+	},
+	{
+		field:    "destination_ip",
+		match:    &flowpb.FlowFilter{DestinationIp: []string{"fd12:3456:789a:bcde::/64"}},
+		noMatch:  &flowpb.FlowFilter{DestinationIp: []string{"fd12:3456:789a:bcdf::/64"}},
+		category: costlyCategory,
+	},
 	{
 		field:    "source_pod",
 		match:    &flowpb.FlowFilter{SourcePod: []string{"default/frontend-7d9f8b6c5-x2k4p"}},

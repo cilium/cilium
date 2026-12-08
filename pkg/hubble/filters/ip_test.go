@@ -4,6 +4,7 @@
 package filters
 
 import (
+	"fmt"
 	"testing"
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
@@ -437,5 +438,34 @@ func TestIPVersionFilter(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// BenchmarkIPFilterCost measures the IP filter against a flow whose address
+// none of the entries matches, for each form of flow address, kind of entry
+// and number of entries in fieldCostEntries. It backs flowIPParseCost: a
+// prefix entry makes the filter parse the flow's address, whose cost depends
+// on its form, while an address entry is compared with it as a string. Run
+// it with BenchmarkFieldCost/verdict/entries=1, the Cost unit, when changing
+// flowIPParseCost.
+func BenchmarkIPFilterCost(b *testing.B) {
+	cases := []struct {
+		flow        string
+		entryKind   string
+		flowAddress string
+		entry       string
+	}{
+		{flow: "ipv4", entryKind: "address", flowAddress: "10.0.1.23", entry: "10.0.1.24"},
+		{flow: "ipv4", entryKind: "prefix", flowAddress: "10.0.1.23", entry: "10.0.2.0/24"},
+		{flow: "ipv6", entryKind: "address", flowAddress: "fd12:3456:789a:bcde:f012:3456:789a:1023", entry: "fd12:3456:789a:bcde:f012:3456:789a:1024"},
+		{flow: "ipv6", entryKind: "prefix", flowAddress: "fd12:3456:789a:bcde:f012:3456:789a:1023", entry: "fd12:3456:789a:bcdf::/64"},
+	}
+	for _, c := range cases {
+		ev := &v1.Event{Event: &flowpb.Flow{IP: &flowpb.IP{Source: c.flowAddress}}}
+		for _, n := range fieldCostEntries {
+			b.Run(fmt.Sprintf("flow=%s/entry=%s/entries=%d", c.flow, c.entryKind, n), func(b *testing.B) {
+				runFilterBenchmark(b, repeated(&flowpb.FlowFilter{SourceIp: []string{c.entry}}, n), []*v1.Event{ev})
+			})
+		}
 	}
 }

@@ -26,7 +26,16 @@ func sourceIPXlated(ev *v1.Event) string {
 	return ev.GetFlow().GetIP().GetSourceXlated()
 }
 
-func filterByIPs(ips []string, getIP func(*v1.Event) string) (FilterFunc, error) {
+// flowIPParseCost is the cost of parsing the flow's address, which the IP
+// filter does on each evaluation when one of its entries is a prefix. An IPv6
+// address with eight groups of four digits, the longest to parse, takes about
+// 10 units: charge half as much again, as that ratio varies between machines.
+const flowIPParseCost Cost = 15
+
+// filterByIPs returns a filter matching the flows whose address, as returned
+// by getIP, is one of ips or in one of its prefixes. It charges b for the
+// filter before building it.
+func filterByIPs(ips []string, getIP func(*v1.Event) string, b *Budget) (FilterFunc, error) {
 	// IP filter can either be an exact match (e.g. "1.1.1.1") or a CIDR range
 	// (e.g. "1.1.1.0/24"). Put them into 2 separate lists here.
 	var addresses []string
@@ -45,6 +54,18 @@ func filterByIPs(ips []string, getIP func(*v1.Event) string) (FilterFunc, error)
 			}
 			addresses = append(addresses, ip)
 		}
+	}
+
+	// CheapCost charges each entry, prefixes included, as each is cheap to
+	// compare. Addresses are compared with the flow's address as strings,
+	// but prefixes need it as a netip.Addr, which the filter parses once per
+	// evaluation: charge that parse once, on top of the entries.
+	cost := CheapCost(len(ips))
+	if len(prefixes) > 0 {
+		cost += flowIPParseCost
+	}
+	if err := b.Charge(cost); err != nil {
+		return nil, err
 	}
 
 	return func(ev *v1.Event) bool {
@@ -76,11 +97,11 @@ func filterByIPs(ips []string, getIP func(*v1.Event) string) (FilterFunc, error)
 type IPFilter struct{}
 
 // OnBuildFilter builds an IP address filter
-func (f *IPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (f *IPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ff.GetSourceIp() != nil {
-		ipf, err := filterByIPs(ff.GetSourceIp(), sourceIP)
+		ipf, err := filterByIPs(ff.GetSourceIp(), sourceIP, b)
 		if err != nil {
 			return nil, err
 		}
@@ -88,7 +109,7 @@ func (f *IPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *
 	}
 
 	if ff.GetDestinationIp() != nil {
-		ipf, err := filterByIPs(ff.GetDestinationIp(), destinationIP)
+		ipf, err := filterByIPs(ff.GetDestinationIp(), destinationIP, b)
 		if err != nil {
 			return nil, err
 		}
@@ -96,7 +117,7 @@ func (f *IPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *
 	}
 
 	if ff.GetSourceIpXlated() != nil {
-		ipf, err := filterByIPs(ff.GetSourceIpXlated(), sourceIPXlated)
+		ipf, err := filterByIPs(ff.GetSourceIpXlated(), sourceIPXlated, b)
 		if err != nil {
 			return nil, err
 		}
