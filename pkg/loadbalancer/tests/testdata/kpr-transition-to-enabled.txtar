@@ -14,8 +14,10 @@ test/init-wait
 # With KPR disabled, only this Service's ClusterIP frontends are programmed.
 # Both ports share one ClusterIP wildcard entry.
 db/cmp frontends disabled-frontends.table
-lb/maps-dump disabled.actual
-* cmp disabled.expected disabled.actual
+retry {
+  lb/maps-dump disabled.actual
+  cmp disabled.expected disabled.actual
+}
 
 hive/stop
 hive/recreate --kube-proxy-replacement=true
@@ -34,8 +36,10 @@ test/init-wait
 # frontends that become datapath candidates when KPR is enabled. Both
 # LoadBalancer frontends share one LoadBalancer wildcard entry.
 db/cmp frontends enabled-frontends.table
-lb/maps-dump enabled.actual
-* cmp enabled.expected enabled.actual
+retry {
+  lb/maps-dump enabled.actual
+  cmp enabled.expected enabled.actual
+}
 
 hive/stop
 

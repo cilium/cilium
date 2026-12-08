@@ -16,8 +16,10 @@ test/init-wait
 db/cmp services services.table
 db/cmp frontends frontends.table
 db/cmp backends backends.table
-lb/maps-dump before.actual
-* cmp before.expected before.actual
+retry {
+  lb/maps-dump before.actual
+  cmp before.expected before.actual
+}
 
 hive/stop
 
@@ -41,11 +43,11 @@ test/init-wait
 # The fresh StateDB has no Service or frontend deletion event to replay. Startup
 # pruning must remove the BPF state restored from the previous agent. Backends
 # remain in StateDB because the EndpointSlice still exists.
-* db/empty services frontends
 db/cmp backends backends.table
-* lb/maps-empty
-
-hive/stop
+retry {
+  db/empty services frontends
+  lb/maps-empty
+}
 
 #####
 

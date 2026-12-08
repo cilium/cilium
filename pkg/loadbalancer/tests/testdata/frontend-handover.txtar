@@ -33,7 +33,9 @@ db/cmp --grep=reflect-services-endpoints health recovered.table
 k8s/delete old.yaml
 
 # Wait for the deletions to be reflected.
-* db/empty services frontends
+retry {
+  db/empty services frontends
+}
 
 -- reverse-conflict.table --
 Component                            Error

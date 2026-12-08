@@ -9,8 +9,10 @@ db/cmp frontends frontends.table
 db/cmp backends backends.table 
 
 # Check that BPF maps are reconciled
-lb/maps-dump lbmaps.actual
-* cmp lbmaps-before.expected lbmaps.actual
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps-before.expected lbmaps.actual
+}
 
 # Snapshot the contents of the maps
 lb/maps-snapshot
@@ -19,8 +21,10 @@ lb/maps-snapshot
 k8s/delete service.yaml endpointslice.yaml
 
 # Tables and maps should be empty
-* db/empty services frontends backends
-* lb/maps-empty
+retry {
+  db/empty services frontends backends
+  lb/maps-empty
+}
 
 # Force a prune to make sure it won't run while we restore
 # data.
@@ -48,8 +52,10 @@ db/cmp frontends frontends2.table
 lb/prune
 
 # Check BPF maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps-after.expected lbmaps.actual
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps-after.expected lbmaps.actual
+}
 
 #####
 

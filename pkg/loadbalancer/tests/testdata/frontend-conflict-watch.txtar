@@ -25,7 +25,9 @@ db/cmp frontends new.table
 k8s/delete old.yaml new.yaml
 
 # Wait for cleanup.
-* db/empty services frontends
+retry {
+  db/empty services frontends
+}
 
 -- second-conflict.table --
 Component                            Error
