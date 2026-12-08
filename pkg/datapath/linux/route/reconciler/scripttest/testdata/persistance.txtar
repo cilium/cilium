@@ -23,8 +23,10 @@ add-route owner1 route1.yaml
 add-route owner1 route2.yaml
 
 # Make sure the routes are installed before we re-create the hive
-route/list --table=2000
-* cmp stdout routes-before.txt
+retry {
+  route/list --table=2000
+  cmp stdout routes-before.txt
+}
 
 # Stop and re-create the hive to simulate a restart
 hive stop
@@ -44,8 +46,10 @@ add-route owner1 route1.yaml
 finish-initializer owner1
 
 # We should have route 1 but not route 2
-route/list --table=2000
-* cmp stdout routes-after.txt
+retry {
+  route/list --table=2000
+  cmp stdout routes-after.txt
+}
 
 # Stop hive properly
 hive/stop

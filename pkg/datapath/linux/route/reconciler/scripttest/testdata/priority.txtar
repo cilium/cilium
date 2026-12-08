@@ -30,8 +30,10 @@ add-route owner2 eth0-201-101.yaml
 db/cmp desired-routes expected-desired-3.table
 
 # Compare installed routes
-route/list --table=2000
-* cmp stdout expected-routes.txt
+retry {
+  route/list --table=2000
+  cmp stdout expected-routes.txt
+}
 
 # Stop hive properly
 hive/stop

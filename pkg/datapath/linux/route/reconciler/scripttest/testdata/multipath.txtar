@@ -27,8 +27,10 @@ add-route owner1 route1.yaml
 db/cmp desired-routes desired-routes-both.table
 
 # Multipath route should be present in the kernel
-route/list --table=2000
-* cmp stdout route1.txt
+retry {
+  route/list --table=2000
+  cmp stdout route1.txt
+}
 
 # Stop hive properly
 hive/stop
