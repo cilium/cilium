@@ -4,7 +4,13 @@
 package plugins
 
 import (
+	"fmt"
+
 	api_v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
+	ciliumscheme "github.com/cilium/cilium/pkg/k8s/client/clientset/versioned/scheme"
+	"k8s.io/apimachinery/pkg/runtime"
+
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/statedb"
@@ -46,3 +52,13 @@ var Cell = cell.Module(
 		registerDPPWatcher,
 	),
 )
+
+func newScheme() (*runtime.Scheme, error) {
+	scheme := clientgoscheme.Scheme
+
+	if err := ciliumscheme.AddToScheme(scheme); err != nil {
+		return nil, fmt.Errorf("failed to add scheme: %w", err)
+	}
+
+	return scheme, nil
+}
