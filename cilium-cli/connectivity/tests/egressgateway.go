@@ -83,14 +83,14 @@ func testPingHost(ctx context.Context, t *check.Test, ct *check.ConnectivityTest
 // This test case fails for ipv6, might need to make changes for this to work with kube-dns or
 // target a different in-cluster service.
 func testDNSQuery(ctx context.Context, t *check.Test, ct *check.ConnectivityTest, s check.Scenario) {
+	kubeDNSService, err := ct.K8sClient().GetService(ctx, "kube-system", "kube-dns", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal("Cannot get kube-dns service")
+	}
+	kubeDNSServicePeer := check.Service{Service: kubeDNSService}
+
 	i := 0
 	for _, client := range ct.ClientPods() {
-		kubeDNSService, err := ct.K8sClient().GetService(ctx, "kube-system", "kube-dns", metav1.GetOptions{})
-		if err != nil {
-			t.Fatal("Cannot get kube-dns service")
-		}
-		kubeDNSServicePeer := check.Service{Service: kubeDNSService}
-
 		t.NewAction(s, fmt.Sprintf("dig-%d", i), &client, kubeDNSServicePeer, features.IPFamilyV4).Run(func(a *check.Action) {
 			a.ExecInPod(ctx, ct.DigCommand(kubeDNSServicePeer, features.IPFamilyV4))
 		})
