@@ -2347,12 +2347,7 @@ static __always_inline int
 nodeport_rev_dnat_ipv4(struct __ctx_buff *ctx, struct trace_ctx *trace,
 		       __s8 *ext_err)
 {
-	struct bpf_fib_lookup_padded fib_params = {
-		.l = {
-			.family		= AF_INET,
-			.ifindex	= ctx_get_ifindex(ctx),
-		},
-	};
+	struct bpf_fib_lookup_padded *fib_params = AUX(nodeport_fib_params);
 	const struct remote_endpoint_info *info __maybe_unused = NULL;
 	int ifindex = 0, ret, l3_off = ETH_HLEN, l4_off;
 	struct ipv4_ct_tuple tuple = {};
@@ -2460,8 +2455,10 @@ redirect:
 	}
 #endif /* IS_BPF_LXC */
 
-	fib_params.l.ipv4_src = ip4->saddr;
-	fib_params.l.ipv4_dst = ip4->daddr;
+	fib_params->l.family = AF_INET;
+	fib_params->l.ifindex = ctx_get_ifindex(ctx);
+	fib_params->l.ipv4_src = ip4->saddr;
+	fib_params->l.ipv4_dst = ip4->daddr;
 
 	ret = ipv4_l3(ctx, l3_off, NULL, NULL, ip4);
 	if (unlikely(ret != CTX_ACT_OK))
@@ -2487,14 +2484,14 @@ redirect:
 		if (ret == CTX_ACT_REDIRECT && ifindex)
 			return ctx_redirect(ctx, ifindex, 0);
 
-		fib_params.l.ipv4_src = CONFIG(ipv4_direct_routing).be32;
-		fib_params.l.ipv4_dst = tunnel_endpoint;
+		fib_params->l.ipv4_src = CONFIG(ipv4_direct_routing).be32;
+		fib_params->l.ipv4_dst = tunnel_endpoint;
 
 		/* neigh map doesn't contain DMACs for other nodes */
 		allow_neigh_map = false;
 	}
 
-	return fib_redirect(ctx, true, &fib_params, allow_neigh_map, ext_err, &ifindex);
+	return fib_redirect(ctx, true, fib_params, allow_neigh_map, ext_err, &ifindex);
 }
 
 #ifndef SKIP_NODEPORT_PROGS
@@ -2628,12 +2625,7 @@ __declare_tail(CILIUM_CALL_IPV4_NODEPORT_NAT_EGRESS)
 static __always_inline
 int tail_nodeport_nat_egress_ipv4(struct __ctx_buff *ctx)
 {
-	struct bpf_fib_lookup_padded fib_params = {
-		.l = {
-			.family		= AF_INET,
-			.ifindex	= ctx_get_ifindex(ctx),
-		},
-	};
+	struct bpf_fib_lookup_padded *fib_params = AUX(nodeport_fib_params);
 	struct ipv4_nat_target target = {
 		.addr = CONFIG(ipv4_direct_routing).be32,
 	};
@@ -2756,10 +2748,12 @@ skip_source_lookup:
 		goto drop_err;
 	}
 
-	fib_params.l.ipv4_src = ip4->saddr;
-	fib_params.l.ipv4_dst = ip4->daddr;
+	fib_params->l.family = AF_INET;
+	fib_params->l.ifindex = ctx_get_ifindex(ctx);
+	fib_params->l.ipv4_src = ip4->saddr;
+	fib_params->l.ipv4_dst = ip4->daddr;
 
-	ret = fib_redirect(ctx, true, &fib_params, false, &ext_err, &oif);
+	ret = fib_redirect(ctx, true, fib_params, false, &ext_err, &oif);
 	if (fib_ok(ret))
 		return ret;
 drop_err:
