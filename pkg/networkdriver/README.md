@@ -336,10 +336,8 @@ device manager, and `Dev` is that manager's current device object.
 
 Each device manager calls `onDevices` with its complete inventory. The driver
 updates that manager's rows and removes devices it no longer reports. This
-does not remove prepared allocation state. For a dedicated device, `Merge`
-preserves state that discovery can no longer see, such as an SR-IOV Virtual
-Function interface name after the interface moved into a pod network
-namespace. RX queue inventory represents the shared physical interface, so
+does not remove prepared allocation state. 
+RX queue inventory represents the shared physical interface, so
 the selected physical queue and target Pod interface remain solely in the
 allocation table.
 
@@ -398,8 +396,6 @@ Device manager goroutine
   └─ Run(ctx, publish)
        └─ publish([]types.Device)
             └─ driver.onDevices()
-                 ├─ for a dedicated allocation, merges prepared state found
-                 │  by device name
                  ├─ leaves allocation-specific shares out of their parent
                  │  device's inventory state
                  ├─ upserts Name/Manager/Dev in networkdriver-dra-devices
@@ -693,7 +689,7 @@ All specified filter fields are ANDed together.
 | Filter field     | SR-IOV                                                                                  | Dummy                                   | RX queue                                |
 |------------------|-------------------------------------------------------------------------------------------|------------------------------------------|-----------------------------------------|
 | `deviceManagers` | Match when set to `sr-iov`                                                                | Match when set to `dummy`               | Match when set to `rxQueue`             |
-| `ifNames`        | Kernel interface name of the VF (empty for DPDK/vfio-bound VFs, which have no kernel netdev; for a VF currently inside a pod netns, the last-known kernel ifname is preserved via `Merge` rather than cleared — use `pciAddrs` if you need a filter unaffected by this) | Kernel interface name of the dummy link | Physical interface name                 |
+| `ifNames`        | Kernel interface name of the VF (empty for DPDK/vfio-bound VFs, which have no kernel netdev. use `pciAddrs` instead) | Kernel interface name of the dummy link | Physical interface name                 |
 | `pfNames`        | Physical Function kernel interface name                                                   | Ignored — dummy devices always match    | Not applicable (non-empty → no match)   |
 | `parentIfNames`  | Ignored — devices always match regardless of this filter                                  | Not applicable (non-empty → no match)   | Not applicable (non-empty → no match)   |
 | `pciAddrs`       | PCI address of the VF (e.g. `0000:03:00.1`)                                               | Not applicable (non-empty → no match)   | Not applicable (non-empty → no match)   |

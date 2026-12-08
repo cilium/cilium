@@ -117,10 +117,6 @@ func (d PciDevice) KernelIfName() string {
 	return "vf" + addr
 }
 
-// Merge is a no-op: a VF's name is derived, so there is nothing to carry
-// forward from a previous scan.
-func (d *PciDevice) Merge(types.Device) {}
-
 // FindLink returns the VF's netdev in the caller's network namespace, found
 // by the VF's PCI address: its name changes once it has been in a pod.
 func (d *PciDevice) FindLink() (netlink.Link, error) {

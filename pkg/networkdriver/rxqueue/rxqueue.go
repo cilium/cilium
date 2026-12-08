@@ -729,10 +729,6 @@ func (d *RXQueueDevice) KernelIfName() string {
 	return d.IfName()
 }
 
-// Merge is a no-op because RX queue inventory is derived entirely from the
-// current physical interface. Allocation-specific state lives separately.
-func (d *RXQueueDevice) Merge(_ types.Device) {}
-
 type deviceState struct {
 	PhysicalIfName   string         `json:"physicalIfName"`
 	HardwareAddress  string         `json:"hardwareAddress,omitempty"`

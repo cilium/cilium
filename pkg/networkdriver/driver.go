@@ -523,18 +523,6 @@ func (driver *Driver) onDevices(mgrType types.DeviceManagerType, devices []types
 		}
 		seen[ifname] = struct{}{}
 
-		// Allocation rows are restored before discovery starts. Merge a
-		// dedicated allocation's prepared state into the live device so managers
-		// such as SR-IOV retain information that is no longer visible from the
-		// root namespace. Use the allocation-time ShareID rather than the device's
-		// current sharing mode, which may have changed since scheduling. Prepared
-		// shares are allocation-specific and must not be merged into their parent.
-		for allocation := range AllocationsByDeviceName(driver.allocationTable, wtxn, ifname) {
-			if allocation.Manager == mgrType && allocation.PreparedDevice != nil && allocation.ShareID == "" {
-				dev.Merge(allocation.PreparedDevice)
-			}
-		}
-
 		row := &DRADevice{
 			Name:    ifname,
 			Manager: mgrType,
@@ -544,9 +532,6 @@ func (driver *Driver) onDevices(mgrType types.DeviceManagerType, devices []types
 		_, _, err := driver.deviceTable.Modify(wtxn, row, func(old, _ *DRADevice) *DRADevice {
 			updated := old.Clone()
 			updated.Dev = dev
-			if old.Dev != nil {
-				updated.Dev.Merge(old.Dev)
-			}
 			return updated
 		})
 		if err != nil {
