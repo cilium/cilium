@@ -20,16 +20,20 @@ hive/start
 
 # Assert that the nodes for which there's no corresponding CiliumNode are deleted.
 # Entries for other clusters should not be touched.
-kvstore/list --keys-only cilium/state/nodes keys.actual
-* cmp keys.actual keys.expected.v1
+retry {
+  kvstore/list --keys-only cilium/state/nodes keys.actual
+  cmp keys.actual keys.expected.v1
+}
 
 # Creating a kvstore entry for a non-existing CiliumNode should cause it to be
 # immediately deleted (as we are setting the delay to 0 for testing purposes).
 kvstore/update cilium/state/nodes/v1/foo/node-3 node-3.json
 
 # Wait for garbage collection.
-kvstore/list --keys-only cilium/state/nodes keys.actual
-* cmp keys.actual keys.expected.v1
+retry {
+  kvstore/list --keys-only cilium/state/nodes keys.actual
+  cmp keys.actual keys.expected.v1
+}
 
 # Creating a kvstore entry for an existing CiliumNode should not trigger GC.
 kvstore/update cilium/state/nodes/v1/foo/node-4 node-4.json
@@ -45,8 +49,10 @@ cmp keys.actual keys.expected.v2
 k8s/delete cilium-node-2.yaml
 
 # Wait for garbage collection.
-kvstore/list --keys-only cilium/state/nodes keys.actual
-* cmp keys.actual keys.expected.v3
+retry {
+  kvstore/list --keys-only cilium/state/nodes keys.actual
+  cmp keys.actual keys.expected.v3
+}
 
 # Deleting a CiliumNode should not trigger the GC of the corresponding kvstore
 # entry if a Cilium pod is still running.
@@ -63,8 +69,10 @@ cmp keys.actual keys.expected.v3
 k8s/delete pod-node-1a.yaml
 
 # Wait for garbage collection.
-kvstore/list --keys-only cilium/state/nodes keys.actual
-* cmp keys.actual keys.expected.v4
+retry {
+  kvstore/list --keys-only cilium/state/nodes keys.actual
+  cmp keys.actual keys.expected.v4
+}
 
 # Creating a kvstore entry for a node where Cilium is running should not trigger GC.
 kvstore/update cilium/state/nodes/v1/foo/node-5 node-5.json
