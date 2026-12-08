@@ -11,11 +11,12 @@ k8s/add driver-cluster-config.yaml
 
 # Verify that node config has been applied to kind-worker node in db
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
 # Verify that node config has been applied to kind-worker node in k8s
-
-* k8s/list cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs '' -o all-configs-actual.yaml
+retry {
+  k8s/list cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs '' -o all-configs-actual.yaml
+}
 cmp all-configs-expected.yaml all-configs-actual.yaml
 
 hive stop

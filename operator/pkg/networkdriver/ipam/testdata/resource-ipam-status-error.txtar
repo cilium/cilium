@@ -8,8 +8,10 @@ k8s/add node-missing-pool.yaml
 
 # Resource IPAM reports the allocation failure in its dedicated status field,
 # without overwriting Pod IPAM status field.
-k8s/get cilium.io.v2.ciliumnodes node-missing-pool -o actual.yaml
-* cmp expected-node-missing-pool.yaml actual.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes node-missing-pool -o actual.yaml
+  cmp expected-node-missing-pool.yaml actual.yaml
+}
 
 hive stop
 

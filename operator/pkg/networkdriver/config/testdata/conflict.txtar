@@ -9,8 +9,10 @@ k8s/add kind-worker-node.yaml
 
 k8s/add driver-cluster-config-1.yaml
 
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
-* cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
+  cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+}
 
 # Add another cluster configuration conflicting with the previous one on kind-worker
 
@@ -62,9 +64,10 @@ k8s/get cilium.io.v2alpha1.ciliumnetworkdriverclusterconfigs driver-cluster-conf
 cmp cluster-config-2-expected-4.yaml cluster-config-2-actual.yaml
 
 # kind-worker node config should be derived from driver-cluster-config-2
-
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
-* cmp kind-worker-config-expected-2.yaml kind-worker-config-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
+  cmp kind-worker-config-expected-2.yaml kind-worker-config-actual.yaml
+}
 
 hive stop
 

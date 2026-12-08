@@ -5,20 +5,24 @@ hive start
 k8s/add kind-worker-node.yaml
 k8s/add driver-cluster-config.yaml
 
-* db/cmp netdriver-node-config node-config.table
+db/cmp netdriver-node-config node-config.table
 
 # Delete the node — NodeConfig should disappear.
 
 k8s/delete kind-worker-node.yaml
 
-* db/empty netdriver-node-config
+retry {
+  db/empty netdriver-node-config
+}
 
 # Delete the same node again — manager has already removed it from its cache, so
 # the second Delete is a no-op.  The manager must not error or panic.
 
 k8s/delete kind-worker-node.yaml
 
-* db/empty netdriver-node-config
+retry {
+  db/empty netdriver-node-config
+}
 
 hive stop
 

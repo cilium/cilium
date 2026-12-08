@@ -12,12 +12,13 @@ k8s/add driver-cluster-config-a.yaml
 # driver-cluster-config-a (alphabetically first) must win and not be marked
 # conflicting; driver-cluster-config-z must be marked conflicting.
 
-* db/cmp netdriver-cluster-config cluster-config.table
+db/cmp netdriver-cluster-config cluster-config.table
 
 # kind-worker's NodeConfig must be derived from driver-cluster-config-a.
-
-* k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
-* cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+retry {
+  k8s/get cilium.io.v2alpha1.ciliumnetworkdrivernodeconfigs kind-worker -o kind-worker-config-actual.yaml
+  cmp kind-worker-config-expected.yaml kind-worker-config-actual.yaml
+}
 
 hive stop
 
