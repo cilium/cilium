@@ -26,7 +26,10 @@ import (
 // on a missing attribute. Its lists have typical sizes, as the cost of some
 // fields grows with them: 10 labels per endpoint, 15 node labels, 1 workload
 // per endpoint and 10 HTTP headers. Labels and HTTP headers are sorted, and
-// HTTP header keys are in canonical form, as in flows decoded by Hubble.
+// HTTP header keys are in canonical form, as in flows decoded by Hubble. Its
+// addresses are IPv6 addresses with eight groups of four digits, the longest
+// to parse, as the IP filter parses the flow's address to compare it with
+// prefixes.
 var costEvent = &v1.Event{Event: &flowpb.Flow{
 	Uuid:             "8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6f",
 	Verdict:          flowpb.Verdict_DROPPED,
@@ -35,10 +38,10 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 	IsReply:          wrapperspb.Bool(true),
 	EventType:        &flowpb.CiliumEventType{Type: 4, SubType: 3},
 	IP: &flowpb.IP{
-		Source:       "10.0.1.23",
-		Destination:  "10.0.2.45",
-		SourceXlated: "192.168.0.7",
-		IpVersion:    flowpb.IPVersion_IPv4,
+		Source:       "fd12:3456:789a:bcde:f012:3456:789a:1023",
+		Destination:  "fd12:3456:789a:bcde:f012:3456:789a:2045",
+		SourceXlated: "fd12:3456:789a:bcde:f012:3456:789a:3007",
+		IpVersion:    flowpb.IPVersion_IPv6,
 		Encrypted:    true,
 	},
 	L4: &flowpb.Layer4{Protocol: &flowpb.Layer4_TCP{TCP: &flowpb.TCP{
@@ -98,7 +101,7 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 			{Key: "Content-Type", Value: "application/json"},
 			{Key: "User-Agent", Value: "Go-http-client/1.1"},
 			{Key: "X-B3-Traceid", Value: "4bf92f3577b34da6a3ce929d0e0e4736"},
-			{Key: "X-Forwarded-For", Value: "10.0.1.23"},
+			{Key: "X-Forwarded-For", Value: "fd12:3456:789a:bcde:f012:3456:789a:1023"},
 			{Key: "X-Forwarded-Proto", Value: "http"},
 			{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5f"},
 		},
@@ -363,8 +366,8 @@ var fieldCostCases = []fieldCostCase{
 	},
 	{
 		field:    "ip_version",
-		match:    &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv4}},
-		noMatch:  &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv6}},
+		match:    &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv6}},
+		noMatch:  &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv4}},
 		category: cheapCategory,
 	},
 	{
