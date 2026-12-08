@@ -92,6 +92,10 @@ add_type(union macaddr);
 add_type(struct edt_id);
 add_type(struct edt_info);
 
+#include "lib/qos.h"
+add_type(struct qos_ep_key);
+add_type(struct qos_ep_info);
+
 #include "lib/egress_gateway.h"
 add_type(struct egress_gw_policy_key);
 add_type(struct egress_gw_policy_entry_v2);
