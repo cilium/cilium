@@ -716,7 +716,7 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 
 		for _, client := range ct.ClientPods() {
 			for _, nodeWithoutCiliumName := range t.NodesWithoutCilium() {
-				nodeWithoutCilium, err := ciliumPod.K8sClient.GetNode(context.Background(), nodeWithoutCiliumName, metav1.GetOptions{})
+				nodeWithoutCilium, err := ciliumPod.K8sClient.GetNode(ctx, nodeWithoutCiliumName, metav1.GetOptions{})
 				if err != nil {
 					if k8sErrors.IsNotFound(err) {
 						continue
