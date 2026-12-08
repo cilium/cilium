@@ -294,7 +294,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DropReasonDesc: []flowpb.DropReason{flowpb.DropReason_INVALID_SOURCE_IP}},
 		category: cheapCategory,
 	},
-	{field: "interface", unmeasured: true},
+	{
+		field:    "interface",
+		match:    &flowpb.FlowFilter{Interface: []*flowpb.NetworkInterface{{Name: "eth0"}}},
+		noMatch:  &flowpb.FlowFilter{Interface: []*flowpb.NetworkInterface{{Name: "ethX"}}},
+		category: cheapCategory,
+	},
 	{field: "event_type", unmeasured: true},
 	{field: "http_status_code", unmeasured: true},
 	{field: "protocol", unmeasured: true},
