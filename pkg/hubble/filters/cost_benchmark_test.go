@@ -313,8 +313,18 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{Protocol: []string{"udp"}},
 		category: cheapCategory,
 	},
-	{field: "source_port", unmeasured: true},
-	{field: "destination_port", unmeasured: true},
+	{
+		field:    "source_port",
+		match:    &flowpb.FlowFilter{SourcePort: []string{"41234"}},
+		noMatch:  &flowpb.FlowFilter{SourcePort: []string{"41235"}},
+		category: cheapCategory,
+	},
+	{
+		field:    "destination_port",
+		match:    &flowpb.FlowFilter{DestinationPort: []string{"8080"}},
+		noMatch:  &flowpb.FlowFilter{DestinationPort: []string{"8081"}},
+		category: cheapCategory,
+	},
 	{field: "reply", unmeasured: true},
 	{
 		field:    "source_identity",
