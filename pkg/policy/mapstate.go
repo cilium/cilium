@@ -170,6 +170,16 @@ func (ms *mapState) ForEach(f func(Key, MapStateEntry) bool) bool {
 	return true
 }
 
+// ForEachWithPolicyLabels iterates the mapstate and invokes the provided callback with derived policy labels.
+func (ms *mapState) ForEachWithPolicyLabels(f func(Key, MapStateEntry, labels.LabelArrayList) bool) bool {
+	for k, e := range ms.entries {
+		if !f(k, e.MapStateEntry, e.derivedFromRules.GetLabelArrayList()) {
+			return false
+		}
+	}
+	return true
+}
+
 func (ms *mapState) forEach(f func(Key, mapStateEntry) bool) bool {
 	for k, e := range ms.entries {
 		if !f(k, e) {
