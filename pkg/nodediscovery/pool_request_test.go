@@ -29,6 +29,7 @@ func TestSeedPoolRequest(t *testing.T) {
 		name        string
 		ipv4, ipv6  bool
 		preAllocate int
+		minAllocate int
 		existing    []ipamTypes.IPAMPoolRequest
 		want        []ipamTypes.IPAMPoolRequest
 	}{
@@ -57,6 +58,32 @@ func TestSeedPoolRequest(t *testing.T) {
 			want:        defaultPoolDemand(4, 0),
 		},
 		{
+			name:        "min-allocate above pre-allocate floors the IPv4 demand",
+			ipv4:        true,
+			minAllocate: 16,
+			want:        defaultPoolDemand(16, 0),
+		},
+		{
+			name:        "min-allocate above the pre-allocate of the spec",
+			ipv4:        true,
+			preAllocate: 4,
+			minAllocate: 16,
+			want:        defaultPoolDemand(16, 0),
+		},
+		{
+			name:        "min-allocate below pre-allocate is ignored",
+			ipv4:        true,
+			preAllocate: 16,
+			minAllocate: 4,
+			want:        defaultPoolDemand(16, 0),
+		},
+		{
+			name:        "min-allocate does not floor the IPv6 demand",
+			ipv6:        true,
+			minAllocate: 16,
+			want:        defaultPoolDemand(0, defaults.IPAMPreAllocation),
+		},
+		{
 			name:     "keeps the demand of the multi-pool manager",
 			ipv6:     true,
 			existing: defaultPoolDemand(0, 42),
@@ -79,6 +106,7 @@ func TestSeedPoolRequest(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var spec ciliumv2.NodeSpec
 			spec.IPAM.PreAllocate = tt.preAllocate
+			spec.IPAM.MinAllocate = tt.minAllocate
 			spec.IPAM.Pools.Requested = tt.existing
 
 			SeedPoolRequest(&spec, tt.ipv4, tt.ipv6)

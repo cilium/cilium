@@ -195,8 +195,8 @@ type Statistics struct {
 
 // IPStatistics represents IP-specific allocation statistics.
 type IPStatistics struct {
-	// UsedIPs is the number of IPs currently in use
-	UsedIPs int
+	// RequestedIPs is the number of IPs requested by the node
+	RequestedIPs int
 
 	// AvailableIPs is the number of IPs currently allocated and available for assignment.
 	AvailableIPs int
@@ -363,8 +363,8 @@ func getPendingPodCount(nodeName string) (int, error) {
 	return pendingPods, nil
 }
 
-func calculateNeededIPs(availableIPs, usedIPs, preAllocate, minAllocate, maxAllocate int) int {
-	neededIPs := max(preAllocate+usedIPs-availableIPs, minAllocate-availableIPs)
+func calculateNeededIPs(availableIPs, requestedIPs, minAllocate, maxAllocate int) int {
+	neededIPs := max(requestedIPs-availableIPs, minAllocate-availableIPs)
 
 	// If maxAllocate is set (> 0) and neededIPs is higher than the
 	// maxAllocate value, we only return the amount of IPs that can
@@ -376,8 +376,8 @@ func calculateNeededIPs(availableIPs, usedIPs, preAllocate, minAllocate, maxAllo
 	return max(neededIPs, 0)
 }
 
-func calculateExcessIPs(availableIPs, usedIPs, preAllocate, minAllocate int) int {
-	return max(availableIPs-max(minAllocate, usedIPs+preAllocate), 0)
+func calculateExcessIPs(availableIPs, requestedIPs, minAllocate int) int {
+	return max(availableIPs-max(minAllocate, requestedIPs), 0)
 }
 
 // poolRequestedIPs returns the total IPv4 and IPv6 address demand from the
@@ -730,8 +730,8 @@ func (n *Node) recalculate(ctx context.Context) {
 	// downgrades.
 	if requestedIPv4, requestedIPv6, ok := poolRequestedIPs(n.resource); ok && len(n.resource.Status.IPAM.Used) == 0 {
 		// The agent's demand is computed as inUse + preAllocate (linear
-		// pre-allocation). Subtracting preAllocate recovers exact usage.
-		n.stats.IPv4.UsedIPs = max(0, requestedIPv4-n.getPreAllocate())
+		// pre-allocation) with min-allocate applied.
+		n.stats.IPv4.RequestedIPs = requestedIPv4
 		// If the agent uses IPv6 and no IPv6 prefix is available on the
 		// node, request one. A single prefix is enough and is never
 		// released, so reset to 0 once a prefix is present.
@@ -740,14 +740,14 @@ func (n *Node) recalculate(ctx context.Context) {
 			n.stats.IPv6.NeededPrefixes = 1
 		}
 	} else {
-		n.stats.IPv4.UsedIPs = len(n.resource.Status.IPAM.Used)
+		n.stats.IPv4.RequestedIPs = max(len(n.resource.Status.IPAM.Used)+n.getPreAllocate(), n.getMinAllocate())
 	}
 	if n.isIPv6OnlyNodeLocked() {
 		n.stats.IPv4.NeededIPs = 0
 		n.stats.IPv4.ExcessIPs = 0
 	} else {
-		n.stats.IPv4.NeededIPs = calculateNeededIPs(n.stats.IPv4.AvailableIPs, n.stats.IPv4.UsedIPs, n.getPreAllocate(), n.getMinAllocate(), n.getMaxAllocate())
-		n.stats.IPv4.ExcessIPs = calculateExcessIPs(n.stats.IPv4.AvailableIPs, n.stats.IPv4.UsedIPs, n.getPreAllocate(), n.getMinAllocate())
+		n.stats.IPv4.NeededIPs = calculateNeededIPs(n.stats.IPv4.AvailableIPs, n.stats.IPv4.RequestedIPs, n.getMinAllocate(), n.getMaxAllocate())
+		n.stats.IPv4.ExcessIPs = calculateExcessIPs(n.stats.IPv4.AvailableIPs, n.stats.IPv4.RequestedIPs, n.getMinAllocate())
 	}
 
 	scopedLog.Debug(
@@ -755,7 +755,7 @@ func (n *Node) recalculate(ctx context.Context) {
 		logfields.Available, n.stats.IPv4.AvailableIPs,
 		logfields.AvailableIPv6Prefixes, n.stats.IPv6.AvailablePrefixes,
 		logfields.Capacity, n.stats.IPv4.Capacity,
-		logfields.Used, n.stats.IPv4.UsedIPs,
+		logfields.Requested, n.stats.IPv4.RequestedIPs,
 		logfields.ToAllocate, n.stats.IPv4.NeededIPs,
 		logfields.ToRelease, n.stats.IPv4.ExcessIPs,
 		logfields.NeededIPv6Prefixes, n.stats.IPv6.NeededPrefixes,
@@ -1033,7 +1033,7 @@ func (n *Node) determineMaintenanceAction() (*maintenanceAction, error) {
 	n.logger.Load().Info(
 		"Resolving IP deficit of node",
 		logfields.Available, stats.IPv4.AvailableIPs,
-		logfields.Used, stats.IPv4.UsedIPs,
+		logfields.Requested, stats.IPv4.RequestedIPs,
 		logfields.NeededIPs, stats.IPv4.NeededIPs,
 		logfields.NeededIPv6Prefixes, stats.IPv6.NeededPrefixes,
 		logfields.RemainingInterfaces, stats.IPv4.RemainingInterfaces,
@@ -1221,7 +1221,7 @@ func (n *Node) handleIPRelease(ctx context.Context, a *maintenanceAction) (insta
 
 		scopedLog := n.logger.Load().With(
 			logfields.Available, nodeStats.IPv4.AvailableIPs,
-			logfields.Used, nodeStats.IPv4.UsedIPs,
+			logfields.Requested, nodeStats.IPv4.RequestedIPs,
 			logfields.Excess, nodeStats.IPv4.ExcessIPs,
 			logfields.ExcessIPs, a.release.IPsToRelease,
 			logfields.Releasing, ipsToRelease,

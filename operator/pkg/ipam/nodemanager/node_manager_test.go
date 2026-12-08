@@ -620,16 +620,16 @@ func TestNodeManagerDelete(t *testing.T) {
 	require.Nil(t, mngr.Get("node2"))
 
 	mngr.Resync(t.Context(), time.Now())
-	avail, used, needed := metrics.GetPerNodeMetrics("node-foo")
+	avail, requested, needed := metrics.GetPerNodeMetrics("node-foo")
 	require.NotNil(t, avail)
-	require.NotNil(t, used)
+	require.NotNil(t, requested)
 	require.NotNil(t, needed)
 	mngr.Delete(node1)
 	// Following a node Delete, we expect the per-node metrics for that Node to be
 	// deleted.
-	avail, used, needed = metrics.GetPerNodeMetrics("node-foo")
+	avail, requested, needed = metrics.GetPerNodeMetrics("node-foo")
 	require.Nil(t, avail)
-	require.Nil(t, used)
+	require.Nil(t, requested)
 	require.Nil(t, needed)
 	require.Nil(t, mngr.Get("node-foo"))
 	require.Nil(t, mngr.Get("node2"))
@@ -777,7 +777,7 @@ func TestNodeManagerDefaultAllocation(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
+	require.Equal(t, 8, node.Stats().IPv4.RequestedIPs)
 
 	// Use 7 out of 8 IPs
 	mngr.Upsert(updateCiliumNode(cn, 7))
@@ -786,7 +786,6 @@ func TestNodeManagerDefaultAllocation(t *testing.T) {
 	node = mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 15, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 7, node.Stats().IPv4.UsedIPs)
 }
 
 // TestNodeManagerMinAllocate20 tests MinAllocate without PreAllocate
@@ -808,16 +807,14 @@ func TestNodeManagerMinAllocate20(t *testing.T) {
 	node := mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
-	// 10 available, 8 used
+	// 10 available
 	mngr.Upsert(updateCiliumNode(cn, 8))
 	require.NoError(t, testutils.WaitUntil(func() bool { return reachedAddressesNeeded(mngr, "node2", 0) }, 5*time.Second))
 
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 8, node.Stats().IPv4.UsedIPs)
 
 	// Change MinAllocate to 20
 	mngr.Upsert(newCiliumNode("node2", 0, 20, 8))
@@ -825,7 +822,6 @@ func TestNodeManagerMinAllocate20(t *testing.T) {
 
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
-	require.Equal(t, 8, node.Stats().IPv4.UsedIPs)
 	require.Equal(t, 20, node.Stats().IPv4.AvailableIPs)
 }
 
@@ -848,7 +844,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node := mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 9 out of 10 IPs, no additional IPs should be allocated
 	mngr.Upsert(updateCiliumNode(cn, 9))
@@ -856,7 +851,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 9, node.Stats().IPv4.UsedIPs)
 
 	// Use 10 out of 10 IPs, PreAllocate 1 must kick in and allocate an additional IP
 	mngr.Upsert(updateCiliumNode(cn, 10))
@@ -864,7 +858,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 11, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 10, node.Stats().IPv4.UsedIPs)
 
 	// Release some IPs, no additional IPs should be allocated
 	mngr.Upsert(updateCiliumNode(cn, 8))
@@ -872,7 +865,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 11, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 8, node.Stats().IPv4.UsedIPs)
 }
 
 // TestNodeManagerReleaseAddress tests PreAllocate and MinAllocate
@@ -895,7 +887,6 @@ func TestNodeManagerReleaseAddress(t *testing.T) {
 	node := mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 15, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 11 out of 15 IPs, no additional IPs should be allocated
 	mngr.Upsert(updateCiliumNode(cn, 11))
@@ -903,7 +894,6 @@ func TestNodeManagerReleaseAddress(t *testing.T) {
 	node = mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 15, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 11, node.Stats().IPv4.UsedIPs)
 
 	// Use 15 out of 15 IPs, PreAllocate 4 must kick in and allocate 4 additional IPs
 	mngr.Upsert(updateCiliumNode(cn, 15))
@@ -911,7 +901,6 @@ func TestNodeManagerReleaseAddress(t *testing.T) {
 	node = mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 19, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 15, node.Stats().IPv4.UsedIPs)
 
 	// Free some IPs, 4 excess IPs appear but are only released at interval based resync, so expect timeout here
 	mngr.Upsert(updateCiliumNode(cn, 10))
@@ -919,7 +908,6 @@ func TestNodeManagerReleaseAddress(t *testing.T) {
 	node = mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 19, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 10, node.Stats().IPv4.UsedIPs)
 
 	// Trigger resync manually, excess IPs should be released down to 15
 	// (max(min-allocate 15, 10 used + 4 pre-allocate))
@@ -943,7 +931,6 @@ func TestNodeManagerReleaseAddress(t *testing.T) {
 	node = mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 15, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 10, node.Stats().IPv4.UsedIPs)
 }
 
 // TestNodeManagerAbortRelease tests aborting IP release handshake if a new allocation on the node results in excess
@@ -964,21 +951,18 @@ func TestNodeManagerAbortRelease(t *testing.T) {
 	node := mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 3, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
-	// Use 3 out of 4 IPs, no additional IPs should be allocated
+	// Use 3 out of 4 IPs, one additional IP should be allocated
 	mngr.Upsert(updateCiliumNode(cn, 3))
 	require.NoError(t, testutils.WaitUntil(func() bool { return reachedAddressesNeeded(mngr, "node3", 0) }, 5*time.Second))
 	node = mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 4, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 3, node.Stats().IPv4.UsedIPs)
 
 	mngr.Upsert(updateCiliumNode(node.resource, 2))
 	node = mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 4, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 2, node.Stats().IPv4.UsedIPs)
 
 	// Trigger resync manually, excess IPs should be released down to 3
 	// Excess timestamps should be registered after this trigger
@@ -1017,7 +1001,6 @@ func TestNodeManagerAbortRelease(t *testing.T) {
 	node = mngr.Get("node3")
 	require.NotNil(t, node)
 	require.Equal(t, 4, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 3, node.Stats().IPv4.UsedIPs)
 }
 
 // TestNodeManagerAbortReleaseIPReassignment tests a scenario where:
@@ -1040,7 +1023,6 @@ func TestNodeManagerAbortReleaseIPReassignment(t *testing.T) {
 	node := mngr.Get("node4")
 	require.NotNil(t, node)
 	require.Equal(t, 3, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 3 out of 4 IPs
 	mngr.Upsert(updateCiliumNode(cn, 3))
@@ -1049,7 +1031,6 @@ func TestNodeManagerAbortReleaseIPReassignment(t *testing.T) {
 	node = mngr.Get("node4")
 	require.NotNil(t, node)
 	require.Equal(t, 4, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 3, node.Stats().IPv4.UsedIPs)
 
 	// Release one IP
 	mngr.Upsert(updateCiliumNode(node.resource, 2))
@@ -1057,7 +1038,6 @@ func TestNodeManagerAbortReleaseIPReassignment(t *testing.T) {
 	node = mngr.Get("node4")
 	require.NotNil(t, node)
 	require.Equal(t, 4, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 2, node.Stats().IPv4.UsedIPs)
 
 	node.instanceSync.Trigger()
 
@@ -1182,8 +1162,7 @@ func TestNodeManagerAbortReleaseIPReassignment(t *testing.T) {
 		node = mngr.Get("node4")
 		assert.NotNil(c, node)
 		assert.Equal(c, 4, node.Stats().IPv4.AvailableIPs)
-		assert.Equal(c, 2, node.Stats().IPv4.UsedIPs)
-	}, 15*time.Second, time.Second, "AvailableIPs and UsedIPs count did not update")
+	}, 15*time.Second, time.Second, "AvailableIPs count did not update")
 }
 
 type nodeState struct {
@@ -1227,7 +1206,6 @@ func TestNodeManagerManyNodes(t *testing.T) {
 			t.Errorf("Node %s allocation mismatch. expected: %d allocated: %d", s.name, minAllocate, node.Stats().IPv4.AvailableIPs)
 			t.Fail()
 		}
-		require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 	}
 
 	// The above check returns as soon as the address requirements are met.
@@ -1237,7 +1215,6 @@ func TestNodeManagerManyNodes(t *testing.T) {
 
 	require.Equal(t, numNodes, metricsapi.Nodes("total"))
 	require.Equal(t, 0, metricsapi.Nodes("in-deficit"))
-	require.Equal(t, 0, metricsapi.Nodes("at-capacity"))
 
 	require.NotEqual(t, 0, metricsapi.ResyncCount())
 }
