@@ -473,7 +473,7 @@ func (m *RXQueueManager) Type() types.DeviceManagerType {
 	return types.DeviceManagerTypeRXQueue
 }
 
-func (m *RXQueueManager) Run(ctx context.Context, publish func([]types.Device)) error {
+func (m *RXQueueManager) Run(ctx context.Context, publish func([]types.Device), reclaim func()) error {
 	devices := make([]types.Device, 0, len(m.devices))
 	for _, dev := range m.devices {
 		devices = append(devices, dev)

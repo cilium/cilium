@@ -184,7 +184,7 @@ type DeviceManager interface {
 	// before returning so the driver knows what devices are available.
 	// On any change to the device set, Run calls publish again with the full
 	// updated set.
-	Run(ctx context.Context, publish func([]Device)) error
+	Run(ctx context.Context, publish func([]Device), reclaim func()) error
 	RestoreDevice([]byte) (Device, error)
 }
 
