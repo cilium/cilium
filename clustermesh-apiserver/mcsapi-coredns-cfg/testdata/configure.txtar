@@ -8,12 +8,16 @@ k8s/add configmap.yaml
 hive start
 
 # Check if configmap is updated
-k8s/get v1.configmaps kube-system/coredns -o configmap-actual.yaml
-* cmp configmap-expected.yaml configmap-actual.yaml
+retry {
+  k8s/get v1.configmaps kube-system/coredns -o configmap-actual.yaml
+  cmp configmap-expected.yaml configmap-actual.yaml
+}
 
 # Check if deployment is rolling out
-k8s/get apps.v1.deployments kube-system/coredns -o deployment-actual.yaml
-* grep 'clustermesh.cilium.io/autoPatchedAt:' deployment-actual.yaml
+retry {
+  k8s/get apps.v1.deployments kube-system/coredns -o deployment-actual.yaml
+  grep 'clustermesh.cilium.io/autoPatchedAt:' deployment-actual.yaml
+}
 
 
 # ---------------------------------------------

@@ -13,8 +13,10 @@ k8s/add service-basic.yaml service-headless.yaml service-externalname.yaml
 k8s/add serviceexport-basic.yaml serviceexport-headless.yaml serviceexport-externalname.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/serviceexports serviceexports.actual
-* cmp serviceexports.actual serviceexports-1.expected
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports.actual
+  cmp serviceexports.actual serviceexports-1.expected
+}
 
 # 2. Update service export annotations
 cp serviceexport-basic.yaml serviceexport-basic-v2.yaml
@@ -22,22 +24,28 @@ replace 'foo' 'bar' serviceexport-basic-v2.yaml
 k8s/update serviceexport-basic-v2.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/serviceexports serviceexports.actual
-* cmp serviceexports.actual serviceexports-2.expected
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports.actual
+  cmp serviceexports.actual serviceexports-2.expected
+}
 
 # 3. Remove one service and one service export
 k8s/delete service-basic.yaml serviceexport-headless.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/serviceexports serviceexports.actual
-* empty serviceexports.actual
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports.actual
+  empty serviceexports.actual
+}
 
 # 4. Add back service and service export
 k8s/add service-basic.yaml serviceexport-headless.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/serviceexports serviceexports.actual
-* cmp serviceexports.actual serviceexports-2.expected
+retry {
+  kvstore/list -o json cilium/state/serviceexports serviceexports.actual
+  cmp serviceexports.actual serviceexports-2.expected
+}
 
 # ----
 

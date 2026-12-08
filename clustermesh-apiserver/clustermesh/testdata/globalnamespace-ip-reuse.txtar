@@ -16,12 +16,16 @@ k8s/add endpoint-1.yaml
 
 # Assert that the synced key gets created. We compare on the key only as the
 # value is the timestamp at which synchronization completed
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+retry {
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+}
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1.actual
-* cmp ips-1.actual ips-1.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1.actual
+  cmp ips-1.actual ips-1.expected
+}
 
 # Update the namespace of the first CiliumEndpoint, triggering its resynchronization
 k8s/update namespace-1-labeled.yaml
@@ -32,16 +36,20 @@ k8s/delete endpoint-1.yaml
 k8s/add endpoint-2.yaml
 
 # Wait for synchronization. The IP should be associated with the second CiliumEndpoint
-kvstore/list -o json cilium/state/ip ips-2.actual
-* cmp ips-2.actual ips-2.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-2.actual
+  cmp ips-2.actual ips-2.expected
+}
 
 # Update the namespace of the second CiliumEndpoint, and delete it
 k8s/update namespace-2-labeled.yaml
 k8s/delete endpoint-2.yaml
 
 # Wait for synchronization. No entries should remain
-kvstore/list -o json cilium/state/ip ips-empty.actual
-* empty ips-empty.actual
+retry {
+  kvstore/list -o json cilium/state/ip ips-empty.actual
+  empty ips-empty.actual
+}
 
 # ---
 

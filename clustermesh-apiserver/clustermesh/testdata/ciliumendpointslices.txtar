@@ -10,47 +10,61 @@ k8s/add endpointslice-1.yaml endpointslice-2.yaml
 
 # Assert that the synced key gets created. We compare on the key only as the
 # value is the timestamp at which synchronization completed
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+retry {
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster3/cilium/state/ip/v1$' synced.actual
+}
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+2.actual
-* cmp ips-1+2.actual ips-1+2.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+2.actual
+  cmp ips-1+2.actual ips-1+2.expected
+}
 
 # Update one of the CiliumEndpointSlices
 k8s/update endpointslice-1-v2.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+2-v2.actual
-* cmp ips-1+2-v2.actual ips-1+2-v2.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+2-v2.actual
+  cmp ips-1+2-v2.actual ips-1+2-v2.expected
+}
 
 # Add one more CiliumEndpointSlices
 k8s/add endpointslice-3.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+2+3.actual
-* cmp ips-1+2+3.actual ips-1+2+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+2+3.actual
+  cmp ips-1+2+3.actual ips-1+2+3.expected
+}
 
 # Delete one of the CiliumEndpointSlices
 k8s/delete endpointslice-2.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/ip ips-1+3.actual
-* cmp ips-1+3.actual ips-1+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+3.actual
+  cmp ips-1+3.actual ips-1+3.expected
+}
 
 # Annotate namespace-1 as non-global
 k8s/update namespace-1-annotated.yaml
 
 # Wait for synchronization. Only endpoints in namespace-2 should remain synced
-kvstore/list -o json cilium/state/ip ips-3.actual
-* cmp ips-3.actual ips-3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-3.actual
+  cmp ips-3.actual ips-3.expected
+}
 
 # Now, annotate namespace-1 as global again
 k8s/update namespace-1.yaml
 
 # Wait for synchronization. endpoint-1-v2 and endpoint-3 should be synced
-kvstore/list -o json cilium/state/ip ips-1+3.actual
-* cmp ips-1+3.actual ips-1+3.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1+3.actual
+  cmp ips-1+3.actual ips-1+3.expected
+}
 
 # Update CiliumEndpointSlice-3 to update namespace to non-global namespace-3
 cp endpointslice-3.yaml endpointslice-3-v2.yaml
@@ -58,8 +72,10 @@ replace 'fred' 'baz' endpointslice-3-v2.yaml
 k8s/update endpointslice-3-v2.yaml
 
 # Wait for synchronization. Only endpoint-1-v2 should remain synced
-kvstore/list -o json cilium/state/ip ips-1.actual
-* cmp ips-1.actual ips-1.expected
+retry {
+  kvstore/list -o json cilium/state/ip ips-1.actual
+  cmp ips-1.actual ips-1.expected
+}
 
 # ---
 

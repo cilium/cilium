@@ -10,34 +10,44 @@ k8s/add service-alpha.yaml service-beta.yaml
 k8s/add endpointslice-alpha.yaml endpointslice-beta.yaml
 
 # Assert that the synced key gets created
-kvstore/list -o plain cilium/synced synced.actual
-* grep -q '^# cilium/synced/cluster3/cilium/state/endpointslices/v1$' synced.actual
+retry {
+  kvstore/list -o plain cilium/synced synced.actual
+  grep -q '^# cilium/synced/cluster3/cilium/state/endpointslices/v1$' synced.actual
+}
 
 # Wait for synchronization. Only endpoint slice in ns-alpha should be synced (global namespace)
 # The endpoint slice in ns-beta should NOT be synced even though its service is shared
-kvstore/list -o json cilium/state/endpointslices endpointslices-1.actual
-* cmp endpointslices-1.actual endpointslices-1.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices-1.actual
+  cmp endpointslices-1.actual endpointslices-1.expected
+}
 
 # Annotate ns-beta as global
 k8s/update namespace-beta-annotated.yaml
 
 # Wait for synchronization. Now both endpoint slices should be synced
-kvstore/list -o json cilium/state/endpointslices endpointslices-1+2.actual
-* cmp endpointslices-1+2.actual endpointslices-1+2.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices-1+2.actual
+  cmp endpointslices-1+2.actual endpointslices-1+2.expected
+}
 
 # Remove global annotation from ns-beta
 k8s/update namespace-beta.yaml
 
 # Wait for synchronization. Only endpoint slice in ns-alpha should remain synced
-kvstore/list -o json cilium/state/endpointslices endpointslices-1.actual
-* cmp endpointslices-1.actual endpointslices-1.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices-1.actual
+  cmp endpointslices-1.actual endpointslices-1.expected
+}
 
 # Delete the endpoint slice in ns-alpha
 k8s/delete endpointslice-alpha.yaml
 
 # Wait for synchronization. No endpoint slices should remain synced
-kvstore/list -o json cilium/state/endpointslices endpointslices-empty.actual
-* empty endpointslices-empty.actual
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices-empty.actual
+  empty endpointslices-empty.actual
+}
 
 # ---
 

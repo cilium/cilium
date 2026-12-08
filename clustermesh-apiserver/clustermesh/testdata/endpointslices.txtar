@@ -10,8 +10,10 @@ k8s/add service.yaml
 k8s/add endpointslice.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* cmp endpointslices.actual endpointslices-1.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  cmp endpointslices.actual endpointslices-1.expected
+}
 
 # 2. Test changing backend IPs
 replace '10.244.1.1' '10.244.2.2' endpointslice.yaml
@@ -20,8 +22,10 @@ replace '10.244.1.1' '10.244.2.2' endpointslices-2.expected
 k8s/update endpointslice.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* cmp endpointslices.actual endpointslices-2.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  cmp endpointslices.actual endpointslices-2.expected
+}
 
 # 3. Test changing backend port
 replace 'port: 8080' 'port: 9090' endpointslice.yaml
@@ -31,30 +35,38 @@ sed '"port": 8080' '"port": 9090' endpointslices-3.expected
 k8s/update service.yaml endpointslice.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* cmp endpointslices.actual endpointslices-3.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  cmp endpointslices.actual endpointslices-3.expected
+}
 
 # 4. Remove endpoint slice
 k8s/delete endpointslice.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* empty endpointslices.actual
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  empty endpointslices.actual
+}
 
 # 5. Add back endpoint slice
 k8s/add endpointslice.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* cmp endpointslices.actual endpointslices-3.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  cmp endpointslices.actual endpointslices-3.expected
+}
 
 # 6. Toggle the global annotation. Related endpoint slices should be deleted.
 sed 'service.cilium.io/global: "true"' 'service.cilium.io/global: "false"' service.yaml
 k8s/update service.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* empty endpointslices.actual
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  empty endpointslices.actual
+}
 
 # 7. Toggle the global annotation back. The shared annotation is not needed.
 # Related endpoint slices should be added again.
@@ -63,16 +75,20 @@ sed 'service.cilium.io/global: "false"' 'service.cilium.io/global: "true"' servi
 k8s/update service.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* cmp endpointslices.actual endpointslices-3.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  cmp endpointslices.actual endpointslices-3.expected
+}
 
 # 8. Mark the service as not shared. Related endpoint slices should be deleted.
 sed 'placeholder: "true"' 'service.cilium.io/shared: "false"' service.yaml
 k8s/update service.yaml
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* empty endpointslices.actual
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  empty endpointslices.actual
+}
 
 # 9. Validate the export of endpoint slices on services with unnamed ports.
 sed 'service.cilium.io/shared: "false"' 'service.cilium.io/shared: "true"' service.yaml
@@ -86,8 +102,10 @@ cp endpointslices-3.expected endpointslices-4.expected
 sed '"name": "http"' '"name": ""' endpointslices-4.expected
 
 # Wait for synchronization
-kvstore/list -o json cilium/state/endpointslices endpointslices.actual
-* cmp endpointslices.actual endpointslices-4.expected
+retry {
+  kvstore/list -o json cilium/state/endpointslices endpointslices.actual
+  cmp endpointslices.actual endpointslices-4.expected
+}
 
 # ----
 
