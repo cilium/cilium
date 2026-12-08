@@ -17,8 +17,10 @@ k8s/add cilium-node.yaml bgp-node-config.yaml bgp-peer-config.yaml bgp-advertise
 
 # While LBInitWait is blocking, the BGP controller has not started yet.
 # GoBGP should have no routes since Cilium BGP has not connected or announced anything.
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-empty.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-empty.expected routes.actual
+}
 
 # Release the datapath initialization gate.
 bgp/datapath-initialized
@@ -27,8 +29,10 @@ bgp/datapath-initialized
 gobgp/wait-state 10.99.8.102 ESTABLISHED
 
 # Validate that the LB IP is now advertised.
-gobgp/routes -o routes.actual
-* cmp gobgp-routes.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes.expected routes.actual
+}
 
 #####
 

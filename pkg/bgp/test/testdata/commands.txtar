@@ -29,49 +29,69 @@ gobgp/wait-state -s server2 fd00:10:99:7::6 ESTABLISHED
 gobgp/wait-state -s server3 fd00:10:99:7::6 ESTABLISHED
 
 # Test peers
-bgp/peers --no-uptime -o bgp-peers.actual
-* cmp bgp-peers.expected bgp-peers.actual
+retry {
+  bgp/peers --no-uptime -o bgp-peers.actual
+  cmp bgp-peers.expected bgp-peers.actual
+}
 
 # Test peers detailed
-bgp/peers --no-uptime -f detailed -o bgp-peers-detailed.actual
-sed 'name:.*' 'name: <redacted>' bgp-peers-detailed.actual
-sed 'software-version:.*' 'software-version: <redacted>' bgp-peers-detailed.actual
-* cmp bgp-peers-detailed.expected bgp-peers-detailed.actual
+retry {
+  bgp/peers --no-uptime -f detailed -o bgp-peers-detailed.actual
+  sed 'name:.*' 'name: <redacted>' bgp-peers-detailed.actual
+  sed 'software-version:.*' 'software-version: <redacted>' bgp-peers-detailed.actual
+  cmp bgp-peers-detailed.expected bgp-peers-detailed.actual
+}
 
 # Test route-policies
-bgp/route-policies -o bgp-route-policies.actual
-* cmp bgp-route-policies.expected bgp-route-policies.actual
+retry {
+  bgp/route-policies -o bgp-route-policies.actual
+  cmp bgp-route-policies.expected bgp-route-policies.actual
+}
 
 # Test IPv4 loc-rib
-bgp/routes loc ipv4 unicast --no-age -o bgp-routes-loc-ipv4-unicast.actual
-* cmp bgp-routes-loc-ipv4-unicast.expected bgp-routes-loc-ipv4-unicast.actual
+retry {
+  bgp/routes loc ipv4 unicast --no-age -o bgp-routes-loc-ipv4-unicast.actual
+  cmp bgp-routes-loc-ipv4-unicast.expected bgp-routes-loc-ipv4-unicast.actual
+}
 
 # Test IPv6 loc-rib
-bgp/routes loc ipv6 unicast --no-age -o bgp-routes-loc-ipv6-unicast.actual
-* cmp bgp-routes-loc-ipv6-unicast.expected bgp-routes-loc-ipv6-unicast.actual
+retry {
+  bgp/routes loc ipv6 unicast --no-age -o bgp-routes-loc-ipv6-unicast.actual
+  cmp bgp-routes-loc-ipv6-unicast.expected bgp-routes-loc-ipv6-unicast.actual
+}
 
 # Test IPv4 adj-rib-out
-bgp/routes out ipv4 unicast --no-age -o bgp-routes-out-ipv4-unicast.actual
-* cmp bgp-routes-out-ipv4-unicast.expected bgp-routes-out-ipv4-unicast.actual
+retry {
+  bgp/routes out ipv4 unicast --no-age -o bgp-routes-out-ipv4-unicast.actual
+  cmp bgp-routes-out-ipv4-unicast.expected bgp-routes-out-ipv4-unicast.actual
+}
 
 # Test IPv6 adj-rib-out
-bgp/routes out ipv6 unicast --no-age -o bgp-routes-out-ipv6-unicast.actual
-* cmp bgp-routes-out-ipv6-unicast.expected bgp-routes-out-ipv6-unicast.actual
+retry {
+  bgp/routes out ipv6 unicast --no-age -o bgp-routes-out-ipv6-unicast.actual
+  cmp bgp-routes-out-ipv6-unicast.expected bgp-routes-out-ipv6-unicast.actual
+}
 
 # Test IPv4 adj-rib-in
-bgp/routes in ipv4 unicast --no-age -o bgp-routes-in-ipv4-unicast.actual
-* cmp bgp-routes-in-ipv4-unicast.expected bgp-routes-in-ipv4-unicast.actual
+retry {
+  bgp/routes in ipv4 unicast --no-age -o bgp-routes-in-ipv4-unicast.actual
+  cmp bgp-routes-in-ipv4-unicast.expected bgp-routes-in-ipv4-unicast.actual
+}
 
 # Test IPv6 adj-rib-in
-bgp/routes in ipv6 unicast --no-age -o bgp-routes-in-ipv6-unicast.actual
-* cmp bgp-routes-in-ipv6-unicast.expected bgp-routes-in-ipv6-unicast.actual
+retry {
+  bgp/routes in ipv6 unicast --no-age -o bgp-routes-in-ipv6-unicast.actual
+  cmp bgp-routes-in-ipv6-unicast.expected bgp-routes-in-ipv6-unicast.actual
+}
 
 # Delete all peers from server0 (to test reload-server)
 gobgp/reload-server server0 server0-no-peer.toml
 
 # No peer should be present on server0
-gobgp/peers -s server0 -o bgp-peers.actual
-* cmp no-peer.expected bgp-peers.actual
+retry {
+  gobgp/peers -s server0 -o bgp-peers.actual
+  cmp no-peer.expected bgp-peers.actual
+}
 
 -- server0.toml --
 [global.config]

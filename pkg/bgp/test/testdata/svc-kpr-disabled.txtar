@@ -21,22 +21,28 @@ gobgp/wait-state 10.99.6.102 ESTABLISHED
 k8s/add endpoints-local.yaml
 
 # Validate that all svc IPs are advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 # Delete endpoints of the LB service
 k8s/delete endpoints-local.yaml
 
 # Validate that only ClusterIP with iTP=Cluster is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-tp-cluster.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-tp-cluster.expected routes.actual
+}
 
 # Update LB service to eTP=Cluster
 k8s/update service-lb-cluster.yaml
 
 # Validate that all svc IPs are advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 #####
 

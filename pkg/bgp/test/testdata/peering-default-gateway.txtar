@@ -19,8 +19,10 @@ k8s/add bgp-node-config.yaml bgp-peer-config.yaml
 k8s/add service-lb.yaml
 
 # Validate that there are no BGP peers configured yet
-bgp/peers -o peers.actual --no-uptime
-* cmp bgp-peers-empty.expected peers.actual
+retry {
+  bgp/peers -o peers.actual --no-uptime
+  cmp bgp-peers-empty.expected peers.actual
+}
 
 # Add device and routes entries into statedb
 db/insert devices devices.yaml
@@ -33,16 +35,22 @@ gobgp/wait-state -s v4 10.99.0.136 ESTABLISHED
 gobgp/wait-state -s v6 fd00::aa:bb:cc:136 ESTABLISHED
 
 # Validate discovered BGP peers
-bgp/peers -o peers.actual --no-uptime
-* cmp bgp-peers-discovered.expected peers.actual
+retry {
+  bgp/peers -o peers.actual --no-uptime
+  cmp bgp-peers-discovered.expected peers.actual
+}
 
 # Validate routes on v4 server
-gobgp/routes -s v4 -o routes.actual
-* cmp gobgp-routes-v4.expected routes.actual
+retry {
+  gobgp/routes -s v4 -o routes.actual
+  cmp gobgp-routes-v4.expected routes.actual
+}
 
 # Validate routes on v6 server
-gobgp/routes -s v6 -o routes.actual
-* cmp gobgp-routes-v6.expected routes.actual
+retry {
+  gobgp/routes -s v6 -o routes.actual
+  cmp gobgp-routes-v6.expected routes.actual
+}
 
 #####
 

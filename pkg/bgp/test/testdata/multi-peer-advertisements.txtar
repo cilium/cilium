@@ -23,45 +23,61 @@ gobgp/wait-state -s peer1 10.99.7.110 ESTABLISHED
 gobgp/wait-state -s peer2 10.99.7.110 ESTABLISHED
 
 # Validate PodCIDR + Service routes on peer 1
-gobgp/routes -s peer1 -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -s peer1 -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 # Validate PodCIDR + Service routes on peer 2
-gobgp/routes -s peer2 -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -s peer2 -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 # Update only peer 1 to use a PodCIDR-only advertisement
 k8s/update bgp-advertisement-1-podcidr.yaml
 
 # Validate peer 1 only receives the PodCIDR route
-gobgp/routes -s peer1 -o routes.actual
-* cmp gobgp-routes-podcidr.expected routes.actual
+retry {
+  gobgp/routes -s peer1 -o routes.actual
+  cmp gobgp-routes-podcidr.expected routes.actual
+}
 
 # Validate peer 2 still receives PodCIDR + Service routes
-gobgp/routes -s peer2 -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -s peer2 -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 # Update only peer 2 to use a Service-only advertisement
 k8s/update bgp-advertisement-2-service.yaml
 
 # Validate peer 1 still only receives the PodCIDR route
-gobgp/routes -s peer1 -o routes.actual
-* cmp gobgp-routes-podcidr.expected routes.actual
+retry {
+  gobgp/routes -s peer1 -o routes.actual
+  cmp gobgp-routes-podcidr.expected routes.actual
+}
 
 # Validate peer 2 only receives the Service route
-gobgp/routes -s peer2 -o routes.actual
-* cmp gobgp-routes-service.expected routes.actual
+retry {
+  gobgp/routes -s peer2 -o routes.actual
+  cmp gobgp-routes-service.expected routes.actual
+}
 
 # Update both peers to use PodCIDR + Service advertisements again
 k8s/update bgp-advertisement-1-all.yaml bgp-advertisement-2-all.yaml
 
 # Validate peer 1 receives PodCIDR + Service routes again
-gobgp/routes -s peer1 -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -s peer1 -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 # Validate peer 2 receives PodCIDR + Service routes again
-gobgp/routes -s peer2 -o routes.actual
-* cmp gobgp-routes-all.expected routes.actual
+retry {
+  gobgp/routes -s peer2 -o routes.actual
+  cmp gobgp-routes-all.expected routes.actual
+}
 
 #####
 
