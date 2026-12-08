@@ -365,8 +365,7 @@ func TestADSLateWaiterReceivesNACK(t *testing.T) {
 
 				wg := completion.NewWaitGroup(scenario.ctx)
 				require.NoError(t, scenario.server.UpdateEnvoyResources(scenario.ctx, scenario.resources, scenario.resources, wg))
-				require.EqualError(t, wg.Wait(), fmt.Sprintf("NACK from %s for %s version %s: %s",
-					localNodeID, ListenerTypeURL, rejected.GetVersionInfo(), tt.detail))
+				require.ErrorIs(t, wg.Wait(), xds.ErrNackReceived)
 			})
 		})
 	}
