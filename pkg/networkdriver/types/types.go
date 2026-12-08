@@ -188,6 +188,13 @@ type DeviceManager interface {
 	RestoreDevice([]byte) (Device, error)
 }
 
+// Reclaimer is a DeviceManager whose unallocated devices can be left
+// on a half configured state (ex: missed NRI call) and wishes
+// to reclaim unallocated devices.
+type Reclaimer interface {
+	OnReclaim(func())
+}
+
 type StaticRoute struct {
 	Destination netip.Prefix `json:"destination"`
 	Gateway     *netip.Addr  `json:"gateway,omitempty"`

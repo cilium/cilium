@@ -1486,3 +1486,30 @@ func TestDeviceSlices(t *testing.T) {
 		})
 	}
 }
+
+// TestReclaimFreeDevices checks that the periodic reclaim calls Free on
+// unallocated devices of the given manager and skips allocated ones.
+func TestReclaimFreeDevices(t *testing.T) {
+	driver := buildDriverForPool(t, nil)
+
+	free := &trackedDevice{name: "dev-free"}
+	allocated := &trackedDevice{name: "dev-allocated"}
+	driver.onDevices(types.DeviceManagerTypeMock,
+		[]types.Device{free, allocated}, func(statedb.WriteTxn) {})
+
+	wtxn := driver.db.WriteTxn(driver.allocationTable)
+	driver.allocationTable.Insert(wtxn, &DRAAllocation{
+		DeviceName: "dev-allocated",
+		Manager:    types.DeviceManagerTypeMock,
+	})
+	wtxn.Commit()
+
+	driver.reclaimFreeDevices(types.DeviceManagerTypeMock)
+	require.EqualValues(t, 1, free.freeCalls.Load(), "free device must be reclaimed")
+	require.EqualValues(t, 0, allocated.freeCalls.Load(), "allocated device must be skipped")
+
+	// Reclaim runs every tick, so a second pass reclaims again.
+	driver.reclaimFreeDevices(types.DeviceManagerTypeMock)
+	require.EqualValues(t, 2, free.freeCalls.Load())
+	require.EqualValues(t, 0, allocated.freeCalls.Load())
+}
