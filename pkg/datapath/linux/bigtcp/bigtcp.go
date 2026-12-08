@@ -202,25 +202,18 @@ func supportsBIGTCPTunnel(log *slog.Logger) (bool, error) {
 }
 
 // Returns the current gso_max_size (IPv6), gso_ipv4_max_size (IPv4) and
-// tso_max_size (the limit for both) for device.
-// If gso_ipv4_max_size is not supported, fall back to gso_max_size.
+// tso_max_size (the limit for both) from attrs.
+// If gso_ipv4_max_size is not supported, fall back to GSO_LEGACY_MAX_SIZE = 65536.
 // If tso_max_size is not supported, fall back to GSO_LEGACY_MAX_SIZE = 65536.
-func getGSOMaxSize(log *slog.Logger, device string) (int, int, int) {
-	link, err := safenetlink.LinkByName(device)
-	if err != nil {
-		log.Warn("Failed to probe gso_max_size and tso_max_size",
-			logfields.Device, device,
-		)
-		return 0, 0, 0
-	}
-	gsoMaxSizeIPv6 := int(link.Attrs().GSOMaxSize)
-	gsoMaxSizeIPv4 := int(link.Attrs().GSOIPv4MaxSize)
+func getGSOMaxSize(attrs *netlink.LinkAttrs) (int, int, int) {
+	gsoMaxSizeIPv6 := int(attrs.GSOMaxSize)
+	gsoMaxSizeIPv4 := int(attrs.GSOIPv4MaxSize)
 	if gsoMaxSizeIPv4 == 0 {
 		// IFLA_GSO_IPV4_MAX_SIZE is at least MAX_TCP_HEADER + 1.
 		// Assume old kernel without gso_ipv4_max_size.
 		gsoMaxSizeIPv4 = defaultMaxSize
 	}
-	tsoMaxSize := int(link.Attrs().TSOMaxSize)
+	tsoMaxSize := int(attrs.TSOMaxSize)
 	if tsoMaxSize == 0 {
 		// Assume old kernel without tso_max_size and return its limit.
 		tsoMaxSize = defaultMaxSize
@@ -229,19 +222,12 @@ func getGSOMaxSize(log *slog.Logger, device string) (int, int, int) {
 }
 
 // Returns the current gro_max_size (IPv6), gro_ipv4_max_size (IPv4) and their
-// limit for device.
-// If gro_ipv4_max_size is not supported, fall back to gro_ipv4_max_size.
-func getGROMaxSize(log *slog.Logger, device string) (int, int, int) {
-	link, err := safenetlink.LinkByName(device)
-	if err != nil {
-		log.Warn("Failed to probe gro_max_size",
-			logfields.Device, device,
-		)
-		return 0, 0, 0
-	}
-	groMaxSizeIPv6 := int(link.Attrs().GROMaxSize)
-	groMaxSizeIPv4 := int(link.Attrs().GROIPv4MaxSize)
-	if groMaxSizeIPv4 == 0 && link.Attrs().GSOIPv4MaxSize == 0 {
+// limit from attrs.
+// If gro_ipv4_max_size is not supported, fall back to GRO_LEGACY_MAX_SIZE = 65536.
+func getGROMaxSize(attrs *netlink.LinkAttrs) (int, int, int) {
+	groMaxSizeIPv6 := int(attrs.GROMaxSize)
+	groMaxSizeIPv4 := int(attrs.GROIPv4MaxSize)
+	if groMaxSizeIPv4 == 0 && attrs.GSOIPv4MaxSize == 0 {
 		// While gro_ipv4_max_size can be set to zero, gso_ipv4_max_size can't, and both
 		// were added in the same kernel commit. Check gso_ipv4_max_size to determine
 		// whether it's an old kernel without gro_ipv4_max_size.
@@ -372,8 +358,19 @@ func startBIGTCP(p params, cfg *config) error {
 	lowestGROMaxSizeIPv6 := defaultMaxSize
 	lowestGROMaxSizeIPv4 := defaultMaxSize
 	for _, device := range deviceNames {
-		gsoMaxSizeIPv6, gsoMaxSizeIPv4, gsoLimit := getGSOMaxSize(p.Log, device)
-		groMaxSizeIPv6, groMaxSizeIPv4, groLimit := getGROMaxSize(p.Log, device)
+		// Skip devices whose sizes can't be read rather than recording
+		// placeholder values: those would lower the limits computed below
+		// and be written back to the device.
+		link, err := safenetlink.LinkByName(device)
+		if err != nil {
+			p.Log.Warn("Failed to read GRO/GSO max sizes, not configuring BIG TCP on device",
+				logfields.Device, device,
+				logfields.Error, err,
+			)
+			continue
+		}
+		gsoMaxSizeIPv6, gsoMaxSizeIPv4, gsoLimit := getGSOMaxSize(link.Attrs())
+		groMaxSizeIPv6, groMaxSizeIPv4, groLimit := getGROMaxSize(link.Attrs())
 		orig := netdevParams{
 			name:           device,
 			gsoMaxSizeIPv6: gsoMaxSizeIPv6,
