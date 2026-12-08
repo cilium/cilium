@@ -2,19 +2,25 @@
 # Initialize xDS with a CEC before it starts serving.
 k8s/add cec.yaml
 hive start
-* envoy/cmp initial.expected
+retry {
+  envoy/cmp initial.expected
+}
 
 # Delete the CEC after its listener reaches xDS and before the reconciler starts.
 # The row disappears first, so an iterator opened after serving would miss it.
 k8s/delete cec.yaml
-* db/empty ciliumenvoyconfigs envoy-resources
-envoy/cmp initial.expected
+retry {
+  db/empty ciliumenvoyconfigs envoy-resources
+  envoy/cmp initial.expected
+}
 
 # Allow per-resource reconciliation to start.
 envoy/serve
 
 # Reconciliation deletes the initial listener even when the desired table is empty.
-* envoy/cmp empty.expected
+retry {
+  envoy/cmp empty.expected
+}
 
 -- cec.yaml --
 apiVersion: cilium.io/v2

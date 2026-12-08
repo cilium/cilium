@@ -39,7 +39,9 @@ db/cmp services services_redirected.table
 
 # Delete the CEC before the update succeeds. Deletion must clear both redirects.
 k8s/delete cec.yaml
-* envoy/empty
+retry {
+  envoy/empty
+}
 db/cmp services services.table
 db/cmp frontends frontends.table
 lb/maps-dump lbmaps.out

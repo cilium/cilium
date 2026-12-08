@@ -12,28 +12,36 @@ db/cmp ciliumenvoyconfigs cec.table
 db/cmp envoy-resources envoy-resources.table
 
 # Check that right updates towards Envoy happened.
-* envoy/cmp envoy1.expected
+retry {
+  envoy/cmp envoy1.expected
+}
 
 # Test the processing other way around, e.g. CEC exists before
 # the service. Start by dropping the backends.
 k8s/delete endpointslice.yaml
 
 # Backends towards Envoy should be dropped.
-* envoy/cmp envoy2.expected
+retry {
+  envoy/cmp envoy2.expected
+}
 
 # Drop the service. No changes towards envoy as the load assignments
 # do not change.
 k8s/delete service.yaml
 
 # Wait until empty
-* db/empty services
+retry {
+  db/empty services
+}
 
 # Add back the service and endpoints
 k8s/add service.yaml endpointslice.yaml
 db/cmp services services.table
 
 # Check again that updates happened.
-* envoy/cmp envoy3.expected
+retry {
+  envoy/cmp envoy3.expected
+}
 
 # Adding an unrelated service does not trigger updates.
 k8s/add unrelated_service.yaml unrelated_endpointslice.yaml
@@ -46,11 +54,15 @@ k8s/delete unrelated_service.yaml unrelated_endpointslice.yaml
 k8s/delete cec.yaml
 
 # Check tables, the redirect should be gone and ciliumenvoyconfigs should be empty.
-* db/empty ciliumenvoyconfigs
+retry {
+  db/empty ciliumenvoyconfigs
+}
 db/cmp services services.table
 
 # The listener should now be deleted.
-* envoy/cmp envoy4.expected
+retry {
+  envoy/cmp envoy4.expected
+}
 
 # ---------------------------------------------
 

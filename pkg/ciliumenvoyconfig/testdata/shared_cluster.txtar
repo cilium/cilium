@@ -16,7 +16,9 @@ db/cmp backends backends.table
 k8s/add cecA.yaml
 
 # Wait for ingestion before we add cecB.yaml.
-!* db/empty envoy-resources
+retry --until-failure {
+  db/empty envoy-resources
+}
 
 # cecB.yaml adds an internal listener and just pulls the backends without
 # redirection.
@@ -29,28 +31,38 @@ db/cmp services services_redirected.table
 db/cmp frontends frontends.table
 
 # Check BPF maps. The service should have L7 redirect set.
-lb/maps-dump lbmaps.out
-* cmp lbmaps.out lbmaps.expected
+retry {
+  lb/maps-dump lbmaps.out
+  cmp lbmaps.out lbmaps.expected
+}
 
 # Check that right updates towards Envoy happened.
 # We should have two listeners and one cluster.
-* envoy/cmp envoy1.expected
+retry {
+  envoy/cmp envoy1.expected
+}
 
 # Removing cecA.yaml won't affect the endpoints of cecB.yaml.
 k8s/delete cecA.yaml
 db/cmp envoy-resources envoy-resources-only-b.table
 
 # Check envoy updates. Should still have a listener-b and endpoints.
-* envoy/cmp envoy2.expected
+retry {
+  envoy/cmp envoy2.expected
+}
 
 # Removing cecB.yaml will clean up everything.
 k8s/delete cecB.yaml
 
 # Tables are empty
-* db/empty ciliumenvoyconfigs envoy-resources
+retry {
+  db/empty ciliumenvoyconfigs envoy-resources
+}
 
 # No resources for Envoy
-* envoy/cmp envoy3.expected
+retry {
+  envoy/cmp envoy3.expected
+}
 
 # ---------------------------------------------
 
