@@ -411,7 +411,6 @@ int tail_handle_ipv4(struct __ctx_buff *ctx)
 __declare_tail(CILIUM_CALL_ARP)
 int tail_handle_arp(struct __ctx_buff *ctx)
 {
-	struct remote_endpoint_info fake_info = {0};
 	union macaddr mac = CONFIG(interface_mac);
 	union macaddr smac;
 	struct trace_ctx trace = {
@@ -425,6 +424,9 @@ int tail_handle_arp(struct __ctx_buff *ctx)
 	struct vtep_key vkey = {};
 	const struct vtep_value *info;
 	__u32 key_size;
+
+	if (!CONFIG(enable_vtep))
+		goto pass_to_stack;
 
 	key_size = TUNNEL_KEY_WITHOUT_SRC_IP;
 	if (unlikely(ctx_get_tunnel_key(ctx, &key, key_size, 0) < 0))
@@ -441,6 +443,8 @@ int tail_handle_arp(struct __ctx_buff *ctx)
 	if (unlikely(ret != 0))
 		return send_drop_notify_error(ctx, UNKNOWN_ID, ret, METRIC_EGRESS);
 	if (info->tunnel_endpoint) {
+		struct remote_endpoint_info fake_info = {0};
+
 		fake_info.tunnel_endpoint.ip4.be32 = info->tunnel_endpoint;
 		fake_info.flag_has_tunnel_ep = true;
 		ret = __encap_and_redirect_with_nodeid(ctx, &fake_info,
