@@ -345,7 +345,12 @@ var fieldCostCases = []fieldCostCase{
 	},
 	{field: "http_method", unmeasured: true},
 	{field: "http_header", unmeasured: true},
-	{field: "tcp_flags", unmeasured: true},
+	{
+		field:    "tcp_flags",
+		match:    &flowpb.FlowFilter{TcpFlags: []*flowpb.TCPFlags{{SYN: true}}},
+		noMatch:  &flowpb.FlowFilter{TcpFlags: []*flowpb.TCPFlags{{NS: true}}},
+		category: cheapCategory,
+	},
 	{field: "ip_version", unmeasured: true},
 	{field: "trace_id", unmeasured: true},
 	{field: "ip_trace_id", unmeasured: true},
