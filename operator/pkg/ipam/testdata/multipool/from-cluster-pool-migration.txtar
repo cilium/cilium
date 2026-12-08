@@ -12,21 +12,23 @@ hive start
 
 # The operator should convert each cluster-pool PodCIDR into an allocation from
 # the globally configured default pool, with the same CIDR.
+retry {
+  k8s/get cilium.io.v2.ciliumnodes node-a -o actual-node-a.yaml
+  cmp expected-node-a.yaml actual-node-a.yaml
 
-k8s/get cilium.io.v2.ciliumnodes node-a -o actual-node-a.yaml
-* cmp expected-node-a.yaml actual-node-a.yaml
-
-k8s/get cilium.io.v2.ciliumnodes node-b -o actual-node-b.yaml
-* cmp expected-node-b.yaml actual-node-b.yaml
+  k8s/get cilium.io.v2.ciliumnodes node-b -o actual-node-b.yaml
+  cmp expected-node-b.yaml actual-node-b.yaml
+}
 
 # The allocator internal state should match the migrated allocations in
 # spec.ipam.pools.allocated.
+retry {
+  allocator/allocated-pools node-a
+  cmp stdout expected-allocator-node-a.json
 
-allocator/allocated-pools node-a
-* cmp stdout expected-allocator-node-a.json
-
-allocator/allocated-pools node-b
-* cmp stdout expected-allocator-node-b.json
+  allocator/allocated-pools node-b
+  cmp stdout expected-allocator-node-b.json
+}
 
 hive stop
 
