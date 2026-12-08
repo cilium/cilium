@@ -89,13 +89,15 @@ func ChooseHealthServerLoopbackAddressForTesting() netip.Addr {
 	// Choose a loopback IP address that's tied to the process ID.
 	// This makes it possible to stress test the health server in parallel
 	// as each process gets its own address.
-	pid := os.Getpid()
+	// Encode the PID directly in the address bytes so distinct PIDs get
+	// distinct addresses. Add one to avoid assigning 127.0.0.1 to PID 1.
+	pid := uint32(os.Getpid()) + 1
 	return netip.AddrFrom4(
 		[4]byte{
 			127,
-			1 | byte(pid>>16&0xff),
-			byte(pid >> 8 & 0xff),
-			1 | byte(pid&0xff),
+			byte(pid >> 16),
+			byte(pid >> 8),
+			byte(pid),
 		},
 	)
 }
