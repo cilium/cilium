@@ -11,7 +11,9 @@ db/cmp cilium-configs configs1.table
 k8s/delete cilium-node-config.yaml
 
 # Table should be empty now
-* db/empty cilium-configs
+retry {
+  db/empty cilium-configs
+}
 
 # Add the entries back
 k8s/add cilium-node-config.yaml
@@ -32,7 +34,9 @@ db/cmp cilium-configs configs2.table
 k8s/delete cilium-node-config.yaml
 
 # Table should be empty now
-* db/empty cilium-configs
+retry {
+  db/empty cilium-configs
+}
 
 ####
 
