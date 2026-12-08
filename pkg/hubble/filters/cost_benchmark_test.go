@@ -264,8 +264,18 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DestinationWorkload: []*flowpb.Workload{{Name: "backenX", Kind: "Deployment"}}},
 		category: cheapCategory,
 	},
-	{field: "source_cluster_name", unmeasured: true},
-	{field: "destination_cluster_name", unmeasured: true},
+	{
+		field:    "source_cluster_name",
+		match:    &flowpb.FlowFilter{SourceClusterName: []string{"cluster-a"}},
+		noMatch:  &flowpb.FlowFilter{SourceClusterName: []string{"cluster-X"}},
+		category: cheapCategory,
+	},
+	{
+		field:    "destination_cluster_name",
+		match:    &flowpb.FlowFilter{DestinationClusterName: []string{"cluster-b"}},
+		noMatch:  &flowpb.FlowFilter{DestinationClusterName: []string{"cluster-X"}},
+		category: cheapCategory,
+	},
 	{field: "traffic_direction", unmeasured: true},
 	{
 		field:    "verdict",

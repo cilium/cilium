@@ -35,10 +35,13 @@ func filterByClusterName(names []string, getClusterName func(*v1.Event) string) 
 type ClusterNameFilter struct{}
 
 // OnBuildFilter builds a Hubble endpoint cluster name filter.
-func (_ *ClusterNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (_ *ClusterNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if names := ff.GetSourceClusterName(); names != nil {
+		if err := b.Charge(CheapCost(len(names))); err != nil {
+			return nil, err
+		}
 		f, err := filterByClusterName(names, sourceClusterName)
 		if err != nil {
 			return nil, err
@@ -47,6 +50,9 @@ func (_ *ClusterNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFi
 	}
 
 	if names := ff.GetDestinationClusterName(); names != nil {
+		if err := b.Charge(CheapCost(len(names))); err != nil {
+			return nil, err
+		}
 		f, err := filterByClusterName(names, destinationClusterName)
 		if err != nil {
 			return nil, err
