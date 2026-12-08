@@ -4,11 +4,11 @@
 package loader
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -19,21 +19,15 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
+	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/datapath/loader/metrics"
 	"github.com/cilium/cilium/pkg/defaults"
-	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/testutils"
 )
 
-var (
-	// FIXME(#49861): 60 s hides BPF compile-time regressions.
-	contextTimeout = 60 * time.Second
-	benchTimeout   = 5*time.Minute + 5*time.Second
-
-	bpfDir = filepath.Join("..", "..", "..", "bpf")
-)
+const contextTimeout = 60 * time.Second
 
 func TestMain(m *testing.M) {
 	if !testutils.IsPrivileged() {
@@ -102,24 +96,6 @@ func initBpffs(tb testing.TB) {
 	})
 }
 
-func getDirs(tb testing.TB) *directoryInfo {
-	return &directoryInfo{
-		Library: bpfDir,
-		Runtime: bpfDir,
-		State:   bpfDir,
-		Output:  tb.TempDir(),
-	}
-}
-
-func getEpDirs(ep *testutils.TestEndpoint) *directoryInfo {
-	return &directoryInfo{
-		Library: bpfDir,
-		Runtime: bpfDir,
-		State:   ep.StateDir(),
-		Output:  ep.StateDir(),
-	}
-}
-
 func testReloadDatapath(t *testing.T, ep *testutils.TestEndpoint) {
 	initBpffs(t)
 
@@ -131,43 +107,35 @@ func testReloadDatapath(t *testing.T, ep *testutils.TestEndpoint) {
 	require.NoError(t, l.ReloadDatapath(ctx, ep, &localNodeConfig, stats))
 }
 
-// TestPrivilegedCompileOrLoadDefaultEndpoint checks that the datapath can be compiled
-// and loaded.
-func TestPrivilegedCompileOrLoadDefaultEndpoint(t *testing.T) {
+// TestPrivilegedLoadDefaultEndpoint checks that the embedded datapath can be loaded.
+func TestPrivilegedLoadDefaultEndpoint(t *testing.T) {
 	ep := testutils.NewTestEndpoint(t)
 	initEndpoint(t, &ep)
 	testReloadDatapath(t, &ep)
 }
 
-// TestPrivilegedCompileOrLoadHostEndpoint is the same as
-// TestCompileAndLoadDefaultEndpoint, but for the host endpoint.
-func TestPrivilegedCompileOrLoadHostEndpoint(t *testing.T) {
+// TestPrivilegedLoadHostEndpoint checks that the embedded host datapath can be loaded.
+func TestPrivilegedLoadHostEndpoint(t *testing.T) {
 	hostEp := testutils.NewTestHostEndpoint(t)
 	initEndpoint(t, &hostEp)
 
 	testReloadDatapath(t, &hostEp)
 }
 
-// TestPrivilegedReload compiles and attaches the datapath.
+// TestPrivilegedReload loads and attaches the embedded datapath twice.
 func TestPrivilegedReload(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
-	defer cancel()
-
 	ep := testutils.NewTestEndpoint(t)
 	initEndpoint(t, &ep)
 
-	dirInfo := getEpDirs(&ep)
 	logger := hivetest.Logger(t)
-	err := compileDatapath(ctx, logger, dirInfo, false)
-	require.NoError(t, err)
-
 	l, err := safenetlink.LinkByName(ep.InterfaceName())
 	require.NoError(t, err)
 
-	objPath := fmt.Sprintf("%s/%s", dirInfo.Output, endpointObj)
 	tmp := testutils.TempBPFFS(t)
 
-	spec, err := ebpf.LoadCollectionSpec(objPath)
+	object, err := dpbpf.Collections.ReadFile(endpointObj)
+	require.NoError(t, err)
+	spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(object))
 	require.NoError(t, err)
 
 	for range 2 {
@@ -187,84 +155,19 @@ func TestPrivilegedReload(t *testing.T) {
 	}
 }
 
-func testCompileFailure(t *testing.T, ep *testutils.TestEndpoint) {
-	ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
-	defer cancel()
-
-	exit := make(chan struct{})
-	defer close(exit)
-	go func() {
-		select {
-		case <-time.After(100 * time.Millisecond):
-			cancel()
-		case <-exit:
-			break
-		}
-	}()
-
-	l := newTestLoader(t)
-	timeout := time.Now().Add(contextTimeout)
-	var err error
-	stats := &metrics.SpanStat{}
-	for err == nil && time.Now().Before(timeout) {
-		err = l.ReloadDatapath(ctx, ep, &localNodeConfig, stats)
-	}
-	require.Error(t, err)
-}
-
-// TestPrivilegedCompileFailureDefaultEndpoint attempts to compile then cancels the
-// context and ensures that the failure paths may be hit.
-func TestPrivilegedCompileFailureDefaultEndpoint(t *testing.T) {
-	ep := testutils.NewTestEndpoint(t)
-	initEndpoint(t, &ep)
-	testCompileFailure(t, &ep)
-}
-
-// TestPrivilegedCompileFailureHostEndpoint is the same as
-// TestPrivilegedCompileFailureDefaultEndpoint, but for the host endpoint.
-func TestPrivilegedCompileFailureHostEndpoint(t *testing.T) {
-	hostEp := testutils.NewTestHostEndpoint(t)
-	initEndpoint(t, &hostEp)
-	testCompileFailure(t, &hostEp)
-}
-
-// BenchmarkCompileOnly benchmarks the just the entire compilation process.
-func BenchmarkCompileOnly(b *testing.B) {
-	ctx, cancel := context.WithTimeout(context.Background(), benchTimeout)
-	defer cancel()
-
-	dirInfo := getDirs(b)
-	option.Config.Debug = true
-	logger := hivetest.Logger(b)
-
-	for b.Loop() {
-		if err := compileDatapath(ctx, logger, dirInfo, false); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-// BenchmarkReplaceDatapath compiles the datapath program, then benchmarks only
-// the loading of the program into the kernel.
+// BenchmarkPrivilegedReplaceDatapath benchmarks loading the embedded program into the kernel.
 func BenchmarkPrivilegedReplaceDatapath(b *testing.B) {
-	ctx, cancel := context.WithTimeout(context.Background(), benchTimeout)
-	defer cancel()
-
 	tmp := testutils.TempBPFFS(b)
 
 	ep := testutils.NewTestEndpoint(b)
 	initEndpoint(b, &ep)
 
-	dirInfo := getEpDirs(&ep)
-
 	logger := hivetest.Logger(b)
-	if err := compileDatapath(ctx, logger, dirInfo, false); err != nil {
+	object, err := dpbpf.Collections.ReadFile(endpointObj)
+	if err != nil {
 		b.Fatal(err)
 	}
-
-	objPath := fmt.Sprintf("%s/%s", dirInfo.Output, endpointObj)
-
-	spec, err := ebpf.LoadCollectionSpec(objPath)
+	spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(object))
 	if err != nil {
 		b.Fatal(err)
 	}

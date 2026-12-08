@@ -202,9 +202,6 @@ const (
 	// IPv6 is an IPv6 address
 	IPv6 = "ipv6"
 
-	// BPFCompilationTime is the time elapsed to build a BPF endpoint program
-	BPFCompilationTime = "BPFCompilationTime"
-
 	// StartTime is the start time of an event
 	StartTime = "startTime"
 

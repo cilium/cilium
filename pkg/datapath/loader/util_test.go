@@ -5,7 +5,6 @@ package loader
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/netip"
 	"path/filepath"
@@ -29,11 +28,15 @@ import (
 	"github.com/cilium/cilium/pkg/endpointstate"
 	"github.com/cilium/cilium/pkg/hive"
 	"github.com/cilium/cilium/pkg/maps/registry"
+	fakenode "github.com/cilium/cilium/pkg/node/fake"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/promise"
 )
 
 var (
+	templateIPv4 = [4]byte{192, 0, 2, 3}
+	templateIPv6 = [16]byte{0x20, 0x01, 0xdb, 0x8, 0x0b, 0xad, 0xca, 0xfe, 0x60, 0x0d, 0xbe, 0xe2, 0x0b, 0xad, 0xca, 0xfe}
+
 	localNodeConfig = config.Config{
 		NodeIPv4:            netip.AddrFrom4([4]byte(templateIPv4)),
 		CiliumInternalIPv4:  netip.AddrFrom4([4]byte(templateIPv4)),
@@ -44,31 +47,32 @@ var (
 	}
 )
 
-func setupCompilationDirectories(tb testing.TB) {
-	option.Config.DryMode = true
-	option.Config.BpfDir = bpfDir
-	option.Config.StateDir = tb.TempDir()
-	testIncludes = []string{
-		// Unit tests rely on using bpf/ep_config.h instead of
-		// the real per endpoint config. Otherwise you get compilation
-		// errors due to redefined macros and such. *sigh*
-		fmt.Sprintf("-I%s", bpfDir),
-		fmt.Sprintf("-I%s", filepath.Join(bpfDir, "include")),
-		// The agent defines it without kube-proxy replacement and BPF
-		// masquerading, which is the config of these tests.
-		"-DSKIP_NODEPORT_PROGS=1",
-	}
+func configWriterForTest(t testing.TB) linuxConfig.Writer {
+	t.Helper()
 
+	cfg, err := linuxConfig.NewHeaderfileWriter(linuxConfig.WriterParams{
+		NodeAddressing: fakenode.NewAddressing(),
+		Sysctl:         nil,
+	})
+	if err != nil {
+		t.Fatalf("failed to create header file writer: %v", err)
+	}
+	return cfg
+}
+
+func setupLoaderDirectories(tb testing.TB) {
+	option.Config.DryMode = true
+	option.Config.BpfDir = filepath.Join("..", "..", "..", "bpf")
+	option.Config.StateDir = tb.TempDir()
 	tb.Cleanup(func() {
 		option.Config.DryMode = false
 		option.Config.BpfDir = ""
 		option.Config.StateDir = ""
-		testIncludes = nil
 	})
 }
 
 func newTestLoader(tb testing.TB) *loader {
-	setupCompilationDirectories(tb)
+	setupLoaderDirectories(tb)
 
 	var l *loader
 	h := hive.New(
