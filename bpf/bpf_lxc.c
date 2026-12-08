@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 /* Copyright Authors of Cilium */
+/* This file was not reviewed by a human before submission */
 //go:build ignore
 
 #include <bpf/ctx/skb.h>
@@ -26,6 +27,7 @@
 #include "lib/config.h"
 #include "lib/arp.h"
 #include "lib/edt.h"
+#include "lib/qos.h"
 #include "lib/ipv6.h"
 #include "lib/ipv4.h"
 #include "lib/icmp6.h"

@@ -105,6 +105,7 @@ const (
 	CiliumPolicyOverlay                 = "cilium_policy_overlay"
 	CiliumPolicyShared                  = "cilium_policy_shared"
 	CiliumPolicystats                   = "cilium_policystats"
+	CiliumQosEP                         = "cilium_qos_ep"
 	CiliumRatelimit                     = "cilium_ratelimit"
 	CiliumRatelimitMetrics              = "cilium_ratelimit_metrics"
 	CiliumRuntimeConfig                 = "cilium_runtime_config"
@@ -1061,6 +1062,20 @@ func newCiliumPolicystatsSpec(btf *btf.Spec) *ebpf.MapSpec {
 	}
 }
 
+func newCiliumQosEPSpec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumQosEP,
+		Type:       ebpf.Hash,
+		KeySize:    4,
+		Key:        anyTypeByName(btf, "qos_ep_key"),
+		ValueSize:  8,
+		Value:      anyTypeByName(btf, "qos_ep_info"),
+		MaxEntries: 65535,
+		Flags:      unix.BPF_F_NO_PREALLOC,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
 func newCiliumRatelimitSpec(btf *btf.Spec) *ebpf.MapSpec {
 	return &ebpf.MapSpec{
 		Name:       CiliumRatelimit,
@@ -1356,6 +1371,7 @@ var _outer []newMapFn = []newMapFn{
 	newCiliumPolicyOverlaySpec,
 	newCiliumPolicySharedSpec,
 	newCiliumPolicystatsSpec,
+	newCiliumQosEPSpec,
 	newCiliumRatelimitSpec,
 	newCiliumRatelimitMetricsSpec,
 	newCiliumRuntimeConfigSpec,
