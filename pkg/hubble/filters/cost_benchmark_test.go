@@ -288,7 +288,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_FORWARDED}},
 		category: cheapCategory,
 	},
-	{field: "drop_reason_desc", unmeasured: true},
+	{
+		field:    "drop_reason_desc",
+		match:    &flowpb.FlowFilter{DropReasonDesc: []flowpb.DropReason{flowpb.DropReason_POLICY_DENIED}},
+		noMatch:  &flowpb.FlowFilter{DropReasonDesc: []flowpb.DropReason{flowpb.DropReason_INVALID_SOURCE_IP}},
+		category: cheapCategory,
+	},
 	{field: "interface", unmeasured: true},
 	{field: "event_type", unmeasured: true},
 	{field: "http_status_code", unmeasured: true},
