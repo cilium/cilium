@@ -154,6 +154,8 @@ The following options have been introduced in this version of Cilium:
 * The ``cni.checkHostPortConflict`` Helm value (``--cni-check-host-port-conflict`` agent flag)
   controls whether Cilium checks whether a Pod HostPort conflicts with an existing
   listener in the host network namespace. Defaults to ``true``.
+* The ``securityContext.extraCapabilities.ciliumAgent`` Helm value allows appending
+  additional capabilities to the agent container without overriding the default set.
 
 Changed Options
 ###############
