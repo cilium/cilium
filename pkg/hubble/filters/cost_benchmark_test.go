@@ -351,7 +351,12 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{TcpFlags: []*flowpb.TCPFlags{{NS: true}}},
 		category: cheapCategory,
 	},
-	{field: "ip_version", unmeasured: true},
+	{
+		field:    "ip_version",
+		match:    &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv4}},
+		noMatch:  &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv6}},
+		category: cheapCategory,
+	},
 	{field: "trace_id", unmeasured: true},
 	{field: "ip_trace_id", unmeasured: true},
 	{field: "encrypted", unmeasured: true},

@@ -120,10 +120,13 @@ func filterByIPVersion(ipver []flowpb.IPVersion) FilterFunc {
 type IPVersionFilter struct{}
 
 // OnBuildFilter builds an IP version filter
-func (f *IPVersionFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+func (f *IPVersionFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if ipv := ff.GetIpVersion(); ipv != nil {
+		if err := b.Charge(CheapCost(len(ipv))); err != nil {
+			return nil, err
+		}
 		fs = append(fs, filterByIPVersion(ipv))
 	}
 
