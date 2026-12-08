@@ -20,6 +20,12 @@ retry {
   cmp lbmaps-initial.actual lbmaps-initial.expected
 }
 
+# Wait for the pod reflector to expose backend2 and its DTLS port.
+retry {
+  db/show k8s-pods
+  stdout 'test/backend2.*8443/UDP.*dtls'
+}
+
 # Add the serviceMatcher LRP with matching ports. This should properly
 # match on http, https, dtls, but ignore the api port. All services should
 # be redirected to backend1, but backend2 should only be mapped for DTLS,

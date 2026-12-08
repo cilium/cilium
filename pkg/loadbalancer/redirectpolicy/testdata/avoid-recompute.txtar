@@ -13,12 +13,17 @@ db/show frontends -f yaml -o frontends-before.yaml
 
 # Add another pod into the namespace of the redirect pod.
 k8s/add pod2.yaml
-sleep 100ms
+retry {
+  db/show k8s-pods
+  stdout 'test/other-pod.*10.244.2.1.*80/TCP'
+}
 
 # The frontend status.id should remain the same when
 # recomputation is skipped.
-db/show frontends -f yaml -o frontends-after.yaml
-cmp frontends-before.yaml frontends-after.yaml
+retry {
+  db/show frontends -f yaml -o frontends-after.yaml
+  cmp frontends-before.yaml frontends-after.yaml
+}
  
 # -----
 
