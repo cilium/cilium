@@ -34,8 +34,10 @@ db/cmp neighbors neighbors.stale.table
 db/cmp neighbors neighbors.reachable.table
 
 # Assert the agent actively refreshes the neighbor entry
-metrics cilium_neighbor_entry_refresh_count -o refresh-count.actual
-!* cmp refresh-count.not-expected refresh-count.actual
+retry {
+  metrics cilium_neighbor_entry_refresh_count -o refresh-count.actual
+  ! cmp refresh-count.not-expected refresh-count.actual
+}
 
 -- node1-ipv4.yaml --
 ip: 200.0.0.123
