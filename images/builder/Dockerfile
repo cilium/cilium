@@ -77,10 +77,6 @@ RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium/images/b
 RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium/images/builder \
     ./install-protoplugins.sh
 
-WORKDIR /go/src/github.com/cilium/cilium/images/builder
-RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium/images/builder \
-    ./install-test-formatters.sh
-
 # clang compiles the BPF datapath in the builder (e.g. 'make -C bpf build_all',
 # 'make run_bpf_tests'),
 # clang-format is used to auto-format protoc files in api/v1,

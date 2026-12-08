@@ -92,8 +92,12 @@ GOTEST_COVER_OPTS =
 CODEOWNERS_PATH_EVAL := $(shell echo $(wildcard $(ROOT_DIR)/*OWNERS*) | tr ' ' ',')
 CODEOWNERS_PATH ?= "$(CODEOWNERS_PATH_EVAL)"
 
-# CI can use the vendored Go tools. For local builds, keep the optional
-# formatters on PATH and print raw go test output if tparse is not installed.
+# The builder image no longer ships formatter binaries; use the vendored Go tools.
+ifeq ($(IN_CILIUM_BUILDER_CONTAINER),1)
+GOTEST_USE_GO_TOOLS ?= 1
+endif
+
+# CI can opt in too. On the host, fall back to formatters on PATH or raw output.
 ifeq ($(GOTEST_USE_GO_TOOLS),1)
 GOTEST_TPARSE = $(GO) -C "$(ROOT_DIR)" tool tparse
 GOTEST_JUNIT_REPORT = $(GO) -C "$(ROOT_DIR)" tool go-junit-report
