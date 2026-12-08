@@ -328,17 +328,24 @@ func TestMultiPoolIPReleaseAfterIneligibleState(t *testing.T) {
 	mngr.Upsert(cn)
 	t.Cleanup(func() { mngr.Delete(cn) })
 
+	// Lower the demand first, so that the node is not in deficit once the
+	// address becomes ineligible.
 	updated := cn.DeepCopy()
 	updated.Spec.IPAM.Pools.Requested[0].Needed.IPv4Addrs = 3
 	updated.Spec.IPAM.Pools.Allocated = poolAllocation("1.1.1.1", "1.1.1.2", "1.1.1.3")
-	updated.Spec.IPAM.Pools.Released = poolRelease("1.1.1.4")
 	mngr.Upsert(updated)
 
+	// Move the address to an ineligible state before the agent reports it
+	// as released: the operator releases reported CIDRs immediately, so
+	// reporting it while still in the succeeded state would detach it.
 	api.UpdateInstances(instanceMap("failed"))
 	_, err = instances.Resync(t.Context())
 	require.NoError(t, err)
 	mngr.Resync(t.Context(), time.Now())
-	mngr.Upsert(updated.DeepCopy())
+
+	updated = updated.DeepCopy()
+	updated.Spec.IPAM.Pools.Released = poolRelease("1.1.1.4")
+	mngr.Upsert(updated)
 	time.Sleep(1500 * time.Millisecond)
 	require.Equal(t, []string{"1.1.1.1", "1.1.1.2", "1.1.1.3", "1.1.1.4"}, cloudAddresses(api))
 

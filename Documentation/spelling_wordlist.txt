@@ -200,6 +200,7 @@ automount
 autoscaler
 awk
 aws
+awsReleaseExcessIPs
 backend
 backends
 backoff
@@ -257,6 +258,7 @@ classid
 cleanBpfState
 cli
 clientsets
+cloudRelease
 cls
 clusterIP
 clusterPoolIPv

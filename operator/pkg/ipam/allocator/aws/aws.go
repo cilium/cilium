@@ -28,8 +28,6 @@ var subsysLogAttr = []any{logfields.LogSubsys, "ipam-allocator-aws"}
 // AllocatorAWS is an implementation of IPAM allocator interface for AWS ENI
 type AllocatorAWS struct {
 	ClusterInfo                  cmtypes.ClusterInfo
-	AWSReleaseExcessIPs          bool
-	ExcessIPReleaseDelay         int
 	AWSEnablePrefixDelegation    bool
 	ENITags                      map[string]string
 	ENIGarbageCollectionTags     map[string]string
@@ -137,8 +135,7 @@ func (a *AllocatorAWS) Start(ctx context.Context, getterUpdater allocator.Cilium
 		return nil, fmt.Errorf("unable to initialize ENI instances manager: %w", err)
 	}
 	nodeManager, err := nodemanager.NewNodeManager(a.logger, instances, getterUpdater, iMetrics,
-		a.ParallelAllocWorkers, a.AWSReleaseExcessIPs, a.ExcessIPReleaseDelay,
-		a.AWSEnablePrefixDelegation)
+		a.ParallelAllocWorkers, false, 0, a.AWSEnablePrefixDelegation)
 	if err != nil {
 		return nil, fmt.Errorf("unable to initialize ENI node manager: %w", err)
 	}

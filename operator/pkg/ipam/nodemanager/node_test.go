@@ -13,6 +13,7 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/util/sets"
 
 	metricsmock "github.com/cilium/cilium/operator/pkg/ipam/metrics/mock"
 	awsTypes "github.com/cilium/cilium/pkg/aws/types"
@@ -350,10 +351,10 @@ func newMultiPoolNode(t *testing.T, released []ipamTypes.IPAMPoolRelease, enis m
 	}
 	cn.Spec.IPAM.Pools.Released = released
 	n := &Node{
-		rootLogger:                     hivetest.Logger(t),
-		resource:                       cn,
-		ops:                            &nodeOperationsMock{attachedCIDRs: enisToCIDRs(enis)},
-		multiPoolCIDRsMarkedForRelease: make(map[netip.Prefix]time.Time),
+		rootLogger:             hivetest.Logger(t),
+		resource:               cn,
+		ops:                    &nodeOperationsMock{attachedCIDRs: enisToCIDRs(enis)},
+		multiPoolReleasedCIDRs: sets.New[netip.Prefix](),
 	}
 	n.logger.Store(n.rootLogger)
 	return n
@@ -407,6 +408,31 @@ func newPoolDemandNode(t *testing.T, requestedIPv4, requestedIPv6 int) *Node {
 	}
 	n.updateLogger()
 	return n
+}
+
+func TestGetNeededAddressesMultiPool(t *testing.T) {
+	t.Run("ranks by CIDRs pending detachment, not excess IPs", func(t *testing.T) {
+		n := newMultiPoolNode(t, nil, nil)
+		n.manager = &NodeManager{releaseExcessIPs: true}
+		// Excess IPs still within the agent's release delay cannot be
+		// released yet and must not rank the node for release.
+		n.stats.IPv4.ExcessIPs = 32
+		require.Equal(t, 0, n.GetNeededAddresses())
+
+		n.multiPoolReleasedCIDRs.Insert(
+			netip.MustParsePrefix("10.0.0.16/28"),
+			netip.MustParsePrefix("10.0.0.2/32"),
+		)
+		n.stats.IPv4.ExcessIPs = 0
+		require.Equal(t, -2, n.GetNeededAddresses())
+	})
+
+	t.Run("needed IPs take precedence", func(t *testing.T) {
+		n := newMultiPoolNode(t, nil, nil)
+		n.multiPoolReleasedCIDRs.Insert(netip.MustParsePrefix("10.0.0.2/32"))
+		n.stats.IPv4.NeededIPs = 4
+		require.Equal(t, 4, n.GetNeededAddresses())
+	})
 }
 
 func TestRecalculateIPv6Only(t *testing.T) {
@@ -483,6 +509,81 @@ func TestRecalculateAvailableIPs(t *testing.T) {
 
 		require.Equal(t, 2, n.Stats().IPv4.AvailableIPs)
 	})
+
+	t.Run("CIDRs released by the agent are not counted as available", func(t *testing.T) {
+		n := newPoolDemandNode(t, 8, 0)
+		n.ops.(*nodeOperationsMock).allocatedIPs = []string{"10.0.0.1", "10.0.0.2"}
+		n.ops.(*nodeOperationsMock).attachedCIDRs = []netip.Prefix{
+			netip.MustParsePrefix("10.0.0.2/32"),
+			netip.MustParsePrefix("10.0.0.16/28"),
+		}
+		// The agent has released both 10.0.0.2 and the /28 prefix; the
+		// operator has not detached them from the node yet.
+		n.resource.Spec.IPAM.Pools.Released = []ipamTypes.IPAMPoolRelease{
+			{Pool: defaults.IPAMDefaultIPPool, CIDRs: []iputil.Prefix{
+				iputil.PrefixFrom(netip.MustParsePrefix("10.0.0.2/32")),
+				iputil.PrefixFrom(netip.MustParsePrefix("10.0.0.16/28")),
+			}},
+		}
+		n.trackMultiPoolReleasedLocked()
+		n.recalculate(t.Context())
+
+		// Only 10.0.0.1 remains available: the released address is
+		// dropped from the allocation map and the released prefix is
+		// skipped when counting attached CIDRs.
+		require.Equal(t, 1, n.Stats().IPv4.AvailableIPs)
+		require.NotContains(t, n.ipv4Alloc.available, iputil.AddrFrom(netip.MustParseAddr("10.0.0.2")))
+	})
+
+	t.Run("released CIDRs drive the needed IP calculation", func(t *testing.T) {
+		// 16 available (one /28) of which the agent released the /28:
+		// with 8 used and a pre-allocate of 8 the node now has a deficit
+		// instead of no excess.
+		n := newPoolDemandNode(t, 8, 0)
+		n.ops.(*nodeOperationsMock).allocatedIPs = []string{"10.0.0.1"}
+		n.ops.(*nodeOperationsMock).attachedCIDRs = []netip.Prefix{
+			netip.MustParsePrefix("10.0.0.16/28"),
+		}
+		n.resource.Spec.IPAM.Pools.Released = []ipamTypes.IPAMPoolRelease{
+			{Pool: defaults.IPAMDefaultIPPool, CIDRs: []iputil.Prefix{
+				iputil.PrefixFrom(netip.MustParsePrefix("10.0.0.16/28")),
+			}},
+		}
+		n.trackMultiPoolReleasedLocked()
+		n.recalculate(t.Context())
+
+		require.Equal(t, 1, n.Stats().IPv4.AvailableIPs)
+		// used = requested - preAllocate = 8 - 8 = 0; the min-allocate
+		// watermark of 16 now applies to the single remaining address.
+		require.Equal(t, 15, n.Stats().IPv4.NeededIPs)
+		require.Zero(t, n.Stats().IPv4.ExcessIPs)
+	})
+
+	t.Run("released CIDRs not attached on resource update are tracked on recalculate", func(t *testing.T) {
+		// Right after an operator restart, the CiliumNode is observed before
+		// the instance state is synced: nothing is attached yet, so the
+		// released CIDRs cannot be tracked on resource update.
+		n := newPoolDemandNode(t, 8, 0)
+		n.resource.Spec.IPAM.Pools.Released = []ipamTypes.IPAMPoolRelease{
+			{Pool: defaults.IPAMDefaultIPPool, CIDRs: []iputil.Prefix{
+				iputil.PrefixFrom(netip.MustParsePrefix("10.0.0.16/28")),
+			}},
+		}
+		n.trackMultiPoolReleasedLocked()
+		require.Empty(t, n.multiPoolReleasedCIDRs)
+
+		// Once the instance state is synced, the released CIDR is tracked
+		// without waiting for another CiliumNode update.
+		n.ops.(*nodeOperationsMock).allocatedIPs = []string{"10.0.0.1"}
+		n.ops.(*nodeOperationsMock).attachedCIDRs = []netip.Prefix{
+			netip.MustParsePrefix("10.0.0.16/28"),
+		}
+		n.recalculate(t.Context())
+
+		require.True(t, n.multiPoolReleasedCIDRs.Has(netip.MustParsePrefix("10.0.0.16/28")))
+		require.Equal(t, 1, n.Stats().IPv4.AvailableIPs)
+		require.True(t, n.releaseNeeded())
+	})
 }
 
 func TestDetermineMaintenanceActionIPv6Only(t *testing.T) {
@@ -514,15 +615,15 @@ func TestDetermineMaintenanceActionIPv6Only(t *testing.T) {
 func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 	t.Run("no-op for non-multi-pool node", func(t *testing.T) {
 		n := &Node{
-			resource:                       &v2.CiliumNode{},
-			multiPoolCIDRsMarkedForRelease: make(map[netip.Prefix]time.Time),
+			resource:               &v2.CiliumNode{},
+			multiPoolReleasedCIDRs: sets.New(netip.MustParsePrefix("10.0.0.2/32")),
 		}
-		// No Pools.Requested -> not multi-pool.
+		// No Pools.Requested -> not multi-pool, stale entries are dropped.
 		n.trackMultiPoolReleasedLocked()
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("no released CIDRs does not mark release", func(t *testing.T) {
+	t.Run("no released CIDRs does not track anything", func(t *testing.T) {
 		n := newMultiPoolNode(t, nil, map[string]awsTypes.ENI{
 			"eni-1": {Addresses: []iputil.Addr{
 				iputil.AddrFrom(netip.MustParseAddr("10.0.0.1")),
@@ -532,10 +633,10 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 
 		n.trackMultiPoolReleasedLocked()
 
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("reported released CIDR is marked for release", func(t *testing.T) {
+	t.Run("reported released CIDR is tracked", func(t *testing.T) {
 		enis := map[string]awsTypes.ENI{
 			"eni-1": {Addresses: []iputil.Addr{
 				iputil.AddrFrom(netip.MustParseAddr("10.0.0.1")),
@@ -550,11 +651,11 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 
 		n.trackMultiPoolReleasedLocked()
 
-		require.Len(t, n.multiPoolCIDRsMarkedForRelease, 1)
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, netip.MustParsePrefix("10.0.0.2/32"))
+		require.Len(t, n.multiPoolReleasedCIDRs, 1)
+		require.Contains(t, n.multiPoolReleasedCIDRs, netip.MustParsePrefix("10.0.0.2/32"))
 	})
 
-	t.Run("released CIDR no longer attached is not marked", func(t *testing.T) {
+	t.Run("released CIDR no longer attached is not tracked", func(t *testing.T) {
 		// The CIDR has already been unassigned from the node, the agent
 		// just has not observed it yet.
 		n := newMultiPoolNode(t, []ipamTypes.IPAMPoolRelease{
@@ -565,10 +666,10 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 
 		n.trackMultiPoolReleasedLocked()
 
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("CIDR no longer reported as released is removed from marked-for-release", func(t *testing.T) {
+	t.Run("CIDR no longer reported as released is removed from the tracked set", func(t *testing.T) {
 		enis := map[string]awsTypes.ENI{
 			"eni-1": {Addresses: []iputil.Addr{
 				iputil.AddrFrom(netip.MustParseAddr("10.0.0.1")),
@@ -582,16 +683,16 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 		}, enis)
 
 		n.trackMultiPoolReleasedLocked()
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, netip.MustParsePrefix("10.0.0.2/32"))
+		require.Contains(t, n.multiPoolReleasedCIDRs, netip.MustParsePrefix("10.0.0.2/32"))
 
 		// Agent reclaimed the CIDR to serve new allocations: it is no
 		// longer reported in Released.
 		n.resource.Spec.IPAM.Pools.Released = nil
 		n.trackMultiPoolReleasedLocked()
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("CIDR detached from ENI is cleaned up from marked-for-release", func(t *testing.T) {
+	t.Run("CIDR detached from ENI is cleaned up from the tracked set", func(t *testing.T) {
 		enis := map[string]awsTypes.ENI{
 			"eni-1": {Addresses: []iputil.Addr{
 				iputil.AddrFrom(netip.MustParseAddr("10.0.0.1")),
@@ -605,7 +706,7 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 		}, enis)
 
 		n.trackMultiPoolReleasedLocked()
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, netip.MustParsePrefix("10.0.0.2/32"))
+		require.Contains(t, n.multiPoolReleasedCIDRs, netip.MustParsePrefix("10.0.0.2/32"))
 
 		// ENI status updated: 10.0.0.2 no longer attached (operator
 		// detached it), but the agent still reports it as released.
@@ -615,10 +716,10 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 			}},
 		})
 		n.trackMultiPoolReleasedLocked()
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("already-marked CIDR keeps original timestamp", func(t *testing.T) {
+	t.Run("repeated tracking is stable", func(t *testing.T) {
 		enis := map[string]awsTypes.ENI{
 			"eni-1": {Addresses: []iputil.Addr{
 				iputil.AddrFrom(netip.MustParseAddr("10.0.0.1")),
@@ -632,11 +733,12 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 		}, enis)
 
 		n.trackMultiPoolReleasedLocked()
-		firstTS := n.multiPoolCIDRsMarkedForRelease[netip.MustParsePrefix("10.0.0.2/32")]
+		require.Contains(t, n.multiPoolReleasedCIDRs, netip.MustParsePrefix("10.0.0.2/32"))
 
-		// Call again, timestamp should not change.
+		// Call again, the tracked set stays stable.
 		n.trackMultiPoolReleasedLocked()
-		require.Equal(t, firstTS, n.multiPoolCIDRsMarkedForRelease[netip.MustParsePrefix("10.0.0.2/32")])
+		require.Len(t, n.multiPoolReleasedCIDRs, 1)
+		require.Contains(t, n.multiPoolReleasedCIDRs, netip.MustParsePrefix("10.0.0.2/32"))
 	})
 
 	t.Run("released entries of non-default pools and IPv6 are ignored", func(t *testing.T) {
@@ -662,8 +764,8 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 
 		n.trackMultiPoolReleasedLocked()
 
-		require.Len(t, n.multiPoolCIDRsMarkedForRelease, 1)
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, netip.MustParsePrefix("10.0.0.16/28"))
+		require.Len(t, n.multiPoolReleasedCIDRs, 1)
+		require.Contains(t, n.multiPoolReleasedCIDRs, netip.MustParsePrefix("10.0.0.16/28"))
 	})
 
 	t.Run("prefix delegation CIDR tracked correctly", func(t *testing.T) {
@@ -685,8 +787,8 @@ func TestTrackMultiPoolReleasedLocked(t *testing.T) {
 
 		n.trackMultiPoolReleasedLocked()
 
-		require.Len(t, n.multiPoolCIDRsMarkedForRelease, 1)
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, netip.MustParsePrefix("10.0.0.16/28"))
+		require.Len(t, n.multiPoolReleasedCIDRs, 1)
+		require.Contains(t, n.multiPoolReleasedCIDRs, netip.MustParsePrefix("10.0.0.16/28"))
 	})
 }
 
@@ -726,13 +828,11 @@ func snapshotAction(a *ReleaseAction) *ReleaseAction {
 }
 
 func TestHandleMultiPoolCIDRRelease(t *testing.T) {
-	setupNode := func(t *testing.T, mock *multiPoolOpsMock, marked map[netip.Prefix]time.Time, multiPool bool) *Node {
+	setupNode := func(t *testing.T, mock *multiPoolOpsMock, released sets.Set[netip.Prefix], multiPool bool) *Node {
 		n := &Node{
-			rootLogger:                     hivetest.Logger(t),
-			ops:                            mock,
-			excessIPReleaseDelay:           5 * time.Second,
-			multiPoolCIDRsMarkedForRelease: marked,
-			stats:                          Statistics{IPv4: IPStatistics{ExcessIPs: 1 << 16}},
+			rootLogger:             hivetest.Logger(t),
+			ops:                    mock,
+			multiPoolReleasedCIDRs: released,
 		}
 		n.logger.Store(n.rootLogger)
 		cn := &v2.CiliumNode{}
@@ -745,13 +845,9 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 		return n
 	}
 
-	past := func() time.Time { return time.Now().Add(-time.Hour) }
-
 	t.Run("no-op for non-multi-pool node", func(t *testing.T) {
 		mock := &multiPoolOpsMock{}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			netip.MustParsePrefix("10.0.0.1/32"): past(),
-		}, false)
+		n := setupNode(t, mock, sets.New(netip.MustParsePrefix("10.0.0.1/32")), false)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.NoError(t, err)
@@ -759,9 +855,9 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 		require.Empty(t, mock.prepareCalls)
 	})
 
-	t.Run("no-op when marked map is empty", func(t *testing.T) {
+	t.Run("no-op when released set is empty", func(t *testing.T) {
 		mock := &multiPoolOpsMock{}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{}, true)
+		n := setupNode(t, mock, sets.New[netip.Prefix](), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.NoError(t, err)
@@ -769,16 +865,28 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 		require.Empty(t, mock.prepareCalls)
 	})
 
-	t.Run("no-op when delay has not elapsed", func(t *testing.T) {
-		mock := &multiPoolOpsMock{}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			netip.MustParsePrefix("10.0.0.1/32"): time.Now(),
-		}, true)
+	t.Run("releases reported CIDRs without delay", func(t *testing.T) {
+		// The agent applies its own release delay before reporting a
+		// CIDR in Spec.IPAM.Pools.Released, so the operator must not wait
+		// any further: the CIDR is released on the first pass.
+		cidr := netip.MustParsePrefix("10.0.0.5/32")
+		mock := &multiPoolOpsMock{
+			prepare: func(released []netip.Prefix) []*ReleaseAction {
+				require.Equal(t, []netip.Prefix{cidr}, released)
+				return []*ReleaseAction{{
+					InterfaceID:    "eni-1",
+					CIDRsToRelease: []netip.Prefix{cidr},
+				}}
+			},
+		}
+		n := setupNode(t, mock, sets.New(cidr), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.NoError(t, err)
-		require.False(t, mutated)
-		require.Empty(t, mock.prepareCalls)
+		require.True(t, mutated)
+		require.Len(t, mock.releaseCalls, 1)
+		require.Equal(t, []netip.Prefix{cidr}, mock.releaseCalls[0].CIDRsToRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
 	t.Run("no-op when PrepareCIDRRelease returns no actions", func(t *testing.T) {
@@ -786,16 +894,16 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 		mock := &multiPoolOpsMock{
 			prepare: func([]netip.Prefix) []*ReleaseAction { return nil },
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{cidr: past()}, true)
+		n := setupNode(t, mock, sets.New(cidr), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.NoError(t, err)
 		require.False(t, mutated)
 		// CIDR still tracked so the operator will retry on the next pass.
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, cidr)
+		require.Contains(t, n.multiPoolReleasedCIDRs, cidr)
 	})
 
-	t.Run("releases single IPs and clears them from the marked map", func(t *testing.T) {
+	t.Run("releases single IPs and clears them from the tracked set", func(t *testing.T) {
 		cidr := netip.MustParsePrefix("10.0.0.5/32")
 		mock := &multiPoolOpsMock{
 			prepare: func([]netip.Prefix) []*ReleaseAction {
@@ -805,17 +913,17 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				}}
 			},
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{cidr: past()}, true)
+		n := setupNode(t, mock, sets.New(cidr), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.NoError(t, err)
 		require.True(t, mutated)
 		require.Len(t, mock.releaseCalls, 1)
 		require.Equal(t, []netip.Prefix{cidr}, mock.releaseCalls[0].CIDRsToRelease)
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("releases prefixes and clears them from the marked map", func(t *testing.T) {
+	t.Run("releases prefixes and clears them from the tracked set", func(t *testing.T) {
 		cidr := netip.MustParsePrefix("10.0.0.16/28")
 		mock := &multiPoolOpsMock{
 			prepare: func([]netip.Prefix) []*ReleaseAction {
@@ -825,75 +933,17 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				}}
 			},
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{cidr: past()}, true)
+		n := setupNode(t, mock, sets.New(cidr), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.NoError(t, err)
 		require.True(t, mutated)
 		require.Len(t, mock.releaseCalls, 1)
 		require.Equal(t, []netip.Prefix{cidr}, mock.releaseCalls[0].CIDRsToRelease)
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("only CIDRs past the delay are selected", func(t *testing.T) {
-		ready := netip.MustParsePrefix("10.0.0.5/32")
-		notReady := netip.MustParsePrefix("10.0.0.6/32")
-		mock := &multiPoolOpsMock{
-			prepare: func(released []netip.Prefix) []*ReleaseAction {
-				require.Equal(t, []netip.Prefix{ready}, released)
-				return []*ReleaseAction{{
-					InterfaceID:    "eni-1",
-					CIDRsToRelease: []netip.Prefix{ready},
-				}}
-			},
-		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			ready:    past(),
-			notReady: time.Now(),
-		}, true)
-
-		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
-		require.NoError(t, err)
-		require.True(t, mutated)
-		require.NotContains(t, n.multiPoolCIDRsMarkedForRelease, ready)
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, notReady)
-	})
-
-	t.Run("re-check filters out CIDRs re-added between selection and release", func(t *testing.T) {
-		// Both CIDRs are past the delay. Mid-PrepareCIDRRelease, simulate
-		// trackMultiPoolReleasedLocked observing the agent reclaiming `readd`
-		// (removing it from Released) by deleting it from the marked map. The
-		// re-check inside handleMultiPoolCIDRRelease must drop it from the EC2
-		// call.
-		keep := netip.MustParsePrefix("10.0.0.16/28")
-		readd := netip.MustParsePrefix("10.0.0.32/28")
-		var n *Node
-		mock := &multiPoolOpsMock{
-			prepare: func([]netip.Prefix) []*ReleaseAction {
-				n.mutex.Lock()
-				delete(n.multiPoolCIDRsMarkedForRelease, readd)
-				n.mutex.Unlock()
-				return []*ReleaseAction{{
-					InterfaceID:    "eni-1",
-					CIDRsToRelease: []netip.Prefix{keep, readd},
-				}}
-			},
-		}
-		n = setupNode(t, mock, map[netip.Prefix]time.Time{
-			keep:  past(),
-			readd: past(),
-		}, true)
-
-		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
-		require.NoError(t, err)
-		require.True(t, mutated)
-		require.Len(t, mock.releaseCalls, 1)
-		require.Equal(t, []netip.Prefix{keep}, mock.releaseCalls[0].CIDRsToRelease)
-		require.NotContains(t, n.multiPoolCIDRsMarkedForRelease, keep)
-		require.NotContains(t, n.multiPoolCIDRsMarkedForRelease, readd)
-	})
-
-	t.Run("ReleaseCIDRs error preserves unreleased CIDRs in marked map", func(t *testing.T) {
+	t.Run("ReleaseCIDRs error preserves unreleased CIDRs in tracked set", func(t *testing.T) {
 		prefix := netip.MustParsePrefix("10.0.0.16/28")
 		ip := netip.MustParsePrefix("10.0.0.5/32")
 		mock := &multiPoolOpsMock{
@@ -907,16 +957,13 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				return nil, errors.New("ec2 boom")
 			},
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			prefix: past(),
-			ip:     past(),
-		}, true)
+		n := setupNode(t, mock, sets.New(prefix, ip), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.Error(t, err)
 		require.False(t, mutated)
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, prefix)
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, ip)
+		require.Contains(t, n.multiPoolReleasedCIDRs, prefix)
+		require.Contains(t, n.multiPoolReleasedCIDRs, ip)
 	})
 
 	t.Run("partial release on error clears only the released subset", func(t *testing.T) {
@@ -933,16 +980,13 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				return []netip.Prefix{prefix}, errors.New("ec2 boom")
 			},
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			prefix: past(),
-			ip:     past(),
-		}, true)
+		n := setupNode(t, mock, sets.New(prefix, ip), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.Error(t, err)
 		require.True(t, mutated)
-		require.NotContains(t, n.multiPoolCIDRsMarkedForRelease, prefix)
-		require.Contains(t, n.multiPoolCIDRsMarkedForRelease, ip)
+		require.NotContains(t, n.multiPoolReleasedCIDRs, prefix)
+		require.Contains(t, n.multiPoolReleasedCIDRs, ip)
 	})
 
 	t.Run("multiple actions across ENIs each clear their own entries", func(t *testing.T) {
@@ -956,27 +1000,27 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				}
 			},
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			cidr1: past(),
-			cidr2: past(),
-		}, true)
+		n := setupNode(t, mock, sets.New(cidr1, cidr2), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(context.Background())
 		require.NoError(t, err)
 		require.True(t, mutated)
 		require.Len(t, mock.releaseCalls, 2)
-		require.Empty(t, n.multiPoolCIDRsMarkedForRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
-	t.Run("does not release below min-allocate", func(t *testing.T) {
+	t.Run("releases all reported CIDRs even when they exceed excess", func(t *testing.T) {
+		// The agent already applied its release delay before reporting
+		// the CIDRs and never reclaims them, so the operator releases all
+		// of them regardless of the current excess accounting.
 		const (
 			available   = 28
 			requested   = 5
 			minAllocate = 20
 		)
-		var marked []netip.Prefix
+		var released []netip.Prefix
 		for i := requested; i < available; i++ {
-			marked = append(marked, netip.PrefixFrom(netip.AddrFrom4([4]byte{10, 0, 0, byte(10 + i)}), 32))
+			released = append(released, netip.PrefixFrom(netip.AddrFrom4([4]byte{10, 0, 0, byte(10 + i)}), 32))
 		}
 		mock := &multiPoolOpsMock{
 			prepare: func(released []netip.Prefix) []*ReleaseAction {
@@ -986,12 +1030,9 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				}}
 			},
 		}
-		markedMap := make(map[netip.Prefix]time.Time, len(marked))
-		for _, cidr := range marked {
-			markedMap[cidr] = past()
-		}
-		n := setupNode(t, mock, markedMap, true)
+		n := setupNode(t, mock, sets.New(released...), true)
 		n.stats.IPv4.ExcessIPs = calculateExcessIPs(available, requested, minAllocate)
+		require.Positive(t, len(released)-n.stats.IPv4.ExcessIPs)
 
 		_, err := n.handleMultiPoolCIDRRelease(t.Context())
 		require.NoError(t, err)
@@ -1000,8 +1041,8 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 		for _, call := range mock.releaseCalls {
 			releasedCount += len(call.CIDRsToRelease)
 		}
-		require.Equal(t, available-minAllocate, releasedCount)
-		require.Len(t, n.multiPoolCIDRsMarkedForRelease, len(marked)-(available-minAllocate))
+		require.Equal(t, len(released), releasedCount)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
 	})
 
 	t.Run("waits for resync before releasing", func(t *testing.T) {
@@ -1010,16 +1051,14 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				return []*ReleaseAction{{InterfaceID: "eni-1", CIDRsToRelease: slices.Clone(released)}}
 			},
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			netip.MustParsePrefix("10.0.0.1/32"): past(),
-		}, true)
+		n := setupNode(t, mock, sets.New(netip.MustParsePrefix("10.0.0.1/32")), true)
 		n.resyncNeeded = time.Now()
 
 		mutated, err := n.handleMultiPoolCIDRRelease(t.Context())
 		require.NoError(t, err)
 		require.False(t, mutated)
 		require.Empty(t, mock.releaseCalls)
-		require.Len(t, n.multiPoolCIDRsMarkedForRelease, 1)
+		require.Len(t, n.multiPoolReleasedCIDRs, 1)
 	})
 
 	t.Run("failed release requires resync", func(t *testing.T) {
@@ -1031,9 +1070,7 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 				return nil, errors.New("timeout")
 			},
 		}
-		n := setupNode(t, mock, map[netip.Prefix]time.Time{
-			netip.MustParsePrefix("10.0.0.1/32"): past(),
-		}, true)
+		n := setupNode(t, mock, sets.New(netip.MustParsePrefix("10.0.0.1/32")), true)
 
 		mutated, err := n.handleMultiPoolCIDRRelease(t.Context())
 		require.Error(t, err)
@@ -1042,9 +1079,7 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 	})
 
 	t.Run("releaseNeeded waits for pool maintenance and resync", func(t *testing.T) {
-		n := setupNode(t, &multiPoolOpsMock{}, map[netip.Prefix]time.Time{
-			netip.MustParsePrefix("10.0.0.1/32"): past(),
-		}, true)
+		n := setupNode(t, &multiPoolOpsMock{}, sets.New(netip.MustParsePrefix("10.0.0.1/32")), true)
 		n.manager = &NodeManager{releaseExcessIPs: true}
 		require.True(t, n.releaseNeeded())
 
@@ -1056,6 +1091,41 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 		require.False(t, n.releaseNeeded())
 
 		n.updateLastResync(time.Now().Add(time.Second))
+		require.True(t, n.releaseNeeded())
+	})
+
+	t.Run("multi-pool release ignores releaseExcessIPs", func(t *testing.T) {
+		// Release is controlled by the agent: CIDRs it reports as released
+		// are detached even when the operator's release-excess-ips flag is
+		// disabled.
+		cidr := netip.MustParsePrefix("10.0.0.5/32")
+		mock := &multiPoolOpsMock{
+			prepare: func([]netip.Prefix) []*ReleaseAction {
+				return []*ReleaseAction{{
+					InterfaceID:    "eni-1",
+					CIDRsToRelease: []netip.Prefix{cidr},
+				}}
+			},
+		}
+		n := setupNode(t, mock, sets.New(cidr), true)
+		n.manager = &NodeManager{releaseExcessIPs: false}
+		require.True(t, n.releaseNeeded())
+
+		mutated, err := n.maintainIPPool(t.Context())
+		require.NoError(t, err)
+		require.True(t, mutated)
+		require.Len(t, mock.releaseCalls, 1)
+		require.Equal(t, []netip.Prefix{cidr}, mock.releaseCalls[0].CIDRsToRelease)
+		require.Empty(t, n.multiPoolReleasedCIDRs)
+	})
+
+	t.Run("non-multi-pool release still honours releaseExcessIPs", func(t *testing.T) {
+		n := setupNode(t, &multiPoolOpsMock{}, nil, false)
+		n.manager = &NodeManager{releaseExcessIPs: false}
+		n.stats.IPv4.ExcessIPs = 4
+		require.False(t, n.releaseNeeded())
+
+		n.manager.releaseExcessIPs = true
 		require.True(t, n.releaseNeeded())
 	})
 }

@@ -1305,11 +1305,16 @@ data:
 {{- if .Values.ipam.operator.externalAPILimitQPS }}
   limit-ipam-api-qps: {{ .Values.ipam.operator.externalAPILimitQPS | quote }}
 {{- end }}
-{{- if or .Values.ipam.operator.releaseExcessIPs (and .Values.eni.enabled .Values.eni.awsReleaseExcessIPs) }}
-  ipam-release-excess-ips: "true"
+{{- $cloudReleaseEnabled := .Values.ipam.cloudRelease.enabled }}
+{{- if kindIs "invalid" $cloudReleaseEnabled }}
+{{- /* TODO: remove the fallback once eni.awsReleaseExcessIPs is removed in v1.22 */ -}}
+{{- $cloudReleaseEnabled = and .Values.eni.enabled .Values.eni.awsReleaseExcessIPs }}
 {{- end }}
-{{- if not (kindIs "invalid" .Values.ipam.operator.excessIPReleaseDelay) }}
-  excess-ip-release-delay: {{ .Values.ipam.operator.excessIPReleaseDelay | quote }}
+{{- if $cloudReleaseEnabled }}
+  ipam-cloud-release: "true"
+{{- end }}
+{{- if .Values.ipam.cloudRelease.delay }}
+  ipam-cloud-release-delay: {{ include "validateDuration" .Values.ipam.cloudRelease.delay | quote }}
 {{- end }}
 
 {{- if .Values.nodeIPAM.enabled }}

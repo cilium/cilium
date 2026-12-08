@@ -326,8 +326,7 @@ func (n *NodeManager) Upsert(resource *v2.CiliumNode) {
 				ipsMarkedForRelease: make(map[netip.Addr]time.Time),
 				ipReleaseStatus:     make(map[netip.Addr]string),
 			},
-			excessIPReleaseDelay:           time.Duration(n.excessIPReleaseDelay) * time.Second,
-			multiPoolCIDRsMarkedForRelease: make(map[netip.Prefix]time.Time),
+			excessIPReleaseDelay: time.Duration(n.excessIPReleaseDelay) * time.Second,
 		}
 		node.logger.Store(node.rootLogger.With(fieldName, resource.Name))
 

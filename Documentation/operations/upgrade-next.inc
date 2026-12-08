@@ -55,6 +55,18 @@ notes carefully below to understand what to do during upgrade.
   and rejects the Pod if it is. If you intentionally use HostPort to redirect a port
   that is already used by a host process, set the Helm value
   ``cni.checkHostPortConflict=false``.
+* If you release unused IPs in AWS ENI or Alibaba Cloud IPAM mode with operator
+  options, IPs are no longer released after the upgrade. Replace with the following
+  options:
+
+  * ``--aws-release-excess-ips`` or ``--alibaba-cloud-release-excess-ips`` on the operator:
+    set helm value ``ipam.cloudRelease.enabled=true`` or agent option``--ipam-cloud-release``.
+  * ``--excess-ip-release-delay``: set helm value ``ipam.cloudRelease.delay`` or agent option
+    ``--ipam-cloud-release-delay``, for example ``30m`` for the previous default.
+    The new default is ``3m``.
+
+  Helm value ``eni.awsReleaseExcessIPs=true`` keeps working, but is considered deprecated
+  and will be removed in a future release. See :ref:`ipam_eni` and :ref:`ipam_alibabacloud`.
 
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~
@@ -103,6 +115,10 @@ Informational Notes
   upgraded nodes and ``spec.ipam.pool`` and ``status.ipam.used`` on nodes that
   have not been upgraded yet. Support for agents using ``status.ipam.used`` in
   these modes will be removed in v1.22.
+* In the AWS ENI, Azure and Alibaba Cloud IPAM modes, the agent now decides
+  which unused IPv4 addresses are released, and the operator releases them.
+  During the upgrade, nodes that still run a v1.20 agent do not release
+  addresses in AWS ENI mode.
 
 Changes to Features
 ~~~~~~~~~~~~~~~~~~~
@@ -130,12 +146,12 @@ The following options have been introduced in this version of Cilium:
   ``cidrs`` and may set ``reservedRanges`` to exclude IP ranges from allocation.
   These fields are only available in ``cilium.io/v2``. See
   :ref:`update_existing_ciliumpodippools_with_reservedranges`.
-* The operator option ``--ipam-release-excess-ips`` (Helm value
-  ``ipam.operator.releaseExcessIPs``) enables releasing excess IP addresses for
-  AWS ENI, Azure and Alibaba Cloud IPAM. ``--excess-ip-release-delay`` (Helm
-  value ``ipam.operator.excessIPReleaseDelay``) now also applies to Alibaba
-  Cloud when release is enabled with ``--ipam-release-excess-ips``;
-  ``--alibaba-cloud-release-excess-ips`` keeps releasing without a delay.
+* The agent option ``--ipam-cloud-release`` (Helm value
+  ``ipam.cloudRelease.enabled``) enables releasing unused IPv4 addresses in the
+  AWS ENI, Azure and Alibaba Cloud IPAM modes. ``--ipam-cloud-release-delay``
+  (Helm value ``ipam.cloudRelease.delay``) sets how long an address has to stay
+  unused before it is released. Releasing addresses is now also supported in
+  Azure mode.
 * The ``--trace-netdev`` flag (Helm value ``monitor.netdevTracing``) enables packet
   traces from native devices. Cilium disables packet tracing on native devices
   by default.
@@ -206,12 +222,20 @@ you may need to take action to migrate to an alternative.
 * The agent option ``--enable-xdp-prefilter`` is deprecated and will be removed
   in a future release.
 
-* ``--aws-release-excess-ips``, ``--alibaba-cloud-release-excess-ips`` and the
-  Helm value ``eni.awsReleaseExcessIPs`` are deprecated in favor of
-  ``--ipam-release-excess-ips`` and ``ipam.operator.releaseExcessIPs``, and will
-  be removed in v1.22. ``eni.awsReleaseExcessIPs`` now renders
-  ``ipam-release-excess-ips``, so upgrade the chart and the operator image
-  together.
+* The operator options ``--aws-release-excess-ips`` and
+  ``--excess-ip-release-delay`` are deprecated, no longer have any effect, and
+  will be removed in v1.22. Use the agent options ``--ipam-cloud-release`` and
+  ``--ipam-cloud-release-delay`` (Helm values ``ipam.cloudRelease.enabled``
+  and ``ipam.cloudRelease.delay``) instead.
+
+* The operator option ``--alibaba-cloud-release-excess-ips`` is deprecated and
+  will be removed in v1.22. It only applies to nodes that run a v1.20 agent.
+  Use ``--ipam-cloud-release`` (Helm value ``ipam.cloudRelease.enabled``)
+  instead.
+
+* The Helm value ``eni.awsReleaseExcessIPs`` is deprecated in favor of
+  ``ipam.cloudRelease.enabled`` and will be removed in v1.22. It is only used
+  when ``ipam.cloudRelease.enabled`` is not set.
 
 * The ``monitor.enabled`` Helm value is deprecated in favor of
   ``monitor.sidecar``.
