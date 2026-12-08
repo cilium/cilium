@@ -127,19 +127,20 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 	},
 }}
 
-// measureCost enables TestFieldCostCategory, which measures the cost of each
-// FlowFilter field and takes too long, and depends too much on the machine,
-// to run by default.
-var measureCost = flag.Bool("measure-cost", false, "measure the cost of each FlowFilter field in TestFieldCostCategory")
+// measureCost enables TestFieldCostCategory and TestCostlyFieldCharge, which
+// measure the cost of each FlowFilter field and take too long, and depend too
+// much on the machine, to run by default.
+var measureCost = flag.Bool("measure-cost", false, "measure the cost of each FlowFilter field in TestFieldCostCategory and TestCostlyFieldCharge")
 
-// measureCostRuns is how many times TestFieldCostCategory measures a field
-// and the reference. More runs give a more stable ratio, and take longer.
-var measureCostRuns = flag.Int("measure-cost-runs", 3, "how many times TestFieldCostCategory measures each field and the reference")
+// measureCostRuns is how many times TestFieldCostCategory and
+// TestCostlyFieldCharge measure a field and the reference. More runs give a
+// more stable ratio, and take longer.
+var measureCostRuns = flag.Int("measure-cost-runs", 3, "how many times TestFieldCostCategory and TestCostlyFieldCharge measure each field and the reference")
 
-// measureCostCommand returns the command that runs TestFieldCostCategory for
-// field only.
+// measureCostCommand returns the command that runs TestFieldCostCategory and
+// TestCostlyFieldCharge for field only.
 func measureCostCommand(field protoreflect.Name) string {
-	return fmt.Sprintf("go test ./pkg/hubble/filters -run 'TestFieldCostCategory/^%s$' -measure-cost -v", field)
+	return fmt.Sprintf("go test ./pkg/hubble/filters -run '^(TestFieldCostCategory|TestCostlyFieldCharge)$/^%s$' -measure-cost -v", field)
 }
 
 // costCategory says how the cost of evaluating a FlowFilter field compares
@@ -478,7 +479,8 @@ func TestFieldCostCategory(t *testing.T) {
 			if ratio > float64(CheapCost(1)) {
 				measured = costlyCategory
 				advice = "its filter does more than compare each entry with a value of the flow: " +
-					"set its cost category in its case, category: costlyCategory, give it a cost of its own, and ask a reviewer to check it"
+					"set its cost category in its case, category: costlyCategory, give it a cost of its own that TestCostlyFieldCharge accepts, " +
+					"and ask a reviewer to check it"
 			}
 
 			t.Logf("%s: %.1f ns, %s: %.1f ns, %.1f× %s", c.field, fieldNs, referenceField, referenceNs, ratio, referenceField)
@@ -515,6 +517,57 @@ func measureFieldCost(t *testing.T, reference, ff *flowpb.FlowFilter) (reference
 		ffNs = min(ffNs, measure(ff))
 	}
 	return referenceNs, ffNs
+}
+
+// TestCostlyFieldCharge checks that each costly case charges at least its
+// measured cost, in units of the reference field with one entry, for each
+// number of entries in fieldCostEntries. Its measurements are those of
+// BenchmarkFieldCost, compared with the reference as TestFieldCostCategory
+// does. It only runs with -measure-cost: a cheap field charges CheapCost,
+// which TestFieldCostCategory already checks with one entry.
+func TestCostlyFieldCharge(t *testing.T) {
+	if !*measureCost {
+		t.Skipf("measures costs, run for example %q", measureCostCommand("source_ip"))
+	}
+	reference := fieldCostCases[slices.IndexFunc(fieldCostCases, func(c fieldCostCase) bool { return c.field == referenceField })]
+
+	for _, c := range fieldCostCases {
+		t.Run(c.name(), func(t *testing.T) {
+			if c.unmeasured {
+				t.Skip("not measured yet")
+			}
+			if c.category != costlyCategory {
+				t.Skip("not a costly field")
+			}
+			auxFilters := DefaultFilters(hivetest.Logger(t))
+
+			for _, n := range fieldCostEntries {
+				ff := repeated(c.noMatch, n)
+				// Build the filter for its charge to b: the measurement builds
+				// its own.
+				b := unlimitedBudget()
+				_, err := buildFilter(t.Context(), ff, b, auxFilters)
+				require.NoError(t, err, "building the FlowFilter with %d entries", n)
+
+				referenceNs, fieldNs := measureFieldCost(t, reference.noMatch, ff)
+				// A Cost unit is the time the reference takes with one entry,
+				// so the ratio of the times is the measured cost, rounded up
+				// to whole units as a charge is.
+				measured := Cost(math.Ceil(fieldNs / referenceNs))
+
+				t.Logf("%s with %d entries: charges %d, measured %d (%.1f ns, %s: %.1f ns)",
+					c.field, n, b.spent, measured, fieldNs, referenceField, referenceNs)
+				// Use t.Errorf rather than an assert: this message guides
+				// contributors, and an assert would bury it under its own
+				// error and values.
+				if b.spent < measured {
+					t.Errorf("%s charges %d for %d entries, less than its measured cost of %d: "+
+						"raise its cost in its OnBuildFilter, and ask a reviewer to check it",
+						c.field, b.spent, n, measured)
+				}
+			}
+		})
+	}
 }
 
 // TestFieldCostCasesChargeCheapCost checks that every measured case charges
