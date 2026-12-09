@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-openapi/strfmt"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -33,6 +34,7 @@ type k8sStatusMockClient struct {
 	podList            map[string]*corev1.PodList
 	status             map[string]*models.StatusResponse
 	ciliumEndpointList map[string]*ciliumv2.CiliumEndpointList
+	containerLogsErr   error
 }
 
 func newK8sStatusMockClient() (c *k8sStatusMockClient) {
@@ -46,6 +48,7 @@ func (c *k8sStatusMockClient) reset() {
 	c.podList = map[string]*corev1.PodList{}
 	c.status = map[string]*models.StatusResponse{}
 	c.ciliumEndpointList = map[string]*ciliumv2.CiliumEndpointList{}
+	c.containerLogsErr = nil
 }
 
 func (c *k8sStatusMockClient) addPod(namespace, name, filter string, containers []corev1.Container, status corev1.PodStatus) {
@@ -141,6 +144,9 @@ func (c *k8sStatusMockClient) ListCiliumEndpoints(_ context.Context, _ string, o
 }
 
 func (c *k8sStatusMockClient) ContainerLogs(_ context.Context, _, _, _ string, _ time.Time, _ bool) (string, error) {
+	if c.containerLogsErr != nil {
+		return "", c.containerLogsErr
+	}
 	return "[error] a sample cilium-agent error message", nil
 }
 
@@ -287,4 +293,38 @@ func TestFormat(t *testing.T) {
 	var nilStatus *Status
 	buf = nilStatus.Format()
 	assert.Empty(t, buf)
+}
+
+func TestLogComponentTaskPreservesContainerLogsError(t *testing.T) {
+	expectedErr := errors.New("container logs unavailable")
+	client := newK8sStatusMockClient()
+	client.containerLogsErr = expectedErr
+
+	collector, err := NewK8sStatusCollector(client, fakeParameters)
+	require.NoError(t, err)
+
+	status := newStatus()
+	containerStatus := &corev1.ContainerStatus{
+		Name:         "cilium-operator",
+		RestartCount: 1,
+		State: corev1.ContainerState{
+			Waiting: &corev1.ContainerStateWaiting{
+				Reason: "CrashLoopBackOff",
+			},
+		},
+		LastTerminationState: corev1.ContainerState{
+			Terminated: &corev1.ContainerStateTerminated{
+				FinishedAt: metav1.NewTime(time.Now()),
+			},
+		},
+	}
+
+	task := collector.logComponentTask(status, "kube-system", defaults.OperatorDeploymentName, "cilium-operator-1", "cilium-operator", containerStatus)
+	err = task.task(t.Context())
+	require.NoError(t, err)
+
+	require.Len(t, status.CollectionErrors, 1)
+	assert.ErrorIs(t, status.CollectionErrors[0], expectedErr)
+	assert.ErrorContains(t, status.CollectionErrors[0], "failed to gather logs from kube-system:cilium-operator-1:cilium-operator")
+	assert.Empty(t, status.Errors)
 }

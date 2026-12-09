@@ -457,7 +457,7 @@ func (k *K8sStatusCollector) logComponentTask(status *Status, namespace, deploym
 						}
 						logs, errLogCollection := k.client.ContainerLogs(ctx, namespace, podName, containerName, terminated.FinishedAt.Add(-2*time.Minute), getPrevious)
 						if errLogCollection != nil {
-							status.CollectionError(fmt.Errorf("failed to gather logs from %s:%s:%s: %w", namespace, podName, containerName, err))
+							status.CollectionError(fmt.Errorf("failed to gather logs from %s:%s:%s: %w", namespace, podName, containerName, errLogCollection))
 						} else if logs != "" {
 							lastLog := logfilter.Reduce(logs, k.params.Verbose)
 							err = fmt.Errorf("container %s %s:\n%s", containerName, desc, lastLog)
