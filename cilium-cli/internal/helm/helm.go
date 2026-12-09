@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -40,19 +39,37 @@ import (
 
 var settings = cli.New()
 
-// Merge maps recursively merges the values of b into a copy of a, preferring the values from b
-func mergeMaps(a, b map[string]any) map[string]any {
-	out := maps.Clone(a)
+func cloneValue(v any) any {
+	switch tv := v.(type) {
+	case map[string]any:
+		return MergeMaps(tv, nil)
+	case []any:
+		out := make([]any, len(tv))
+		for i, item := range tv {
+			out[i] = cloneValue(item)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// MergeMaps recursively merges the values of b into a deep copy of a, preferring the values from b.
+func MergeMaps(a, b map[string]any) map[string]any {
+	out := make(map[string]any, len(a))
+	for k, v := range a {
+		out[k] = cloneValue(v)
+	}
 	for k, v := range b {
-		if v, ok := v.(map[string]any); ok {
-			if bv, ok := out[k]; ok {
-				if bv, ok := bv.(map[string]any); ok {
-					out[k] = mergeMaps(bv, v)
+		if vm, ok := v.(map[string]any); ok {
+			if av, ok := out[k]; ok {
+				if avm, ok := av.(map[string]any); ok {
+					out[k] = MergeMaps(avm, vm)
 					continue
 				}
 			}
 		}
-		out[k] = v
+		out[k] = cloneValue(v)
 	}
 	return out
 }
@@ -170,7 +187,7 @@ func MergeVals(
 	}
 
 	// User-defined helm options will overwrite the default cilium-cli helm options
-	return mergeMaps(helmValues, userVals), nil
+	return MergeMaps(helmValues, userVals), nil
 }
 
 // ParseVals takes a slice of Helm values of the form
