@@ -4,6 +4,7 @@
 package filters
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -650,6 +651,81 @@ func Test_parseSelector(t *testing.T) {
 			}
 			if !tt.wantErr {
 				assert.Equal(t, tt.want, got.String())
+			}
+		})
+	}
+}
+
+// lookupFlowLabels are the labels TestFlowLabelsLookup looks keys up in. They
+// are sorted as strings, as in flows, with two sources for the app key, a
+// label without value, a reserved label, a CIDR label and a label without
+// source, as node labels have.
+var lookupFlowLabels = flowLabels{
+	"cidr:10.0.0.0/24",
+	"container:app=sidecar",
+	"k8s:app=frontend",
+	"k8s:tier",
+	"kubernetes.io/arch=amd64",
+	"reserved:host",
+}
+
+func TestFlowLabelsLookup(t *testing.T) {
+	tests := []struct {
+		key    string
+		want   string
+		exists bool
+	}{
+		{key: "k8s.app", want: "frontend", exists: true},
+		// The first label in the flow's order, container before k8s.
+		{key: "any.app", want: "sidecar", exists: true},
+		{key: "container.app", want: "sidecar", exists: true},
+		{key: "k8s.tier", want: "", exists: true},
+		{key: "k8s.version", want: "", exists: false},
+		{key: "reserved.host", want: "", exists: true},
+		// A CIDR key matches the CIDR labels it contains.
+		{key: "cidr.10.0.0.0/16", want: "", exists: true},
+		{key: "cidr.10.1.0.0/16", want: "", exists: false},
+		{key: "any.kubernetes.io/arch", want: "amd64", exists: true},
+		{key: "k8s.kubernetes.io/arch", want: "", exists: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			value, exists := lookupFlowLabels.Lookup(tt.key)
+			assert.Equal(t, tt.want, value, "value of %q", tt.key)
+			assert.Equal(t, tt.exists, exists, "whether %q exists", tt.key)
+			assert.Equal(t, tt.exists, lookupFlowLabels.Has(tt.key), "Has(%q)", tt.key)
+			assert.Equal(t, tt.want, lookupFlowLabels.Get(tt.key), "Get(%q)", tt.key)
+		})
+	}
+}
+
+// BenchmarkLabelSelectorFilter measures a label selector against a flow with
+// 20 labels, sorted as strings, as in flows, for a key the flow has and a key
+// it lacks, whose lookup reaches every label.
+func BenchmarkLabelSelectorFilter(b *testing.B) {
+	labels := make([]string, 0, 20)
+	for i := range 10 {
+		labels = append(labels,
+			fmt.Sprintf("k8s:app.kubernetes.io/key-%02d.sub=value-%02d", i, i),
+			fmt.Sprintf("k8s:app.kubernetes.io/key-%02d=value-%02d", i, i))
+	}
+	ev := &v1.Event{Event: &flowpb.Flow{Source: &flowpb.Endpoint{Labels: labels}}}
+	selectors := []struct {
+		name     string
+		selector string
+	}{
+		{name: "present", selector: "k8s:app.kubernetes.io/key-00=value-0X"},
+		{name: "absent", selector: "k8s:absent=value"},
+	}
+	for _, s := range selectors {
+		b.Run(s.name, func(b *testing.B) {
+			selectors, err := parseSelectors([]string{s.selector})
+			if err != nil {
+				b.Fatal(err)
+			}
+			filter := filterByLabelSelectors(selectors, sourceLabels)
+			for b.Loop() {
+				filter(ev)
 			}
 		})
 	}
