@@ -5,6 +5,26 @@
 This guide installs Cilium as the CNI in a new ACK BYOCNI cluster. Cilium
 provides pod networking and network policy enforcement in both modes below.
 
+.. list-table::
+   :header-rows: 1
+
+   * -
+     - Overlay
+     - VPC routing
+     - ENI
+   * - IPAM
+     - Cilium cluster-pool
+     - Kubernetes
+     - Alibaba Cloud ENI
+   * - Pod IPs
+     - Cilium-managed CIDR, VXLAN between nodes
+     - PodCIDR per node, routed by VPC routes
+     - VPC addresses from ENIs
+   * - Cloud permissions
+     - None
+     - None
+     - RAM permissions for the operator
+
 **Create an ACK BYOCNI cluster:**
 
 .. include:: requirements-generic.rst
@@ -27,11 +47,21 @@ creation request:
    }
 
 Choose overlay networking or Alibaba Cloud ENI networking below. Both work
-without ACK-assigned Node PodCIDRs. Leave CCM settings to your network plan;
+without ACK-assigned Node PodCIDRs. For VPC routing, see the optional CCM routes
+at the end of this guide. Leave CCM settings to your network plan;
 CCM VPC routes are optional and are covered below.
 
-On each node, ensure the CNI binary directory ``/opt/cni/bin`` has permissions
-``0755`` so that Cilium's init containers can access it.
+On each node, set the permissions of the CNI binary directory ``/opt/cni/bin``
+to ``0755``. Cilium's init containers drop all capabilities, so they fail with
+``cp: cannot stat '/hostbin/cilium-mount': Permission denied`` otherwise. The
+directory has mode ``000`` by default on the Alibaba Cloud Linux 4 image. Run
+the following in the node pool user data that runs after node initialization
+(``user_data`` in the Terraform provider).
+
+.. code-block:: bash
+
+   #!/bin/bash
+   mkdir -p /opt/cni/bin && chmod 0755 /opt/cni/bin
 
 Configure ``kubectl`` and Helm for the new cluster. Nodes remain ``NotReady``
 until Cilium is installed.
@@ -62,13 +92,25 @@ until Cilium is installed.
 
       .. note::
 
-         The managed API server cannot directly reach overlay pod IPs. Use
-         reachable endpoints for webhooks and metrics-server, such as host
+         The managed API server cannot directly reach overlay pod IPs, so
+         webhooks and aggregated APIs backed by pods (for example,
+         metrics-server) do not work. Use reachable endpoints, such as host
          networking, or the optional CCM route configuration below.
 
    .. tab:: ENI
 
       .. include:: alibabacloud-eni.rst
+
+**Kube-proxy:**
+
+ACK always runs kube-proxy and does not allow disabling kube-proxy at cluster creation, so Cilium
+runs alongside kube-proxy. Running the Cilium kube-proxy replacement next to kube-proxy is generally
+not recommended. Leave the replacement disabled, as in the installation commands above. The two
+mechanisms operate independently of each other (see :ref:`co-existence with kube-proxy
+<kubeproxy-free-coexistence>`), and the Alibaba Cloud Linux 4 kernel lacks
+``CONFIG_INET_DIAG_DESTROY``, so socket load balancing cannot terminate sockets that are connected
+to deleted service backends. See the :ref:`limitations <Limitations>` of :ref:`kubeproxy-free` for
+more details.
 
 **Validate the installation:**
 
