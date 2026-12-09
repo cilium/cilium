@@ -198,6 +198,13 @@ func newTestFixture(t testing.TB, log *slog.Logger, certMgr certificatemanager.C
 		cell.ProvidePrivate(compute.NewPolicyComputationTable),
 	)
 
+	// Disable periodic regeneration runs so assertions that use this test cell
+	// on regeneration counts or similar don't cause flakes due to
+	// nondeterministic timing of the controller execution.
+	hive.AddConfigOverride(f.hive, func(cfg *endpointmanager.EndpointManagerConfig) {
+		cfg.EndpointRegenInterval = 0
+	})
+
 	require.NoError(t, f.hive.Start(log, context.Background()))
 	t.Cleanup(func() {
 		for _, ep := range f.epm.GetEndpoints() {
