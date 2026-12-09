@@ -195,11 +195,11 @@ static __always_inline bool identity_is_ingress(__u32 identity)
  */
 static __always_inline bool identity_is_reserved(__u32 identity)
 {
-	if (CONFIG(enable_ipv4) && CONFIG(enable_ipv6))
-		return identity < UNMANAGED_ID || identity_is_remote_node(identity) ||
-			identity == WORLD_IPV4_ID || identity == WORLD_IPV6_ID;
+	if (identity < UNMANAGED_ID || identity_is_remote_node(identity))
+		return true;
 
-	return identity < UNMANAGED_ID || identity_is_remote_node(identity);
+	return CONFIG(enable_ipv4) && CONFIG(enable_ipv6) &&
+	       (identity == WORLD_IPV4_ID || identity == WORLD_IPV6_ID);
 }
 
 /**
