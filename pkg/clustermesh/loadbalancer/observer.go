@@ -115,9 +115,17 @@ func (o *endpointSliceObserver) OnDelete(k store.NamedKey) {
 	if !ok {
 		return
 	}
+
+	slimEpSlice := eps.ClusterEndpointSlice.ToShallowSlimEndpointSlice()
 	o.emit(endpointSliceEvent{
-		kind:      resource.Delete,
-		obj:       k8s.ParseEndpointSliceV1(o.log, eps.ClusterEndpointSlice.ToShallowSlimEndpointSlice()),
+		kind: resource.Delete,
+		// For a delete operation, we don't actually need any of the backends so we can
+		// just skip most of the conversion that would be otherwise done in
+		// [k8s.ParseEndpointSliceV1] for performance reasons
+		obj: &k8s.Endpoints{
+			ObjectMeta:      slimEpSlice.ObjectMeta,
+			EndpointSliceID: k8s.ParseEndpointSliceID(slimEpSlice),
+		},
 		clusterID: eps.ClusterID,
 	})
 }
