@@ -11,9 +11,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-/* Enable code paths under test */
-#define ENABLE_IPV4			1
-
 #define NODE_IP				v4_node_one
 
 #define SERVER_IP			v4_ext_one
