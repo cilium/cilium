@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/cilium/hive/script"
+	"k8s.io/apimachinery/pkg/runtime"
 	policyv1beta1 "sigs.k8s.io/network-policy-api/apis/v1beta1"
 
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
@@ -15,13 +16,15 @@ import (
 	k8s "github.com/cilium/cilium/pkg/k8s"
 	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	slim_networkingv1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/networking/v1"
-	"github.com/cilium/cilium/pkg/k8s/testutils"
 	policytypes "github.com/cilium/cilium/pkg/policy/types"
 	policyutils "github.com/cilium/cilium/pkg/policy/utils"
 	"github.com/cilium/cilium/pkg/source"
 )
 
-func PolicyImporterScriptCmds(p *Importer) map[string]script.Cmd {
+// PolicyImporterScriptCmds returns the policy import script commands. decode
+// turns a manifest into an object. It is a parameter so that this package does
+// not import the k8s test helpers.
+func PolicyImporterScriptCmds(p *Importer, decode func([]byte) (runtime.Object, error)) map[string]script.Cmd {
 	parse := func(s *script.State, args []string, del bool) (policytypes.PolicyEntries, ipcachetypes.ResourceID, error) {
 		if len(args) != 1 {
 			return nil, "", fmt.Errorf("expected one arg but got %d, see usage details", len(args))
@@ -35,7 +38,7 @@ func PolicyImporterScriptCmds(p *Importer) map[string]script.Cmd {
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to read %s: %w", file, err)
 		}
-		robj, err := testutils.DecodeObject(b)
+		robj, err := decode(b)
 		if err != nil {
 			return nil, "", fmt.Errorf("decode object: %w", err)
 		}
