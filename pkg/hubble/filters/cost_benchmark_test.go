@@ -21,7 +21,7 @@ import (
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 )
 
-// costEvent is the flow every field cost benchmark evaluates. It sets every
+// costEvent is the flow the field cost cases evaluate. It sets every
 // attribute that a FlowFilter field compares, so that no filter returns early
 // on a missing attribute. Its lists have the sizes the costs of the label and
 // HTTP header filters assume, as the cost of these fields grows with them:
@@ -229,12 +229,14 @@ type fieldCostCase struct {
 	// field is the name of the FlowFilter field, the one set in noMatch and
 	// match.
 	field protoreflect.Name
+	// event is the flow the case evaluates.
+	event *v1.Event
 	// match is a FlowFilter with the same field holding a single entry that
-	// matches costEvent, which shows that costEvent reaches the comparison of
-	// the field.
+	// matches event, which shows that event reaches the comparison of the
+	// field.
 	match *flowpb.FlowFilter
 	// noMatch is a FlowFilter with a single field holding a single entry that
-	// doesn't match costEvent. The benchmarks repeat that entry, so that every
+	// doesn't match event. The benchmarks repeat that entry, so that every
 	// entry is compared.
 	noMatch *flowpb.FlowFilter
 	// category is the cost category of the field, as measured by
@@ -284,6 +286,7 @@ var fieldCostEntries = []int{1, 10, 100}
 var fieldCostCases = []fieldCostCase{
 	{
 		field:    "uuid",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{Uuid: []string{"8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6f"}},
 		noMatch:  &flowpb.FlowFilter{Uuid: []string{"8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6X"}},
 		category: cheapCategory,
@@ -292,42 +295,49 @@ var fieldCostCases = []fieldCostCase{
 	// filter parse the flow's address, which costs more than comparing it.
 	{
 		field:    "source_ip",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourceIp: []string{"fd12:3456:789a:bcde::/64"}},
 		noMatch:  &flowpb.FlowFilter{SourceIp: []string{"fd12:3456:789a:bcdf::/64"}},
 		category: costlyCategory,
 	},
 	{
 		field:    "source_ip_xlated",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourceIpXlated: []string{"fd12:3456:789a:bcde::/64"}},
 		noMatch:  &flowpb.FlowFilter{SourceIpXlated: []string{"fd12:3456:789a:bcdf::/64"}},
 		category: costlyCategory,
 	},
 	{
 		field:    "destination_ip",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationIp: []string{"fd12:3456:789a:bcde::/64"}},
 		noMatch:  &flowpb.FlowFilter{DestinationIp: []string{"fd12:3456:789a:bcdf::/64"}},
 		category: costlyCategory,
 	},
 	{
 		field:    "source_pod",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourcePod: []string{"default/frontend-7d9f8b6c5-x2k4p"}},
 		noMatch:  &flowpb.FlowFilter{SourcePod: []string{"default/frontend-7d9f8b6c5-x2k4X"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "destination_pod",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationPod: []string{"default/backend-5c8d7f9b4-q7m2n"}},
 		noMatch:  &flowpb.FlowFilter{DestinationPod: []string{"default/backend-5c8d7f9b4-q7m2X"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "source_service",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourceService: []string{"default/frontend"}},
 		noMatch:  &flowpb.FlowFilter{SourceService: []string{"default/frontenX"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "destination_service",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationService: []string{"default/backend"}},
 		noMatch:  &flowpb.FlowFilter{DestinationService: []string{"default/backenX"}},
 		category: cheapCategory,
@@ -336,156 +346,182 @@ var fieldCostCases = []fieldCostCase{
 	// their key scans every label of the flow before comparing the value.
 	{
 		field:    "source_label",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourceLabel: []string{"k8s:version=v1"}},
 		noMatch:  &flowpb.FlowFilter{SourceLabel: []string{"k8s:version=v3"}},
 		category: costlyCategory,
 	},
 	{
 		field:    "destination_label",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationLabel: []string{"k8s:version=v2"}},
 		noMatch:  &flowpb.FlowFilter{DestinationLabel: []string{"k8s:version=v3"}},
 		category: costlyCategory,
 	},
 	{
 		field:    "node_labels",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{NodeLabels: []string{"workload-type=general"}},
 		noMatch:  &flowpb.FlowFilter{NodeLabels: []string{"workload-type=generaX"}},
 		category: costlyCategory,
 	},
 	{
 		field:    "source_workload",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourceWorkload: []*flowpb.Workload{{Name: "frontend", Kind: "Deployment"}}},
 		noMatch:  &flowpb.FlowFilter{SourceWorkload: []*flowpb.Workload{{Name: "frontenX", Kind: "Deployment"}}},
 		category: cheapCategory,
 	},
 	{
 		field:    "destination_workload",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationWorkload: []*flowpb.Workload{{Name: "backend", Kind: "Deployment"}}},
 		noMatch:  &flowpb.FlowFilter{DestinationWorkload: []*flowpb.Workload{{Name: "backenX", Kind: "Deployment"}}},
 		category: cheapCategory,
 	},
 	{
 		field:    "source_cluster_name",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourceClusterName: []string{"cluster-a"}},
 		noMatch:  &flowpb.FlowFilter{SourceClusterName: []string{"cluster-X"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "destination_cluster_name",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationClusterName: []string{"cluster-b"}},
 		noMatch:  &flowpb.FlowFilter{DestinationClusterName: []string{"cluster-X"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "traffic_direction",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{TrafficDirection: []flowpb.TrafficDirection{flowpb.TrafficDirection_EGRESS}},
 		noMatch:  &flowpb.FlowFilter{TrafficDirection: []flowpb.TrafficDirection{flowpb.TrafficDirection_INGRESS}},
 		category: cheapCategory,
 	},
 	{
 		field:    "verdict",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_DROPPED}},
 		noMatch:  &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_FORWARDED}},
 		category: cheapCategory,
 	},
 	{
 		field:    "drop_reason_desc",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DropReasonDesc: []flowpb.DropReason{flowpb.DropReason_POLICY_DENIED}},
 		noMatch:  &flowpb.FlowFilter{DropReasonDesc: []flowpb.DropReason{flowpb.DropReason_INVALID_SOURCE_IP}},
 		category: cheapCategory,
 	},
 	{
 		field:    "interface",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{Interface: []*flowpb.NetworkInterface{{Name: "eth0"}}},
 		noMatch:  &flowpb.FlowFilter{Interface: []*flowpb.NetworkInterface{{Name: "ethX"}}},
 		category: cheapCategory,
 	},
 	{
 		field:    "event_type",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{EventType: []*flowpb.EventTypeFilter{{Type: 4, MatchSubType: true, SubType: 3}}},
 		noMatch:  &flowpb.FlowFilter{EventType: []*flowpb.EventTypeFilter{{Type: 4, MatchSubType: true, SubType: 2}}},
 		category: cheapCategory,
 	},
 	{
 		field:    "http_status_code",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{HttpStatusCode: []string{"200"}},
 		noMatch:  &flowpb.FlowFilter{HttpStatusCode: []string{"201"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "protocol",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{Protocol: []string{"tcp"}},
 		noMatch:  &flowpb.FlowFilter{Protocol: []string{"udp"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "source_port",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourcePort: []string{"41234"}},
 		noMatch:  &flowpb.FlowFilter{SourcePort: []string{"41235"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "destination_port",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationPort: []string{"8080"}},
 		noMatch:  &flowpb.FlowFilter{DestinationPort: []string{"8081"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "reply",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{Reply: []bool{true}},
 		noMatch:  &flowpb.FlowFilter{Reply: []bool{false}},
 		category: cheapCategory,
 	},
 	{
 		field:    "source_identity",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{SourceIdentity: []uint32{1234}},
 		noMatch:  &flowpb.FlowFilter{SourceIdentity: []uint32{1235}},
 		category: cheapCategory,
 	},
 	{
 		field:    "destination_identity",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{DestinationIdentity: []uint32{5678}},
 		noMatch:  &flowpb.FlowFilter{DestinationIdentity: []uint32{5679}},
 		category: cheapCategory,
 	},
 	{
 		field:    "http_method",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{HttpMethod: []string{"GET"}},
 		noMatch:  &flowpb.FlowFilter{HttpMethod: []string{"GEX"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "http_header",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{HttpHeader: []*flowpb.HTTPHeader{{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5f"}}},
 		noMatch:  &flowpb.FlowFilter{HttpHeader: []*flowpb.HTTPHeader{{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5X"}}},
 		category: costlyCategory,
 	},
 	{
 		field:    "tcp_flags",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{TcpFlags: []*flowpb.TCPFlags{{SYN: true}}},
 		noMatch:  &flowpb.FlowFilter{TcpFlags: []*flowpb.TCPFlags{{NS: true}}},
 		category: cheapCategory,
 	},
 	{
 		field:    "ip_version",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv6}},
 		noMatch:  &flowpb.FlowFilter{IpVersion: []flowpb.IPVersion{flowpb.IPVersion_IPv4}},
 		category: cheapCategory,
 	},
 	{
 		field:    "trace_id",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{TraceId: []string{"4bf92f3577b34da6a3ce929d0e0e4736"}},
 		noMatch:  &flowpb.FlowFilter{TraceId: []string{"4bf92f3577b34da6a3ce929d0e0e473X"}},
 		category: cheapCategory,
 	},
 	{
 		field:    "ip_trace_id",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{IpTraceId: []uint64{42}},
 		noMatch:  &flowpb.FlowFilter{IpTraceId: []uint64{43}},
 		category: cheapCategory,
 	},
 	{
 		field:    "encrypted",
+		event:    costEvent,
 		match:    &flowpb.FlowFilter{Encrypted: []bool{true}},
 		noMatch:  &flowpb.FlowFilter{Encrypted: []bool{false}},
 		category: cheapCategory,
@@ -513,16 +549,16 @@ func TestFieldCostCasesCoverFlowFilterFields(t *testing.T) {
 		// an assert would bury it under its own error and values.
 		if !hasCase {
 			t.Errorf("FlowFilter field %q has no case in fieldCostCases. Add one in "+
-				"pkg/hubble/filters/cost_benchmark_test.go, as the %q case: a match FlowFilter whose entry matches "+
-				"costEvent, and a noMatch FlowFilter whose entry doesn't. Then run %q to find its cost category",
+				"pkg/hubble/filters/cost_benchmark_test.go, as the %q case: its event, costEvent unless the field needs another flow, "+
+				"a match FlowFilter whose entry matches the event, and a noMatch FlowFilter whose entry doesn't. Then run %q to find its cost category",
 				name, referenceField, measureCostCommand(name))
 		}
 	}
 }
 
 // TestFieldCostCasesCompareEveryEntry checks that each case measures what
-// BenchmarkFieldCost claims: that its match FlowFilter matches costEvent, so
-// costEvent reaches the field's comparison, and that its noMatch FlowFilter
+// BenchmarkFieldCost claims: that its match FlowFilter matches its event, so
+// the event reaches the field's comparison, and that its noMatch FlowFilter
 // does not. The benchmark repeats that same entry, so none of the repeated
 // entries match either, and every entry is compared.
 func TestFieldCostCasesCompareEveryEntry(t *testing.T) {
@@ -531,17 +567,18 @@ func TestFieldCostCasesCompareEveryEntry(t *testing.T) {
 			if c.unmeasured {
 				t.Skip("not measured yet")
 			}
+			require.NotNil(t, c.event, "the event of the case")
 			auxFilters := DefaultFilters(hivetest.Logger(t))
 
 			match, err := buildFilter(t.Context(), c.match, unlimitedBudget(), auxFilters)
 			require.NoError(t, err, "building the match FlowFilter")
 			require.Len(t, match, 1, "filter functions built for the match FlowFilter")
-			assert.True(t, match.MatchAll(costEvent), "the match FlowFilter must match costEvent")
+			assert.True(t, match.MatchAll(c.event), "the match FlowFilter must match the event")
 
 			noMatch, err := buildFilter(t.Context(), c.noMatch, unlimitedBudget(), auxFilters)
 			require.NoError(t, err, "building the noMatch FlowFilter")
 			require.Len(t, noMatch, 1, "filter functions built for the noMatch FlowFilter")
-			assert.False(t, noMatch.MatchAll(costEvent), "the noMatch FlowFilter must not match costEvent")
+			assert.False(t, noMatch.MatchAll(c.event), "the noMatch FlowFilter must not match the event")
 
 			// Use t.Errorf rather than an assert: this message guides contributors, and
 			// an assert would bury it under its own error and values.
@@ -570,7 +607,7 @@ func TestFieldCostCategory(t *testing.T) {
 			}
 			// Measure noMatch, the worst case: a matching entry stops the
 			// comparison, while a non-matching one compares every entry.
-			referenceNs, fieldNs := measureFieldCost(t, reference.noMatch, c.noMatch)
+			referenceNs, fieldNs := measureFieldCost(t, c.event, reference.noMatch, c.noMatch)
 			ratio := fieldNs / referenceNs
 
 			measured := cheapCategory
@@ -595,13 +632,13 @@ func TestFieldCostCategory(t *testing.T) {
 }
 
 // measureFieldCost returns the time in nanoseconds of evaluating reference
-// and ff against costEvent. It measures them alternately, measureCostRuns
+// and ff against ev. It measures them alternately, measureCostRuns
 // times each, so that a change in the machine's load affects both, and keeps
 // the shortest time of each to reduce noise.
-func measureFieldCost(t *testing.T, reference, ff *flowpb.FlowFilter) (referenceNs, ffNs float64) {
+func measureFieldCost(t *testing.T, ev *v1.Event, reference, ff *flowpb.FlowFilter) (referenceNs, ffNs float64) {
 	measure := func(ff *flowpb.FlowFilter) float64 {
 		result := testing.Benchmark(func(b *testing.B) {
-			runFilterBenchmark(b, ff, []*v1.Event{costEvent})
+			runFilterBenchmark(b, ff, []*v1.Event{ev})
 		})
 		require.NotZero(t, result.N, "the benchmark of %v did not run", ff)
 		return float64(result.T.Nanoseconds()) / float64(result.N)
@@ -650,7 +687,7 @@ func TestCostlyFieldCharge(t *testing.T) {
 				_, err := buildFilter(t.Context(), ff, b, auxFilters)
 				require.NoError(t, err, "building the FlowFilter with %d entries", n)
 
-				referenceNs, fieldNs := measureFieldCost(t, reference.noMatch, ff)
+				referenceNs, fieldNs := measureFieldCost(t, c.event, reference.noMatch, ff)
 				// A Cost unit is the time the reference takes with one entry,
 				// so the ratio of the times is the measured cost, rounded up
 				// to whole units as a charge is.
@@ -718,7 +755,7 @@ func TestFieldCostCasesChargeCheapCost(t *testing.T) {
 }
 
 // BenchmarkFieldCost measures the cost of evaluating each FlowFilter field
-// against costEvent, for each number of entries in fieldCostEntries. It
+// against the event of its case, for each number of entries in fieldCostEntries. It
 // complements TestFieldCostCategory, which only measures one entry: it shows
 // how a field's cost grows with its entries, to design the cost of a costly
 // field, and its results can be compared with benchstat, to measure a change
@@ -730,7 +767,7 @@ func BenchmarkFieldCost(b *testing.B) {
 				if c.unmeasured {
 					b.Skip("not measured yet")
 				}
-				runFilterBenchmark(b, repeated(c.noMatch, n), []*v1.Event{costEvent})
+				runFilterBenchmark(b, repeated(c.noMatch, n), []*v1.Event{c.event})
 			})
 		}
 	}
