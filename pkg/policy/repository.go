@@ -18,6 +18,7 @@ import (
 	"github.com/davecgh/go-spew/spew"
 	"github.com/spf13/pflag"
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/sets"
 
 	"github.com/cilium/cilium/api/v1/models"
@@ -30,7 +31,6 @@ import (
 	ipcachetypes "github.com/cilium/cilium/pkg/ipcache/types"
 	k8sConst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
-	"github.com/cilium/cilium/pkg/k8s/testutils"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -620,7 +620,10 @@ func (p *Repository) ReplaceByResource(rules types.PolicyEntries, resource ipcac
 	return affectedIDs, p.BumpRevision(), len(oldRules)
 }
 
-func RepositoryScriptCmds(p *Repository) map[string]script.Cmd {
+// RepositoryScriptCmds returns the policyrepo script commands. decode turns a
+// manifest into an object. It is a parameter so that this package does not
+// import the k8s test helpers.
+func RepositoryScriptCmds(p *Repository, decode func([]byte) (runtime.Object, error)) map[string]script.Cmd {
 	return map[string]script.Cmd{
 		"policyrepo/list": script.Command(
 			script.CmdUsage{
@@ -673,11 +676,10 @@ func RepositoryScriptCmds(p *Repository) map[string]script.Cmd {
 					if err != nil {
 						return "", "", fmt.Errorf("failed to read %s: %w", file, err)
 					}
-					obj, _, err := testutils.DecodeObjectGVK(b)
+					obj, err := decode(b)
 					if err != nil {
 						return "", "", fmt.Errorf("decode: %w", err)
 					}
-					robj, _ := testutils.DecodeObject(b)
 					objMeta, err := meta.Accessor(obj)
 					if err != nil {
 						return "", "", fmt.Errorf("accessor: %w", err)
@@ -688,13 +690,13 @@ func RepositoryScriptCmds(p *Repository) map[string]script.Cmd {
 						rev   uint64
 					)
 					if objMeta.GetNamespace() == "" {
-						ccnp := robj.(*v2.CiliumClusterwideNetworkPolicy)
+						ccnp := obj.(*v2.CiliumClusterwideNetworkPolicy)
 						rules, err = ccnp.Parse(p.logger, "")
 						if err != nil {
 							return "", "", fmt.Errorf("ccnp parse: %w", err)
 						}
 					} else {
-						cnp := robj.(*v2.CiliumNetworkPolicy)
+						cnp := obj.(*v2.CiliumNetworkPolicy)
 						rules, err = cnp.Parse(p.logger, "")
 						if err != nil {
 							return "", "", fmt.Errorf("cnp parse: %w", err)
