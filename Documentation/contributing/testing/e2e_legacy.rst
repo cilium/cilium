@@ -624,95 +624,17 @@ This mode expects:
 - A populated K8S_VERSION environment variable set to the version of the cluster
 
 - If appropriate, set the ``CNI_INTEGRATION`` environment variable set to one
-  of ``gke``, ``eks``, ``eks-chaining``, ``microk8s`` or ``minikube``. This selects
-  matching configuration overrides for cilium.
+  of ``kind``, ``microk8s`` or ``minikube``. This selects matching configuration overrides for cilium.
   Leaving this unset for non-matching integrations is also correct.
 
   For k8s environments that invoke an authentication agent, such as EKS and
   ``aws-iam-authenticator``, set ``--cilium.passCLIEnvironment=true``
-
-An example invocation is
-
-.. code-block:: shell-session
-
-  INTEGRATION_TESTS=true CNI_INTEGRATION=eks K8S_VERSION=1.16 ginkgo --focus="K8s" -- -cilium.kubeconfig=`echo ~/.kube/config` -cilium.image="quay.io/cilium/cilium-ci" -cilium.operator-image="quay.io/cilium/operator" -cilium.operator-suffix="-ci" -cilium.passCLIEnvironment=true
-
 
 To run tests with Kind, try
 
 .. code-block:: shell-session
 
   K8S_VERSION=1.25 ginkgo --focus=K8s -- --cilium.image=localhost:5000/cilium/cilium-dev -cilium.tag=local  --cilium.operator-image=localhost:5000/cilium/operator -cilium.operator-tag=local -cilium.kubeconfig=`echo ~/.kube/config` -cilium.testScope=K8s -cilium.operator-suffix=
-
-
-Running in GKE
-^^^^^^^^^^^^^^
-
-1- Setup a cluster as in :ref:`k8s_install_quick` or utilize an existing
-cluster.
-
-.. note:: You do not need to deploy Cilium in this step, as the End-To-End
-          Testing Framework handles the deployment of Cilium.
-
-.. note:: The tests require machines larger than ``n1-standard-4``. This can be
-          set with ``--machine-type n1-standard-4`` on cluster creation.
-
-
-2- Invoke the tests from ``cilium/test`` with options set as explained in
-`Running End-To-End Tests In Other Environments via kubeconfig`_
-
-.. note:: The tests require the ``NATIVE_CIDR`` environment variable to be set to
-          the value of the cluster IPv4 CIDR returned by the ``gcloud container
-          clusters describe`` command.
-
-.. code-block:: shell-session
-
-  export CLUSTER_NAME=cluster1
-  export CLUSTER_ZONE=us-west2-a
-  export NATIVE_CIDR="$(gcloud container clusters describe $CLUSTER_NAME --zone $CLUSTER_ZONE --format 'value(clusterIpv4Cidr)')"
-
-  INTEGRATION_TESTS=true CNI_INTEGRATION=gke K8S_VERSION=1.17 ginkgo --focus="K8sDemo" -- -cilium.kubeconfig=`echo ~/.kube/config` -cilium.image="quay.io/cilium/cilium-ci" -cilium.operator-image="quay.io/cilium/operator" -cilium.operator-suffix="-ci" -cilium.hubble-relay-image="quay.io/cilium/hubble-relay-ci" -cilium.passCLIEnvironment=true
-
-.. note:: The kubernetes version defaults to 1.23 but can be configured with
-          versions between 1.16 and 1.23. Version should match the server
-          version reported by ``kubectl version``.
-
-AKS (experimental)
-^^^^^^^^^^^^^^^^^^
-
-.. note:: The tests require the ``NATIVE_CIDR`` environment variable to be set to
-          the value of the cluster IPv4 CIDR.
-
-1. Setup a cluster as in :ref:`k8s_install_quick` or utilize an existing
-   cluster. You do not need to deploy Cilium in this step, as the End-To-End
-   Testing Framework handles the deployment of Cilium.
-
-2. Invoke the tests from ``cilium/test`` with options set as explained in
-`Running End-To-End Tests In Other Environments via kubeconfig`_
-
-.. code-block:: shell-session
-
-    export NATIVE_CIDR="10.241.0.0/16"
-    INTEGRATION_TESTS=true CNI_INTEGRATION=aks K8S_VERSION=1.17 ginkgo --focus="K8s" -- -cilium.kubeconfig=`echo ~/.kube/config` -cilium.passCLIEnvironment=true -cilium.image="mcr.microsoft.com/oss/cilium/cilium" -cilium.tag="1.12.1" -cilium.operator-image="mcr.microsoft.com/oss/cilium/operator" -cilium.operator-suffix=""  -cilium.operator-tag="1.12.1"
-
-AWS EKS (experimental)
-^^^^^^^^^^^^^^^^^^^^^^
-
-Not all tests can succeed on EKS. Many do, however and may be useful.
-:gh-issue:`9678#issuecomment-749350425` contains a list of tests that are still
-failing.
-
-1. Setup a cluster as in :ref:`k8s_install_quick` or utilize an existing
-   cluster.
-
-2. Source the testing integration script from ``cilium/contrib/testing/integrations.sh``.
-
-3. Invoke the ``gks`` function by passing which ``cilium`` docker image to run
-   and the test focus. The command also accepts additional ginkgo arguments.
-
-.. code-block:: shell-session
-
-    gks quay.io/cilium/cilium:latest K8sDemo
 
 
 Adding new Managed Kubernetes providers
