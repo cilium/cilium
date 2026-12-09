@@ -13,14 +13,17 @@ import (
 
 type datapathPluginsConfig struct {
 	DatapathPluginsStateDir string
+	DatapathPluginEvents    bool
 }
 
 func (c datapathPluginsConfig) Flags(flags *pflag.FlagSet) {
 	flags.String("datapath-plugins-state-dir", c.DatapathPluginsStateDir, "Parent directory for per-plugin subdirectories containing UNIX sockets for talking to a Cilium datapath plugin.")
+	flags.Bool("datapath-plugin-events", c.DatapathPluginEvents, "Emit Events related to datapath plugin errors")
 }
 
 var defaultDatapathPluginsConfig = datapathPluginsConfig{
 	DatapathPluginsStateDir: "/var/run/cilium/plugins",
+	DatapathPluginEvents:    false,
 }
 
 var Cell = cell.Module(
@@ -36,6 +39,7 @@ var Cell = cell.Module(
 		newDPPListerWatcher,
 		NewDPPTable,
 		newSyncChan,
+		newScheme,
 	),
 	cell.Invoke(
 		registerDPPReflector,
