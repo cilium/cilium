@@ -530,23 +530,23 @@ func bufferInsert(buf buffer, ev event) buffer {
 		if old, ok := buf.Get(key); ok {
 			allEps = old.allEndpoints
 		}
-		allEps = allEps.Insert(false, ev.obj)
+		allEps = allEps.Insert(ev.obj)
 		buf.Insert(key, bufferValue{
 			kind:         resource.Upsert,
 			allEndpoints: allEps,
 		})
 	case deleteEndpointEvent:
 		key := bufferKey{
-			resource.Key{Name: ev.obj.ServiceName.Name(), Namespace: ev.obj.ServiceName.Namespace()},
+			resource.Key{Name: ev.id.ServiceName.Name(), Namespace: ev.id.ServiceName.Namespace()},
 			false,
 		}
 		var allEps reflectorEndpoints.AllEndpoints
 		if old, ok := buf.Get(key); ok {
 			allEps = old.allEndpoints
 		}
-		allEps = allEps.Insert(true, ev.obj)
 		// Since we may merge a mixture of Upsert and Delete events together we handle
 		// deletion as an Upsert of [endpoints.Endpoints] with nil backends.
+		allEps = allEps.Insert(&k8s.Endpoints{EndpointSliceID: ev.id})
 		buf.Insert(key, bufferValue{
 			kind:         resource.Upsert,
 			allEndpoints: allEps,
@@ -840,7 +840,7 @@ type upsertEndpointEvent struct {
 func (upsertEndpointEvent) isEvent() {}
 
 type deleteEndpointEvent struct {
-	obj *k8s.Endpoints
+	id k8s.EndpointSliceID
 }
 
 func (deleteEndpointEvent) isEvent() {}
@@ -872,14 +872,13 @@ func endpointsEvents(log *slog.Logger, c client.Clientset, cfg k8s.ConfigParams)
 				return replaceEndpointsEvent{objs: objs}
 			}
 			obj := ev.Obj.(*slim_discoveryv1.EndpointSlice)
-			eps := k8s.ParseEndpointSliceV1(log, obj)
 			switch ev.Kind {
 			case k8s.CacheStoreEventAdd:
-				return upsertEndpointEvent{eps}
+				return upsertEndpointEvent{k8s.ParseEndpointSliceV1(log, obj)}
 			case k8s.CacheStoreEventUpdate:
-				return upsertEndpointEvent{eps}
+				return upsertEndpointEvent{k8s.ParseEndpointSliceV1(log, obj)}
 			case k8s.CacheStoreEventDelete:
-				return deleteEndpointEvent{eps}
+				return deleteEndpointEvent{k8s.ParseEndpointSliceID(obj)}
 			default:
 				panic(fmt.Sprintf("unexpected k8s.CacheStoreEventKind: %#v", ev.Kind))
 			}
@@ -944,7 +943,7 @@ func EventStreamForBenchmark(eps <-chan resource.Event[*k8s.Endpoints], svcs <-c
 			stream.Map(stream.FromChannel(eps),
 				func(ev resource.Event[*k8s.Endpoints]) event {
 					if ev.Kind == resource.Delete {
-						return deleteEndpointEvent{ev.Object}
+						return deleteEndpointEvent{ev.Object.EndpointSliceID}
 					}
 					return upsertEndpointEvent{ev.Object}
 				})),

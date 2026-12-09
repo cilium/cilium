@@ -151,7 +151,7 @@ func bufferInsert(buf buffer, ev endpointSliceEvent) buffer {
 		}
 		// Since we may merge a mixture of Upsert and Delete events together we handle
 		// deletion as an Upsert of [endpoints.Endpoints] with nil backends.
-		allEps = allEps.Insert(ev.kind == resource.Delete, ev.obj)
+		allEps = allEps.Insert(ev.obj)
 		buf.Insert(key, bufferValue{
 			synced:       false,
 			allEndpoints: allEps,
