@@ -15,6 +15,7 @@ import (
 
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/byteorder"
+	"github.com/cilium/cilium/pkg/datapath/mapsweeper"
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	"github.com/cilium/cilium/pkg/maps/registry"
 	"github.com/cilium/cilium/pkg/option"
@@ -34,7 +35,23 @@ var Cell = cell.Module(
 	cell.Provide(provide),
 	cell.Invoke(configure),
 	cell.Config(defaultConfig),
+	cell.Provide(provideDisabledMapsHook),
 )
+
+// provideDisabledMapsHook registers the ACT and FCT maps for removal by the
+// map sweeper when active connection tracking is disabled, since [provide]
+// skips pinning them in that case.
+func provideDisabledMapsHook(cfg Config) mapsweeper.DisabledMapsHookOut {
+	return mapsweeper.DisabledMapsHookOut{
+		DisabledMapsHook: func() []string {
+			if cfg.EnableActiveConnectionTracking {
+				return nil
+			}
+
+			return []string{ACTMapName, FCTMapName}
+		},
+	}
+}
 
 type Config struct {
 	EnableActiveConnectionTracking bool
