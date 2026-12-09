@@ -5,6 +5,7 @@ package reflectors
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -55,18 +56,46 @@ func BenchmarkConvertService(b *testing.B) {
 	b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "services/sec")
 }
 
-func BenchmarkParseEndpointSlice(b *testing.B) {
-	obj, err := testutils.DecodeFile("../benchmark/testdata/endpointslice.yaml")
+func getFullEpslice() *slim_discovery_v1.EndpointSlice {
+	parsed, err := testutils.DecodeFile("../benchmark/testdata/endpointslice.yaml")
 	if err != nil {
 		panic(err)
 	}
-	epSlice := obj.(*slim_discovery_v1.EndpointSlice)
+	parsedEpSlice := parsed.(*slim_discovery_v1.EndpointSlice)
+
+	epSlice := parsedEpSlice.DeepCopy()
+	epSlice.Endpoints = make([]slim_discovery_v1.Endpoint, 0, 100)
+	for i := range 100 {
+		epSlice.Endpoints = append(epSlice.Endpoints, parsedEpSlice.Endpoints[0])
+		epSlice.Endpoints[i].Addresses = []string{fmt.Sprintf("10.244.0.%d", i)}
+	}
+	return epSlice
+}
+
+func BenchmarkParseEndpointSlice(b *testing.B) {
 	logger := hivetest.Logger(b)
 
-	for b.Loop() {
-		k8s.ParseEndpointSliceV1(logger, epSlice)
+	for _, epsNum := range []int{1, 100} {
+		b.Run(fmt.Sprintf("%d-endpoints", epsNum), func(b *testing.B) {
+			var epSlice *slim_discovery_v1.EndpointSlice
+			switch epsNum {
+			case 1:
+				obj, err := testutils.DecodeFile("../benchmark/testdata/endpointslice.yaml")
+				if err != nil {
+					panic(err)
+				}
+				epSlice = obj.(*slim_discovery_v1.EndpointSlice)
+			case 100:
+				epSlice = getFullEpslice()
+			}
+
+			b.ReportAllocs()
+			for b.Loop() {
+				k8s.ParseEndpointSliceV1(logger, epSlice)
+			}
+			b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "endpointslices/sec")
+		})
 	}
-	b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "endpointslices/sec")
 }
 
 func BenchmarkConvertEndpoints(b *testing.B) {
