@@ -78,16 +78,7 @@ func filterByHTTPMethods(methods []string) FilterFunc {
 	}
 }
 
-func filterByHTTPUrls(urlRegexpStrs []string) (FilterFunc, error) {
-	urlRegexps := make([]*regexp.Regexp, 0, len(urlRegexpStrs))
-	for _, urlRegexpStr := range urlRegexpStrs {
-		urlRegexp, err := regexp.Compile(urlRegexpStr)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", urlRegexpStr, err)
-		}
-		urlRegexps = append(urlRegexps, urlRegexp)
-	}
-
+func filterByHTTPUrls(urlRegexps []*regexp.Regexp) FilterFunc {
 	return func(ev *v1.Event) bool {
 		http := ev.GetFlow().GetL7().GetHttp()
 
@@ -98,7 +89,7 @@ func filterByHTTPUrls(urlRegexpStrs []string) (FilterFunc, error) {
 		return slices.ContainsFunc(urlRegexps, func(urlRegexp *regexp.Regexp) bool {
 			return urlRegexp.MatchString(http.Url)
 		})
-	}, nil
+	}
 }
 
 func filterByHTTPHeaders(headers []*flowpb.HTTPHeader) FilterFunc {
@@ -122,16 +113,7 @@ func filterByHTTPHeaders(headers []*flowpb.HTTPHeader) FilterFunc {
 	}
 }
 
-func filterByHTTPPaths(pathRegexpStrs []string) (FilterFunc, error) {
-	pathRegexps := make([]*regexp.Regexp, 0, len(pathRegexpStrs))
-	for _, pathRegexpStr := range pathRegexpStrs {
-		pathRegexp, err := regexp.Compile(pathRegexpStr)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", pathRegexpStr, err)
-		}
-		pathRegexps = append(pathRegexps, pathRegexp)
-	}
-
+func filterByHTTPPaths(pathRegexps []*regexp.Regexp) FilterFunc {
 	return func(ev *v1.Event) bool {
 		http := ev.GetFlow().GetL7().GetHttp()
 
@@ -148,7 +130,7 @@ func filterByHTTPPaths(pathRegexpStrs []string) (FilterFunc, error) {
 		return slices.ContainsFunc(pathRegexps, func(pathRegexp *regexp.Regexp) bool {
 			return pathRegexp.MatchString(uri.Path)
 		})
-	}, nil
+	}
 }
 
 // HTTPFilter implements filtering based on HTTP metadata
@@ -180,30 +162,30 @@ func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) (
 		fs = append(fs, filterByHTTPMethods(ff.GetHttpMethod()))
 	}
 
-	if ff.GetHttpPath() != nil {
+	if paths := ff.GetHttpPath(); paths != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http path requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		pathf, err := filterByHTTPPaths(ff.GetHttpPath())
+		pathRegexps, err := compileRegexps(paths)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http path filter: %w", err)
 		}
-		fs = append(fs, pathf)
+		fs = append(fs, filterByHTTPPaths(pathRegexps))
 	}
 
-	if ff.GetHttpUrl() != nil {
+	if urls := ff.GetHttpUrl(); urls != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http url requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		pathf, err := filterByHTTPUrls(ff.GetHttpUrl())
+		urlRegexps, err := compileRegexps(urls)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http url filter: %w", err)
 		}
-		fs = append(fs, pathf)
+		fs = append(fs, filterByHTTPUrls(urlRegexps))
 	}
 
 	if ff.GetHttpHeader() != nil {
