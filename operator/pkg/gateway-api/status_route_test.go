@@ -453,3 +453,33 @@ func Test_setUDPRouteStatusesPrunesDetachedParents(t *testing.T) {
 	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), updated))
 	require.Empty(t, updated.Status.Parents)
 }
+
+func Test_setTCPRouteStatusesSkipsRouteThatNoLongerExists(t *testing.T) {
+	route := &gatewayv1.TCPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "route", Namespace: "gone"},
+		Status: gatewayv1.TCPRouteStatus{RouteStatus: gatewayv1.RouteStatus{Parents: []gatewayv1.RouteParentStatus{{
+			ParentRef:      gatewayv1.ParentReference{Name: "detached-gateway"},
+			ControllerName: gatewayv1.GatewayController(defaultControllerName),
+		}}}},
+	}
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithStatusSubresource(&gatewayv1.TCPRoute{}).
+		WithObjects(route).
+		Build()
+	routes := &gatewayv1.TCPRouteList{}
+	require.NoError(t, c.List(t.Context(), routes))
+	// The route is removed after it was listed, like a route in a namespace
+	// that was deleted while the Gateway was reconciling.
+	require.NoError(t, c.Delete(t.Context(), route))
+
+	m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{
+		IncludeTCPRoutes:        true,
+		IncludeUDPRoutes:        true,
+		TCPRouteUDPRouteSupport: true,
+		TCPUDPUnsupportedReason: hostNetworkTCPUDPRouteUnsupportedReason,
+	},
+		nil,
+	)
+	require.NoError(t, m.setTCPRouteStatuses(t.Context(), slog.Default(), routes.Items, nil))
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -436,7 +437,7 @@ func (m *RouteStatusManager) updateHTTPRouteStatus(ctx context.Context, scopedLo
 		return nil
 	}
 	scopedLog.DebugContext(ctx, "Updating HTTPRoute status", httpRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateTLSRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.TLSRoute, new *gatewayv1.TLSRoute) error {
@@ -447,7 +448,7 @@ func (m *RouteStatusManager) updateTLSRouteStatus(ctx context.Context, scopedLog
 		return nil
 	}
 	scopedLog.Debug("Updating TLSRoute status", tlsRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateTCPRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.TCPRoute, new *gatewayv1.TCPRoute) error {
@@ -458,7 +459,7 @@ func (m *RouteStatusManager) updateTCPRouteStatus(ctx context.Context, scopedLog
 		return nil
 	}
 	scopedLog.Debug("Updating TCPRoute status", tcpRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateUDPRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.UDPRoute, new *gatewayv1.UDPRoute) error {
@@ -469,7 +470,7 @@ func (m *RouteStatusManager) updateUDPRouteStatus(ctx context.Context, scopedLog
 		return nil
 	}
 	scopedLog.Debug("Updating UDPRoute status", udpRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateGRPCRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.GRPCRoute, new *gatewayv1.GRPCRoute) error {
@@ -480,7 +481,7 @@ func (m *RouteStatusManager) updateGRPCRouteStatus(ctx context.Context, scopedLo
 		return nil
 	}
 	scopedLog.Debug("Updating GRPCRoute status", grpcRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 // Keep the base Input interface unchanged for controllers without extensions.
@@ -490,3 +491,16 @@ type backendValidatorInput struct {
 }
 
 func (i backendValidatorInput) BackendValidator() routechecks.BackendValidator { return i.validator }
+
+// updateRouteStatus writes the status of a route. A route whose object or
+// namespace no longer exists has nothing left to report on, and its failed
+// write must not stop the Gateway from being reconciled for the other routes.
+func (m *RouteStatusManager) updateRouteStatus(ctx context.Context, scopedLog *slog.Logger, route client.Object) error {
+	err := m.client.Status().Update(ctx, route)
+	if apierrors.IsNotFound(err) {
+		scopedLog.WarnContext(ctx, "Skipping status update of a route that no longer exists",
+			logfields.Resource, client.ObjectKeyFromObject(route), logfields.Error, err)
+		return nil
+	}
+	return err
+}
