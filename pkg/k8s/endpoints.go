@@ -4,6 +4,7 @@
 package k8s
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -268,10 +269,13 @@ func ParseEndpointSliceV1(logger *slog.Logger, ep *slim_discovery_v1.EndpointSli
 		return endpoints
 	}
 
-	logger.Debug("Processing endpoints for EndpointSlice",
-		logfields.LenEndpoints, len(ep.Endpoints),
-		logfields.Name, ep.Name,
-	)
+	debug := logger.Enabled(context.Background(), slog.LevelDebug)
+	if debug {
+		logger.Debug("Processing endpoints for EndpointSlice",
+			logfields.LenEndpoints, len(ep.Endpoints),
+			logfields.Name, ep.Name,
+		)
+	}
 
 	var weight uint16
 	maintenance := false
@@ -298,14 +302,14 @@ func ParseEndpointSliceV1(logger *slog.Logger, ep *slim_discovery_v1.EndpointSli
 		}
 	}
 
+	backends := make([]Backend, len(ep.Endpoints))
 	for i, sub := range ep.Endpoints {
+		backend := &backends[i]
 		// Construct the backend configuration shared by all the addresses in this slice.
-		backend := &Backend{
-			Conditions:  ParseEndpointConditionsV1(sub.Conditions),
-			Ports:       ports,
-			Weight:      weight,
-			Maintenance: maintenance,
-		}
+		backend.Conditions = ParseEndpointConditionsV1(sub.Conditions)
+		backend.Ports = ports
+		backend.Weight = weight
+		backend.Maintenance = maintenance
 
 		if sub.NodeName != nil {
 			backend.NodeName = *sub.NodeName
@@ -351,13 +355,15 @@ func ParseEndpointSliceV1(logger *slog.Logger, ep *slim_discovery_v1.EndpointSli
 			metrics.TerminatingEndpointsEvents.Inc()
 		}
 
-		logger.Debug("Processed endpoint",
-			logfields.Index, i,
-			logfields.Name, ep.Name,
-			logfields.Addresses, sub.Addresses,
-			logfields.Backend, backend,
-			logfieldTerminating, backend.Conditions.IsTerminating(),
-		)
+		if debug {
+			logger.Debug("Processed endpoint",
+				logfields.Index, i,
+				logfields.Name, ep.Name,
+				logfields.Addresses, sub.Addresses,
+				logfields.Backend, backend,
+				logfieldTerminating, backend.Conditions.IsTerminating(),
+			)
+		}
 	}
 
 	return endpoints
