@@ -230,6 +230,7 @@ require (
 	github.com/go-openapi/swag/pools v0.29.2 // indirect
 	github.com/go-openapi/swag/stringutils v0.29.2 // indirect
 	github.com/go-openapi/swag/yamlutils v0.29.2 // indirect
+	github.com/go-task/slim-sprig v0.0.0-20210107165309-348f09dbbbc0 // indirect
 	github.com/go-task/slim-sprig/v3 v3.0.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/gobuffalo/flect v1.0.3 // indirect
@@ -361,6 +362,7 @@ tool (
 	github.com/cilium/go-junit-report/v2/cmd/go-junit-report
 	github.com/cilium/linters
 	github.com/mfridman/tparse
+	github.com/onsi/ginkgo/ginkgo
 	golang.org/x/tools/cmd/goimports
 	k8s.io/code-generator // Not used as a go tool but for its kube_codegen.sh script
 	k8s.io/code-generator/cmd/client-gen

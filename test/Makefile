@@ -21,7 +21,7 @@ NETNEXT ?= false
 KUBEPROXY ?= 1
 NO_CILIUM_ON_NODES ?= ""
 
-GINKGO = $(QUIET) ginkgo
+GINKGO = go tool ginkgo
 
 REGISTRY_CREDENTIALS ?= "${DOCKER_LOGIN}:${DOCKER_PASSWORD}"
 
@@ -31,11 +31,13 @@ all: build
 
 build:
 	@$(ECHO_GINKGO)$@
-	$(GINKGO) build
+	$(QUIET)$(GINKGO) build
 
+# `go tool` builds the tool for the GOOS/GOARCH in the environment, so resolve
+# the host binary first and only cross-compile the test suite.
 build-darwin:
 	@$(ECHO_GINKGO)$@
-	GOOS=darwin $(GINKGO) build
+	$(QUIET)ginkgo="$$(go tool -n ginkgo)" && GOOS=darwin "$$ginkgo" build
 
 test:
 	@echo "Running the legacy tests via the make target is no longer supported."
@@ -55,7 +57,7 @@ k8s-kind:
 		NETNEXT="$(NETNEXT)" \
 		KUBEPROXY="$(KUBEPROXY)" \
 		NO_CILIUM_ON_NODES="$(NO_CILIUM_ON_NODES)" \
-		INTEGRATION_TESTS=true ginkgo --focus "$(FOCUS)" -v -- \
+		INTEGRATION_TESTS=true $(GINKGO) --focus "$(FOCUS)" -v -- \
 			-cilium.testScope=k8s \
 			-cilium.kubeconfig=$$(echo ~/.kube/config) \
 			-cilium.passCLIEnvironment=true \

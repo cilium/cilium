@@ -64,7 +64,7 @@ You can also perform these steps automatically using the script
 ``contrib/scripts/run-gh-ginkgo-workflow.sh``. Run this script with ``-h`` for
 usage information.
 
-#. Download dependencies locally (``helm``, ``ginkgo``).
+#. Download dependencies locally (``helm``).
 
    For ``helm``, the instructions can be found `here <https://helm.sh/docs/intro/install/>`_
 
@@ -78,22 +78,13 @@ usage information.
    Store these dependencies under a specific directory that will be used to run
    Qemu in the next steps.
 
-   For ``ginkgo``, we will be using the same version used on GitHub action:
-
-   .. code-block:: shell-session
-
-      $ cd ~/
-      $ go install github.com/onsi/ginkgo/ginkgo@v1.16.5
-      $ ${GOPATH}/bin/ginkgo version
-      Ginkgo Version 1.16.5
-
 #. Build the Ginkgo tests locally. This will create a binary named ``test.test``
    which we can use later on to run our tests.
 
    .. code-block:: shell-session
 
       $ cd github.com/cilium/cilium/test
-      $ ${GOPATH}/bin/ginkgo build
+      $ go tool ginkgo build
 
 #. Provision VMs using Qemu:
 
@@ -280,7 +271,7 @@ To run all of the runtime tests, execute the following command from the ``test``
 
 .. code-block:: shell-session
 
-    INTEGRATION_TESTS=true ginkgo --focus="Runtime"
+    INTEGRATION_TESTS=true go tool ginkgo --focus="Runtime"
 
 Ginkgo searches for all tests in all subdirectories that are "named" beginning
 with the string "Runtime" and contain any characters after it. For instance,
@@ -288,7 +279,7 @@ here is an example showing what tests will be ran using Ginkgo's dryRun option:
 
 .. code-block:: shell-session
 
-    $ INTEGRATION_TESTS=true ginkgo --focus="Runtime" -dryRun
+    $ INTEGRATION_TESTS=true go tool ginkgo --focus="Runtime" -dryRun
     Running Suite: runtime
     ======================
     Random Seed: 1516125117
@@ -331,7 +322,7 @@ framework in the ``test/`` directory and interact with ginkgo directly:
 .. code-block:: shell-session
 
     $ cd test/
-    $ ginkgo . -- -cilium.help
+    $ go tool ginkgo . -- -cilium.help
       -cilium.SSHConfig string
             Specify a custom command to fetch SSH configuration (eg: 'vagrant ssh-config')
       -cilium.help
@@ -398,7 +389,7 @@ If you want to run one specified test, there are a few options:
 
   .. code-block:: shell-session
 
-      INTEGRATION_TESTS=true ginkgo --focus "Runtime.*L7"
+      INTEGRATION_TESTS=true go tool ginkgo --focus "Runtime.*L7"
 
 
 This will focus on tests that contain "Runtime", followed by any
@@ -634,7 +625,7 @@ To run tests with Kind, try
 
 .. code-block:: shell-session
 
-  K8S_VERSION=1.25 ginkgo --focus=K8s -- --cilium.image=localhost:5000/cilium/cilium-dev -cilium.tag=local  --cilium.operator-image=localhost:5000/cilium/operator -cilium.operator-tag=local -cilium.kubeconfig=`echo ~/.kube/config` -cilium.testScope=K8s -cilium.operator-suffix=
+  K8S_VERSION=1.25 go tool ginkgo --focus=K8s -- --cilium.image=localhost:5000/cilium/cilium-dev -cilium.tag=local  --cilium.operator-image=localhost:5000/cilium/operator -cilium.operator-tag=local -cilium.kubeconfig=`echo ~/.kube/config` -cilium.testScope=K8s -cilium.operator-suffix=
 
 
 Adding new Managed Kubernetes providers
@@ -700,7 +691,7 @@ To run this you can use the following command:
 
 .. code-block:: shell-session
 
-    ginkgo -- --cilium.SSHConfig="cat ssh-config"
+    go tool ginkgo -- --cilium.SSHConfig="cat ssh-config"
 
 
 Environment variables

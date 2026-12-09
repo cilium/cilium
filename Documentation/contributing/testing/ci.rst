@@ -64,7 +64,7 @@ can also be accomplished by modifying the files under
     This file contains a list of tests to include and exclude. The ``cliFocus``
     defined for each element in the "include" section is expanded to the
     specific defined ``focus``. This mapping allows us to determine which regex
-    should be used with ``ginkgo --focus`` for each element in the "focus" list.
+    should be used with ``go tool ginkgo --focus`` for each element in the "focus" list.
     See :ref:`ginkgo-documentation` for more information about ``--focus`` flag.
 
     Additionally, there is a list of excluded tests along with justifications
@@ -97,7 +97,7 @@ Workflow interactions:
 
     - The ``main-focus.yaml`` file helps define the test focus for CI jobs based on
       specific criteria, expanding the ``cliFocus`` to determine the relevant
-      ``focus`` regex for ``ginkgo --focus``.
+      ``focus`` regex for ``go tool ginkgo --focus``.
 
     - The ``main-k8s-versions.yaml`` file defines the mapping between k8s versions
       and the associated kernel versions to be tested.
