@@ -341,10 +341,10 @@ static __always_inline bool identity_is_local(__u32 identity)
 
 static __always_inline __u32 get_tunnel_id(__u32 identity)
 {
-	if (CONFIG(enable_ipv4) && CONFIG(enable_ipv6)) {
-		if (identity == WORLD_IPV4_ID || identity == WORLD_IPV6_ID)
-			return WORLD_ID;
-	}
+	if (identity_is_world(identity))
+		return WORLD_ID;
+	if (identity_is_host(identity) || identity_is_remote_node(identity))
+		return REMOTE_NODE_ID;
 	return identity;
 }
 
