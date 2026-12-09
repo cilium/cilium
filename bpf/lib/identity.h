@@ -341,11 +341,12 @@ static __always_inline bool identity_is_local(__u32 identity)
 
 static __always_inline __u32 get_tunnel_id(__u32 identity)
 {
-	if (CONFIG(enable_ipv4) && is_defined(ENABLE_IPV6)) {
-		if (identity == WORLD_IPV4_ID || identity == WORLD_IPV6_ID)
-			return WORLD_ID;
-	}
-	return identity;
+	/* "Not local" includes allocations within this cluster mesh. */
+	if (!identity_is_local(identity))
+		return identity;
+	if (identity_is_remote_node(identity))
+		return REMOTE_NODE_ID;
+	return WORLD_ID;
 }
 
 static __always_inline __u32 get_id_from_tunnel_id(__u32 tunnel_id, __be16 proto)
