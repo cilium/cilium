@@ -124,15 +124,6 @@ func rootCmdRun(cmd *cobra.Command, args []string) {
 			hint:          "see https://docs.docker.com/buildx/working-with-buildx/",
 		},
 		&binaryCheck{
-			name:          "ginkgo",
-			ifNotFound:    checkWarning,
-			versionArgs:   []string{"version"},
-			versionRegexp: regexp.MustCompile(`Ginkgo Version ` + versionRegex),
-			minVersion:    &semver.Version{Major: 1, Minor: 4, Patch: 0},
-			maxVersion:    &semver.Version{Major: 2, Minor: 0, Patch: 0},
-			hint:          `Run "go install github.com/onsi/ginkgo/ginkgo@v1.16.5".`,
-		},
-		&binaryCheck{
 			name:          "golangci-lint",
 			ifNotFound:    checkWarning,
 			versionArgs:   []string{"version"},

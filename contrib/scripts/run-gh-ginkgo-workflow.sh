@@ -56,10 +56,6 @@ install_helm() {
     popd >/dev/null
 }
 
-install_ginkgo() {
-    go install github.com/onsi/ginkgo/ginkgo@v1.16.5
-}
-
 get_kernel_tag_from_k8s() {
     local k8s_version="${1}"
 
@@ -80,7 +76,7 @@ get_kernel_tag_from_kernel() {
 
 build_tests() {
     pushd "${root_dir}/test" >/dev/null
-    ginkgo build
+    go tool ginkgo build
     popd >/dev/null
 }
 
@@ -259,10 +255,6 @@ helm="helm"
 if ! check_cmd "${helm}"; then
     install_helm
     helm="${tmpdir}/helm"
-fi
-
-if ! check_cmd ginkgo; then
-    install_ginkgo
 fi
 
 # renovate: datasource=docker

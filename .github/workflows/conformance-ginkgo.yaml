@@ -177,16 +177,13 @@ jobs:
           # renovate: datasource=golang-version depName=go
           go-version: 1.27.4
 
-      - name: Build Ginkgo
-        shell: bash
-        run: |
-          go install github.com/onsi/ginkgo/ginkgo@v1.16.5
-
       - name: Build Test
         shell: bash
         run: |
           cd test
-          /home/runner/go/bin/ginkgo build
+          # Only compile here. Don't use the ginkgo CLI, since `go tool ginkgo`
+          # would build it from the untrusted checkout and run it.
+          go test -c -o test.test .
           strip test.test
           tar -cz test.test -f test.tgz
 
@@ -513,21 +510,6 @@ jobs:
                 HELM_OVERRIDES="-cilium.install-helm-overrides=imagePullSecrets[0].name=cilium-registry"
               fi
             fi
-            echo "/root/go/bin/ginkgo \
-             --focus=\"${{ matrix.cliFocus }}\" \
-             --skip=\"${{ matrix.cliSkip }}\" \
-             --seed=1679952881 \
-             -v -- \
-             -cilium.image=${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci \
-             -cilium.tag=${{ needs.setup-vars.outputs.SHA }}${{ needs.setup-vars.outputs.image_tag_suffix }}  \
-             -cilium.operator-image=${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/operator \
-             -cilium.operator-tag=${{ needs.setup-vars.outputs.SHA }}${{ needs.setup-vars.outputs.image_tag_suffix }} \
-             -cilium.hubble-relay-image=${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/hubble-relay-ci \
-             -cilium.hubble-relay-tag=${{ needs.setup-vars.outputs.SHA }}${{ needs.setup-vars.outputs.image_tag_suffix }} \
-             -cilium.kubeconfig=/root/.kube/config \
-             \${HELM_OVERRIDES} \
-             -cilium.operator-suffix=-ci"
-
               ./test.test \
                --ginkgo.focus="${{ matrix.cliFocus }}" \
                --ginkgo.skip="${{ matrix.cliSkip }}" \
