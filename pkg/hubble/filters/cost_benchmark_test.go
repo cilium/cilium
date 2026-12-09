@@ -23,14 +23,14 @@ import (
 
 // costEvent is the flow every field cost benchmark evaluates. It sets every
 // attribute that a FlowFilter field compares, so that no filter returns early
-// on a missing attribute. Its lists have typical sizes, as the cost of some
-// fields grows with them: 10 labels per endpoint, 15 node labels and 1
-// workload per endpoint. It has httpHeaderCount HTTP headers, the number the
-// cost of the HTTP header filter assumes. Labels and HTTP headers are sorted,
-// and HTTP header keys are in canonical form, as in flows decoded by Hubble.
-// Its addresses are IPv6 addresses with eight groups of four digits, the
-// longest to parse, as the IP filter parses the flow's address to compare it
-// with prefixes.
+// on a missing attribute. Its lists have the sizes the costs of the label and
+// HTTP header filters assume, as the cost of these fields grows with them:
+// endpointLabelCount labels per endpoint, nodeLabelCount node labels and
+// httpHeaderCount HTTP headers, and 1 workload per endpoint. Labels and HTTP
+// headers are sorted, and HTTP header keys are in canonical form, as in flows
+// decoded by Hubble. Its addresses are IPv6 addresses with eight groups of
+// four digits, the longest to parse, as the IP filter parses the flow's
+// address to compare it with prefixes.
 var costEvent = &v1.Event{Event: &flowpb.Flow{
 	Uuid:             "8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6f",
 	Verdict:          flowpb.Verdict_DROPPED,
@@ -56,15 +56,25 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 		Namespace:   "default",
 		PodName:     "frontend-7d9f8b6c5-x2k4p",
 		Labels: []string{
+			"k8s:app.kubernetes.io/component=web",
+			"k8s:app.kubernetes.io/instance=shop-frontend",
+			"k8s:app.kubernetes.io/managed-by=Helm",
 			"k8s:app.kubernetes.io/name=frontend",
 			"k8s:app.kubernetes.io/part-of=shop",
+			"k8s:app.kubernetes.io/version=v1",
 			"k8s:app=frontend",
+			"k8s:helm.sh/chart=frontend-v1",
 			"k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name=default",
+			"k8s:io.cilium.k8s.namespace.labels.pod-security.kubernetes.io/audit=restricted",
+			"k8s:io.cilium.k8s.namespace.labels.pod-security.kubernetes.io/enforce=baseline",
+			"k8s:io.cilium.k8s.namespace.labels.pod-security.kubernetes.io/warn=restricted",
+			"k8s:io.cilium.k8s.namespace.labels.team=shop",
 			"k8s:io.cilium.k8s.policy.cluster=cluster-a",
 			"k8s:io.cilium.k8s.policy.serviceaccount=frontend",
 			"k8s:io.kubernetes.pod.namespace=default",
-			"k8s:pod-template-hash=7d9f8b6c5",
+			"k8s:sidecar.istio.io/inject=false",
 			"k8s:tier=web",
+			"k8s:track=stable",
 			"k8s:version=v1",
 		},
 		Workloads: []*flowpb.Workload{{Name: "frontend", Kind: "Deployment"}},
@@ -75,15 +85,25 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 		Namespace:   "default",
 		PodName:     "backend-5c8d7f9b4-q7m2n",
 		Labels: []string{
+			"k8s:app.kubernetes.io/component=api",
+			"k8s:app.kubernetes.io/instance=shop-backend",
+			"k8s:app.kubernetes.io/managed-by=Helm",
 			"k8s:app.kubernetes.io/name=backend",
 			"k8s:app.kubernetes.io/part-of=shop",
+			"k8s:app.kubernetes.io/version=v2",
 			"k8s:app=backend",
+			"k8s:helm.sh/chart=backend-v2",
 			"k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name=default",
+			"k8s:io.cilium.k8s.namespace.labels.pod-security.kubernetes.io/audit=restricted",
+			"k8s:io.cilium.k8s.namespace.labels.pod-security.kubernetes.io/enforce=baseline",
+			"k8s:io.cilium.k8s.namespace.labels.pod-security.kubernetes.io/warn=restricted",
+			"k8s:io.cilium.k8s.namespace.labels.team=shop",
 			"k8s:io.cilium.k8s.policy.cluster=cluster-b",
 			"k8s:io.cilium.k8s.policy.serviceaccount=backend",
 			"k8s:io.kubernetes.pod.namespace=default",
-			"k8s:pod-template-hash=5c8d7f9b4",
+			"k8s:sidecar.istio.io/inject=false",
 			"k8s:tier=api",
+			"k8s:track=canary",
 			"k8s:version=v2",
 		},
 		Workloads: []*flowpb.Workload{{Name: "backend", Kind: "Deployment"}},
@@ -120,23 +140,47 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 	TraceContext: &flowpb.TraceContext{Parent: &flowpb.TraceParent{TraceId: "4bf92f3577b34da6a3ce929d0e0e4736"}},
 	IpTraceId:    &flowpb.IPTraceID{TraceId: 42},
 	NodeLabels: []string{
+		"alpha.eksctl.io/cluster-name=shop",
+		"alpha.eksctl.io/nodegroup-name=workers",
 		"beta.kubernetes.io/arch=amd64",
 		"beta.kubernetes.io/instance-type=m5.xlarge",
 		"beta.kubernetes.io/os=linux",
+		"cost-center=shop-1234",
+		"eks.amazonaws.com/capacityType=ON_DEMAND",
+		"eks.amazonaws.com/nodegroup-image=ami-0abcdef1234567890",
+		"eks.amazonaws.com/nodegroup=workers",
+		"eks.amazonaws.com/sourceLaunchTemplateId=lt-0abcdef1234567890",
+		"eks.amazonaws.com/sourceLaunchTemplateVersion=1",
+		"environment=production",
 		"failure-domain.beta.kubernetes.io/region=eu-west-1",
 		"failure-domain.beta.kubernetes.io/zone=eu-west-1a",
 		"k8s.io/cloud-provider-aws=d1e2f3a4b5c6",
 		"kubernetes.io/arch=amd64",
 		"kubernetes.io/hostname=ip-10-0-1-23.eu-west-1.compute.internal",
 		"kubernetes.io/os=linux",
-		"node.kubernetes.io/instance-type=m5.xlarge",
 		"node-role.kubernetes.io/worker=",
+		"node.kubernetes.io/instance-type=m5.xlarge",
+		"owner=platform",
+		"team=shop",
 		"topology.ebs.csi.aws.com/zone=eu-west-1a",
+		"topology.k8s.aws/network-node-layer-1=nn-1a2b3c4d5e6f7a8b9",
+		"topology.k8s.aws/network-node-layer-2=nn-2b3c4d5e6f7a8b9c0",
+		"topology.k8s.aws/network-node-layer-3=nn-3c4d5e6f7a8b9c0d1",
 		"topology.k8s.aws/zone-id=euw1-az1",
 		"topology.kubernetes.io/region=eu-west-1",
 		"topology.kubernetes.io/zone=eu-west-1a",
+		"workload-type=general",
 	},
 }}
+
+// TestCostEventLabels checks that costEvent has the number of labels the
+// cost of the label filter assumes, so that the label cases measure the flow
+// they are charged for.
+func TestCostEventLabels(t *testing.T) {
+	assert.Len(t, costEvent.GetFlow().GetSource().GetLabels(), endpointLabelCount, "source labels of costEvent")
+	assert.Len(t, costEvent.GetFlow().GetDestination().GetLabels(), endpointLabelCount, "destination labels of costEvent")
+	assert.Len(t, costEvent.GetFlow().GetNodeLabels(), nodeLabelCount, "node labels of costEvent")
+}
 
 // TestCostEventHTTPHeaders checks that costEvent has the number of HTTP
 // headers the cost of the HTTP header filter assumes, so that the http_header
@@ -288,9 +332,26 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DestinationService: []string{"default/backenX"}},
 		category: cheapCategory,
 	},
-	{field: "source_label", unmeasured: true},
-	{field: "destination_label", unmeasured: true},
-	{field: "node_labels", unmeasured: true},
+	// The label cases select costEvent's last label, so that the lookup of
+	// their key scans every label of the flow before comparing the value.
+	{
+		field:    "source_label",
+		match:    &flowpb.FlowFilter{SourceLabel: []string{"k8s:version=v1"}},
+		noMatch:  &flowpb.FlowFilter{SourceLabel: []string{"k8s:version=v3"}},
+		category: costlyCategory,
+	},
+	{
+		field:    "destination_label",
+		match:    &flowpb.FlowFilter{DestinationLabel: []string{"k8s:version=v2"}},
+		noMatch:  &flowpb.FlowFilter{DestinationLabel: []string{"k8s:version=v3"}},
+		category: costlyCategory,
+	},
+	{
+		field:    "node_labels",
+		match:    &flowpb.FlowFilter{NodeLabels: []string{"workload-type=general"}},
+		noMatch:  &flowpb.FlowFilter{NodeLabels: []string{"workload-type=generaX"}},
+		category: costlyCategory,
+	},
 	{
 		field:    "source_workload",
 		match:    &flowpb.FlowFilter{SourceWorkload: []*flowpb.Workload{{Name: "frontend", Kind: "Deployment"}}},

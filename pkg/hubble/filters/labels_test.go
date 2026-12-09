@@ -5,6 +5,7 @@ package filters
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -728,5 +729,57 @@ func BenchmarkLabelSelectorFilter(b *testing.B) {
 				filter(ev)
 			}
 		})
+	}
+}
+
+// BenchmarkLabelFilterCost measures the label filter against a flow none of
+// whose labels the selectors select, for each number of flow labels, kind of
+// selector and number of selectors in fieldCostEntries. It backs
+// labelScanCost, labelRequirementCost, endpointLabelCount and
+// nodeLabelCount: each requirement looks its key up among the flow's labels,
+// parsing each label it scans. Run it with
+// BenchmarkFieldCost/verdict/entries=1, the Cost unit, when changing them.
+func BenchmarkLabelFilterCost(b *testing.B) {
+	// requirements returns a selector of n requirements that each scan every
+	// label of the flow: n-1 requirements that a key is absent, which only
+	// match after the last label, then one on an absent key, which fails
+	// after it. Requirements are sorted by key, so the failing one is last.
+	requirements := func(n int) string {
+		var parts []string
+		for i := range n - 1 {
+			parts = append(parts, fmt.Sprintf("!k8s:absent-%02d", i))
+		}
+		return strings.Join(append(parts, "k8s:zz-absent=value"), ",")
+	}
+	// values returns a selector on the flow's first label with n values,
+	// none of which is its value, all of its length.
+	values := func(n int) string {
+		vals := make([]string, n)
+		for i := range vals {
+			vals[i] = fmt.Sprintf("value-X%02d", i)
+		}
+		return "k8s:app.kubernetes.io/key-00 in (" + strings.Join(vals, ",") + ")"
+	}
+	selectors := []struct {
+		name     string
+		selector string
+	}{
+		{name: "equality", selector: "k8s:app.kubernetes.io/key-00=value-0X"},
+		{name: "requirements=10", selector: requirements(10)},
+		{name: "values=100", selector: values(100)},
+	}
+	for _, flowLabels := range []int{10, endpointLabelCount, nodeLabelCount, 50} {
+		labels := make([]string, flowLabels)
+		for i := range labels {
+			labels[i] = fmt.Sprintf("k8s:app.kubernetes.io/key-%02d=value-%02d", i, i)
+		}
+		ev := &v1.Event{Event: &flowpb.Flow{Source: &flowpb.Endpoint{Labels: labels}}}
+		for _, s := range selectors {
+			for _, n := range fieldCostEntries {
+				b.Run(fmt.Sprintf("labels=%d/selector=%s/selectors=%d", flowLabels, s.name, n), func(b *testing.B) {
+					runFilterBenchmark(b, repeated(&flowpb.FlowFilter{SourceLabel: []string{s.selector}}, n), []*v1.Event{ev})
+				})
+			}
+		}
 	}
 }
