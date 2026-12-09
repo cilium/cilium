@@ -62,6 +62,8 @@ by using the following commands below.
    Be aware that removing ``kube-proxy`` will break existing service connections. It will also stop service related traffic
    until the Cilium replacement has been installed.
 
+.. _kubeproxy-free-coexistence:
+
 .. warning::
    When deploying the eBPF kube-proxy replacement under co-existence with
    kube-proxy on the system, be aware that both mechanisms operate independent of each
