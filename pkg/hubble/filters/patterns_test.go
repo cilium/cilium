@@ -10,6 +10,56 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCompileRegexps(t *testing.T) {
+	tests := []struct {
+		name            string
+		patterns        []string
+		wantErr         bool
+		wantErrContains string
+		want            []string
+	}{
+		{
+			name:     "none",
+			patterns: []string{},
+			want:     []string{},
+		},
+		{
+			name:     "one",
+			patterns: []string{`.*\.cilium\.io$`},
+			want:     []string{`.*\.cilium\.io$`},
+		},
+		{
+			name:     "multiple_in_order",
+			patterns: []string{`^/api/`, `^/healthz$`},
+			want:     []string{`^/api/`, `^/healthz$`},
+		},
+		{
+			name:            "invalid",
+			patterns:        []string{`^/api/`, `(unclosed`},
+			wantErr:         true,
+			wantErrContains: "(unclosed: error parsing regexp: missing closing )",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := compileRegexps(tt.patterns)
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErrContains)
+				return
+			}
+
+			require.NoError(t, err)
+			gotPatterns := make([]string, 0, len(got))
+			for _, re := range got {
+				gotPatterns = append(gotPatterns, re.String())
+			}
+			assert.Equal(t, tt.want, gotPatterns)
+		})
+	}
+}
+
 func TestCompileFQDNPattern(t *testing.T) {
 	tests := []struct {
 		name            string
