@@ -5,10 +5,12 @@ package junit
 
 import (
 	"bytes"
+	"encoding/xml"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var suitesText = `<?xml version="1.0" encoding="UTF-8"?>
@@ -19,7 +21,7 @@ var suitesText = `<?xml version="1.0" encoding="UTF-8"?>
               <skipped message="test2 skipped"></skipped>
           </testcase>
           <testcase name="test3" classname="test" status="failed" time="7">
-              <failure message="test3 failed" failureMessage="failure message 1" failureMessage="failure message 2" type="failure">failure &gt; expected</failure>
+              <failure message="test3 failed" failureMessage="failure message 1&#xA;failure message 2" type="failure">failure &gt; expected</failure>
           </testcase>
       </testsuite>
   </testsuites>`
@@ -43,7 +45,7 @@ var suites = TestSuites{
 				{Name: "test2", Classname: "test", Status: "skipped", Time: 0,
 					Skipped: &Skipped{Message: "test2 skipped"}},
 				{Name: "test3", Classname: "test", Status: "failed", Time: 7,
-					Failure: &Failure{Message: "test3 failed", FailureMessages: []string{"failure message 1", "failure message 2"}, Type: "failure", Value: "failure > expected"}},
+					Failure: &Failure{Message: "test3 failed", FailureMessage: "failure message 1\nfailure message 2", Type: "failure", Value: "failure > expected"}},
 			},
 		},
 	},
@@ -51,6 +53,10 @@ var suites = TestSuites{
 
 func TestWriteReport(t *testing.T) {
 	buf := &bytes.Buffer{}
-	assert.NoError(t, suites.WriteReport(buf))
+	require.NoError(t, suites.WriteReport(buf))
 	assert.Equal(t, suitesText, buf.String())
+
+	var parsed TestSuites
+	require.NoError(t, xml.Unmarshal(buf.Bytes(), &parsed))
+	assert.Equal(t, "failure message 1\nfailure message 2", parsed.TestSuites[0].TestCases[2].Failure.FailureMessage)
 }
