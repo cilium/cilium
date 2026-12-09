@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -428,6 +429,22 @@ func (m *RouteStatusManager) setUDPRouteStatuses(ctx context.Context, scopedLog 
 	return nil
 }
 
+// updateRouteStatus writes the route status. A NotFound error is logged and
+// ignored: it means the route, or its namespace, is already gone (for example
+// an orphaned route left behind after a namespace was force-deleted). Failing
+// here would abort the Gateway reconcile and stop the CiliumEnvoyConfig from
+// being updated for every other route.
+func (m *RouteStatusManager) updateRouteStatus(ctx context.Context, scopedLog *slog.Logger, route client.Object) error {
+	err := m.client.Status().Update(ctx, route)
+	if k8serrors.IsNotFound(err) {
+		scopedLog.WarnContext(ctx, "Skipping route status update, route or its namespace not found",
+			logfields.Resource, client.ObjectKeyFromObject(route),
+			logfields.Error, err)
+		return nil
+	}
+	return err
+}
+
 func (m *RouteStatusManager) updateHTTPRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.HTTPRoute, new *gatewayv1.HTTPRoute) error {
 	oldStatus := original.Status.DeepCopy()
 	newStatus := new.Status.DeepCopy()
@@ -436,7 +453,7 @@ func (m *RouteStatusManager) updateHTTPRouteStatus(ctx context.Context, scopedLo
 		return nil
 	}
 	scopedLog.DebugContext(ctx, "Updating HTTPRoute status", httpRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateTLSRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.TLSRoute, new *gatewayv1.TLSRoute) error {
@@ -447,7 +464,7 @@ func (m *RouteStatusManager) updateTLSRouteStatus(ctx context.Context, scopedLog
 		return nil
 	}
 	scopedLog.Debug("Updating TLSRoute status", tlsRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateTCPRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.TCPRoute, new *gatewayv1.TCPRoute) error {
@@ -458,7 +475,7 @@ func (m *RouteStatusManager) updateTCPRouteStatus(ctx context.Context, scopedLog
 		return nil
 	}
 	scopedLog.Debug("Updating TCPRoute status", tcpRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateUDPRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.UDPRoute, new *gatewayv1.UDPRoute) error {
@@ -469,7 +486,7 @@ func (m *RouteStatusManager) updateUDPRouteStatus(ctx context.Context, scopedLog
 		return nil
 	}
 	scopedLog.Debug("Updating UDPRoute status", udpRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 func (m *RouteStatusManager) updateGRPCRouteStatus(ctx context.Context, scopedLog *slog.Logger, original *gatewayv1.GRPCRoute, new *gatewayv1.GRPCRoute) error {
@@ -480,7 +497,7 @@ func (m *RouteStatusManager) updateGRPCRouteStatus(ctx context.Context, scopedLo
 		return nil
 	}
 	scopedLog.Debug("Updating GRPCRoute status", grpcRoute, types.NamespacedName{Name: original.Name, Namespace: original.Namespace})
-	return m.client.Status().Update(ctx, new)
+	return m.updateRouteStatus(ctx, scopedLog, new)
 }
 
 // Keep the base Input interface unchanged for controllers without extensions.

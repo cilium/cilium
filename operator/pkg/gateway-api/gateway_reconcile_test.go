@@ -5,6 +5,7 @@ package gateway_api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -934,6 +935,117 @@ func Test_gatewayReconciler_Reconcile_GRPCRouteOrdering(t *testing.T) {
 	assert.Empty(t, cmp.Diff(before.Spec, after.Spec, protocmp.Transform()))
 	assert.Zero(t, cecPatches, "Reordering GRPCRoutes must not patch CiliumEnvoyConfig")
 	assert.Equal(t, before.ResourceVersion, after.ResourceVersion)
+}
+
+func Test_gatewayReconciler_Reconcile_skipsOrphanedRouteStatusNotFound(t *testing.T) {
+	logger := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
+	const orphanNamespace = "deleted-ns"
+	gw := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "shared-gw", Namespace: "default", UID: "gateway-uid"},
+		Spec: gatewayv1.GatewaySpec{
+			GatewayClassName: "cilium",
+			Listeners: []gatewayv1.Listener{{
+				Name:     "http",
+				Protocol: gatewayv1.HTTPProtocolType,
+				Port:     80,
+				Hostname: ptr.To[gatewayv1.Hostname]("*.example.com"),
+				AllowedRoutes: &gatewayv1.AllowedRoutes{
+					Namespaces: &gatewayv1.RouteNamespaces{From: ptr.To(gatewayv1.NamespacesFromAll)},
+				},
+			}},
+		},
+	}
+	newRoute := func(namespace, name, hostname string) *gatewayv1.HTTPRoute {
+		return &gatewayv1.HTTPRoute{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+			Spec: gatewayv1.HTTPRouteSpec{
+				CommonRouteSpec: gatewayv1.CommonRouteSpec{
+					ParentRefs: []gatewayv1.ParentReference{{
+						Name:      gatewayv1.ObjectName(gw.Name),
+						Namespace: ptr.To(gatewayv1.Namespace(gw.Namespace)),
+					}},
+				},
+				Hostnames: []gatewayv1.Hostname{gatewayv1.Hostname(hostname)},
+				Rules: []gatewayv1.HTTPRouteRule{{
+					BackendRefs: []gatewayv1.HTTPBackendRef{{
+						BackendRef: gatewayv1.BackendRef{
+							BackendObjectReference: gatewayv1.BackendObjectReference{
+								Name:      "backend",
+								Namespace: ptr.To(gatewayv1.Namespace(gw.Namespace)),
+								Port:      ptr.To[gatewayv1.PortNumber](8080),
+							},
+						},
+					}},
+				}},
+			},
+		}
+	}
+	objects := []client.Object{
+		gw,
+		&gatewayv1.GatewayClass{
+			ObjectMeta: metav1.ObjectMeta{Name: "cilium"},
+			Spec: gatewayv1.GatewayClassSpec{
+				ControllerName: gatewayv1.GatewayController(defaultControllerName),
+			},
+		},
+		&corev1.Service{
+			ObjectMeta: metav1.ObjectMeta{Name: "backend", Namespace: gw.Namespace},
+			Spec:       corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 8080}}},
+		},
+		newRoute(gw.Namespace, "valid", "valid.example.com"),
+		// The fake client does not check that the namespace exists, so the
+		// interceptor below makes the status update fail like the API server does.
+		newRoute(orphanNamespace, "orphan", "orphan.example.com"),
+	}
+
+	scheme := testhelpers.TestScheme(nil, helpers.RegisterGatewayAPITypesToScheme)
+	funcs := typeMetaInterceptor(scheme)
+	funcs.SubResourceUpdate = func(ctx context.Context, c client.Client, subResourceName string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+		if obj.GetNamespace() == orphanNamespace {
+			return apierrors.NewNotFound(corev1.Resource("namespaces"), orphanNamespace)
+		}
+		return c.SubResource(subResourceName).Update(ctx, obj, opts...)
+	}
+
+	resourceConfig := helpers.ResourceConfig{}
+	clientBuilder := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(objects...).
+		WithStatusSubresource(&gatewayv1.Gateway{}, &gatewayv1.HTTPRoute{}).
+		WithInterceptorFuncs(funcs)
+	addStatusAndIndexersToClient(logger, clientBuilder, resource.NewGatewayRegistry(resourceConfig))
+	c := clientBuilder.Build()
+
+	config := translation.Config{}
+	r := &gatewayReconciler{
+		client:                        c,
+		scheme:                        scheme,
+		logger:                        logger,
+		controllerName:                defaultControllerName,
+		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, resourceConfig),
+		translator:                    gatewayApiTranslation.NewTranslator(translation.NewCECTranslator(config), config),
+		gatewayStatusManager:          NewGatewayStatusManager(c, logger),
+		listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
+		routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
+		backendTLSPolicyStatusManager: NewBackendTLSPolicyStatusManager(c, defaultControllerName),
+		resourceRegistry:              resource.NewGatewayRegistry(resourceConfig),
+	}
+
+	result, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(gw)})
+	require.NoError(t, err)
+	require.Equal(t, ctrl.Result{}, result)
+
+	cec := &ciliumv2.CiliumEnvoyConfig{}
+	require.NoError(t, c.Get(t.Context(), client.ObjectKey{Namespace: gw.Namespace, Name: gatewayApiTranslation.CiliumGatewayPrefix + gw.Name}, cec))
+	require.NotEmpty(t, cec.Spec.Resources)
+	specJSON, err := json.Marshal(cec.Spec)
+	require.NoError(t, err)
+	assert.Contains(t, string(specJSON), "valid.example.com")
+
+	valid := &gatewayv1.HTTPRoute{}
+	require.NoError(t, c.Get(t.Context(), client.ObjectKey{Namespace: gw.Namespace, Name: "valid"}, valid))
+	require.Len(t, valid.Status.Parents, 1)
+	assert.True(t, meta.IsStatusConditionTrue(valid.Status.Parents[0].Conditions, string(gatewayv1.RouteConditionAccepted)))
 }
 
 func Test_gatewayReconciler_Reconcile_cleansUpResourcesOnHandoff(t *testing.T) {
