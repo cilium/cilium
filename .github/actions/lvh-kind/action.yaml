@@ -97,7 +97,7 @@ runs:
 
     - name: Prepare images on runner host
       id: prepare-images
-      uses: ./.github/actions/prepare-lvh-images
+      uses: $/.github/actions/prepare-lvh-images
       with:
         arch: ${{ inputs.arch }}
         dockerhub-mirror: ${{ inputs.dockerhub-mirror }}
