@@ -19,6 +19,7 @@ import (
 	"github.com/cilium/cilium/pkg/maps/neighborsmap"
 	"github.com/cilium/cilium/pkg/maps/netdev"
 	"github.com/cilium/cilium/pkg/maps/policymap"
+	"github.com/cilium/cilium/pkg/maps/qosmap"
 	"github.com/cilium/cilium/pkg/maps/ratelimitmap"
 	"github.com/cilium/cilium/pkg/maps/signalmap"
 	"github.com/cilium/cilium/pkg/maps/srv6map"
@@ -70,6 +71,8 @@ var (
 		"lb6_src_range_key":         {lbmap.SourceRangeKey6{}},
 		"edt_id":                    {bwmap.EdtId{}},
 		"edt_info":                  {bwmap.EdtInfo{}},
+		"qos_ep_key":                {qosmap.QoSEPKey{}},
+		"qos_ep_info":               {qosmap.QoSEPInfo{}},
 		"egress_gw_policy_key":      {egressmap.EgressPolicyKey4{}},
 		"egress_gw_policy_entry_v2": {egressmap.EgressPolicyVal4V2{}},
 		"egress_gw_policy_key6":     {egressmap.EgressPolicyKey6{}},
