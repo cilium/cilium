@@ -65,6 +65,7 @@ func attachmentContextLXC(ep endpoint.Endpoint) *datapathplugins.AttachmentConte
 				PodInfo: &datapathplugins.AttachmentContext_PodInfo{
 					Namespace: ep.GetK8sNamespace(),
 					Name:      ep.GetK8sPodName(),
+					Uid:       ep.GetK8sPodUID(),
 				},
 			},
 		},

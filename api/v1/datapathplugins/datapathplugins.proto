@@ -42,6 +42,8 @@ message AttachmentContext {
         string name = 2;
         // container name.
         string container_name = 3;
+        // pod UID
+        string uid = 4;
     }
 
     // attachment context for bpf_host (netdev, cilium_host, cilium_net).

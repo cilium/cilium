@@ -16,4 +16,5 @@ type Endpoint interface {
 	StateDir() string
 	GetK8sNamespace() string
 	GetK8sPodName() string
+	GetK8sPodUID() string
 }

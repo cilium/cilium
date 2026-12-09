@@ -587,6 +587,8 @@ type AttachmentContext_PodInfo struct {
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// container name.
 	ContainerName string `protobuf:"bytes,3,opt,name=container_name,json=containerName,proto3" json:"container_name,omitempty"`
+	// pod UID
+	Uid           string `protobuf:"bytes,4,opt,name=uid,proto3" json:"uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -638,6 +640,13 @@ func (x *AttachmentContext_PodInfo) GetName() string {
 func (x *AttachmentContext_PodInfo) GetContainerName() string {
 	if x != nil {
 		return x.ContainerName
+	}
+	return ""
+}
+
+func (x *AttachmentContext_PodInfo) GetUid() string {
+	if x != nil {
+		return x.Uid
 	}
 	return ""
 }
@@ -1518,7 +1527,7 @@ var File_datapathplugins_datapathplugins_proto protoreflect.FileDescriptor
 
 const file_datapathplugins_datapathplugins_proto_rawDesc = "" +
 	"\n" +
-	"%datapathplugins/datapathplugins.proto\x12\x0fdatapathplugins\x1a\x19google/protobuf/any.proto\"\xa1\b\n" +
+	"%datapathplugins/datapathplugins.proto\x12\x0fdatapathplugins\x1a\x19google/protobuf/any.proto\"\xb3\b\n" +
 	"\x11AttachmentContext\x12=\n" +
 	"\x04host\x18\x01 \x01(\v2'.datapathplugins.AttachmentContext.HostH\x00R\x04host\x12:\n" +
 	"\x03lxc\x18\x02 \x01(\v2&.datapathplugins.AttachmentContext.LXCH\x00R\x03lxc\x12F\n" +
@@ -1527,11 +1536,12 @@ const file_datapathplugins_datapathplugins_proto_rawDesc = "" +
 	"\twireguard\x18\x05 \x01(\v2,.datapathplugins.AttachmentContext.WireguardH\x00R\twireguard\x12:\n" +
 	"\x03xdp\x18\x06 \x01(\v2&.datapathplugins.AttachmentContext.XDPH\x00R\x03xdp\x1a#\n" +
 	"\rInterfaceInfo\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x1ab\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x1at\n" +
 	"\aPodInfo\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
-	"\x0econtainer_name\x18\x03 \x01(\tR\rcontainerName\x1aN\n" +
+	"\x0econtainer_name\x18\x03 \x01(\tR\rcontainerName\x12\x10\n" +
+	"\x03uid\x18\x04 \x01(\tR\x03uid\x1aN\n" +
 	"\x04Host\x12F\n" +
 	"\x05iface\x18\x01 \x01(\v20.datapathplugins.AttachmentContext.InterfaceInfoR\x05iface\x1a\x94\x01\n" +
 	"\x03LXC\x12F\n" +
