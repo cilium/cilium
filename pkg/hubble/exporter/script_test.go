@@ -84,14 +84,12 @@ func TestScript(t *testing.T) {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
-
 	scripttest.Test(t,
-		ctx,
+		t.Context(),
 		setup,
 		[]string{},
-		"testdata/scripts/*.txtar")
+		"testdata/scripts/*.txtar",
+		scripttest.WithScriptTimeout(10*time.Second))
 }
 
 // parseConfigFile reads and parses a config file, returning either single or multiple exporter configs
