@@ -32,7 +32,13 @@ type lrpUserConfig struct {
 
 var (
 	defaultEnableConfig  = EnableConfig{}
-	defaultLRPUserConfig = lrpUserConfig{EnableConfig: defaultEnableConfig}
+	defaultLRPUserConfig = lrpUserConfig{
+		EnableConfig: defaultEnableConfig,
+		AddressMatcherCIDRs: []netip.Prefix{
+			netip.MustParsePrefix("169.254.0.0/16"),
+			netip.MustParsePrefix("fe80::/10"),
+		},
+	}
 )
 
 // EnableConfig is the Local Redirect Policy configuration shared by the agent
@@ -52,7 +58,17 @@ func (cfg EnableConfig) IsEnabled() bool {
 
 func (def lrpUserConfig) Flags(flags *pflag.FlagSet) {
 	def.EnableConfig.Flags(flags)
-	flags.StringSlice(AddressMatcherCIDRsName, []string{}, "Limit address matches to specific CIDRs")
+
+	defaultCIDRs := make([]string, 0, len(def.AddressMatcherCIDRs))
+	for _, cidr := range def.AddressMatcherCIDRs {
+		defaultCIDRs = append(defaultCIDRs, cidr.String())
+	}
+
+	flags.StringSlice(
+		AddressMatcherCIDRsName,
+		defaultCIDRs,
+		"Limit address matches to specific CIDRs",
+	)
 }
 
 type lrpAgentConfig struct {
@@ -71,15 +87,23 @@ func (cfg lrpAgentConfig) IsEnabled() bool {
 	return cfg.enableLocalRedirectPolicy
 }
 
+// AddressAllowed checks whether an address belongs to an allowed CIDR.
+//
+// The function uses fail-closed behavior:
+//   - Invalid addresses are denied.
+//   - Empty CIDR allowlists deny all addresses.
+//   - Only addresses matching an explicitly configured CIDR are allowed.
 func (cfg lrpAgentConfig) AddressAllowed(addr netip.Addr) bool {
-	if len(cfg.addressMatcherCIDRs) == 0 {
-		return true
+	if !addr.IsValid() || len(cfg.addressMatcherCIDRs) == 0 {
+		return false
 	}
+
 	for _, prefix := range cfg.addressMatcherCIDRs {
 		if prefix.Contains(addr) {
 			return true
 		}
 	}
+
 	return false
 }
 
