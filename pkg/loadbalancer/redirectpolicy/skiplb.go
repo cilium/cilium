@@ -18,6 +18,7 @@ import (
 
 	"github.com/cilium/hive"
 	"github.com/cilium/hive/cell"
+	"github.com/cilium/hive/job"
 	"github.com/cilium/hive/script"
 	"github.com/cilium/statedb"
 	"github.com/cilium/statedb/index"
@@ -29,10 +30,12 @@ import (
 	"github.com/cilium/cilium/pkg/ebpf"
 	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/endpointmanager"
+	"github.com/cilium/cilium/pkg/endpointstate"
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	lbmaps "github.com/cilium/cilium/pkg/loadbalancer/maps"
 	"github.com/cilium/cilium/pkg/loadbalancer/reflectors"
 	mapregistry "github.com/cilium/cilium/pkg/maps/registry"
+	"github.com/cilium/cilium/pkg/promise"
 	"github.com/cilium/cilium/pkg/time"
 )
 
@@ -45,7 +48,8 @@ type skiplbParams struct {
 	Lifecycle          cell.Lifecycle
 	DesiredSkipLB      statedb.RWTable[*desiredSkipLB]
 	Map                lbmaps.SkipLBMap
-	EM                 endpointmanager.EndpointManager `optional:"true"`
+	EM                 endpointmanager.EndpointManager         `optional:"true"`
+	RestorerPromise    promise.Promise[endpointstate.Restorer] `optional:"true"`
 	NetNSCookieSupport reflectors.HaveNetNSCookieSupport
 }
 
@@ -58,23 +62,41 @@ func registerSkipLBReconciler(p skiplbParams, rp reconciler.Params) {
 	// to the table.
 	if p.EM != nil {
 		sub := &skiplbEndpointSubscriber{
-			db:            p.DB,
-			desiredSkipLB: p.DesiredSkipLB,
+			db:                 p.DB,
+			desiredSkipLB:      p.DesiredSkipLB,
+			netnsCookieSupport: p.NetNSCookieSupport,
 		}
+		// Subscribe during cell registration so no restored endpoint event is
+		// missed if endpoint restoration starts before this cell's OnStart hook.
+		p.EM.Subscribe(sub)
 		p.Lifecycle.Append(cell.Hook{
-			OnStart: func(cell.HookContext) error {
-				if p.NetNSCookieSupport() {
-					p.EM.Subscribe(sub)
-				}
-				return nil
-			},
 			OnStop: func(cell.HookContext) error {
-				if p.NetNSCookieSupport() {
-					p.EM.Unsubscribe(sub)
-				}
+				p.EM.Unsubscribe(sub)
 				return nil
 			},
 		})
+
+		if p.RestorerPromise != nil {
+			wtxn := p.DB.WriteTxn(p.DesiredSkipLB)
+			restoreInit := p.DesiredSkipLB.RegisterInitializer(wtxn, "skiplb-endpoint-restore")
+			wtxn.Commit()
+
+			rp.JobGroup.Add(job.OneShot("wait-endpoint-restore", func(ctx context.Context, _ cell.Health) error {
+				if p.NetNSCookieSupport() {
+					restorer, err := p.RestorerPromise.Await(ctx)
+					if err != nil {
+						return fmt.Errorf("wait for endpoint restorer: %w", err)
+					}
+					if err := restorer.WaitForEndpointRestoreWithoutRegeneration(ctx); err != nil {
+						return fmt.Errorf("wait for endpoint restoration: %w", err)
+					}
+				}
+				wtxn := p.DB.WriteTxn(p.DesiredSkipLB)
+				restoreInit(wtxn)
+				wtxn.Commit()
+				return nil
+			}))
+		}
 	}
 
 	// Register reconciler for the SkipLBMap
@@ -94,6 +116,15 @@ func registerSkipLBReconciler(p skiplbParams, rp reconciler.Params) {
 	)
 }
 
+func hasSkipRedirects(redirects map[loadbalancer.ServiceName][]loadbalancer.L3n4Addr) bool {
+	for _, addrs := range redirects {
+		if len(addrs) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func skipRedirectsEqual(a, b map[loadbalancer.ServiceName][]loadbalancer.L3n4Addr) bool {
 	if len(a) != len(b) {
 		return false
@@ -110,13 +141,26 @@ func skipRedirectsEqual(a, b map[loadbalancer.ServiceName][]loadbalancer.L3n4Add
 	return true
 }
 
+type reconciledSkipLBEntry struct {
+	cookie uint64
+	addr   loadbalancer.L3n4Addr
+}
+
 type desiredSkipLB struct {
 	PodNamespacedName        string
 	LRPID                    loadbalancer.ServiceName
 	SkipRedirectForFrontends map[loadbalancer.ServiceName][]loadbalancer.L3n4Addr
-	ReconciledAddrs          sets.Set[loadbalancer.L3n4Addr]
+	reconciledEntries        sets.Set[reconciledSkipLBEntry]
 	NetnsCookie              *uint64
 	Status                   reconciler.Status
+}
+
+func (dsl *desiredSkipLB) setPendingOrUnset() {
+	if dsl.NetnsCookie != nil {
+		dsl.Status = reconciler.StatusPending()
+	} else {
+		dsl.Status = reconciler.Status{}
+	}
 }
 
 func newDesiredSkipLB(lrpID loadbalancer.ServiceName, pod string) *desiredSkipLB {
@@ -200,28 +244,31 @@ type skiplbOps struct {
 	m lbmaps.SkipLBMap
 }
 
-// Delete implements reconciler.Operations.
-func (ops *skiplbOps) Delete(ctx context.Context, txn statedb.ReadTxn, _ statedb.Revision, d *desiredSkipLB) (err error) {
-	if d.NetnsCookie == nil {
+func (ops *skiplbOps) deleteEntry(entry reconciledSkipLBEntry) error {
+	var deleteErr error
+	if entry.addr.IsIPv6() {
+		deleteErr = ops.m.DeleteLB6(&lbmaps.SkipLB6Key{
+			NetnsCookie: entry.cookie,
+			Address:     entry.addr.Addr().As16(),
+			Port:        entry.addr.Port(),
+		})
+	} else {
+		deleteErr = ops.m.DeleteLB4(&lbmaps.SkipLB4Key{
+			NetnsCookie: entry.cookie,
+			Address:     entry.addr.Addr().As4(),
+			Port:        entry.addr.Port(),
+		})
+	}
+	if errors.Is(deleteErr, ebpf.ErrKeyNotExist) {
 		return nil
 	}
+	return deleteErr
+}
 
-	for addr := range d.ReconciledAddrs {
-		var deleteErr error
-		if addr.IsIPv6() {
-			deleteErr = ops.m.DeleteLB6(&lbmaps.SkipLB6Key{
-				NetnsCookie: *d.NetnsCookie,
-				Address:     addr.Addr().As16(),
-				Port:        addr.Port(),
-			})
-		} else {
-			deleteErr = ops.m.DeleteLB4(&lbmaps.SkipLB4Key{
-				NetnsCookie: *d.NetnsCookie,
-				Address:     addr.Addr().As4(),
-				Port:        addr.Port(),
-			})
-		}
-		if deleteErr != nil && !errors.Is(deleteErr, ebpf.ErrKeyNotExist) {
+// Delete implements reconciler.Operations.
+func (ops *skiplbOps) Delete(ctx context.Context, txn statedb.ReadTxn, _ statedb.Revision, d *desiredSkipLB) (err error) {
+	for entry := range d.reconciledEntries {
+		if deleteErr := ops.deleteEntry(entry); deleteErr != nil {
 			err = errors.Join(err, deleteErr)
 		}
 	}
@@ -262,44 +309,38 @@ func (ops *skiplbOps) Update(ctx context.Context, txn statedb.ReadTxn, _ statedb
 		return nil
 	}
 
-	newAddrs := sets.New[loadbalancer.L3n4Addr]()
+	cookie := *d.NetnsCookie
+	desiredEntries := sets.New[reconciledSkipLBEntry]()
+	reconciled := sets.New[reconciledSkipLBEntry]()
 	for _, addrs := range d.SkipRedirectForFrontends {
 		for _, addr := range addrs {
+			entry := reconciledSkipLBEntry{cookie: cookie, addr: addr}
+			desiredEntries.Insert(entry)
 			var addErr error
 			if addr.IsIPv6() {
-				addErr = ops.m.AddLB6(*d.NetnsCookie, addr.Addr(), addr.Port())
+				addErr = ops.m.AddLB6(cookie, addr.Addr(), addr.Port())
 			} else {
-				addErr = ops.m.AddLB4(*d.NetnsCookie, addr.Addr(), addr.Port())
+				addErr = ops.m.AddLB4(cookie, addr.Addr(), addr.Port())
 			}
 			if addErr != nil {
 				err = errors.Join(err, addErr)
 			}
-			newAddrs.Insert(addr)
+			if addErr == nil || d.reconciledEntries.Has(entry) {
+				reconciled.Insert(entry)
+			}
 		}
 	}
 
-	// Remove orphans
-	for addr := range d.ReconciledAddrs.Difference(newAddrs) {
-		var deleteErr error
-		if addr.IsIPv6() {
-			deleteErr = ops.m.DeleteLB6(&lbmaps.SkipLB6Key{
-				NetnsCookie: *d.NetnsCookie,
-				Address:     addr.Addr().As16(),
-				Port:        addr.Port(),
-			})
-		} else {
-			deleteErr = ops.m.DeleteLB4(&lbmaps.SkipLB4Key{
-				NetnsCookie: *d.NetnsCookie,
-				Address:     addr.Addr().As4(),
-				Port:        addr.Port(),
-			})
-		}
-		if deleteErr != nil && !errors.Is(deleteErr, ebpf.ErrKeyNotExist) {
+	// Remove orphans (including entries reconciled under an older cookie).
+	for entry := range d.reconciledEntries.Difference(desiredEntries) {
+		if deleteErr := ops.deleteEntry(entry); deleteErr != nil {
 			err = errors.Join(err, deleteErr)
+			// Retain failed deletes so the next retry attempts cleanup again.
+			reconciled.Insert(entry)
 		}
 	}
 
-	d.ReconciledAddrs = newAddrs
+	d.reconciledEntries = reconciled
 
 	return
 }
@@ -309,45 +350,72 @@ var _ reconciler.Operations[*desiredSkipLB] = &skiplbOps{}
 // skiplbEndpointSubscriber adds the netnsCookie information into the Table[desiredSkipLB]
 // table.
 type skiplbEndpointSubscriber struct {
-	db            *statedb.DB
-	desiredSkipLB statedb.RWTable[*desiredSkipLB]
+	db                 *statedb.DB
+	desiredSkipLB      statedb.RWTable[*desiredSkipLB]
+	netnsCookieSupport reflectors.HaveNetNSCookieSupport
 }
 
 var _ endpointmanager.Subscriber = &skiplbEndpointSubscriber{}
 
 // EndpointCreated implements endpointmanager.Subscriber.
 func (sub *skiplbEndpointSubscriber) EndpointCreated(ep *endpoint.Endpoint) {
-	if !ep.K8sNamespaceAndPodNameIsSet() {
+	if sub.netnsCookieSupport != nil && !sub.netnsCookieSupport() {
+		return
+	}
+	if !ep.K8sNamespaceAndPodNameIsSet() || ep.NetNsCookie == 0 {
 		return
 	}
 
 	cookie := ep.NetNsCookie
+	podName := ep.GetK8sNamespaceAndPodName()
 
 	wtxn := sub.db.WriteTxn(sub.desiredSkipLB)
-	defer wtxn.Commit()
+	defer wtxn.Abort()
 
 	var dsl *desiredSkipLB
-	if old, _, found := sub.desiredSkipLB.Get(wtxn, desiredSkipLBPodIndex.Query(ep.GetK8sNamespaceAndPodName())); found {
+	if old, _, found := sub.desiredSkipLB.Get(wtxn, desiredSkipLBPodIndex.Query(podName)); found {
+		hasRedirects := hasSkipRedirects(old.SkipRedirectForFrontends) || len(old.reconciledEntries) > 0
+		if old.NetnsCookie != nil && *old.NetnsCookie == cookie && (!hasRedirects || old.Status.Kind != reconciler.StatusKindUnset) {
+			return
+		}
 		dsl = old.clone()
+		if hasRedirects {
+			dsl.Status = reconciler.StatusPending()
+		} else {
+			dsl.Status = reconciler.Status{}
+		}
 	} else {
-		dsl = newDesiredSkipLB(loadbalancer.ServiceName{}, ep.GetK8sNamespaceAndPodName())
+		dsl = newDesiredSkipLB(loadbalancer.ServiceName{}, podName)
 	}
 	dsl.NetnsCookie = &cookie
 	sub.desiredSkipLB.Insert(wtxn, dsl)
+	wtxn.Commit()
 }
 
 // EndpointDeleted implements endpointmanager.Subscriber.
 func (sub *skiplbEndpointSubscriber) EndpointDeleted(ep *endpoint.Endpoint, conf endpoint.DeleteConfig) {
+	if sub.netnsCookieSupport != nil && !sub.netnsCookieSupport() {
+		return
+	}
 	if !ep.K8sNamespaceAndPodNameIsSet() {
 		return
 	}
 
+	podName := ep.GetK8sNamespaceAndPodName()
 	wtxn := sub.db.WriteTxn(sub.desiredSkipLB)
-	defer wtxn.Commit()
-	sub.desiredSkipLB.Delete(
-		wtxn,
-		newDesiredSkipLB(loadbalancer.ServiceName{}, ep.GetK8sNamespaceAndPodName()),
-	)
+	defer wtxn.Abort()
+
+	old, _, found := sub.desiredSkipLB.Get(wtxn, desiredSkipLBPodIndex.Query(podName))
+	if !found {
+		return
+	}
+	// Guard against stale deletes from a replaced endpoint (either during
+	// restore cleanup or pod recreation with the same namespace/name).
+	if old.NetnsCookie != nil && *old.NetnsCookie != ep.NetNsCookie {
+		return
+	}
+	sub.desiredSkipLB.Delete(wtxn, old)
+	wtxn.Commit()
 }
 
 // EndpointRestored implements endpointmanager.Subscriber.

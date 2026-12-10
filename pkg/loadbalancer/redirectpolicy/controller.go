@@ -238,7 +238,7 @@ func (c *lrpController) processRedirectPolicy(wtxn writer.WriteTxn, lrpID lb.Ser
 			if dsl.LRPID == lrpID && dsl.SkipRedirectForFrontends != nil {
 				dsl = dsl.clone()
 				dsl.SkipRedirectForFrontends = nil
-				dsl.Status = reconciler.StatusPending()
+				dsl.setPendingOrUnset()
 				c.p.DesiredSkipLB.Insert(wtxn, dsl)
 			}
 		}
@@ -645,15 +645,16 @@ func (c *lrpController) updateSkipLB(wtxn writer.WriteTxn, ws *statedb.WatchSet,
 			}
 			newRedirects[toName] = c.frontendsToSkip(wtxn, ws, lrp)
 
-			if skipRedirectsEqual(skiplb.SkipRedirectForFrontends, newRedirects) {
+			needsReconcile := skiplb.NetnsCookie != nil &&
+				skiplb.Status.Kind == reconciler.StatusKindUnset &&
+				(hasSkipRedirects(newRedirects) || len(skiplb.reconciledEntries) > 0)
+			if skipRedirectsEqual(skiplb.SkipRedirectForFrontends, newRedirects) && !needsReconcile {
 				continue
 			}
 
 			skiplb.LRPID = lrp.ID
 			skiplb.SkipRedirectForFrontends = newRedirects
-			if skiplb.NetnsCookie != nil {
-				skiplb.Status = reconciler.StatusPending()
-			}
+			skiplb.setPendingOrUnset()
 			c.p.DesiredSkipLB.Insert(wtxn, skiplb)
 		}
 
@@ -662,7 +663,7 @@ func (c *lrpController) updateSkipLB(wtxn writer.WriteTxn, ws *statedb.WatchSet,
 			if found {
 				dsl = dsl.clone()
 				dsl.SkipRedirectForFrontends = nil
-				dsl.Status = reconciler.StatusPending()
+				dsl.setPendingOrUnset()
 				c.p.DesiredSkipLB.Insert(wtxn, dsl)
 			}
 		}

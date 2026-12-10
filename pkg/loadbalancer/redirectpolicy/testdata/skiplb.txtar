@@ -88,12 +88,26 @@ retry {
   cmp skiplbmap.actual skiplbmap.empty
 }
 
-# Add the cookie. Here we rely on the [desiredSkipLBMap] struct being
-# trivially serializable, allowing us to manipulate it.
+# Unmatch and re-match the pod, then delete and re-add the LRP while
+# NetnsCookie is still unset; the row must remain Unset (not stamped Done)
+# across both orphan and cleanup paths so it still reconciles once the cookie
+# arrives.
+sed 'app: proxy' 'app: foo' pod.yaml
+k8s/update pod.yaml
+db/cmp desired-skiplbmap skiplbmap-nocookie-noredirect.table
+sed 'app: foo' 'app: proxy' pod.yaml
+k8s/update pod.yaml
+db/cmp desired-skiplbmap skiplbmap-nocookie.table
+k8s/delete lrp-svc.yaml
+db/cmp desired-skiplbmap skiplbmap-nocookie-noredirect.table
+k8s/add lrp-svc.yaml
+db/cmp desired-skiplbmap skiplbmap-nocookie.table
+
+# Add the cookie without manually flipping status to Pending; lrpController
+# must still detect the unset status and trigger reconciliation.
 db/get desired-skiplbmap test/lrp-pod -f yaml -o skiplbmap.yaml
 cat skiplbmap.yaml
 replace 'netnscookie: null' 'netnscookie: 12345' skiplbmap.yaml
-replace 'kind: \"\"' 'kind: Pending' skiplbmap.yaml
 db/insert desired-skiplbmap skiplbmap.yaml
 
 # Should have the SkipLBMap entry again
@@ -160,6 +174,10 @@ test/lrp-pod   169.254.169.254:8080/TCP, [1001::1]:8080/TCP  12345        Done
 -- skiplbmap-nocookie.table --
 Pod            SkipRedirects                                 NetnsCookie  Status
 test/lrp-pod   169.254.169.254:8080/TCP, [1001::1]:8080/TCP  <unset>
+
+-- skiplbmap-nocookie-noredirect.table --
+Pod            SkipRedirects  NetnsCookie  Status
+test/lrp-pod                  <unset>
 
 -- skiplbmap-noredirect.table --
 Pod            SkipRedirects                                 NetnsCookie  Status
