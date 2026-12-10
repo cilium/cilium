@@ -42,7 +42,7 @@
   kpr: 'false'
   tunnel: 'disabled'
   encryption: 'wireguard'
-  encryption-strict-mode: 'true'
+  encryption-strict-egress: 'true'
   misc: 'socketLB.enabled=true'
   local-redirect-policy: 'true'
   node-local-dns: 'true'
