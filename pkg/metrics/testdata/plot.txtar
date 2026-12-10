@@ -1,8 +1,10 @@
 hive start
 
 # Wait for metrics collection to start
-metrics -o metrics.out -s test_
-* grep 'test_C_.*800ms' metrics.out
+retry {
+  metrics -o metrics.out -s test_
+  grep 'test_C_.*800ms' metrics.out
+}
 
 # Plot the metrics and compare.
 metrics/plot -o actual.graph test_C_seconds
