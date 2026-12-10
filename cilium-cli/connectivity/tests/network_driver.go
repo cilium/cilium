@@ -6,6 +6,7 @@ package tests
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	resourceapi "k8s.io/api/resource/v1"
@@ -221,8 +222,9 @@ func (s *networkDriverDummy) Run(ctx context.Context, t *check.Test) {
 
 // runNetworkDriverPodInterface: a claim with podIfName and a static address of each
 // enabled family gives the pod a link with that name, up, with the
-// addresses, and the claim status reports them. eth0 is untouched. Deleting
-// the pod leaves no dummy device on the host.
+// addresses, and the claim status reports them. eth0 is untouched.
+// After restarting, the interface should still exist.
+// Deleting the pod leaves no dummy device on the host.
 func runNetworkDriverPodInterface(ctx context.Context, t *check.Test, e *networkDriverEnv) {
 	const ifName = "net1"
 	v4, v6 := e.networkDriverAddrs()
@@ -236,5 +238,29 @@ func runNetworkDriverPodInterface(ctx context.Context, t *check.Test, e *network
 		t.Fatalf("Pod %s lost eth0: %s", pod, err)
 	}
 
+	node := e.podNode(ctx, pod)
+	if node == "" {
+		t.Fatalf("Pod %s has no node to restart the agent on", pod)
+	}
+
+	e.restartAgent(ctx, node)
+
+	// The device inside the still-running pod must be unaffected by the restart.
+	e.expectPodLink(ctx, pod, ifName, nonEmpty(v4, v6)...)
+
+	// A brand-new pod on the restarted node must still get a working device: it
+	// exercises the restarted agent's DRA/NRI prepare path, and its device must
+	// differ from the one still held by the first pod.
+	pod2 := e.createPodOnNode(ctx, node, networkDriverClaim{PodIfName: ifName, IPv4Addr: v4, IPv6Addr: v6})
+	e.waitRunning(ctx, pod2)
+	e.expectPodLink(ctx, pod2, ifName, nonEmpty(v4, v6)...)
+	devNames2 := e.expectClaimStatus(ctx, pod2, "c0", ndDeviceStatus{InterfaceName: ifName, IPs: nonEmpty(v4, v6)})
+	for _, d := range devNames2 {
+		if slices.Contains(devNames, d) {
+			t.Fatalf("Pod %s reused device %s still allocated to %s after agent restart", pod2, d, pod)
+		}
+	}
+
+	e.deletePodCheckHost(ctx, pod2, devNames2)
 	e.deletePodCheckHost(ctx, pod, devNames)
 }

@@ -18,5 +18,6 @@ func (t networkDriverDummy) build(ct *check.ConnectivityTest, _ map[string]strin
 		WithCiliumVersion(">=1.21.0-0").
 		WithFeatureRequirements(features.RequireEnabled(features.NetworkDriver)).
 		WithSetupFunc(tests.NetworkDriverSetup).
-		WithScenarios(tests.NetworkDriverScenarios()...)
+		WithScenarios(tests.NetworkDriverScenarios()...).
+		WithUnsafeTests()
 }
