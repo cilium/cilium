@@ -23,7 +23,6 @@ import (
 	"google.golang.org/grpc/reflection"
 
 	observerpb "github.com/cilium/cilium/api/v1/observer"
-	"github.com/cilium/cilium/pkg/hubble/peer"
 	peerTypes "github.com/cilium/cilium/pkg/hubble/peer/types"
 	"github.com/cilium/cilium/pkg/hubble/relay/defaults"
 	"github.com/cilium/cilium/pkg/hubble/relay/observer"
@@ -78,7 +77,7 @@ func New(options ...Option) (*Server, error) {
 	if !strings.HasPrefix(opts.peerTarget, "unix://") {
 		peerClientBuilder = &peerTypes.RemoteClientBuilder{
 			TLSConfig:     opts.clientTLSConfig,
-			TLSServerName: peer.TLSServerName(defaults.PeerServiceName, opts.clusterName),
+			TLSServerName: peerTypes.TLSServerName(defaults.PeerServiceName, opts.clusterName),
 		}
 	}
 

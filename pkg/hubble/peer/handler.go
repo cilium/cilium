@@ -7,12 +7,10 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
-	"strings"
 
 	peerpb "github.com/cilium/cilium/api/v1/peer"
-	ciliumDefaults "github.com/cilium/cilium/pkg/defaults"
-	"github.com/cilium/cilium/pkg/hubble/defaults"
 	"github.com/cilium/cilium/pkg/hubble/peer/serviceoption"
+	peerTypes "github.com/cilium/cilium/pkg/hubble/peer/types"
 	"github.com/cilium/cilium/pkg/node/types"
 )
 
@@ -95,7 +93,7 @@ func (h *handler) newChangeNotification(n types.Node, t peerpb.ChangeNotificatio
 	var tls *peerpb.TLS
 	if h.tls {
 		tls = &peerpb.TLS{
-			ServerName: TLSServerName(n.Name, n.Cluster),
+			ServerName: peerTypes.TLSServerName(n.Name, n.Cluster),
 		}
 	}
 
@@ -133,38 +131,4 @@ func nodeAddress(n types.Node, pref serviceoption.AddressFamilyPreference) netip
 		}
 	}
 	return netip.Addr{}
-}
-
-// TLSServerName constructs a server name to be used as the TLS server name.
-// The server name is of the following form:
-//
-//	<nodeName>.<clusterName>.<hubble-grpc-svc-name>.<domain>
-//
-// For example, with nodeName=moseisley and clusterName=tatooine, the following
-// server name is returned:
-//
-//	moseisley.tatooine.hubble-grpc.cilium.io
-//
-// When nodeName is not provided, an empty string is returned. All Dot (.) in
-// nodeName are replaced by Hyphen (-). When clusterName is not provided, it
-// defaults to the default cluster name. All Dot (.) in clusterName are
-// replaced by Hypen (-).
-func TLSServerName(nodeName, clusterName string) string {
-	if nodeName == "" {
-		return ""
-	}
-	// To ensure that each node's ServerName is at the same DNS domain level,
-	// we have to lookout for Dot (.) as Kubernetes allows them in Node names.
-	nn := strings.ReplaceAll(nodeName, ".", "-")
-	if clusterName == "" {
-		clusterName = ciliumDefaults.ClusterName
-	}
-	// The cluster name may also contain dots.
-	cn := strings.ReplaceAll(clusterName, ".", "-")
-	return strings.Join([]string{
-		nn,
-		cn,
-		defaults.GRPCServiceName,
-		defaults.DomainName,
-	}, ".")
 }
