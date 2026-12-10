@@ -120,7 +120,7 @@ func setupClientAndServer(t *testing.T) (ConnectionHandler, *mockFqdnDataServer,
 	h := hive.New(
 		cell.Config(service.DefaultConfig),
 		cell.Provide(newDNSRulesTable),
-		cell.Provide(NewIPtoEndpointTable),
+		cell.Provide(NewEndpointInfoTable),
 		cell.Provide(NewPrefixToIdentityTable),
 		cell.Provide(func() dialClient {
 			return newMockDialConfig(lis)
@@ -485,7 +485,7 @@ func updateMapping(t *testing.T, client *GRPCClient, id uint64, ident identity.N
 		},
 	}
 
-	err := client.updateIPToEndpoint(input)
+	err := client.updateEndpointInfoTable(input)
 	require.NoError(t, err)
 }
 
@@ -494,7 +494,7 @@ func checkMapping(t *testing.T, client *GRPCClient, ip string, expectedID uint64
 	rtxn := client.db.ReadTxn()
 	addr, err := netip.ParseAddr(ip)
 	require.NoError(t, err)
-	mapping, _, found := client.ipToEndpointTable.Get(rtxn, IdIPToEndpointIndex.Query(addr))
+	mapping, _, found := client.endpointsTable.Get(rtxn, EndpointInfoIPIndex.Query(addr))
 	if shouldExist {
 		require.True(t, found)
 		require.Contains(t, mapping.IPs, addr)
@@ -505,20 +505,20 @@ func checkMapping(t *testing.T, client *GRPCClient, ip string, expectedID uint64
 	}
 }
 
-func TestNewIPtoIdentityTable(t *testing.T) {
+func TestNewEndopintInfoTable(t *testing.T) {
 	// Create a new StateDB instance
 	db := statedb.New()
 
 	// Test successful table creation
-	ipTable, err := NewIPtoEndpointTable(db)
+	epTable, err := NewEndpointInfoTable(db)
 	require.NoError(t, err)
-	require.NotNil(t, ipTable)
+	require.NotNil(t, epTable)
 
 	logger := hivetest.Logger(t)
 	client := &GRPCClient{
-		logger:            logger,
-		db:                db,
-		ipToEndpointTable: ipTable,
+		logger:         logger,
+		db:             db,
+		endpointsTable: epTable,
 	}
 
 	// Initial check - table should be empty

@@ -25,7 +25,7 @@ import (
 type rulesClient struct {
 	logger                *slog.Logger
 	prefixToIdentityTable statedb.RWTable[client.PrefixToIdentity]
-	ipToIdentityTable     statedb.RWTable[client.IPtoEndpointInfo]
+	endpointsTable        statedb.RWTable[client.EndpointInfo]
 	db                    *statedb.DB
 	// prefixLengths tracks the unique set of prefix lengths for IPv4 and
 	// IPv6 addresses in order to optimize longest prefix match lookups.
@@ -40,7 +40,7 @@ func (r *rulesClient) LookupByIdentity(nid identity.NumericIdentity) []string {
 
 // Note: isHost is always false because the standalone DNS proxy does not handle host endpoints yet.
 func (r *rulesClient) LookupRegisteredEndpoint(endpointAddr netip.Addr) (endpt *endpoint.Endpoint, isHost bool, err error) {
-	info, _, found := r.ipToIdentityTable.Get(r.db.ReadTxn(), client.IdIPToEndpointIndex.Query(endpointAddr))
+	info, _, found := r.endpointsTable.Get(r.db.ReadTxn(), client.EndpointInfoIPIndex.Query(endpointAddr))
 	if !found {
 		return nil, false, fmt.Errorf("cannot find endpoint with IP %s", endpointAddr)
 	}
@@ -59,7 +59,7 @@ func (r *rulesClient) LookupSecIDByIP(ip netip.Addr) (secID ipcache.Identity, ex
 		return ipcache.Identity{}, false
 	}
 	txn := r.db.ReadTxn()
-	info, _, found := r.ipToIdentityTable.Get(txn, client.IdIPToEndpointIndex.Query(ip))
+	info, _, found := r.endpointsTable.Get(txn, client.EndpointInfoIPIndex.Query(ip))
 	if found {
 		return ipcache.Identity{
 			ID:     info.Identity,
