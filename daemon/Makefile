@@ -13,9 +13,18 @@ include ${ROOT_DIR}/../Makefile.defs
 
 TARGET := cilium-agent
 
-all: $(TARGET)
+all: aligncheck $(TARGET)
 
-.PHONY: all $(TARGET)
+.PHONY: all aligncheck $(TARGET)
+
+# Prevent the agent from being built with mismatching Go and BPF types since it
+# can corrupt map data.
+#
+# Force running the alignchecker in the host's native arch, otherwise it fails
+# to run during cross-compilation of the daemon.
+aligncheck:
+	@$(ECHO_CHECK) alignchecker
+	$(QUIET)CGO_ENABLED=0 GOARCH=$(NATIVE_ARCH) $(GO) tool alignchecker ../pkg/alignchecker/bpf_alignchecker.o
 
 $(TARGET):
 	@$(ECHO_GO)

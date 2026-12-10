@@ -15,6 +15,7 @@
 
 #include "auxvars.h"
 #include "common.h"
+#include "export_type.h"
 #include "ratelimit.h"
 
 DECLARE_CONFIG(bool, enable_policy_verdict_notification, "Enable policy verdict notifications")
@@ -47,6 +48,8 @@ struct policy_verdict_notify {
 
 	POLICY_VERDICT_EXTENSION
 };
+
+EXPORT_TYPE(struct policy_verdict_notify);
 
 static __always_inline bool policy_verdict_filter_allow(__u32 filter, __u8 dir)
 {
