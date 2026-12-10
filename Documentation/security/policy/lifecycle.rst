@@ -105,10 +105,15 @@ both egress and ingress, will be dropped. Cilium will log a warning that
 the endpoint has been locked down.
 
 If this option is enabled, cluster operators should closely monitor the
-metric the bpf map pressure metric of the ``cilium_policy_*`` maps. See
-`Policymap pressure and overflow`_ for more details. They can use this metric
+bpf map pressure metric of the ``cilium_policy_*`` maps (or
+``cilium_bpf_map_pressure{map_name="cilium_policy_shared"}`` when
+``--enable-shared-policy`` is enabled). See `Policymap pressure and overflow`_
+and :ref:`shared-policy-map` for more details. They can use this metric
 to create an alert for increased memory pressure on the policy map as well
 as alert for a lockdown if ``enable-lockdown-endpoint-on-policy-overflow``
-is set to "true" (any ``bpf_map_pressure`` above a value of ``1.0``).
+is set to "true" (any ``bpf_map_pressure`` above a value of ``1.0`` for
+per-endpoint maps, or approaching ``1.0`` for ``cilium_policy_shared``). With
+the shared policy map, lockdown also triggers if an endpoint's policy exceeds
+``--bpf-policy-shared-map-endpoint-max``.
 
 .. _Policymap pressure and overflow: /operations/troubleshooting.html#policymap-pressure-and-overflow
