@@ -34,10 +34,11 @@ mock_ctx_redirect(const struct __sk_buff *ctx __maybe_unused,
 
 #define skb_set_tunnel_key mock_skb_set_tunnel_key
 
-int mock_skb_set_tunnel_key(__maybe_unused struct __sk_buff *skb,
-			    __maybe_unused const struct bpf_tunnel_key *from,
-			    __maybe_unused __u32 size,
-			    __maybe_unused __u32 flags)
+static __always_inline int
+mock_skb_set_tunnel_key(__maybe_unused struct __sk_buff *skb,
+			__maybe_unused const struct bpf_tunnel_key *from,
+			__maybe_unused __u32 size,
+			__maybe_unused __u32 flags)
 {
 	if (from->tunnel_id != 0)
 		return -1;
