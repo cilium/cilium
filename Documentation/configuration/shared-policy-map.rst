@@ -9,6 +9,10 @@
 Shared Policy Map
 =================
 
+.. note::
+
+   This is an alpha feature.
+
 By default, Cilium creates a separate eBPF policy map
 (``cilium_policy_v3_<endpoint-id>``) for each local endpoint. When many pods on
 a node share identical policies, those entries are duplicated across every
