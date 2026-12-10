@@ -87,26 +87,8 @@ func testScript(t *testing.T) {
 	// Set the node name
 	nodeTypes.SetName("testnode")
 
-	files, err := filepath.Glob("testdata/*.txtar")
-	require.NoError(t, err)
-	require.NotEmpty(t, files, "no script testdata")
-
-	for _, file := range files {
-		t.Run(filepath.Base(file), func(t *testing.T) {
-			// Keep interactive debugging sequential, as in scripttest.Test.
-			if f := flag.Lookup("scripttest.break"); f == nil || f.Value.String() != "true" {
-				t.Parallel()
-			}
-
-			// Start the timeout after acquiring a parallel slot so each script
-			// has the full budget for startup and retries.
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			t.Cleanup(cancel)
-			scripttest.Test(t, ctx, newScriptEngine, []string{
-				/* empty environment */
-			}, file, scripttest.NoParallel)
-		})
-	}
+	scripttest.Test(t, t.Context(), newScriptEngine, nil, "testdata/*.txtar",
+		scripttest.WithScriptTimeout(10*time.Second))
 }
 
 func newScriptEngine(t testing.TB, args []string) *script.Engine {
