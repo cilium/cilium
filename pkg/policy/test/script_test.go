@@ -8,8 +8,10 @@ import (
 	"flag"
 	"log/slog"
 	"maps"
+	"slices"
 	"testing"
 
+	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
 	"github.com/cilium/hive/script"
 	"github.com/cilium/hive/script/scripttest"
@@ -26,6 +28,7 @@ import (
 	policycell "github.com/cilium/cilium/pkg/policy/cell"
 	"github.com/cilium/cilium/pkg/policy/commands"
 	"github.com/cilium/cilium/pkg/policy/compute"
+	"github.com/cilium/cilium/pkg/proxy/proxyports"
 	"github.com/cilium/cilium/pkg/testutils"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -56,6 +59,20 @@ func TestScript(t *testing.T) {
 		ctx,
 		func(t testing.TB, args []string) *script.Engine {
 			f := newTestFixture(t, log, nil)
+			if slices.Contains(args, "--restored-cec-port") {
+				// Model the listener kept by the old Envoy across an agent restart.
+				const listener = "default/cec/listener"
+				const port = uint16(18732)
+				f.proxy.rules.restored = map[string]uint16{listener: port}
+				health, _ := cell.NewSimpleHealth()
+				require.Error(t, f.proxy.ports.RestoreProxyPorts(t.Context(), health), "the fixture restores from datapath rules")
+				allocated, err := f.proxy.ports.AllocateCRDProxyPort(listener)
+				require.NoError(t, err)
+				require.Equal(t, port, allocated)
+				f.proxy.ports.RestoreCRDProxyPort(listener, port)
+				_, _, err = f.proxy.ports.GetProxyPort(listener)
+				require.ErrorIs(t, err, proxyports.ErrProxyNotConfigured, "Envoy has not ACKed the port")
+			}
 
 			flags := pflag.NewFlagSet("", pflag.ContinueOnError)
 			f.hive.RegisterFlags(flags)

@@ -4,7 +4,6 @@
 package ciliumenvoyconfig
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -33,7 +32,6 @@ import (
 
 	"github.com/cilium/cilium/pkg/annotation"
 	"github.com/cilium/cilium/pkg/bpf"
-	"github.com/cilium/cilium/pkg/container/set"
 	"github.com/cilium/cilium/pkg/envoy"
 	envoyCfg "github.com/cilium/cilium/pkg/envoy/config"
 	util "github.com/cilium/cilium/pkg/envoy/util"
@@ -63,8 +61,7 @@ const (
 )
 
 type CECResourceParser struct {
-	logger        *slog.Logger
-	portAllocator PortAllocator
+	logger *slog.Logger
 
 	ingressIPv4 iputil.Addr
 	ingressIPv6 iputil.Addr
@@ -90,9 +87,8 @@ type parserParams struct {
 	Logger    *slog.Logger
 	Lifecycle cell.Lifecycle
 
-	PortAllocator PortAllocator
-	DB            *statedb.DB
-	Nodes         statedb.Table[*node.LocalNode]
+	DB    *statedb.DB
+	Nodes statedb.Table[*node.LocalNode]
 
 	DaemonConfig *option.DaemonConfig
 	CecConfig    CECConfig
@@ -108,7 +104,6 @@ func newCECResourceParser(params parserParams) *CECResourceParser {
 
 	parser := &CECResourceParser{
 		logger:                      params.Logger,
-		portAllocator:               params.PortAllocator,
 		defaultMaxConcurrentRetries: params.EnvoyConfig.ProxyMaxConcurrentRetries,
 		defaultMaxConnections:       params.EnvoyConfig.ProxyClusterMaxConnections,
 		defaultMaxRequests:          params.EnvoyConfig.ProxyClusterMaxRequests,
@@ -145,23 +140,12 @@ func newCECResourceParser(params parserParams) *CECResourceParser {
 	return parser
 }
 
-type PortAllocator interface {
-	RestoreComplete() <-chan struct{}
-	GetProxyPort(name string) (port uint16, isStatic bool, err error)
-	AllocateCRDProxyPort(name string) (uint16, error)
-	ReallocateCRDProxyPort(name string, expectedPort uint16) (uint16, error)
-	AckCRDProxyPort(ctx context.Context, name string, expectedPort uint16) error
-	ReleaseCRDProxyPort(name string) error
-}
-
-// ParseResources parses all supported Envoy resource types from CiliumEnvoyConfig CRD
-// and returns the listeners whose primary ports were allocated by the parser.
+// ParseResources parses the supported Envoy resource types in a CiliumEnvoyConfig.
 //
 // - Qualify names by prepending the namespace and name of the origin CEC to the Envoy resource names.
 // - Remove trailing ":*" wildcard-port suffixes from Cluster and EDS names and supported Cluster references.
 // - Validate resources
 // - Inject Cilium specifics into the Listeners (BPF Metadata listener filter, Network filter & L7 filter)
-// - Assign a random proxy port to Listeners that don't have an explicit address specified.
 //
 // Parameters:
 //   - `cecNamespace` and `cecName` will be prepended to the Envoy resource names.
@@ -172,7 +156,7 @@ type PortAllocator interface {
 //   - `useOriginalSourceAddr` is passed to the Envoy Cilium BPF Metadata listener filter on all Listeners.
 //   - `newResources` is passed as `true` when parsing resources that are being added or are the new version of the resources being updated,
 //     and as `false` if the resources are being removed or are the old version of the resources being updated. Only 'new' resources are validated.
-func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, xdsResources []cilium_v2.XDSResource, isL7LB bool, injectCiliumEnvoyFilters bool, useOriginalSourceAddr bool, newResources bool) (xds.Resources, set.Set[string], error) {
+func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, xdsResources []cilium_v2.XDSResource, isL7LB bool, injectCiliumEnvoyFilters bool, useOriginalSourceAddr bool, newResources bool) (xds.Resources, error) {
 	// only validate new resources - old ones are already applied
 	validate := newResources
 
@@ -181,7 +165,6 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 	injectCiliumUpstreamFilters := false
 
 	resources := xds.NewResources()
-	var allocatedListeners set.Set[string]
 	for _, res := range xdsResources {
 		// Skip empty TypeURLs, which are left behind when Unmarshalling resource JSON fails
 		if res.TypeUrl == "" {
@@ -189,18 +172,18 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 		}
 		message, err := res.UnmarshalNew()
 		if err != nil {
-			return xds.Resources{}, set.Set[string]{}, err
+			return xds.Resources{}, err
 		}
 		typeURL := res.GetTypeUrl()
 		switch typeURL {
 		case envoy.ListenerTypeURL:
 			listener, ok := message.(*envoy_config_listener.Listener)
 			if !ok {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("invalid type for Listener: %T", message)
+				return xds.Resources{}, fmt.Errorf("invalid type for Listener: %T", message)
 			}
 			// Check that a listener name is provided
 			if listener.Name == "" {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("unspecified Listener name")
+				return xds.Resources{}, fmt.Errorf("unspecified Listener name")
 			}
 
 			if r.enableBPFTProxy && listener.GetInternalListener() == nil {
@@ -269,7 +252,7 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 
 						httpFiltersUpdated, err := qualifyHttpFilters(cecNamespace, cecName, hcmConfig)
 						if err != nil {
-							return xds.Resources{}, set.Set[string]{}, fmt.Errorf("Listener %q: %w", listener.Name, err)
+							return xds.Resources{}, fmt.Errorf("Listener %q: %w", listener.Name, err)
 						}
 						updated = updated || httpFiltersUpdated
 
@@ -316,13 +299,13 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			// Check for duplicate after the name has been qualified
 			for i := range resources.Listeners {
 				if listener.Name == resources.Listeners[i].Name {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("duplicate Listener name %q", listener.Name)
+					return xds.Resources{}, fmt.Errorf("duplicate Listener name %q", listener.Name)
 				}
 			}
 
 			if validate {
 				if err := listener.Validate(); err != nil {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to validate Listener (%w): %s", err, listener.String())
+					return xds.Resources{}, fmt.Errorf("failed to validate Listener (%w): %s", err, listener.String())
 				}
 			}
 			resources.Listeners[listener.Name] = listener
@@ -334,11 +317,11 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 		case envoy.RouteTypeURL:
 			route, ok := message.(*envoy_config_route.RouteConfiguration)
 			if !ok {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("invalid type for Route: %T", message)
+				return xds.Resources{}, fmt.Errorf("invalid type for Route: %T", message)
 			}
 			// Check that a Route name is provided
 			if route.Name == "" {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("unspecified RouteConfiguration name")
+				return xds.Resources{}, fmt.Errorf("unspecified RouteConfiguration name")
 			}
 
 			qualifyRouteConfigurationResourceNames(cecNamespace, cecName, route)
@@ -349,13 +332,13 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			// Check for duplicate after the name has been qualified
 			for i := range resources.Routes {
 				if route.Name == resources.Routes[i].Name {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("duplicate Route name %q", route.Name)
+					return xds.Resources{}, fmt.Errorf("duplicate Route name %q", route.Name)
 				}
 			}
 
 			if validate {
 				if err := route.Validate(); err != nil {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to validate RouteConfiguration (%w): %s", err, route.String())
+					return xds.Resources{}, fmt.Errorf("failed to validate RouteConfiguration (%w): %s", err, route.String())
 				}
 			}
 			resources.Routes[route.Name] = route
@@ -367,14 +350,14 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 		case envoy.ClusterTypeURL:
 			cluster, ok := message.(*envoy_config_cluster.Cluster)
 			if !ok {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("invalid type for Cluster: %T", message)
+				return xds.Resources{}, fmt.Errorf("invalid type for Cluster: %T", message)
 			}
 			name := cluster.Name
 			cluster.Name, _ = qualifyClusterName(cecNamespace, cecName, name)
 
 			// Check that a Cluster name is provided after normalization.
 			if cluster.Name == "" {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("unspecified Cluster name")
+				return xds.Resources{}, fmt.Errorf("unspecified Cluster name")
 			}
 
 			fillInTransportSocketXDS(cecNamespace, cecName, cluster.TransportSocket, r.xdsMode)
@@ -403,13 +386,13 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			// Check for duplicate after the name has been qualified
 			for i := range resources.Clusters {
 				if cluster.Name == resources.Clusters[i].Name {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("duplicate Cluster name %q", cluster.Name)
+					return xds.Resources{}, fmt.Errorf("duplicate Cluster name %q", cluster.Name)
 				}
 			}
 
 			if validate {
 				if err := cluster.Validate(); err != nil {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to validate Cluster %q (%w): %s", cluster.Name, err, cluster.String())
+					return xds.Resources{}, fmt.Errorf("failed to validate Cluster %q (%w): %s", cluster.Name, err, cluster.String())
 				}
 			}
 			resources.Clusters[cluster.Name] = cluster
@@ -421,11 +404,11 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 		case envoy.EndpointTypeURL:
 			endpoints, ok := message.(*envoy_config_endpoint.ClusterLoadAssignment)
 			if !ok {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("invalid type for Endpoint: %T", message)
+				return xds.Resources{}, fmt.Errorf("invalid type for Endpoint: %T", message)
 			}
 			// Check that normalization will not leave the EDS name empty.
 			if trimWildcardPort(endpoints.ClusterName) == "" {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("unspecified ClusterLoadAssignment cluster_name")
+				return xds.Resources{}, fmt.Errorf("unspecified ClusterLoadAssignment cluster_name")
 			}
 
 			name := endpoints.ClusterName
@@ -434,13 +417,13 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			// Check for duplicate after the name has been qualified
 			for i := range resources.Endpoints {
 				if endpoints.ClusterName == resources.Endpoints[i].ClusterName {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("duplicate cluster_name %q", endpoints.ClusterName)
+					return xds.Resources{}, fmt.Errorf("duplicate cluster_name %q", endpoints.ClusterName)
 				}
 			}
 
 			if validate {
 				if err := endpoints.Validate(); err != nil {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to validate ClusterLoadAssignment for cluster %q (%w): %s", endpoints.ClusterName, err, endpoints.String())
+					return xds.Resources{}, fmt.Errorf("failed to validate ClusterLoadAssignment for cluster %q (%w): %s", endpoints.ClusterName, err, endpoints.String())
 				}
 			}
 			resources.Endpoints[endpoints.ClusterName] = endpoints
@@ -452,11 +435,11 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 		case envoy.SecretTypeURL:
 			secret, ok := message.(*envoy_config_tls.Secret)
 			if !ok {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("invalid type for Secret: %T", message)
+				return xds.Resources{}, fmt.Errorf("invalid type for Secret: %T", message)
 			}
 			// Check that a Secret name is provided
 			if secret.Name == "" {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("unspecified Secret name")
+				return xds.Resources{}, fmt.Errorf("unspecified Secret name")
 			}
 
 			name := secret.Name
@@ -465,13 +448,13 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			// Check for duplicate after the name has been qualified
 			for i := range resources.Secrets {
 				if secret.Name == resources.Secrets[i].Name {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("duplicate Secret name %q", secret.Name)
+					return xds.Resources{}, fmt.Errorf("duplicate Secret name %q", secret.Name)
 				}
 			}
 
 			if validate {
 				if err := secret.Validate(); err != nil {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to validate Secret for cluster %q: %w", secret.Name, err)
+					return xds.Resources{}, fmt.Errorf("failed to validate Secret for cluster %q: %w", secret.Name, err)
 				}
 			}
 			resources.Secrets[secret.Name] = secret
@@ -481,30 +464,18 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 				logfields.Secret, secret)
 
 		default:
-			return xds.Resources{}, set.Set[string]{}, fmt.Errorf("unsupported type: %s", typeURL)
+			return xds.Resources{}, fmt.Errorf("unsupported type: %s", typeURL)
 		}
 	}
 
-	// Allocate TPROXY ports for listeners without address.
-	// Do this only after all other possible error cases.
+	// Dynamic listeners get a zero proxy ID here. The controller fills
+	// their address and proxy ID after node selection.
 	for _, listener := range resources.Listeners {
 		// Figure out if this is an internal listener
 		isInternalListener := listener.GetInternalListener() != nil
 
 		if !isInternalListener {
-			if listener.GetAddress() == nil {
-				listenerName := listener.Name
-				port, err := r.portAllocator.AllocateCRDProxyPort(listenerName)
-				if err != nil || port == 0 {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("listener port allocation for %q failed: %w", listenerName, err)
-				}
-				allocatedListeners.Insert(listenerName)
-
-				listener.Address, listener.AdditionalAddresses = envoy.GetLocalListenerAddresses(port, option.Config.IPv4Enabled(), option.Config.IPv6Enabled())
-			}
-
 			// Inject Cilium bpf metadata listener filter, if not already present.
-			// This must be done after listener address/port is already set.
 			found := false
 			for _, lf := range listener.ListenerFilters {
 				if lf.Name == ciliumBPFMetadataListenerFilterName {
@@ -537,10 +508,10 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 
 		if validate {
 			if err := listener.Validate(); err != nil {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to validate Listener %q (%w): %s", listener.Name, err, listener.String())
+				return xds.Resources{}, fmt.Errorf("failed to validate Listener %q (%w): %s", listener.Name, err, listener.String())
 			}
 			if listenerHasDuplicateFilterChainMatch(listener) {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("Listener %q contains filter chains with duplicate matching rules", listener.Name)
+				return xds.Resources{}, fmt.Errorf("Listener %q contains filter chains with duplicate matching rules", listener.Name)
 			}
 		}
 	}
@@ -549,13 +520,13 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 	for _, cluster := range resources.Clusters {
 		if cluster.LoadAssignment != nil {
 			if err := validateEDSEndpoints(cecNamespace, cecName, cluster.LoadAssignment, resources.Listeners); err != nil {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("ParseResources: Cluster refers to missing internal listener %q (%w): %s", cluster.Name, err, cluster.String())
+				return xds.Resources{}, fmt.Errorf("ParseResources: Cluster refers to missing internal listener %q (%w): %s", cluster.Name, err, cluster.String())
 			}
 		}
 	}
 	for _, endpoints := range resources.Endpoints {
 		if err := validateEDSEndpoints(cecNamespace, cecName, endpoints, resources.Listeners); err != nil {
-			return xds.Resources{}, set.Set[string]{}, fmt.Errorf("ParseResources: Endpoint refers to missing internal listener %q (%w): %s", endpoints.ClusterName, err, endpoints.String())
+			return xds.Resources{}, fmt.Errorf("ParseResources: Endpoint refers to missing internal listener %q (%w): %s", endpoints.ClusterName, err, endpoints.String())
 		}
 	}
 
@@ -570,7 +541,7 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			a := cluster.TypedExtensionProtocolOptions[httpProtocolOptionsType]
 			if a != nil {
 				if err := a.UnmarshalTo(opts); err != nil {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to unmarshal HttpProtocolOptions: %w", err)
+					return xds.Resources{}, fmt.Errorf("failed to unmarshal HttpProtocolOptions: %w", err)
 				}
 			}
 
@@ -581,7 +552,7 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			if ts != nil {
 				tc := ts.GetTypedConfig()
 				if tc == nil {
-					return xds.Resources{}, set.Set[string]{}, fmt.Errorf("Transport socket has no type: %s", ts.String())
+					return xds.Resources{}, fmt.Errorf("Transport socket has no type: %s", ts.String())
 				}
 				switch tc.GetTypeUrl() {
 				case upstreamTlsContextTypeURL, quicUpstreamTransportTypeURL:
@@ -590,20 +561,20 @@ func (r *CECResourceParser) ParseResources(cecNamespace string, cecName string, 
 			}
 			injected, err := injectCiliumUpstreamL7Filter(r.accessLogPath, opts, supportsALPN)
 			if err != nil {
-				return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to inject upstream filters for cluster %q: %w", cluster.Name, err)
+				return xds.Resources{}, fmt.Errorf("failed to inject upstream filters for cluster %q: %w", cluster.Name, err)
 			}
 			if injected {
 				cluster.TypedExtensionProtocolOptions[httpProtocolOptionsType] = toAny(opts)
 				if validate {
 					if err := cluster.Validate(); err != nil {
-						return xds.Resources{}, set.Set[string]{}, fmt.Errorf("failed to validate Cluster %q after injecting Cilium upstream filters (%s): %w", cluster.Name, cluster.String(), err)
+						return xds.Resources{}, fmt.Errorf("failed to validate Cluster %q after injecting Cilium upstream filters (%s): %w", cluster.Name, cluster.String(), err)
 					}
 				}
 			}
 		}
 	}
 
-	return resources, allocatedListeners, nil
+	return resources, nil
 }
 
 // listenerHasDuplicateFilterChainMatch reports whether the listener contains

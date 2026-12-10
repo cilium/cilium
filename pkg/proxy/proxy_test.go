@@ -45,6 +45,10 @@ func (d *recordingProxyDatapath) RestoredProxyPorts() iter.Seq2[string, uint16] 
 	return maps.All(d.rules)
 }
 
+func (d *recordingProxyDatapath) RestoredProxyPort(name string) uint16 {
+	return d.rules[name]
+}
+
 func proxyForTest(t *testing.T, envoyIntegration *envoyProxyIntegration) (*Proxy, *recordingProxyDatapath) {
 	var drm *reconciler.DesiredRouteManager
 	hive.New(
@@ -360,10 +364,14 @@ var _ envoy.XDSServer = &fakeXdsServer{}
 
 func TestCreateOrUpdateCRDRedirect(t *testing.T) {
 	for _, tt := range []struct {
-		name    string
-		wantErr bool
+		name     string
+		restored bool
+		wantErr  bool
 	}{
 		{name: "unchanged"},
+		{name: "restored", restored: true},
+		{name: "restored-withdrawn", restored: true, wantErr: true},
+		{name: "restored-reallocated-awaiting-ack", restored: true, wantErr: true},
 		{name: "released", wantErr: true},
 		{name: "reallocated"},
 		{name: "awaiting-ack", wantErr: true},
@@ -371,12 +379,27 @@ func TestCreateOrUpdateCRDRedirect(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			server := &fakeXdsServer{}
-			p, _ := proxyForTest(t, &envoyProxyIntegration{xdsServer: server, iptablesManager: iptables.NewManager()})
+			p, datapath := proxyForTest(t, &envoyProxyIntegration{xdsServer: server, iptablesManager: iptables.NewManager()})
 			l4 := &fakeProxyPolicy{parserType: policy.ParserTypeCRD}
 			name := l4.GetListener()
+			const restoredPort = uint16(18732)
+			if tt.restored {
+				datapath.rules[name] = restoredPort
+				// The allocator falls back to existing rules because this fixture has no checkpoint file.
+				health, _ := cell.NewSimpleHealth()
+				require.Error(t, p.proxyPorts.RestoreProxyPorts(t.Context(), health))
+			}
+
 			original, err := p.proxyPorts.AllocateCRDProxyPort(name)
 			require.NoError(t, err)
-			require.NoError(t, p.proxyPorts.AckCRDProxyPort(t.Context(), name, original))
+			if tt.restored {
+				require.Equal(t, restoredPort, original)
+				p.proxyPorts.RestoreCRDProxyPort(name, original)
+				_, _, err := p.proxyPorts.GetProxyPort(name)
+				require.ErrorIs(t, err, proxyports.ErrProxyNotConfigured)
+			} else {
+				require.NoError(t, p.proxyPorts.AckCRDProxyPort(t.Context(), name, original))
+			}
 			wg := completion.NewWaitGroup(t.Context())
 			defer wg.Cancel()
 			port, err, _ := p.CreateOrUpdateRedirect(l4, "redirect", 100, wg)
@@ -385,14 +408,14 @@ func TestCreateOrUpdateCRDRedirect(t *testing.T) {
 
 			wantPort := original
 			switch tt.name {
-			case "released":
+			case "released", "restored-withdrawn":
 				require.NoError(t, p.proxyPorts.ReleaseCRDProxyPort(name))
 			case "recreated-awaiting-ack":
 				require.NoError(t, p.proxyPorts.ReleaseCRDProxyPort(name))
 				wantPort, err = p.proxyPorts.AllocateCRDProxyPort(name)
 				require.NoError(t, err)
 				require.Equal(t, wantPort, original)
-			case "reallocated", "awaiting-ack":
+			case "reallocated", "awaiting-ack", "restored-reallocated-awaiting-ack":
 				wantPort, err = p.proxyPorts.ReallocateCRDProxyPort(name, wantPort)
 				require.NoError(t, err)
 				require.NotEqual(t, wantPort, original)

@@ -101,7 +101,7 @@ func createProxy(
 
 func (p *Proxy) GetListenerProxyPort(listener string) uint16 {
 	// returns zero on any error
-	proxyPort, _, _ := p.proxyPorts.GetProxyPort(listener)
+	proxyPort, _ := p.proxyPorts.GetRedirectPort(listener)
 	return proxyPort
 }
 
@@ -126,7 +126,7 @@ func (p *Proxy) CreateOrUpdateRedirect(
 	if existingImpl, ok := p.redirects[id]; ok {
 		existingRedirect := existingImpl.GetRedirect()
 		// A CEC may have withdrawn or reallocated this listener since the redirect was created.
-		proxyPort, _, err := p.proxyPorts.GetProxyPort(existingRedirect.name)
+		proxyPort, err := p.proxyPorts.GetRedirectPort(existingRedirect.name)
 		if err == nil && proxyPort == existingRedirect.proxyPort && existingRedirect.proxyType == types.ProxyType(l4.GetL7Parser()) {
 			// (DNS) proxy policy is updated in finalize function
 			revert, err := existingImpl.UpdateRules(l4.GetPerSelectorPolicies())
@@ -190,9 +190,6 @@ func (p *Proxy) createNewRedirect(
 		logfields.L7Parser, l4.GetL7Parser(),
 		logfields.PortName, ppName)
 
-	// Try the previous datapath port as an allocation candidate.
-	p.proxyPorts.Restore(pp)
-
 	var impl RedirectImplementation
 	var proxyPort uint16
 	var err error
@@ -205,7 +202,7 @@ func (p *Proxy) createNewRedirect(
 		}
 
 		if pp.ProxyType == types.ProxyTypeCRD {
-			proxyPort, _, err = p.proxyPorts.GetProxyPort(ppName)
+			proxyPort, err = p.proxyPorts.GetRedirectPort(ppName)
 		} else {
 			proxyPort, err = p.proxyPorts.AllocatePort(pp, nRetry > 0)
 		}

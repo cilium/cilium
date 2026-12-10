@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
 	"github.com/cilium/hive/job"
 	cilium "github.com/cilium/proxy/go/cilium/api"
@@ -25,12 +26,18 @@ import (
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/container/set"
 	iptables "github.com/cilium/cilium/pkg/datapath/iptables/fake"
+	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/envoy"
 	"github.com/cilium/cilium/pkg/envoy/xds"
+	"github.com/cilium/cilium/pkg/hive"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	"github.com/cilium/cilium/pkg/loadbalancer"
+	"github.com/cilium/cilium/pkg/loadbalancer/writer"
+	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/proxy/proxyports"
 	proxytypes "github.com/cilium/cilium/pkg/proxy/types"
+	"github.com/cilium/cilium/pkg/source"
 	"github.com/cilium/cilium/pkg/time"
 )
 
@@ -318,7 +325,7 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 		{name: "recreated-during-ack", actions: []string{"recreate-during-ack", "repeat", "delete"}, wantAcked: []bool{false, true, false}},
 		{name: "explicit-round-trip-during-ack", actions: []string{"explicit-during-ack", "repeat", "delete"}, wantAcked: []bool{false, true, false}},
 		{name: "same-port-recreated-during-ack", actions: []string{"recreate-during-ack", "repeat", "delete"}, wantAcked: []bool{true, true, false}, singlePort: true},
-		{name: "readded-during-removal", actions: []string{"allocated", "readd-during-removal", "repeat", "repeat", "delete"}, wantAcked: []bool{true, false, true, true, false}},
+		{name: "readded-during-removal", actions: []string{"allocated", "readd-during-removal", "repeat", "repeat", "delete"}, wantAcked: []bool{true, true, true, true, false}},
 		{name: "create-repeat-delete", actions: []string{"allocated", "repeat", "delete", "delete"}, wantAcked: []bool{true, true, false, false}},
 		{name: "delete-and-recreate", actions: []string{"allocated", "delete", "allocated", "delete"}, wantAcked: []bool{true, false, true, false}, wantPortReleases: []bool{false, true, false, true}},
 		{name: "explicit-delete", actions: []string{"explicit", "delete", "delete"}, wantAcked: []bool{false, false, false}, wantPortReleases: []bool{false, false, false}},
@@ -375,21 +382,35 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 					ports.Trigger = job.NewTrigger()
 					allocator = ports
 				}
-				db := statedb.New()
+				var db *statedb.DB
+				var lbWriter *writer.Writer
+				h := hive.New(
+					writer.Cell,
+					cell.Provide(
+						func() loadbalancer.Config { return loadbalancer.Config{} },
+						node.NewNodeTable, statedb.RWTable[*node.LocalNode].ToTable,
+						tables.NewNodeAddressTable, statedb.RWTable[tables.NodeAddress].ToTable,
+						source.NewSources,
+					),
+					cell.Invoke(func(stateDB *statedb.DB, w *writer.Writer) {
+						db, lbWriter = stateDB, w
+					}),
+				)
+				require.NoError(t, h.Populate(log))
 				cecs, err := NewCECTable(db)
 				require.NoError(t, err)
 				resources, err := NewEnvoyResourcesTable(db)
 				require.NoError(t, err)
 				processor := &cecProcessor{
 					cecs: cecs, envoyResources: resources, featureMetrics: mockFeatureMetrics{},
-					watchSets: map[CECName]*statedb.WatchSet{}, portAllocator: allocator, log: log,
+					watchSets: map[CECName]cecWatchSet{}, portAllocator: allocator, log: log,
 				}
 				mutator := &waitGroupResourceMutator{}
 				trigger := &fakeEnvoySyncerAndPolicyTrigger{}
 				ops := &envoyOps{
 					config: CECConfig{EnvoyConfigTimeout: time.Second},
 					log:    log, xds: mutator, portAllocator: allocator,
-					policyTrigger: trigger,
+					policyTrigger: trigger, writer: lbWriter, resourceTable: resources,
 				}
 				name := CECName{Namespace: "ns", Name: "cec"}
 				listenerName := "ns/cec/listener"
@@ -399,16 +420,17 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 				}
 				resourceName := EnvoyResourceName{Origin: EnvoyResourceOriginCEC, Namespace: name.Namespace, Name: name.Name}
 
-				publishCEC := func(desired xds.Resources, allocated set.Set[string]) bool {
+				publishCEC := func(desired xds.Resources) bool {
 					_, _, watch, _ := cecs.GetWatch(db.ReadTxn(), CECByName(name))
 					txn := db.WriteTxn(cecs, resources)
 					defer txn.Abort()
 					_, _, err := cecs.Insert(txn, &CEC{
 						Name: name, Spec: &ciliumv2.CiliumEnvoyConfigSpec{},
-						Resources: desired, AllocatedListeners: allocated, SelectsLocalNode: true,
+						Resources: desired, SelectsLocalNode: true,
 					})
 					require.NoError(t, err)
-					released := processor.process(txn, []<-chan struct{}{watch}, statedb.NewWatchSet())
+					released, retry := processor.process(txn, []<-chan struct{}{watch}, statedb.NewWatchSet())
+					require.False(t, retry)
 					txn.Commit()
 					return released
 				}
@@ -449,7 +471,7 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 						_, _, err = cecs.Delete(txn, &CEC{Name: name})
 						require.NoError(t, err)
 						deleted, _, found := resources.Get(txn, EnvoyResourceByName(resourceName))
-						portsReleased = processor.process(txn, nil, statedb.NewWatchSet())
+						portsReleased, _ = processor.process(txn, nil, statedb.NewWatchSet())
 						txn.Commit()
 						if found {
 							require.Nil(t, pendingDelete)
@@ -467,20 +489,20 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 					} else {
 						if action != "repeat" {
 							desired := xds.NewResources()
-							var allocated set.Set[string]
 							for _, name := range listenerNames {
 								if action == "remove" || action == "readd-during-removal" || action == "remove-first" && name == listenerName {
 									continue
 								}
-								port := uint16(8080)
-								if action != "explicit" && action != "explicit-nack" {
-									port, err = allocator.AllocateCRDProxyPort(name)
+								switch action {
+								case "explicit", "explicit-nack":
+									desired.Listeners[name] = listenerWithPort(name, 8080)
+								case "explicit-allocated-port":
+									port, err := allocator.AllocateCRDProxyPort(name)
 									require.NoError(t, err)
-									if action != "explicit-allocated-port" {
-										allocated.Insert(name)
-									}
+									desired.Listeners[name] = listenerWithPort(name, uint32(port))
+								default:
+									desired.Listeners[name] = &envoy_config_listener.Listener{Name: name}
 								}
-								desired.Listeners[name] = listenerWithPort(name, uint32(port))
 							}
 							if action == "cluster-nack" || action == "cluster-fixed" {
 								cluster := &envoy_config_cluster.Cluster{Name: "cluster"}
@@ -492,22 +514,29 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 								}
 								desired.Clusters[cluster.Name] = cluster
 							}
-							portsReleased = publishCEC(desired, allocated)
+							portsReleased = publishCEC(desired)
 						}
 						stored, revision, found := resources.Get(db.ReadTxn(), EnvoyResourceByName(resourceName))
 						require.True(t, found)
+						if action == "repeat" {
+							for listener := range stored.AllocatedListeners.Members() {
+								if port, _ := allocator.AllocatedCRDProxyPort(listener); port == 0 {
+									// Recover from the simulated withdrawal through the allocation owner.
+									cec, _, found := cecs.Get(db.ReadTxn(), CECByName(name))
+									require.True(t, found)
+									publishCEC(cec.Resources)
+									stored, revision, _ = resources.Get(db.ReadTxn(), EnvoyResourceByName(resourceName))
+									break
+								}
+							}
+						}
 						res := stored.Clone()
 						previous := res.ReconciledResources
 						original := proto.Clone(res.Resources.Listeners[listenerName])
 						mutator.beforeUpdate = func(_ context.Context, _, next xds.Resources) error {
 							for name := range res.AllocatedListeners.Members() {
-								var port uint16
-								if realAllocator {
-									port, err = ports.AllocateCRDProxyPort(name)
-									require.NoError(t, err)
-								} else {
-									port = mock.ports[name].port
-								}
+								port, _ := allocator.AllocatedCRDProxyPort(name)
+								require.NotZero(t, port)
 								require.Equal(t, uint32(port), next.Listeners[name].GetAddress().GetSocketAddress().GetPortValue())
 							}
 							if len(updateErrs) > 0 {
@@ -521,23 +550,24 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 									txn := db.WriteTxn(cecs, resources)
 									_, _, err := cecs.Delete(txn, &CEC{Name: name})
 									require.NoError(t, err)
-									require.True(t, processor.process(txn, nil, statedb.NewWatchSet()))
+									released, _ := processor.process(txn, nil, statedb.NewWatchSet())
+									require.True(t, released)
 									txn.Commit()
 								} else if action == "explicit-during-ack" {
 									explicit := xds.NewResources()
 									explicit.Listeners[listenerName] = listenerWithPort(listenerName, 8080)
-									require.True(t, publishCEC(explicit, set.Set[string]{}))
+									require.True(t, publishCEC(explicit))
 								}
-								port, err := allocator.AllocateCRDProxyPort(listenerName)
-								require.NoError(t, err)
+								replacement := xds.NewResources()
+								replacement.Listeners[listenerName] = &envoy_config_listener.Listener{Name: listenerName}
+								publishCEC(replacement)
+								port, _ := allocator.AllocatedCRDProxyPort(listenerName)
+								require.NotZero(t, port)
 								if tt.singlePort {
 									require.Equal(t, submittedPort, port)
 								} else if recreatedListener {
 									require.NotEqual(t, submittedPort, port)
 								}
-								replacement := xds.NewResources()
-								replacement.Listeners[listenerName] = listenerWithPort(listenerName, uint32(port))
-								publishCEC(replacement, set.NewSet(listenerName))
 							}
 							if action == "ack-error" || action == "partial-ack-error" {
 								// Invalidate allocations after xDS succeeds so port acknowledgment fails.

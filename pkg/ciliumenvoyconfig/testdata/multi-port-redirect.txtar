@@ -17,8 +17,9 @@ k8s/add service.yaml endpointslice.yaml
 db/cmp services services.table
 db/cmp frontends frontends.table
 
-# Add the CiliumEnvoyConfig with two service entries for the same service,
-# each targeting a different port.
+# Add the CiliumEnvoyConfig with two service entries for the same service.
+# Port 80 defaults to the lexicographically first listener (http-listener),
+# even though https-listener is listed first in the resources.
 k8s/add cec.yaml
 db/cmp ciliumenvoyconfigs cec.table
 
@@ -74,7 +75,6 @@ spec:
   services:
     - name: gateway
       namespace: test
-      listener: http-listener
       ports:
       - 80
     - name: gateway
@@ -84,17 +84,17 @@ spec:
       - 443
   resources:
     - "@type": type.googleapis.com/envoy.config.listener.v3.Listener
-      name: http-listener
-      address:
-        socket_address:
-          address: 127.0.0.1
-          port_value: 1000
-    - "@type": type.googleapis.com/envoy.config.listener.v3.Listener
       name: https-listener
       address:
         socket_address:
           address: 127.0.0.1
           port_value: 2000
+    - "@type": type.googleapis.com/envoy.config.listener.v3.Listener
+      name: http-listener
+      address:
+        socket_address:
+          address: 127.0.0.1
+          port_value: 1000
 
 -- rejected.table --
 Name                   Listeners                               Status

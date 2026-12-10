@@ -1,0 +1,51 @@
+#! --restored-cec-port
+hive/start
+
+env client_labels=k8s:io.kubernetes.pod.namespace=default,k8s:app=client
+identity/allocate ${client_labels}
+env --from-stdout client_identity
+identity/allocate k8s:io.kubernetes.pod.namespace=default,k8s:app=backend
+env --from-stdout backend_identity
+
+k8s/add policy.yaml
+policy/import policy.yaml
+endpoint/create ${client_identity} ${client_labels}
+env --from-stdout client
+endpoint/wait-for-policy-revision 2
+
+# First policy computation keeps the restored redirect while Envoy's ACK is pending.
+policy/policymap ${client}
+cmpenv -w stdout policy.expected
+
+-- policy.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: restored-cec-listener
+  namespace: default
+spec:
+  endpointSelector:
+    matchLabels:
+      app: client
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        app: backend
+    toPorts:
+    - ports:
+      - port: "80"
+        protocol: TCP
+      listener:
+        envoyConfig:
+          kind: CiliumEnvoyConfig
+          name: cec
+        name: listener
+
+-- policy.expected --
+Direction Identity PortProto Action ProxyPort
+Ingress 0 ANY Allow 0
+Ingress 11 ANY Allow 0
+Ingress 12 ANY Allow 0
+Ingress 13 ANY Allow 0
+Ingress 14 ANY Allow 0
+Egress ${backend_identity} 80/TCP Allow 18732

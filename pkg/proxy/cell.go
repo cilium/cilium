@@ -43,6 +43,7 @@ var Cell = cell.Module(
 	cell.ProvidePrivate(endpoint.NewEndpointInfoRegistry),
 	cell.Provide(proxyports.NewProxyPorts),
 	cell.Config(proxyports.ProxyPortsConfig{}),
+	cell.Invoke(proxyports.ProxyPortsConfig.Validate),
 	accesslog.Cell,
 )
 
@@ -104,10 +105,7 @@ func newProxy(params proxyParams) (*Proxy, error) {
 	p.proxyPorts.Trigger = job.NewTrigger(job.WithDebounce(10 * time.Second))
 
 	params.JobGroup.Add(job.OneShot("proxy-ports-restore", func(ctx context.Context, health cell.Health) error {
-		if err := p.proxyPorts.RestoreProxyPorts(ctx, health); err != nil {
-			// report error to health but proceed to start the checkpoint job
-			health.Degraded("restore from file failed", err)
-		}
+		_ = p.proxyPorts.RestoreProxyPorts(ctx, health)
 
 		// Restore all proxy ports before we register the job to overwrite the file below
 		params.JobGroup.Add(job.Timer("proxy-ports-checkpoint",

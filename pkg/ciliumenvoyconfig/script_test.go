@@ -9,8 +9,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"iter"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
+	"github.com/cilium/hive/job"
 	"github.com/cilium/hive/script"
 	"github.com/cilium/hive/script/scripttest"
 	"github.com/cilium/statedb"
@@ -37,6 +40,8 @@ import (
 	daemonk8s "github.com/cilium/cilium/daemon/k8s"
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/completion"
+	"github.com/cilium/cilium/pkg/container/set"
+	iptables "github.com/cilium/cilium/pkg/datapath/iptables/fake"
 	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/endpoint/regeneration"
 	"github.com/cilium/cilium/pkg/envoy"
@@ -52,6 +57,7 @@ import (
 	"github.com/cilium/cilium/pkg/lbipamconfig"
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	lbcell "github.com/cilium/cilium/pkg/loadbalancer/cell"
+	lbmaps "github.com/cilium/cilium/pkg/loadbalancer/maps"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maglev"
@@ -61,8 +67,10 @@ import (
 	"github.com/cilium/cilium/pkg/nodeipamconfig"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/promise"
+	"github.com/cilium/cilium/pkg/proxy/proxyports"
 	"github.com/cilium/cilium/pkg/source"
 	"github.com/cilium/cilium/pkg/time"
+	"github.com/cilium/cilium/pkg/u8proto"
 )
 
 var debug = flag.Bool("debug", false, "Enable debug logging")
@@ -74,10 +82,59 @@ func TestScript(t *testing.T) {
 			store: resourceStore{},
 		}
 		var lns *node.LocalNodeStore
-		gateServing := slices.Contains(args, "--gate-xds")
+		var ports *proxyports.ProxyPorts
+		var allocator *staticPortAllocator
+		var datapath *recordedProxyRules
+		var redirectHistory *recordedServiceRedirect
+		type listenerUpdate struct {
+			port uint32
+			done *completion.Completion
+		}
+		var awaitingACK chan listenerUpdate
+		const (
+			listenerName    = "test/gateway-cec/listener"
+			restoredPort    = 1000
+			replacementPort = 1001
+		)
+		restoreRedirects := slices.Contains(args, "--restore-cec-redirects")
+		gateServing := restoreRedirects || slices.Contains(args, "--gate-xds")
 		serving := make(chan struct{})
 		if !gateServing {
 			close(serving)
+		}
+		if restoreRedirects {
+			key := lbmaps.NewService4Key(netip.MustParseAddr("10.96.50.104"), 80, u8proto.TCP, loadbalancer.ScopeExternal, 0)
+			redirectHistory = &recordedServiceRedirect{key: *key.ToNetwork().(*lbmaps.Service4Key)}
+			awaitingACK = make(chan listenerUpdate)
+			initialized := false
+			fakeEnvoy.registerWait = func(ctx context.Context, next xds.Resources, wg *completion.WaitGroup) error {
+				listener := next.Listeners[listenerName]
+				if listener == nil {
+					return nil
+				}
+				if !initialized {
+					initialized = true
+					if wg != nil {
+						return errors.New("initial xDS resources must skip ACK waits")
+					}
+					return nil
+				}
+				select {
+				case <-serving:
+				default:
+					return errors.New("per-resource update started before xDS serving")
+				}
+				if wg == nil {
+					return nil // Updates to a confirmed allocation need no further port confirmation.
+				}
+				port := listener.GetAddress().GetSocketAddress().GetPortValue()
+				select {
+				case awaitingACK <- listenerUpdate{port, wg.AddCompletion(nil)}:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
 		}
 
 		bindRetry := slices.Contains(args, "--bind-retry")
@@ -120,6 +177,32 @@ func TestScript(t *testing.T) {
 			lbipamconfig.Cell,
 			nodeipamconfig.Cell,
 
+			cell.DecorateAll(func(m lbmaps.LBMaps) lbmaps.LBMaps {
+				if redirectHistory == nil {
+					return m
+				}
+				redirectHistory.LBMaps = m
+				return redirectHistory
+			}),
+			cell.Invoke(func(lc cell.Lifecycle, m lbmaps.LBMaps) {
+				if restoreRedirects {
+					lc.Append(cell.Hook{OnStart: func(cell.HookContext) error {
+						for i, servicePort := range []uint16{80, 443} {
+							key := lbmaps.NewService4Key(netip.MustParseAddr("10.96.50.104"), servicePort, u8proto.TCP, loadbalancer.ScopeExternal, 0)
+							value := &lbmaps.Service4Value{}
+							value.SetRevNat(i + 1)
+							value.SetFlags(loadbalancer.NewSvcFlag(&loadbalancer.SvcFlagParam{
+								SvcType: loadbalancer.SVCTypeClusterIP, L7LoadBalancer: true,
+							}).UInt16())
+							value.SetL7LBProxyPort(restoredPort + uint16(i))
+							if err := m.UpdateService(key.ToNetwork(), value.ToNetwork()); err != nil {
+								return err
+							}
+						}
+						return nil
+					}})
+				}
+			}),
 			lbcell.Cell,
 
 			cell.Provide(
@@ -154,7 +237,23 @@ func TestScript(t *testing.T) {
 						if bindRetry {
 							return NewMockPortAllocator()
 						}
-						return staticPortAllocator{log}
+						if !restoreRedirects {
+							allocator = &staticPortAllocator{log: log}
+							return allocator
+						}
+						datapath = &recordedProxyRules{
+							Manager:        iptables.NewManager(),
+							startupPorts:   map[string]uint16{listenerName: restoredPort},
+							installedPorts: map[string]uint16{listenerName: restoredPort},
+						}
+						ports = proxyports.NewProxyPorts(log, proxyports.ProxyPortsConfig{
+							ProxyPortrangeMin: restoredPort,
+							ProxyPortrangeMax: replacementPort,
+						}, datapath)
+						ports.Trigger = job.NewTrigger()
+						health, _ := cell.NewSimpleHealth()
+						require.Error(t, ports.RestoreProxyPorts(t.Context(), health), "restore from existing datapath rules")
+						return ports
 					},
 					func() FeatureMetrics {
 						return mockFeatureMetrics{}
@@ -291,6 +390,88 @@ func TestScript(t *testing.T) {
 				},
 			)
 		}
+		if restoreRedirects {
+			var pending *completion.Completion
+			waitForPort := func(ctx context.Context, want uint32) error {
+				select {
+				case update := <-awaitingACK:
+					port := update.port
+					pending = update.done
+					if port != want {
+						return fmt.Errorf("listener update port %d, want %d", port, want)
+					}
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			cmds["envoy/await-restored-port"] = script.Command(
+				script.CmdUsage{Summary: "Wait for Envoy to be asked to confirm the restored port"},
+				func(s *script.State, _ ...string) (script.WaitFunc, error) {
+					return nil, waitForPort(s.Context(), restoredPort)
+				},
+			)
+			cmds["envoy/nack-bind"] = script.Command(
+				script.CmdUsage{Summary: "Reject the restored port and wait for the retry"},
+				func(s *script.State, _ ...string) (script.WaitFunc, error) {
+					nack := &xds.ProxyError{Err: xds.ErrNackReceived, Detail: "cannot bind: address already in use"}
+					if err := pending.Complete(nack); !errors.Is(err, nack) {
+						return nil, fmt.Errorf("rejecting the restored port: %w", err)
+					}
+					return nil, waitForPort(s.Context(), replacementPort)
+				},
+			)
+			cmds["envoy/ack"] = script.Command(
+				script.CmdUsage{Summary: "Complete the pending listener update"},
+				func(*script.State, ...string) (script.WaitFunc, error) {
+					// Order the ACK against writes to the frontend entry.
+					redirectHistory.mu.Lock()
+					defer redirectHistory.mu.Unlock()
+					if err := pending.Complete(nil); err != nil {
+						return nil, err
+					}
+					redirectHistory.events = append(redirectHistory.events, "ack")
+					return nil, nil
+				},
+			)
+			cmds["lb/redirect-history"] = script.Command(
+				script.CmdUsage{Summary: "Show writes and deletions for the restored service frontend"},
+				func(*script.State, ...string) (script.WaitFunc, error) {
+					return func(*script.State) (string, string, error) {
+						redirectHistory.mu.Lock()
+						defer redirectHistory.mu.Unlock()
+						return strings.Join(redirectHistory.events, " ") + "\n", "", nil
+					}, nil
+				},
+			)
+			cmds["envoy/proxy-state"] = script.Command(
+				script.CmdUsage{Summary: "Show the policy redirect and TPROXY rule ports"},
+				func(*script.State, ...string) (script.WaitFunc, error) {
+					port, err := ports.GetRedirectPort(listenerName)
+					if err != nil && !errors.Is(err, proxyports.ErrProxyNotConfigured) {
+						return nil, err
+					}
+					rulePort := datapath.installedPort(listenerName)
+					return func(*script.State) (string, string, error) {
+						return fmt.Sprintf("redirect=%d tproxy=%d\n", port, rulePort), "", nil
+					}, nil
+				},
+			)
+		}
+		cmds["envoy/ports"] = script.Command(
+			script.CmdUsage{Summary: "Check which listener ports are reserved", Args: "listener..."},
+			func(_ *script.State, args ...string) (script.WaitFunc, error) {
+				if allocator == nil {
+					return nil, errors.New("envoy/ports requires the static test allocator")
+				}
+				allocator.mu.Lock()
+				defer allocator.mu.Unlock()
+				if got := set.NewSet(args...); !allocator.allocated.Equal(got) {
+					return nil, fmt.Errorf("reserved listeners %v, want %v", slices.Sorted(allocator.allocated.Members()), args)
+				}
+				return nil, nil
+			},
+		)
 		cmds["set-node-labels"] = script.Command(
 			script.CmdUsage{Summary: "Set local node labels", Args: "key=value..."},
 			func(s *script.State, args ...string) (script.WaitFunc, error) {
@@ -392,6 +573,7 @@ type fakeEnvoySyncerAndPolicyTrigger struct {
 	store              resourceStore
 	policyTriggerCount int
 	beforeUpdate       func(context.Context, xds.Resources, xds.Resources) error
+	registerWait       func(context.Context, xds.Resources, *completion.WaitGroup) error
 }
 
 type section struct {
@@ -534,6 +716,11 @@ func (f *fakeEnvoySyncerAndPolicyTrigger) UpdateEnvoyResources(ctx context.Conte
 			return err
 		}
 	}
+	if f.registerWait != nil {
+		if err := f.registerWait(ctx, new, waitGroup); err != nil {
+			return err
+		}
+	}
 	f.store.delete(&old)
 	f.store.update(&new)
 
@@ -551,44 +738,137 @@ func (f *fakeEnvoySyncerAndPolicyTrigger) TriggerPolicyUpdates() {
 
 var _ policyTrigger = &fakeEnvoySyncerAndPolicyTrigger{}
 
-type staticPortAllocator struct {
-	log *slog.Logger
+// recordedServiceRedirect records changes to one frontend's master BPF entry.
+type recordedServiceRedirect struct {
+	lbmaps.LBMaps
+	key    lbmaps.Service4Key
+	mu     lock.Mutex
+	events []string
 }
 
+func (r *recordedServiceRedirect) UpdateService(key lbmaps.ServiceKey, value lbmaps.ServiceValue) error {
+	k, ok := key.(*lbmaps.Service4Key)
+	if !ok || *k != r.key {
+		return r.LBMaps.UpdateService(key, value)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.LBMaps.UpdateService(key, value); err != nil {
+		return err
+	}
+	var port uint16
+	if loadbalancer.ServiceFlags(value.GetFlags()).IsL7LB() {
+		port = value.GetL7LBProxyPort()
+	}
+	r.events = append(r.events, strconv.Itoa(int(port)))
+	return nil
+}
+
+func (r *recordedServiceRedirect) DeleteService(key lbmaps.ServiceKey) error {
+	k, ok := key.(*lbmaps.Service4Key)
+	if !ok || *k != r.key {
+		return r.LBMaps.DeleteService(key)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.LBMaps.DeleteService(key); err != nil {
+		return err
+	}
+	r.events = append(r.events, "delete")
+	return nil
+}
+
+// recordedProxyRules keeps the startup snapshot separate from subsequent installs.
+type recordedProxyRules struct {
+	*iptables.Manager
+	mu             lock.Mutex
+	startupPorts   map[string]uint16
+	installedPorts map[string]uint16
+}
+
+func (r *recordedProxyRules) InstallProxyRules(port uint16, name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.installedPorts[name] = port
+}
+
+func (r *recordedProxyRules) RestoredProxyPorts() iter.Seq2[string, uint16] {
+	return maps.All(r.startupPorts)
+}
+
+func (r *recordedProxyRules) RestoredProxyPort(name string) uint16 {
+	return r.startupPorts[name]
+}
+
+func (r *recordedProxyRules) installedPort(name string) uint16 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.installedPorts[name]
+}
+
+type staticPortAllocator struct {
+	log       *slog.Logger
+	mu        lock.Mutex
+	allocated set.Set[string]
+}
+
+func (*staticPortAllocator) RestoreCRDProxyPort(string, uint16) {}
+
 // RestoreComplete implements PortAllocator
-func (s staticPortAllocator) RestoreComplete() <-chan struct{} {
+func (s *staticPortAllocator) RestoreComplete() <-chan struct{} {
 	ch := make(chan struct{})
 	close(ch)
 	return ch
 }
 
-func (s staticPortAllocator) GetProxyPort(name string) (uint16, bool, error) {
-	return 1000, false, nil
+func (s *staticPortAllocator) GetRedirectPort(name string) (uint16, error) {
+	port, acked := s.AllocatedCRDProxyPort(name)
+	if !acked {
+		return 0, proxyports.ErrProxyNotConfigured
+	}
+	return port, nil
+}
+
+func (s *staticPortAllocator) AllocatedCRDProxyPort(name string) (uint16, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.allocated.Has(name) {
+		return 1000, true
+	}
+	return 0, false
 }
 
 // AckCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) AckCRDProxyPort(ctx context.Context, name string, expectedPort uint16) error {
+func (s *staticPortAllocator) AckCRDProxyPort(ctx context.Context, name string, expectedPort uint16) error {
 	s.log.Info("AckCRDProxyPort", logfields.Listener, name)
 	return nil
 }
 
 // AllocateCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) AllocateCRDProxyPort(name string) (uint16, error) {
+func (s *staticPortAllocator) AllocateCRDProxyPort(name string) (uint16, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.allocated.Insert(name)
 	return 1000, nil
 }
 
 // ReallocateCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) ReallocateCRDProxyPort(name string, expectedPort uint16) (uint16, error) {
+func (s *staticPortAllocator) ReallocateCRDProxyPort(name string, expectedPort uint16) (uint16, error) {
 	return 1001, nil
 }
 
 // ReleaseCRDProxyPort implements PortAllocator.
-func (s staticPortAllocator) ReleaseCRDProxyPort(name string) error {
+func (s *staticPortAllocator) ReleaseCRDProxyPort(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.allocated.Remove(name)
 	s.log.Info("ReleaseCRDProxyPort", logfields.Listener, name)
 	return nil
 }
 
-var _ PortAllocator = staticPortAllocator{}
+var _ PortAllocator = (*staticPortAllocator)(nil)
 
 type mockFeatureMetrics struct{}
 

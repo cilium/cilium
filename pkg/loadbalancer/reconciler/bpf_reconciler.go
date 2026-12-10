@@ -54,6 +54,11 @@ func newBPFReconciler(p reconciler.Params, jobs job.Registry, health cell.Health
 	}
 	g.Add(
 		job.OneShot("start-reconciler", func(ctx context.Context, health cell.Health) error {
+			defer func() {
+				ops.mu.Lock()
+				ops.restoredProxyPorts = nil
+				ops.mu.Unlock()
+			}()
 			if len(ops.restoredServiceIDs) > 0 {
 				// We give a short grace period for initializers to finish populating the initial contents
 				// of the tables to avoid scaling down load-balancing due to e.g. seeing backends from k8s
@@ -70,6 +75,14 @@ func newBPFReconciler(p reconciler.Params, jobs job.Registry, health cell.Health
 				case <-initWatch:
 				case <-time.After(cfg.InitWaitTimeout):
 					p.Log.Warn("Timed out waiting for load-balancing state to initialize, proceeding with reconciliation")
+				}
+			}
+			// A populated snapshot implies a registered frontend restore gate.
+			if len(ops.RestoredProxyPorts()) > 0 {
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-ops.frontendRestoreDone:
 				}
 			}
 
@@ -122,12 +135,16 @@ type BPFOps struct {
 	pruneCount    atomic.Int32
 	metrics       *reconcilerMetrics
 
+	// Registered during cell initialization and read by the startup job.
+	frontendRestoreDone <-chan struct{}
+
 	// mu protects the state below. The reconciler itself is single-threaded, but we need
 	// to protect the state in order to be able to ResetAndRestore() in tests.
 	mu lock.Mutex
 
 	serviceIDAlloc     idAllocator[loadbalancer.ServiceID]
 	restoredServiceIDs map[loadbalancer.L3n4Addr]loadbalancer.ServiceID
+	restoredProxyPorts map[loadbalancer.L3n4Addr]uint16
 	backendIDAlloc     idAllocator[loadbalancer.BackendID]
 	restoredBackendIDs map[loadbalancer.L3n4Addr]loadbalancer.BackendID
 
@@ -290,6 +307,7 @@ func (ops *BPFOps) ResetAndRestore() (err error) {
 		newIDAllocatorMetrics(ops.metrics, idAllocTypeService),
 	)
 	ops.restoredServiceIDs = map[loadbalancer.L3n4Addr]loadbalancer.ServiceID{}
+	ops.restoredProxyPorts = nil
 	ops.metrics.setIDMappingsPendingRestore(idAllocTypeService, len(ops.restoredServiceIDs))
 
 	ops.backendIDAlloc = newIDAllocator(
@@ -358,6 +376,14 @@ func (ops *BPFOps) ResetAndRestore() (err error) {
 			continue
 		}
 
+		if ops.frontendRestoreDone != nil && loadbalancer.ServiceFlags(master.GetFlags()).IsL7LB() {
+			if port := master.GetL7LBProxyPort(); port != 0 {
+				if ops.restoredProxyPorts == nil {
+					ops.restoredProxyPorts = make(map[loadbalancer.L3n4Addr]uint16)
+				}
+				ops.restoredProxyPorts[addr] = port
+			}
+		}
 		id := loadbalancer.ServiceID(master.GetRevNat())
 
 		// Reserve the ID for every address that may claim it, so that
@@ -402,6 +428,21 @@ func (ops *BPFOps) ResetAndRestore() (err error) {
 	}
 	ops.metrics.setIDMappingsPendingRestore(idAllocTypeService, len(ops.restoredServiceIDs))
 	return nil
+}
+
+// RegisterFrontendRestore is called during cell initialization. If startup
+// finds existing redirects, the BPF job waits for done before rewriting frontends.
+func (ops *BPFOps) RegisterFrontendRestore(done <-chan struct{}) {
+	ops.frontendRestoreDone = done
+}
+
+// RestoredProxyPorts returns the read-only snapshot of service redirects from
+// the BPF startup scan. The BPF reconciler releases it after the frontend
+// restore gate opens.
+func (ops *BPFOps) RestoredProxyPorts() map[loadbalancer.L3n4Addr]uint16 {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	return ops.restoredProxyPorts
 }
 
 // restoredServiceID is a service ID of an IP family. The reverse NAT map is separate for
