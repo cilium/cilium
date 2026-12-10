@@ -19,8 +19,21 @@ func TestConfig(t *testing.T) {
 		cfg, err := populateTestConfig(t, nil)
 		require.NoError(t, err)
 		require.False(t, cfg.IsEnabled())
-		require.True(t, cfg.AddressAllowed(netip.MustParseAddr("192.0.2.1")))
-		require.True(t, cfg.AddressAllowed(netip.MustParseAddr("2001:db8::1")))
+		require.True(t, cfg.AddressAllowed(netip.MustParseAddr("169.254.169.254")))
+		require.True(t, cfg.AddressAllowed(netip.MustParseAddr("fe80::1")))
+		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("192.0.2.1")))
+		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("2001:db8::1")))
+		require.False(t, cfg.AddressAllowed(netip.Addr{}))
+	})
+
+	t.Run("empty address matcher CIDRs fails closed", func(t *testing.T) {
+		cfg, err := populateTestConfig(t, map[string]any{
+			AddressMatcherCIDRsName: []string{},
+		})
+		require.NoError(t, err)
+		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("169.254.169.254")))
+		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("fe80::1")))
+		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("10.0.0.1")))
 	})
 
 	t.Run("enabled with address matcher CIDRs", func(t *testing.T) {
