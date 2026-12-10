@@ -144,6 +144,9 @@ type factory struct {
 	// sharedMapPressure is the pressure metric of the shared policy map, or nil if it is
 	// disabled.
 	sharedMapPressure metricsGauge
+	// sharedMapPressurePrev is the last pressure value reported for the shared policy map,
+	// used to log capacity warnings only when thresholds are crossed.
+	sharedMapPressurePrev float64
 }
 
 func newFactory(logger *slog.Logger, mapRegistry *mapregistry.MapRegistry, stats *StatsMap,

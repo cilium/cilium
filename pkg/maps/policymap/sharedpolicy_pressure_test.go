@@ -4,8 +4,10 @@
 package policymap
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/cilium/hive/cell"
@@ -133,4 +135,92 @@ func TestRegisterSharedPolicyPressure(t *testing.T) {
 			require.False(t, ok)
 		})
 	}
+}
+
+// TestSharedPolicyMapPressureWarnings checks that warning logs are emitted only when the
+// shared policy map pressure crosses the 90% warning threshold or reaches 100%, and re-arm
+// once utilization drops back below the threshold.
+func TestSharedPolicyMapPressureWarnings(t *testing.T) {
+	f, _, _ := setupSharedPolicyFactory(t)
+	var logs bytes.Buffer
+	f.logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	f.sharedMapPressure = &fakePressureGauge{}
+	f.sharedMapMaxEntries = 20
+
+	setEntries := func(n int) {
+		t.Helper()
+		var rules []ruleWithEntry
+		for i := range n {
+			rules = append(rules, createTestRules(uint32(100+i), 80)...)
+		}
+		require.NoError(t, f.SyncEndpointOverlay(1, entriesOf(rules)))
+	}
+	tick := func() string {
+		t.Helper()
+		logs.Reset()
+		require.NoError(t, f.updateSharedPolicyMapPressure(context.Background()))
+		return logs.String()
+	}
+
+	// Below 90%: debug only, no warning.
+	setEntries(17) // 0.85
+	out := tick()
+	require.Contains(t, out, "level=DEBUG")
+	require.NotContains(t, out, "level=WARN")
+
+	// Unchanged: nothing logged.
+	require.Empty(t, tick())
+
+	// Crossing 90%: logs warning once with map details.
+	setEntries(18) // 0.90
+	out = tick()
+	require.Contains(t, out, "level=WARN")
+	require.Contains(t, out, "Shared policy map nearing capacity")
+	require.Contains(t, out, "bpfMapName="+SharedPolicyMapName)
+	require.Contains(t, out, "entries=18")
+	require.Contains(t, out, "maximum=20")
+	require.Contains(t, out, "value=0.9")
+
+	// Still between 90% and 100%: does not repeat warning.
+	setEntries(19) // 0.95
+	out = tick()
+	require.Contains(t, out, "level=DEBUG")
+	require.NotContains(t, out, "level=WARN")
+
+	// Reaching 100%: logs full warning once.
+	setEntries(20) // 1.0
+	out = tick()
+	require.Contains(t, out, "level=WARN")
+	require.Contains(t, out, "Shared policy map is full")
+	require.Contains(t, out, "entries=20")
+	require.Contains(t, out, "value=1")
+
+	// Staying at 100%: does not repeat warning.
+	require.Empty(t, tick())
+
+	// Dropping from 100% to 95%: does not re-warn "nearing capacity" on the way down.
+	setEntries(19) // 0.95
+	out = tick()
+	require.Contains(t, out, "level=DEBUG")
+	require.NotContains(t, out, "level=WARN")
+
+	// Dropping below 90% re-arms the warning.
+	setEntries(17) // 0.85
+	out = tick()
+	require.Contains(t, out, "level=DEBUG")
+	require.NotContains(t, out, "level=WARN")
+
+	setEntries(18) // 0.90
+	out = tick()
+	require.Contains(t, out, "level=WARN")
+	require.Contains(t, out, "Shared policy map nearing capacity")
+
+	// Jumping directly from below 90% to 100% logs only "is full".
+	setEntries(10) // 0.50
+	_ = tick()
+	setEntries(20) // 1.0
+	out = tick()
+	require.Contains(t, out, "level=WARN")
+	require.Contains(t, out, "Shared policy map is full")
+	require.NotContains(t, out, "nearing capacity")
 }
