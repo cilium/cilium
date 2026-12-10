@@ -222,6 +222,7 @@ jobs:
           lb-mode: ${{ matrix.lb-mode }}
           lb-acceleration: ${{ matrix.lb-acceleration }}
           encryption: 'ipsec'
+          encryption-strict-egress: ${{ matrix.encryption-strict-egress }}
           egress-gateway: ${{ matrix.egress-gateway }}
           host-fw: ${{ matrix.host-fw }}
           ingress-controller: ${{ matrix.ingress-controller }}
@@ -291,6 +292,10 @@ jobs:
           )
           if [ "${{ matrix.secondary-network }}" = "true" ]; then
             EXTRA_CLI_FLAGS+=("--secondary-network-iface=eth1")
+          fi
+
+          if [ "${{ matrix.encryption-strict-egress }}" = "true" ]; then
+            EXTRA_CLI_FLAGS+=("--expected-drop-reasons=+Traffic is unencrypted")
           fi
 
           CONNECTIVITY_TEST_DEFAULTS="${{ steps.e2e_config.outputs.test_flags }} \
