@@ -46,11 +46,7 @@ func TestAPIServerK8sDisabled(t *testing.T) {
 		kvstore.Cell(kvstore.DisabledBackendName),
 
 		MetricsHandlerCell,
-		HealthHandlerCell(
-			func() bool {
-				return true
-			},
-		),
+		HealthHandlerCell,
 		cell.Provide(func() clrestapi.GetClusterHandler {
 			return clrestapi.GetClusterHandlerFunc(clustersHandlerMock)
 		}),
@@ -114,11 +110,7 @@ func TestAPIServerK8sEnabled(t *testing.T) {
 		kvstore.Cell(kvstore.DisabledBackendName),
 
 		MetricsHandlerCell,
-		HealthHandlerCell(
-			func() bool {
-				return true
-			},
-		),
+		HealthHandlerCell,
 		cell.Provide(func() clrestapi.GetClusterHandler {
 			return clrestapi.GetClusterHandlerFunc(clustersHandlerMock)
 		}),

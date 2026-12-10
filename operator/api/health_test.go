@@ -37,11 +37,7 @@ func TestHealthHandlerK8sDisabled(t *testing.T) {
 
 		kvstore.Cell(kvstore.DisabledBackendName),
 
-		HealthHandlerCell(
-			func() bool {
-				return false
-			},
-		),
+		HealthHandlerCell,
 
 		// transform GetHealthzHandler in a http.HandlerFunc to use
 		// the http package testing facilities
@@ -85,11 +81,7 @@ func TestHealthHandlerK8sEnabled(t *testing.T) {
 		k8sClient.FakeClientCell(),
 		kvstore.Cell(kvstore.DisabledBackendName),
 
-		HealthHandlerCell(
-			func() bool {
-				return false
-			},
-		),
+		HealthHandlerCell,
 
 		// transform GetHealthzHandler in a http.HandlerFunc to use
 		// the http package testing facilities
