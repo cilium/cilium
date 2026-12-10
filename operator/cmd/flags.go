@@ -183,6 +183,10 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.MarkHidden(option.EnableCiliumNodeCRDName)
 	option.BindEnv(vp, option.EnableCiliumNodeCRDName)
 
+	flags.Bool(option.EnableIdentityMark, defaults.EnableIdentityMark, "Enable setting identity mark for local traffic")
+	flags.MarkHidden(option.EnableIdentityMark)
+	option.BindEnv(vp, option.EnableIdentityMark)
+
 	option.RegisterCommonPolicyFlags(vp, flags)
 
 	vp.BindPFlags(flags)
