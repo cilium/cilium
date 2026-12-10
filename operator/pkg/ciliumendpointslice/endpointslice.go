@@ -576,7 +576,8 @@ cesLoop:
 					stale = true
 				}
 			}
-			if stale {
+			// Reconcile an empty CES so that it is deleted.
+			if stale || len(ces.Endpoints) == 0 {
 				dirtyCESes = append(dirtyCESes, NewCESKey(ces.Name, ces.Namespace))
 			}
 		case resource.Delete:
@@ -745,7 +746,8 @@ cesLoop:
 				delete(livepods, cepName)
 			}
 
-			if stale {
+			// Reconcile an empty CES so that it is deleted.
+			if stale || len(ces.Endpoints) == 0 {
 				dirtyCESes = append(dirtyCESes, NewCESKey(ces.Name, ces.Namespace))
 			}
 		case resource.Delete:

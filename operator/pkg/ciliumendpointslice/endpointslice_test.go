@@ -107,6 +107,9 @@ func TestFCFSModeSyncCESsInLocalCacheDefault(t *testing.T) {
 	recreatedCEP8.OwnerReferences[0].UID = "cep8-new-uid"
 	cepStore.CacheStore().Add(recreatedCEP8)
 
+	// ces4 has no CEPs, e.g. it was emptied before the Operator went down.
+	cesStore.CacheStore().Add(tu.CreateStoreEndpointSlice("ces4", "ns", nil))
+
 	// Subscribe after seeding so the replay picks up the objects we injected.
 	cepEvents := ciliumEndpoint.Events(t.Context())
 	cesEvents := ciliumEndpointSlice.Events(t.Context())
@@ -114,8 +117,9 @@ func TestFCFSModeSyncCESsInLocalCacheDefault(t *testing.T) {
 
 	mapping := m.mapping
 
-	// ces2 (stale cep7) and ces3 (stale cep8) must be enqueued for pruning.
-	assertEnqueued(t, cesController.Controller, NewCESKey("ces2", "ns"), NewCESKey("ces3", "ns"))
+	// ces2 (stale cep7), ces3 (stale cep8) and the empty ces4 must be enqueued
+	// for pruning.
+	assertEnqueued(t, cesController.Controller, NewCESKey("ces2", "ns"), NewCESKey("ces3", "ns"), NewCESKey("ces4", "ns"))
 
 	for _, ces := range []*cilium_v2a1.CiliumEndpointSlice{ces1, ces2} {
 		for _, cep := range ces.Endpoints {
@@ -859,6 +863,8 @@ func TestSyncCESsInLocalCacheOperatorDowntime(t *testing.T) {
 	cep9 := tu.CreateManagerEndpoint("pod9", 2, "node1")
 	ces3 := tu.CreateStoreEndpointSlice("ces3", "ns", []cilium_v2a1.CoreCiliumEndpoint{cep9})
 	cesStore.CacheStore().Add(ces3)
+	// ces4 has no CEPs, e.g. it was emptied before the operator went down.
+	cesStore.CacheStore().Add(tu.CreateStoreEndpointSlice("ces4", "ns", nil))
 
 	// Delete CID1 to simulate the scenario where a CID was deleted while
 	// the operator was down.
@@ -885,8 +891,9 @@ func TestSyncCESsInLocalCacheOperatorDowntime(t *testing.T) {
 	// - ces2 because pod7 was skipped as stale.
 	// - the CES that received pod8 (via onPodUpdate's enqueue).
 	// - ces3 because pod9 was recreated with a new UID.
+	// - ces4 because it is empty.
 	assertEnqueued(t, cesController.Controller,
-		NewCESKey("ces2", "ns"), NewCESKey(string(cesName8), "ns"), NewCESKey("ces3", "ns"))
+		NewCESKey("ces2", "ns"), NewCESKey(string(cesName8), "ns"), NewCESKey("ces3", "ns"), NewCESKey("ces4", "ns"))
 
 	// Calling onPodUpdate again is idempotent for already-placed pods.
 	cesController.onPodUpdate(pod1)
