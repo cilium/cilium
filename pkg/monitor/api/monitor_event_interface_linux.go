@@ -7,8 +7,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
-
-	resolverTypes "github.com/cilium/cilium/pkg/hubble/resolver/types"
 )
 
 // Verbosity levels for formatting output.
@@ -43,7 +41,7 @@ type DumpArgs struct {
 	Data        []byte
 	CpuPrefix   string
 	Format      DisplayFormat
-	LinkMonitor resolverTypes.LinkGetter
+	LinkMonitor LinkGetter
 	Dissect     bool
 	Verbosity   Verbosity
 	Buf         *bufio.Writer
