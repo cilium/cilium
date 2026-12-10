@@ -8,8 +8,9 @@ import (
 	"log/slog"
 	"sync"
 
+	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
 	apiextensionsinternal "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apiextensionsserverv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -80,7 +81,7 @@ func getCRDSchemaValidators(logger *slog.Logger) map[schema.GroupVersionKind]val
 
 func schemaValidatorFor(crv *apiextensionsv1.CustomResourceValidation) (validation.SchemaCreateValidator, error) {
 	var crvInternal apiextensionsinternal.CustomResourceValidation
-	if err := apiextensionsv1.Convert_v1_CustomResourceValidation_To_apiextensions_CustomResourceValidation(
+	if err := apiextensionsserverv1.Convert_v1_CustomResourceValidation_To_apiextensions_CustomResourceValidation(
 		crv, &crvInternal, nil,
 	); err != nil {
 		return nil, err

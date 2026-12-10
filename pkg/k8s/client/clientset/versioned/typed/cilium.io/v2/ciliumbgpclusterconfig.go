@@ -29,6 +29,7 @@ type CiliumBGPClusterConfigInterface interface {
 	// Add a +genclient:noStatus comment above the type to avoid generating UpdateStatus().
 	UpdateStatus(ctx context.Context, ciliumBGPClusterConfig *ciliumiov2.CiliumBGPClusterConfig, opts v1.UpdateOptions) (*ciliumiov2.CiliumBGPClusterConfig, error)
 	Delete(ctx context.Context, name string, opts v1.DeleteOptions) error
+	DeleteWithResult(ctx context.Context, name string, opts v1.DeleteOptions) (v1.APIResult, error)
 	DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error
 	Get(ctx context.Context, name string, opts v1.GetOptions) (*ciliumiov2.CiliumBGPClusterConfig, error)
 	List(ctx context.Context, opts v1.ListOptions) (*ciliumiov2.CiliumBGPClusterConfigList, error)

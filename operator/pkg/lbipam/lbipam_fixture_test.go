@@ -109,6 +109,9 @@ func (fsc *fakeSvcClient) UpdateStatus(ctx context.Context, service *slim_core_v
 func (fsc *fakeSvcClient) Delete(ctx context.Context, name string, opts metav1.DeleteOptions) error {
 	return nil
 }
+func (fsc *fakeSvcClient) DeleteWithResult(ctx context.Context, name string, opts metav1.DeleteOptions) (metav1.APIResult, error) {
+	return nil, nil
+}
 func (fsc *fakeSvcClient) Get(ctx context.Context, name string, opts metav1.GetOptions) (*slim_core_v1.Service, error) {
 	return nil, nil
 }

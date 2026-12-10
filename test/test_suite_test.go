@@ -29,7 +29,7 @@ import (
 var (
 	log             = logrus.New()
 	DefaultSettings = map[string]string{
-		"K8S_VERSION": "1.36",
+		"K8S_VERSION": "1.38",
 	}
 	commandsLogFileName = "cmds.log"
 )
