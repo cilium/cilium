@@ -6,11 +6,15 @@ hive/start
 k8s/add cilium-config-no-subnet.yaml
 
 # Ensure no subnet identities exist
-* db/empty subnet-identities
+retry {
+  db/empty subnet-identities
+}
 
 # Ensure subnet map is empty
-subnet/map-dump subnetmap.empty
-* empty subnetmap.empty
+retry {
+  subnet/map-dump subnetmap.empty
+  empty subnetmap.empty
+}
 
 # Add subnet topology config
 k8s/add cilium-config-1.yaml
@@ -19,56 +23,76 @@ k8s/add cilium-config-1.yaml
 db/cmp subnet-identities subnet.table
 
 # Dump the subnet map.
-subnet/map-dump subnetmap.actual
-* cmp subnetmap.actual subnetmap.expected
+retry {
+  subnet/map-dump subnetmap.actual
+  cmp subnetmap.actual subnetmap.expected
+}
 
 # Check pressure metrics. There are 4 entries
 # and max entries is 1024 (default).
 # So map pressure should be 4/1024 = 0.003906.
-metrics --out=metrics.actual cilium_bpf_map_pressure
-* cmp metrics.expected metrics.actual
+retry {
+  metrics --out=metrics.actual cilium_bpf_map_pressure
+  cmp metrics.expected metrics.actual
+}
 
 # Removing the key must clear both the desired table and the BPF map.
 k8s/add cilium-config-no-subnet.yaml
-* db/empty subnet-identities
+retry {
+  db/empty subnet-identities
+}
 
 # Wait for the BPF reconciler to remove the old topology.
-subnet/map-dump subnetmap.empty
-* empty subnetmap.empty
+retry {
+  subnet/map-dump subnetmap.empty
+  empty subnetmap.empty
+}
 
 # Re-adding the key must restore the topology.
 k8s/add cilium-config-1.yaml
 db/cmp subnet-identities subnet.table
 
 # Wait for the BPF map to converge.
-subnet/map-dump subnetmap.actual
-* cmp subnetmap.actual subnetmap.expected
+retry {
+  subnet/map-dump subnetmap.actual
+  cmp subnetmap.actual subnetmap.expected
+}
 
 # Deleting the whole ConfigMap must also clear the topology.
 k8s/delete cilium-config-1.yaml
 
 # Wait for the ConfigMap deletion to propagate.
-* db/empty subnet-identities
+retry {
+  db/empty subnet-identities
+}
 
 # Wait for map deletion.
-subnet/map-dump subnetmap.empty
-* empty subnetmap.empty
+retry {
+  subnet/map-dump subnetmap.empty
+  empty subnetmap.empty
+}
 
 # An explicit empty value must have the same clearing behavior.
 k8s/add cilium-config-1.yaml
 db/cmp subnet-identities subnet.table
 
 # Wait for restoration before clearing it.
-subnet/map-dump subnetmap.actual
-* cmp subnetmap.actual subnetmap.expected
+retry {
+  subnet/map-dump subnetmap.actual
+  cmp subnetmap.actual subnetmap.expected
+}
 
 # Clear the value without deleting the key.
 k8s/add cilium-config-empty.yaml
-* db/empty subnet-identities
+retry {
+  db/empty subnet-identities
+}
 
 # Wait for map deletion.
-subnet/map-dump subnetmap.empty
-* empty subnetmap.empty
+retry {
+  subnet/map-dump subnetmap.empty
+  empty subnetmap.empty
+}
 
 ####
 
