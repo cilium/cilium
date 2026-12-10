@@ -1,0 +1,6 @@
+Inauthentic automated bot activity has been detected on this PR, in violation of the Cilium
+[Generative AI Policy]. Please do not auto-generate submissions to open source projects. If you wish
+to appeal this decision, please open a thread on [#dev-appeals] on Cilium Slack. Closing.
+
+[Generative AI Policy]: https://github.com/cilium/community/blob/main/AI-POLICY.md
+[#dev-appeals]: https://cilium.slack.com/archives/C0C8TE8E7N1
