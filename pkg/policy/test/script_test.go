@@ -4,7 +4,6 @@
 package test
 
 import (
-	"context"
 	"flag"
 	"log/slog"
 	"maps"
@@ -42,9 +41,6 @@ func TestScript(t *testing.T) {
 
 	version.Force(testk8s.DefaultVersion)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
-
 	var opts []hivetest.LogOption
 	if *debug {
 		opts = append(opts, hivetest.LogLevel(slog.LevelDebug))
@@ -53,7 +49,7 @@ func TestScript(t *testing.T) {
 
 	log := hivetest.Logger(t, opts...)
 	scripttest.Test(t,
-		ctx,
+		t.Context(),
 		func(t testing.TB, args []string) *script.Engine {
 			f := newTestFixture(t, log, nil)
 
@@ -75,5 +71,5 @@ func TestScript(t *testing.T) {
 				Cmds:          cmds,
 				RetryInterval: 10 * time.Millisecond,
 			}
-		}, []string{}, "testdata/*.txtar")
+		}, []string{}, "testdata/*.txtar", scripttest.WithScriptTimeout(10*time.Second))
 }
