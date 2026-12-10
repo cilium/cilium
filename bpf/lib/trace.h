@@ -22,6 +22,7 @@
 
 #include "dbg.h"
 #include "events.h"
+#include "export_type.h"
 #include "common.h"
 #include "ipv6.h"
 #include "utils.h"
@@ -170,6 +171,8 @@ struct trace_notify {
 
 	TRACE_EXTENSION
 } __align_stack_8;
+
+EXPORT_TYPE(struct trace_notify);
 
 /* Trace notify version 2 includes IP Trace support. */
 #define NOTIFY_TRACE_VER 2
