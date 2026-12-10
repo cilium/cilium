@@ -34,6 +34,7 @@ func TestConfig(t *testing.T) {
 		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("169.254.169.254")))
 		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("fe80::1")))
 		require.False(t, cfg.AddressAllowed(netip.MustParseAddr("10.0.0.1")))
+		require.False(t, cfg.AddressAllowed(netip.Addr{}))
 	})
 
 	t.Run("enabled with address matcher CIDRs", func(t *testing.T) {
