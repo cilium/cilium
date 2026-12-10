@@ -10,18 +10,26 @@ event/send agg-flow-3.json
 sleep 150ms
 
 # Verify file was created
-* file/exists $WORK/aggregated.log
+retry {
+  file/exists $WORK/aggregated.log
+}
 
 # Verify we got aggregated output with proper structure
-* file/read $WORK/aggregated.log aggregated.actual
+retry {
+  file/read $WORK/aggregated.log aggregated.actual
+}
 
 # Check that aggregation actually happened - should have aggregate field with count
-* grep -q '"aggregate"' aggregated.actual
-* grep -q '"unknown_direction_flow_count":3' aggregated.actual
+retry {
+  grep -q '"aggregate"' aggregated.actual
+  grep -q '"unknown_direction_flow_count":3' aggregated.actual
+}
 
 # Verify source and destination fields are present (from aggregationFields)
-* grep -q '"source".*"pod_name":"web-pod"' aggregated.actual
-* grep -q '"destination".*"pod_name":"db-pod"' aggregated.actual
+retry {
+  grep -q '"source".*"pod_name":"web-pod"' aggregated.actual
+  grep -q '"destination".*"pod_name":"db-pod"' aggregated.actual
+}
 
 
 # Clean up
