@@ -40,7 +40,7 @@ import (
 
 const (
 	DNSRulesTableName         = "sdp-dns-rules"
-	IPtoEndpointTableName     = "sdp-ip-to-endpoint"
+	EndpointsTableName        = "sdp-endpoints"
 	PrefixToIdentityTableName = "sdp-prefix-to-identity"
 )
 
@@ -59,7 +59,7 @@ type PrefixToIdentity struct {
 	Identity identity.NumericIdentity
 }
 
-type IPtoEndpointInfo struct {
+type EndpointInfo struct {
 	ID       uint64
 	IPs      []netip.Addr
 	Identity identity.NumericIdentity
@@ -86,9 +86,9 @@ var (
 		FromString: index.Uint64String,
 		Unique:     true,
 	}
-	IPToEndpointInfoIDIndex = statedb.Index[IPtoEndpointInfo, uint64]{
+	EndpointInfoIDIndex = statedb.Index[EndpointInfo, uint64]{
 		Name: "id",
-		FromObject: func(e IPtoEndpointInfo) index.KeySet {
+		FromObject: func(e EndpointInfo) index.KeySet {
 			return index.NewKeySet(index.Uint64(e.ID))
 		},
 		FromKey: func(key uint64) index.Key {
@@ -97,9 +97,9 @@ var (
 		FromString: index.Uint64String,
 		Unique:     true,
 	}
-	IdIPToEndpointIndex = statedb.Index[IPtoEndpointInfo, netip.Addr]{
+	EndpointInfoIPIndex = statedb.Index[EndpointInfo, netip.Addr]{
 		Name: "ip",
-		FromObject: func(e IPtoEndpointInfo) index.KeySet {
+		FromObject: func(e EndpointInfo) index.KeySet {
 			if len(e.IPs) == 0 {
 				return index.EmptyKeySet
 			}
@@ -167,15 +167,15 @@ func (p DNSRules) TableRow() []string {
 	}
 }
 
-func (i IPtoEndpointInfo) TableHeader() []string {
+func (i EndpointInfo) TableHeader() []string {
 	return []string{
 		"Endpoint ID",
-		"IP",
+		"IPs",
 		"Identity",
 	}
 }
 
-func (i IPtoEndpointInfo) TableRow() []string {
+func (i EndpointInfo) TableRow() []string {
 	return []string{
 		fmt.Sprintf("%d", i.ID),
 		fmt.Sprintf("%v", i.IPs),
@@ -237,7 +237,7 @@ type GRPCClient struct {
 
 	db                    *statedb.DB
 	dnsRulesTable         statedb.RWTable[DNSRules]
-	ipToEndpointTable     statedb.RWTable[IPtoEndpointInfo]
+	endpointsTable        statedb.RWTable[EndpointInfo]
 	prefixToIdentityTable statedb.RWTable[PrefixToIdentity]
 
 	// port is the port on which the Cilium agent is listening for gRPC connections
@@ -266,7 +266,7 @@ func createGRPCClient(params clientParams) *GRPCClient {
 		address:               fmt.Sprintf("localhost:%d", uint16(params.FQDNConfig.StandaloneDNSProxyServerPort)),
 		db:                    params.DB,
 		dnsRulesTable:         params.DNSRulesTable,
-		ipToEndpointTable:     params.IPtoEndpointTable,
+		endpointsTable:        params.EndpointsTable,
 		prefixToIdentityTable: params.PrefixToIdentityTable,
 		metrics:               params.Metrics,
 	}
@@ -416,13 +416,13 @@ func newDNSRulesTable(db *statedb.DB) (statedb.RWTable[DNSRules], error) {
 	)
 }
 
-// NewIPtoEndpointTable creates a new table for storing the IP to endpoint mappings.
-func NewIPtoEndpointTable(db *statedb.DB) (statedb.RWTable[IPtoEndpointInfo], error) {
+// NewEndpointInfoTable creates a new table for storing the IP to endpoint mappings.
+func NewEndpointInfoTable(db *statedb.DB) (statedb.RWTable[EndpointInfo], error) {
 	return statedb.NewTable(
 		db,
-		IPtoEndpointTableName,
-		IPToEndpointInfoIDIndex,
-		IdIPToEndpointIndex,
+		EndpointsTableName,
+		EndpointInfoIDIndex,
+		EndpointInfoIPIndex,
 	)
 }
 
@@ -435,13 +435,13 @@ func NewPrefixToIdentityTable(db *statedb.DB) (statedb.RWTable[PrefixToIdentity]
 	)
 }
 
-// updatePolicyState processes the received PolicyState message and updates the DNSRules/IPToEndpoint table accordingly.
+// updatePolicyState processes the received PolicyState message and updates the DNSRules/EndpointInfo table accordingly.
 func (c *GRPCClient) updatePolicyState(state *pb.PolicyState) error {
 	err := c.updateDNSRules(state.GetEgressL7DnsPolicy())
 	if err != nil {
 		return err
 	}
-	err = c.updateIPToEndpoint(state.GetIdentityToEndpointMapping())
+	err = c.updateEndpointInfoTable(state.GetIdentityToEndpointMapping())
 	if err != nil {
 		return err
 	}
@@ -528,13 +528,13 @@ func (c *GRPCClient) updateDNSRules(rules []*pb.DNSPolicy) error {
 	return nil
 }
 
-// updateIPToEndpoint updates the IP to endpoint table with the received identity to endpoint mappings.
-func (c *GRPCClient) updateIPToEndpoint(mappings []*pb.IdentityToEndpointMapping) error {
-	wtxn := c.db.WriteTxn(c.ipToEndpointTable)
+// updateEndpointInfoTable updates the endpoint info table with the received identity to endpoint mappings.
+func (c *GRPCClient) updateEndpointInfoTable(mappings []*pb.IdentityToEndpointMapping) error {
+	wtxn := c.db.WriteTxn(c.endpointsTable)
 	defer wtxn.Abort()
 
 	// Clear existing entries as we are replacing the entire mapping with the given snapshot.
-	c.ipToEndpointTable.DeleteAll(wtxn)
+	c.endpointsTable.DeleteAll(wtxn)
 
 	for _, mapping := range mappings {
 		for _, epInfo := range mapping.GetEndpointInfo() {
@@ -546,7 +546,7 @@ func (c *GRPCClient) updateIPToEndpoint(mappings []*pb.IdentityToEndpointMapping
 				}
 				ips = append(ips, addr)
 			}
-			_, _, err := c.ipToEndpointTable.Insert(wtxn, IPtoEndpointInfo{
+			_, _, err := c.endpointsTable.Insert(wtxn, EndpointInfo{
 				IPs:      ips,
 				ID:       epInfo.GetId(),
 				Identity: identity.NumericIdentity(mapping.GetIdentity()),
