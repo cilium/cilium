@@ -1,4 +1,3 @@
-
 # Test history against the state inserted in [cmd_test.go].
 health/history --output=history
 cmp history.expected.txt history
@@ -10,12 +9,16 @@ cmp history.expected.txt history
 db/insert health allok.yaml
 
 # Should be all ok
-* health/ok
+retry {
+  health/ok
+}
 
 db/insert health degraded.yaml
 
 # Adding degraded module should fail
-!* health/ok
+retry --until-failure {
+  health/ok
+}
 
 db/insert health module1.yaml
 
