@@ -20,8 +20,10 @@ ipam/restore-endpoint fd00::4 restored-endpoint-3
 ipam/restore-finished
 
 # Wait for the agent to sync the restored endpoints demand to the CiliumNode.
-k8s/get cilium.io.v2.ciliumnodes test-node -o actual.yaml
-* cmp expected-cilium-node.yaml actual.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node -o actual.yaml
+  cmp expected-cilium-node.yaml actual.yaml
+}
 
 # Simulate CNI ADD calls for new pods. The restored endpoints plus six new pod
 # allocations increase the default pool demand from 16 to 24.
@@ -33,15 +35,19 @@ ipam/allocate pod-5
 ipam/allocate pod-6
 
 # Wait for the agent to sync the increased demand to the CiliumNode.
-k8s/get cilium.io.v2.ciliumnodes test-node -o actual-after-pods.yaml
-* cmp expected-after-pods-cilium-node.yaml actual-after-pods.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node -o actual-after-pods.yaml
+  cmp expected-after-pods-cilium-node.yaml actual-after-pods.yaml
+}
 
 # Simulate the operator fulfilling the increased demand with another CIDR.
 k8s/update operator-expanded-cilium-node.yaml
 
 # Validate that the newly allocated CIDR is present in the CiliumNode.
-k8s/get cilium.io.v2.ciliumnodes test-node -o actual-after-operator.yaml
-* cmp expected-after-operator-cilium-node.yaml actual-after-operator.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node -o actual-after-operator.yaml
+  cmp expected-after-operator-cilium-node.yaml actual-after-operator.yaml
+}
 
 # Continue allocating pod IPs after the operator handed out the second /28 and /124.
 # The sixth allocation in this block requires the newly allocated CIDR (the
@@ -54,15 +60,19 @@ ipam/allocate post-operator-pod-4
 ipam/allocate post-operator-pod-5
 
 # Wait until the IPAM manager has observed the additional CIDR.
-* ipam/allocate post-operator-pod-6
+retry {
+  ipam/allocate post-operator-pod-6
+}
 
 # Keep allocating to prove demand still increases after the new CIDR is used.
 ipam/allocate post-operator-pod-7
 ipam/allocate post-operator-pod-8
 
 # Wait for the agent to sync the post-operator pod allocations.
-k8s/get cilium.io.v2.ciliumnodes test-node -o actual-after-more-pods.yaml
-* cmp expected-after-more-pods-cilium-node.yaml actual-after-more-pods.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-node -o actual-after-more-pods.yaml
+  cmp expected-after-more-pods-cilium-node.yaml actual-after-more-pods.yaml
+}
 
 # Validate multi-pool internal status.
 ipam/dump actual-ipam-dump.json
