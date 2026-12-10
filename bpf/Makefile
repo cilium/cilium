@@ -3,7 +3,8 @@
 
 include ../Makefile.defs
 
-BPF = bpf_lxc.o bpf_overlay.o bpf_sock.o bpf_host.o bpf_wireguard.o bpf_xdp.o bpf_alignchecker.o
+BPF = bpf_lxc.o bpf_overlay.o bpf_sock.o bpf_host.o bpf_wireguard.o bpf_xdp.o
+ALIGNCHECKER = ../pkg/alignchecker/bpf_alignchecker.o
 
 # Add the ability to override variables
 -include Makefile.override
@@ -20,7 +21,7 @@ builder:
 		make $(SUBMAKEOPTS) -C bpf all generate
 
 .PHONY: all
-all: $(BPF)
+all: $(BPF) $(ALIGNCHECKER)
 
 .PHONY: testdata
 testdata:
@@ -48,6 +49,10 @@ $(BPF): %.o: %.c $(LIB)
 	@$(ECHO_CC)
 	$(QUIET) ${CLANG} ${BPF_COMMON_OPTIONS} ${CLANG_FLAGS} -c $< -o $@
 
+$(ALIGNCHECKER): bpf_alignchecker.c $(LIB)
+	@$(ECHO_CC)
+	$(QUIET) ${CLANG} ${BPF_COMMON_OPTIONS} ${CLANG_FLAGS} -c $< -o $@
+
 .PHONY: install-binary
 install-binary:
 
@@ -58,6 +63,7 @@ install-bash-completion:
 clean:
 	@$(ECHO_CLEAN)
 	$(QUIET)rm -fr *.o *.ll *.i *.s
+	$(QUIET)rm -f $(ALIGNCHECKER)
 	$(QUIET)rm -f $(TARGET)
 	$(QUIET)rm -f $(wildcard .cache/clangd/index/*.idx)
 	$(QUIET)rm -f compile_commands.json
