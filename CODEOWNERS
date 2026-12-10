@@ -397,6 +397,7 @@ Makefile* @cilium/build
 /cilium-cli/connectivity/builder/groupref.go @cilium/sig-policy
 /cilium-cli/connectivity/builder/l7_lb.go @cilium/sig-servicemesh
 /cilium-cli/connectivity/builder/local_redirect_policy.go @cilium/sig-lb
+/cilium-cli/connectivity/builder/multi_pool_skip_masquerade.go @cilium/sig-ipam
 /cilium-cli/connectivity/builder/network_driver_dummy.go @cilium/network-driver
 /cilium-cli/connectivity/builder/no_ipsec_xfrm_errors.go @cilium/sig-encryption
 /cilium-cli/connectivity/builder/node_to_node_encryption.go @cilium/sig-encryption
@@ -417,6 +418,7 @@ Makefile* @cilium/build
 /cilium-cli/connectivity/tests/host.go @cilium/sig-agent
 /cilium-cli/connectivity/tests/ipsec* @cilium/ipsec
 /cilium-cli/connectivity/tests/lrp.go @cilium/sig-lb
+/cilium-cli/connectivity/tests/multi_pool_skip_masquerade.go @cilium/sig-ipam
 /cilium-cli/connectivity/tests/network_driver*.go @cilium/network-driver
 /cilium-cli/connectivity/tests/pod.go @cilium/sig-agent
 /cilium-cli/connectivity/tests/service.go @cilium/sig-lb

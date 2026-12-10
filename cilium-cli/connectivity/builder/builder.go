@@ -353,6 +353,7 @@ func concurrentTests(connTests []*check.ConnectivityTest) error {
 		strictModeEncryption{},
 		ipsecKeyDerivation{},
 		ztunnelPodToPodEncryption{},
+		multiPoolSkipMasquerade{},
 	}
 	return injectTests(tests, connTests...)
 }
