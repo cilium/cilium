@@ -43,6 +43,8 @@ can talk to each other. Layer 3 policies can be specified using the following me
   with a separate policy rule.
   DNS TTLs are respected.
 
+* `Group based`: Selects peers through externally-defined groups.
+
 .. _Endpoints based:
 
 Endpoints based
@@ -522,3 +524,23 @@ As with long-lived connections above, live connections are not expired until
 they terminate. It is safe to mix long- and short-lived connections from the
 same Pod. IPs above the limit described above will only be removed if unused by
 a connection.
+
+.. _Group based:
+
+Group based
+-----------
+
+Group policy allows to select policy peers via externally-defined groups. The
+group definitions and membership definitions depend on the group type. In
+``CiliumNetworkPolicy`` and ``CiliumClusterwideNetworkPolicy``, ``fromGroups``
+selects ingress sources and ``toGroups`` selects egress destinations. Both
+fields can be used in allow and deny rules.
+
+The following group types are supported:
+
+* ``aws`` selects external peers by CIDR derived from AWS metadata such as
+  security groups or managed prefix lists. See :ref:`aws_metadata_with_policy`
+  for more details.
+* ``groupRef`` references a cluster-scoped Kubernetes resource by API group,
+  kind, and name. This is an extension mechanism for the downstream Cilium
+  providers. See :ref:`policy_resource_references` for more details.
