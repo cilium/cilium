@@ -149,6 +149,7 @@ enum {
 
 #include "notify.h"
 #include "config.h"
+#include "export_type.h"
 #include <bpf/config/node.h>
 
 #ifndef DBG_EXTENSION
@@ -170,6 +171,8 @@ struct debug_msg {
 	DBG_EXTENSION
 };
 
+EXPORT_TYPE(struct debug_msg);
+
 struct debug_capture_msg {
 	NOTIFY_CAPTURE_HDR
 	__u32		arg1;
@@ -177,6 +180,8 @@ struct debug_capture_msg {
 
 	DBG_CAPTURE_EXTENSION
 };
+
+EXPORT_TYPE(struct debug_capture_msg);
 
 #include "events.h"
 #include "utils.h"

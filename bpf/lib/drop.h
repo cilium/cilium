@@ -13,6 +13,7 @@
 
 #include "dbg.h"
 #include "events.h"
+#include "export_type.h"
 #include "common.h"
 #include "utils.h"
 #include "metrics.h"
@@ -46,6 +47,8 @@ struct drop_notify {
 
 	DROP_EXTENSION
 };
+
+EXPORT_TYPE(struct drop_notify);
 
 /*
  * We pass information in the meta area as follows:

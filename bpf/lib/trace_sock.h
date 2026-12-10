@@ -18,6 +18,7 @@
 
 #include "common.h"
 #include "events.h"
+#include "export_type.h"
 #include "ratelimit.h"
 #include "sock.h"
 #include "time.h"
@@ -72,6 +73,8 @@ struct trace_sock_notify {
 
 	TRACE_SOCK_EXTENSION
 };
+
+EXPORT_TYPE(struct trace_sock_notify);
 
 static __always_inline enum l4_protocol
 parse_protocol(__u32 l4_proto) {
