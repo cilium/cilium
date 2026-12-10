@@ -355,6 +355,7 @@ require (
 replace sigs.k8s.io/controller-tools => github.com/cilium/controller-tools v0.22.0-1
 
 tool (
+	github.com/cilium/cilium/tools/alignchecker
 	github.com/cilium/cilium/tools/dpgen
 	github.com/cilium/deepequal-gen
 	github.com/cilium/ebpf/cmd/bpf2go
