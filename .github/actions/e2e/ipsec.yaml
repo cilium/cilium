@@ -119,7 +119,7 @@
   secondary-network: 'true'
   tunnel: 'disabled'
   encryption: 'ipsec'
-  encryption-strict-mode: 'true'
+  encryption-strict-egress: 'true'
   key-one: 'cbc-aes-sha256'
   key-two: 'cbc-aes-sha256'
   # no strict mode on v1.18
