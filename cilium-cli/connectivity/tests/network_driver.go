@@ -6,6 +6,7 @@ package tests
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	resourceapi "k8s.io/api/resource/v1"
@@ -36,6 +37,7 @@ const (
 func NetworkDriverScenarios() []check.Scenario {
 	return []check.Scenario{
 		newNetworkDriverScenario("pod-interface", runNetworkDriverPodInterface),
+		newNetworkDriverScenario("agent-restart", runNetworkDriverAgentRestart),
 	}
 }
 
@@ -236,5 +238,49 @@ func runNetworkDriverPodInterface(ctx context.Context, t *check.Test, e *network
 		t.Fatalf("Pod %s lost eth0: %s", pod, err)
 	}
 
+	e.deletePodCheckHost(ctx, pod, devNames)
+}
+
+// runNetworkDriverAgentRestart: a pod is allocated a dummy device, then the
+// Cilium agent on its node is restarted. The restarted agent must re-publish
+// the node's resource slice, the pod's device must stay up with its addresses,
+// and the restored allocation must still be freed cleanly when the pod is
+// deleted.
+func runNetworkDriverAgentRestart(ctx context.Context, t *check.Test, e *networkDriverEnv) {
+	const ifName = "net1"
+	v4, v6 := e.networkDriverAddrs()
+	pod := e.createPod(ctx, networkDriverClaim{PodIfName: ifName, IPv4Addr: v4, IPv6Addr: v6})
+	e.waitRunning(ctx, pod)
+
+	e.expectPodLink(ctx, pod, ifName, nonEmpty(v4, v6)...)
+	devNames := e.expectClaimStatus(ctx, pod, "c0", ndDeviceStatus{InterfaceName: ifName, IPs: nonEmpty(v4, v6)})
+
+	node := e.podNode(ctx, pod)
+	if node == "" {
+		t.Fatalf("Pod %s has no node to restart the agent on", pod)
+	}
+	e.restartAgent(ctx, node)
+
+	// The restarted agent must re-publish every node's slice with its devices.
+	if err := waitForNetworkDriverResourceSlices(ctx, t.Context()); err != nil {
+		t.Fatalf("Resource slices not re-published after agent restart: %s", err)
+	}
+	// The device inside the still-running pod must be unaffected by the restart.
+	e.expectPodLink(ctx, pod, ifName, nonEmpty(v4, v6)...)
+
+	// A brand-new pod on the restarted node must still get a working device: it
+	// exercises the restarted agent's DRA/NRI prepare path, and its device must
+	// differ from the one still held by the first pod.
+	pod2 := e.createPodOnNode(ctx, node, networkDriverClaim{PodIfName: ifName, IPv4Addr: v4, IPv6Addr: v6})
+	e.waitRunning(ctx, pod2)
+	e.expectPodLink(ctx, pod2, ifName, nonEmpty(v4, v6)...)
+	dev2 := e.expectClaimStatus(ctx, pod2, "c0", ndDeviceStatus{InterfaceName: ifName, IPs: nonEmpty(v4, v6)})
+	for _, d := range dev2 {
+		if slices.Contains(devNames, d) {
+			t.Fatalf("Pod %s reused device %s still allocated to %s after agent restart", pod2, d, pod)
+		}
+	}
+
+	e.deletePodCheckHost(ctx, pod2, dev2)
 	e.deletePodCheckHost(ctx, pod, devNames)
 }
