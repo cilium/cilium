@@ -24,3 +24,4 @@ about the different roles.
    review_docs
    review_vendor
    duties
+   moderation
