@@ -222,6 +222,11 @@ jobs:
             CILIUM_INSTALL_ENCRYPTION="--helm-set=encryption.enabled=true --helm-set=encryption.type=${{ matrix.encryption }}"
           fi
 
+          CILIUM_INSTALL_NODES_WITHOUT_CILIUM=""
+          if [ "${{ matrix.node-without-cilium }}" == "true" ]; then
+            CILIUM_INSTALL_NODES_WITHOUT_CILIUM="--nodes-without-cilium"
+          fi
+
           CILIUM_INSTALL_MULTIPOOL_IPAM="--helm-set=ipMasqAgent.config.nonMasqueradeCIDRs='{10.0.0.0/8,192.168.0.0/16,fd00::/104}' \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.default.ipv4.cidrs='{10.10.0.0/16}' \
             --helm-set=ipam.operator.autoCreateCiliumPodIPPools.default.ipv4.maskSize=24 \
@@ -246,7 +251,7 @@ jobs:
           CILIUM_INSTALL_IPFAMILY="--helm-set=ipv4.enabled=true --helm-set=ipv6.enabled=true"
           KIND_SVC_CIDR="10.243.0.0/16,fd00:10:243::/112"
 
-          echo cilium_install_defaults="${CILIUM_INSTALL_DEFAULTS} ${CILIUM_INSTALL_IPFAMILY} ${CILIUM_INSTALL_ROUTES} ${CILIUM_INSTALL_TUNNEL} ${CILIUM_INSTALL_ENCRYPTION} ${CILIUM_INSTALL_MULTIPOOL_IPAM}" >> $GITHUB_OUTPUT
+          echo cilium_install_defaults="${CILIUM_INSTALL_DEFAULTS} ${CILIUM_INSTALL_IPFAMILY} ${CILIUM_INSTALL_ROUTES} ${CILIUM_INSTALL_TUNNEL} ${CILIUM_INSTALL_ENCRYPTION} ${CILIUM_INSTALL_MULTIPOOL_IPAM} ${CILIUM_INSTALL_NODES_WITHOUT_CILIUM}" >> $GITHUB_OUTPUT
 
           echo kind_svc_cidr=${KIND_SVC_CIDR} >> $GITHUB_OUTPUT
 
@@ -256,6 +261,11 @@ jobs:
             IPFAMILY=dual \
             KUBEPROXYMODE=none \
             envsubst < ./.github/kind-config.yaml.tmpl > ./.github/kind-config-multi-pool.yaml
+
+          if [ "${{ matrix.node-without-cilium }}" == "true" ]; then
+            # Add a third worker, to run without Cilium.
+            sed -i '0,/^  - role: worker$/s//&\n&/' ./.github/kind-config-multi-pool.yaml
+          fi
 
       - name: Add external docker network
         uses: ./.github/actions/kind-external-network
@@ -282,6 +292,11 @@ jobs:
           kubectl_version: ${{ env.KIND_K8S_VERSION }}
           config: ./.github/kind-config-multi-pool.yaml
           wait: 0 # The control-plane never becomes ready, since no CNI is present
+
+      - name: Label one of the nodes as external to the cluster
+        if: matrix.node-without-cilium == 'true'
+        run: |
+          kubectl label "$(kubectl get nodes -o name | grep -- '-worker3$')" cilium.io/no-schedule=true
 
       - name: Create imagePullSecret
         if: ${{ vars.DOCKER_AUTH_REQUIRED == 'true' }}
