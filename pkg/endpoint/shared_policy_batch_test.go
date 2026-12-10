@@ -167,8 +167,9 @@ func newSharedPolicyTestEndpoints(t *testing.T, factory policymap.Factory, epIDs
 		require.NoError(t, ep.lockAlive())
 		require.NoError(t, ep.setDesiredPolicy(ctx))
 		require.True(t, ep.desiredPolicy.IsValid())
-		// The endpoint's regeneration syncs its new policy.
+		// The endpoint's regeneration syncs its new policy and marks it realized.
 		require.NoError(t, ep.syncSharedPolicyLocked())
+		ep.realizedPolicy = ep.desiredPolicy
 		ep.unlock()
 		eps = append(eps, ep)
 	}
@@ -376,4 +377,51 @@ func TestSharedPolicyBatchEndpointMax(t *testing.T) {
 	require.NoError(t, batch1Err)
 	require.True(t, ep.lockdown)
 	require.Nil(t, ep.sharedPolicySynced)
+}
+
+// TestSharedPolicyBatchSkipsUnrealizedPolicy checks that incremental updates via
+// ApplyPolicyMapChangesBatched do not sync a new desiredPolicy before the regeneration's
+// policyMapSync (after Envoy ACKs) has realized it, while still folding incremental changes
+// into desiredPolicy.
+func TestSharedPolicyBatchSkipsUnrealizedPolicy(t *testing.T) {
+	factory := newBatchTestPolicyMapFactory()
+	eps, addPeer := newSharedPolicyTestEndpoints(t, factory, 1)
+	ep := eps[0]
+	factory.reset()
+
+	// Simulate setDesiredPolicy installing a new unrealized policy during regeneration
+	// (e.g. while waiting for Envoy to ACK new redirects/NetworkPolicy).
+	ctx := &datapathRegenerationContext{policyRevision: ep.desiredPolicyRevision}
+	require.NoError(t, ep.regeneratePolicy(new(regenerationStatistics), ctx))
+	require.NoError(t, ep.lockAlive())
+	require.NoError(t, ep.setDesiredPolicy(ctx))
+	require.NotSame(t, ep.realizedPolicy, ep.desiredPolicy)
+	beforeLen := ep.desiredPolicy.Len()
+	ep.unlock()
+
+	// Even with no incremental changes, ApplyPolicyMapChangesBatched must not sync the
+	// unrealized policy.
+	require.Equal(t, map[uint16]error{1: nil}, applyBatched(eps))
+	require.Empty(t, factory.batches)
+	require.Empty(t, factory.syncs)
+
+	// With an incremental identity change, the change is folded into desiredPolicy but
+	// still not synced to the shared map until policyMapSync runs.
+	addPeer("peer1")
+	require.Equal(t, map[uint16]error{1: nil}, applyBatched(eps))
+	require.Empty(t, factory.batches)
+	require.Empty(t, factory.syncs)
+	require.Greater(t, ep.desiredPolicy.Len(), beforeLen)
+
+	// Once regeneration runs policyMapSync and updateRealizedState, subsequent
+	// incremental updates sync normally in batches.
+	require.NoError(t, ep.lockAlive())
+	require.NoError(t, ep.syncSharedPolicyLocked())
+	ep.realizedPolicy = ep.desiredPolicy
+	ep.unlock()
+	factory.reset()
+
+	addPeer("peer2")
+	require.Equal(t, map[uint16]error{1: nil}, applyBatched(eps))
+	require.Equal(t, [][]uint16{{1}}, factory.batches)
 }

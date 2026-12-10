@@ -1392,10 +1392,15 @@ func (e *Endpoint) stopLockdownLocked() bool {
 }
 
 // syncSharedPolicyChangesLocked syncs the endpoint's desired policy to the shared policy map
-// after incremental changes. It does nothing if the shared policy map already has the
-// desired policy, e.g. because the changes did not affect the endpoint. With a
-// SharedPolicyBatch, it only prepares the sync for the batch. The Endpoint must be locked.
+// after incremental changes. It does nothing if a new policy is still being realized (so the
+// full sync waits for policyMapSync after the proxy has ACKed new redirects and network
+// policy), or if the shared policy map already has the desired policy, e.g. because the
+// changes did not affect the endpoint. With a SharedPolicyBatch, it only prepares the sync
+// for the batch. The Endpoint must be locked.
 func (e *Endpoint) syncSharedPolicyChangesLocked(ctx *datapathRegenerationContext) error {
+	if e.desiredPolicy != e.realizedPolicy {
+		return nil
+	}
 	if e.sharedPolicySynced == e.desiredPolicy {
 		return nil
 	}

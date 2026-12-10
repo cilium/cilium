@@ -17,6 +17,7 @@ import (
 	"github.com/cilium/cilium/pkg/endpoint"
 	fakeendpoint "github.com/cilium/cilium/pkg/endpoint/fake"
 	"github.com/cilium/cilium/pkg/endpoint/regeneration"
+	fqdnrestore "github.com/cilium/cilium/pkg/fqdn/restore"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/identity/identitymanager"
 	"github.com/cilium/cilium/pkg/ipcache"
@@ -26,6 +27,7 @@ import (
 	"github.com/cilium/cilium/pkg/maps/ctmap"
 	"github.com/cilium/cilium/pkg/maps/policymap"
 	fakepolicymap "github.com/cilium/cilium/pkg/maps/policymap/fake"
+	monitoragent "github.com/cilium/cilium/pkg/monitor/agent"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
 	"github.com/cilium/cilium/pkg/policy/api"
@@ -80,9 +82,25 @@ func (f *sharedPolicyRecorder) reset() {
 	f.syncs, f.batches = nil, nil
 }
 
-// TestUpdatePolicyMapsSharedPolicyBatch checks that UpdatePolicyMaps syncs the endpoints whose
-// policy changed to the shared policy map in one batch, and does not sync the others.
+type noopDNSRulesAPI struct{}
+
+func (noopDNSRulesAPI) GetDNSRules(uint16) fqdnrestore.DNSRules { return nil }
+func (noopDNSRulesAPI) RemoveRestoredDNSRules(uint16)           {}
+
+type noopMonitorAgent struct {
+	monitoragent.Agent
+}
+
+func (noopMonitorAgent) SendEvent(int, any) error { return nil }
+
+// TestUpdatePolicyMapsSharedPolicyBatch checks that UpdatePolicyMaps skips endpoints whose
+// initial policy regeneration has not finished yet, syncs realized endpoints whose policy
+// changed to the shared policy map in one batch, and does not sync unchanged endpoints.
 func TestUpdatePolicyMapsSharedPolicyBatch(t *testing.T) {
+	origStateDir := option.Config.StateDir
+	option.Config.StateDir = t.TempDir()
+	t.Cleanup(func() { option.Config.StateDir = origStateDir })
+
 	logger := hivetest.Logger(t)
 	idmgr := identitymanager.NewIDManager(logger)
 	repo := policy.NewPolicyRepository(logger, cmtypes.DefaultClusterInfo, nil, nil, nil, idmgr, testpolicy.NewPolicyMetricsNoop())
@@ -103,13 +121,16 @@ func TestUpdatePolicyMapsSharedPolicyBatch(t *testing.T) {
 
 	factory := &sharedPolicyRecorder{prepared: make(map[*policymap.EndpointOverlay]uint16)}
 	mgr := New(logger, nil, &dummyEpSyncher{}, nil, nil, nil, defaultEndpointManagerConfig)
-	var eps []*endpoint.Endpoint
-	for i, addr := range []string{"10.0.4.1", "10.0.4.2"} {
-		model := newTestEndpointModel(501+i, endpoint.StateWaitingForIdentity)
+	buildQueue := endpoint.NewEndpointBuildQueue()
+
+	newEP := func(id int, addr string, q endpoint.EndpointBuildQueue) *endpoint.Endpoint {
+		model := newTestEndpointModel(id, endpoint.StateWaitingForIdentity)
 		ep, err := endpoint.NewEndpointFromChangeModel(endpoint.EndpointParams{
 			Logger:           logger,
-			EPBuildQueue:     &endpoint.MockEndpointBuildQueue{},
+			EPBuildQueue:     q,
 			Orchestrator:     &fakeendpoint.FakeOrchestrator{},
+			CompilationLock:  &lock.RWMutex{},
+			MonitorAgent:     noopMonitorAgent{},
 			PolicyRepo:       repo,
 			PolicyFetcher:    fetcher,
 			PolicyMapFactory: factory,
@@ -122,35 +143,44 @@ func TestUpdatePolicyMapsSharedPolicyBatch(t *testing.T) {
 				logger,
 				kvstore.SetupDummy(t, kvstore.DisabledBackendName),
 			),
-		}, nil, nil, model, nil)
+		}, noopDNSRulesAPI{}, nil, model, nil)
 		require.NoError(t, err)
 		ep.Start(uint16(model.ID))
 		t.Cleanup(ep.Stop)
 		ep.IPv4 = netip.MustParseAddr(addr)
-		ep.SetIdentity(identity.NewIdentityFromLabelArray(identity.NumericIdentity(1501+i), labels.ParseLabelArray("k8s:bar")))
+		ep.SetIdentity(identity.NewIdentityFromLabelArray(identity.NumericIdentity(1000+id), labels.ParseLabelArray("k8s:bar")))
 		require.NoError(t, mgr.expose(ep))
 		require.True(t, <-ep.RegenerateIfAlive(&regeneration.ExternalRegenerationMetadata{
 			Reason:            regeneration.ReasonPolicyUpdate,
 			RegenerationLevel: regeneration.RegenerateWithoutDatapath,
 		}))
-		eps = append(eps, ep)
+		return ep
 	}
-	factory.reset()
 
-	// The mock build queue skips the regeneration after the initial policy computation, so
-	// the policies are not in the shared policy map yet. The first update syncs them.
-	require.NoError(t, mgr.UpdatePolicyMaps(t.Context()))
-	require.Empty(t, factory.syncs, "the endpoints are not synced one by one")
-	require.Len(t, factory.batches, 1)
-	require.ElementsMatch(t, []uint16{eps[0].ID, eps[1].ID}, factory.batches[0])
-
-	// Nothing changed since.
+	// An endpoint whose regeneration has not completed (only ComputeInitialPolicy ran)
+	// must not have its unrealized policy synced prematurely by UpdatePolicyMaps.
+	_ = newEP(500, "10.0.4.100", &endpoint.MockEndpointBuildQueue{})
 	factory.reset()
 	require.NoError(t, mgr.UpdatePolicyMaps(t.Context()))
 	require.Empty(t, factory.syncs)
 	require.Empty(t, factory.batches)
 
-	// A new peer changes the policy of both endpoints.
+	// Endpoints whose regeneration completed sync their initial policy during regeneration.
+	eps := []*endpoint.Endpoint{
+		newEP(501, "10.0.4.1", buildQueue),
+		newEP(502, "10.0.4.2", buildQueue),
+	}
+	require.Contains(t, factory.syncs, eps[0].ID)
+	require.Contains(t, factory.syncs, eps[1].ID)
+	require.NotContains(t, factory.syncs, uint16(500))
+
+	// Nothing changed since regeneration.
+	factory.reset()
+	require.NoError(t, mgr.UpdatePolicyMaps(t.Context()))
+	require.Empty(t, factory.syncs)
+	require.Empty(t, factory.batches)
+
+	// A new peer changes the policy of both realized endpoints (and skips the unrealized one).
 	wg := &sync.WaitGroup{}
 	repo.GetSelectorCache().UpdateIdentities(identity.IdentityMap{
 		identity.NumericIdentity(1600): labels.NewLabelsFromModel([]string{"k8s:peer"}),

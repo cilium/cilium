@@ -656,6 +656,13 @@ func (e *Endpoint) updateRealizedState(stats *regenerationStatistics, origDir st
 		e.realizedPolicy.Detach(e.getLogger())
 		// Set realized state to desired state.
 		e.realizedPolicy = e.desiredPolicy
+		// Sync any incremental changes applied to desiredPolicy between
+		// policyMapSync and setting realizedPolicy above.
+		if e.sharedPolicyEnabled() && !e.isPropertyLocked(endpointtypes.PropertySkipBPFPolicy) && e.sharedPolicySynced != e.desiredPolicy {
+			if err := e.syncSharedPolicyLocked(); err != nil {
+				return err
+			}
+		}
 	}
 
 	// Mark the endpoint to be running the policy revision it was
