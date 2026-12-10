@@ -5,7 +5,6 @@ package tests
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"maps"
@@ -21,42 +20,6 @@ import (
 	"github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/versioncheck"
 )
-
-// extractClientIPFromResponse extracts the client IP from the response of the echo-external service.
-func extractClientIPFromResponse(res string) (netip.Addr, error) {
-	var clientIP struct {
-		ClientIP string `json:"client-ip"`
-	}
-
-	if err := json.Unmarshal([]byte(res), &clientIP); err != nil {
-		return netip.Addr{}, fmt.Errorf("decode response: %w", err)
-	}
-
-	ip, err := netip.ParseAddr(clientIP.ClientIP)
-	if err != nil {
-		return netip.Addr{}, fmt.Errorf("parse client IP %q: %w", clientIP.ClientIP, err)
-	}
-
-	return ip.Unmap(), nil
-}
-
-func validateEgressGatewayClientIP(a *check.Action, expectedIP netip.Addr) {
-	// ExecInPod has already recorded a useful command failure. Avoid turning its
-	// empty or partial output into additional, misleading client-IP failures.
-	if a.Failed() {
-		return
-	}
-
-	clientIP, err := extractClientIPFromResponse(a.CmdOutput())
-	if err != nil {
-		a.Failf("Cannot extract client IP from response %q: %s", a.CmdOutput(), err)
-		return
-	}
-
-	if ip.CompareUnmap(clientIP, expectedIP) != 0 {
-		a.Failf("Request reached external echo service with wrong source IP: expected: %s, actual %s", expectedIP.String(), clientIP.String())
-	}
-}
 
 // Test pod to host connectivity by using pings. The packet should not get masqueraded with egress
 // IP.
@@ -300,7 +263,7 @@ func (s *egressGateway) Run(ctx context.Context, t *check.Test) {
 				t.NewAction(s, fmt.Sprintf("curl-external-echo-service-%s-%d", ipFam, i), &client, externalEcho, ipFam).Run(func(a *check.Action) {
 					curlOpts := s.rc.CurlOptions(externalEcho, ipFam, client, ct.Params(), a.ExpectingSuccess())
 					a.ExecInPod(ctx, a.CurlCommandWithOutput(externalEcho, curlOpts...))
-					validateEgressGatewayClientIP(a, gatewayIP)
+					validateClientIP(a, gatewayIP)
 				})
 			})
 			i++
@@ -324,7 +287,7 @@ func (s *egressGateway) Run(ctx context.Context, t *check.Test) {
 				t.NewAction(s, fmt.Sprintf("curl-external-echo-pod-%s-%d", ipFam, i), &client, externalEcho, ipFam).Run(func(a *check.Action) {
 					curlOpts := s.rc.CurlOptions(externalEcho, ipFam, client, ct.Params(), a.ExpectingSuccess())
 					a.ExecInPod(ctx, a.CurlCommandWithOutput(externalEcho, curlOpts...))
-					validateEgressGatewayClientIP(a, gatewayIP)
+					validateClientIP(a, gatewayIP)
 				})
 
 			})
@@ -606,7 +569,7 @@ func (s *egressGatewayMultigateway) Run(ctx context.Context, t *check.Test) {
 				}
 				t.NewAction(s, fmt.Sprintf("curl-external-echo-service-%s-%d", ipFam, i), &client, externalEcho, ipFam).Run(func(a *check.Action) {
 					a.ExecInPod(ctx, a.CurlCommandWithOutput(externalEcho))
-					validateEgressGatewayClientIP(a, gatewayIP)
+					validateClientIP(a, gatewayIP)
 				})
 			})
 			i++
@@ -637,7 +600,7 @@ func (s *egressGatewayMultigateway) Run(ctx context.Context, t *check.Test) {
 				}
 				t.NewAction(s, fmt.Sprintf("curl-external-echo-pod-%s-%d", ipFam, i), &client, externalEcho, ipFam).Run(func(a *check.Action) {
 					a.ExecInPod(ctx, a.CurlCommandWithOutput(externalEcho))
-					validateEgressGatewayClientIP(a, gatewayIP)
+					validateClientIP(a, gatewayIP)
 				})
 
 			})
@@ -816,13 +779,8 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 
 				t.NewAction(s, fmt.Sprintf("curl-%s-%d", ipFam, i), &client, externalEcho, ipFam).Run(func(a *check.Action) {
 					a.ExecInPod(ctx, a.CurlCommandWithOutput(externalEcho))
-					if a.Failed() {
-						return
-					}
-
-					clientIP, err := extractClientIPFromResponse(a.CmdOutput())
-					if err != nil {
-						a.Failf("Cannot extract client IP from response %q: %s", a.CmdOutput(), err)
+					clientIP, ok := getClientIP(a)
+					if !ok {
 						return
 					}
 
