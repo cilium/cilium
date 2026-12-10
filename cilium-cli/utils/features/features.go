@@ -105,6 +105,10 @@ const (
 
 	CiliumIPAMMode Feature = "ipam"
 
+	OnlyMasqueradeDefaultPool Feature = "only-masquerade-default-pool"
+
+	BPFMasquerade Feature = "enable-bpf-masquerade"
+
 	IPsecEnabled                  Feature = "enable-ipsec"
 	ClusterMeshEnableEndpointSync Feature = "clustermesh-enable-endpoint-sync"
 
@@ -378,6 +382,14 @@ func (fs Set) ExtractFromConfigMap(cm *v1.ConfigMap) {
 
 	fs[CiliumIPAMMode] = Status{
 		Mode: cm.Data[string(CiliumIPAMMode)],
+	}
+
+	fs[OnlyMasqueradeDefaultPool] = Status{
+		Enabled: cm.Data[string(OnlyMasqueradeDefaultPool)] == "true",
+	}
+
+	fs[BPFMasquerade] = Status{
+		Enabled: cm.Data[string(BPFMasquerade)] == "true",
 	}
 
 	fs[IPsecEnabled] = Status{
