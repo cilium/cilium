@@ -117,7 +117,7 @@
   secondary-network: 'true'
   tunnel: 'disabled'
   encryption: 'ipsec'
-  encryption-strict-mode: 'true'
+  encryption-strict-egress: 'true'
   key-one: 'cbc-aes-sha256'
   key-two: 'cbc-aes-sha256'
   # L7 testing: IPsec strict mode especially critical - affects proxy traffic encryption
