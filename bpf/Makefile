@@ -58,7 +58,17 @@ endif
 include ./Makefile.bpf
 
 .PHONY: all
+# Set CILIUM_BUILD_BPF_IN_CONTAINER=1 to use the builder instead of local Clang.
+# Check IN_CILIUM_BUILDER_CONTAINER, set by builder.sh, to avoid starting
+# another builder from inside one.
+ifeq ($(CILIUM_BUILD_BPF_IN_CONTAINER):$(filter 1,$(IN_CILIUM_BUILDER_CONTAINER)),1:)
+all:
+	$(QUIET)"$(ROOT_DIR)/contrib/scripts/builder.sh" \
+		env MAKEFLAGS="$(filter-out --jobserver-auth=%,$(MAKEFLAGS))" \
+		make -C bpf all
+else
 all: bpf_all
+endif
 
 .PHONY: bpf_all
 bpf_all: $(BPF) generate

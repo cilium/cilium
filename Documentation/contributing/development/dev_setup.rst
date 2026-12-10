@@ -102,6 +102,21 @@ For `integration_testing`, you will need to run ``docker`` without privileges.
 You can usually achieve this by adding your current user to the ``docker``
 group.
 
+Building BPF in the builder container
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+By default, ``make -C bpf`` compiles BPF locally. To use Clang from the Cilium
+builder image instead, run:
+
+.. code-block:: shell-session
+
+   CILIUM_BUILD_BPF_IN_CONTAINER=1 make -C bpf
+
+The setting also applies whenever another target invokes the default BPF build,
+including ``make build`` and ``make all``. Only the BPF build moves into the
+container; the Go build still runs locally. To opt in for every build, export
+``CILIUM_BUILD_BPF_IN_CONTAINER=1`` in your development environment.
+
 Kind-based Setup (preferred)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
