@@ -19,40 +19,32 @@ import (
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
-type isOperatorLeadingFunc func() bool
+var HealthHandlerCell = cell.Module(
+	"health-handler",
+	"Operator health HTTP handler",
 
-func HealthHandlerCell(
-	isOperatorLeading isOperatorLeadingFunc,
-) cell.Cell {
-	return cell.Module(
-		"health-handler",
-		"Operator health HTTP handler",
-
-		cell.Provide(func(
-			clientset k8sClient.Clientset,
-			kvstoreClient kvstore.Client,
-			logger *slog.Logger,
-		) operator.GetHealthzHandler {
-			if !clientset.IsEnabled() {
-				return &healthHandler{
-					enabled: false,
-				}
-			}
-
+	cell.Provide(func(
+		clientset k8sClient.Clientset,
+		kvstoreClient kvstore.Client,
+		logger *slog.Logger,
+	) operator.GetHealthzHandler {
+		if !clientset.IsEnabled() {
 			return &healthHandler{
-				enabled:           true,
-				isOperatorLeading: isOperatorLeading,
-				kvstoreClient:     kvstoreClient,
-				discovery:         clientset.Discovery(),
-				log:               logger,
+				enabled: false,
 			}
-		}),
-	)
-}
+		}
+
+		return &healthHandler{
+			enabled:       true,
+			kvstoreClient: kvstoreClient,
+			discovery:     clientset.Discovery(),
+			log:           logger,
+		}
+	}),
+)
 
 type healthHandler struct {
 	enabled           bool
-	isOperatorLeading isOperatorLeadingFunc
 	kvstoreClient     kvstore.Client
 	discovery         discovery.DiscoveryInterface
 	log               *slog.Logger

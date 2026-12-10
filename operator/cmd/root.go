@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/cilium/hive/cell"
@@ -198,9 +197,7 @@ var (
 			}
 		}),
 
-		api.HealthHandlerCell(
-			isLeader.Load,
-		),
+		api.HealthHandlerCell,
 		api.MetricsHandlerCell,
 		controller.Cell,
 		operatorApi.SpecCell,
@@ -261,8 +258,6 @@ var (
 			}
 			return nil
 		}),
-
-		legacyCell,
 
 		// When running in kvstore mode, the start hook of the identity GC
 		// cell blocks until the kvstore client has been initialized, which
@@ -356,10 +351,6 @@ var (
 	// want to step down
 	leaderElectionCtx       context.Context
 	leaderElectionCtxCancel context.CancelFunc
-
-	// isLeader is an atomic boolean value that is true when the Operator is
-	// elected leader. Otherwise, it is false.
-	isLeader atomic.Bool
 )
 
 // Operator returns the cell.Module needed to build the Cilium operator hive.
@@ -519,8 +510,6 @@ func initEnv(logger *slog.Logger, vp *viper.Viper) {
 }
 
 func doCleanup() {
-	isLeader.Store(false)
-
 	// Cancelling this context here makes sure that if the operator hold the
 	// leader lease, it will be released.
 	leaderElectionCtxCancel()
@@ -530,8 +519,6 @@ func doCleanup() {
 // built-in leader election capability in kubernetes.
 // See: https://github.com/kubernetes/client-go/blob/master/examples/leader-election/main.go
 func runOperator(log *slog.Logger, lc *LeaderLifecycle, clientset k8sClient.Clientset, shutdowner hive.Shutdowner, leCfg leaderElectionConfig) {
-	isLeader.Store(false)
-
 	leaderElectionCtx, leaderElectionCtxCancel = context.WithCancel(context.Background())
 
 	if clientset.IsEnabled() {
@@ -624,21 +611,6 @@ func runOperator(log *slog.Logger, lc *LeaderLifecycle, clientset k8sClient.Clie
 		},
 	})
 }
-
-var legacyCell = cell.Module(
-	"legacy-cell",
-	"Cilium operator legacy cell",
-
-	cell.Invoke(func(lc cell.Lifecycle, logger *slog.Logger) {
-		lc.Append(cell.Hook{
-			OnStart: func(_ cell.HookContext) error {
-				isLeader.Store(true)
-				logger.Info("Initialization complete")
-				return nil
-			},
-		})
-	}),
-)
 
 // kvstoreExtraOptions provides the extra options to initialize the kvstore client.
 func kvstoreExtraOptions(in struct {
