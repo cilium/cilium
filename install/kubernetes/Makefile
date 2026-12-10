@@ -93,7 +93,7 @@ lint:
 		grep -q $$crd $(CHART_FILE) \
 		|| (echo -e "$$crd not found in $(CHART_FILE).\nPlease update the chart to include $$crd."; exit 1); \
 	done
-	$(QUIET)$(HELM) lint --with-subcharts --values ./cilium/values.yaml ./cilium
+	$(QUIET)$(HELM) lint --strict --with-subcharts --values ./cilium/values.yaml ./cilium
 	for rand_secret in $(RAND_SECRETS); do \
                 grep -q -l -e "cilium.io/helm-template-non-idempotent" $$rand_secret \
                 || (echo -e "$$rand_secret missing label \"cilium.io/helm-template-non-idempotent\".\nPlease add the label to it."; exit 1); \
