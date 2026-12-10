@@ -397,8 +397,18 @@ func (f *factory) registerSharedPolicy(lifecycle cell.Lifecycle, reg *registry.M
 			if err := overlay.OpenOrCreate(); err != nil {
 				return errors.Join(fmt.Errorf("open policy overlay map: %w", err), shared.Close())
 			}
+			maxEntries := shared.MaxEntries()
+			if f.sharedMapEndpointMaxEntries > 0 && uint64(f.sharedMapEndpointMaxEntries) > uint64(maxEntries) {
+				return errors.Join(
+					fmt.Errorf("--%s (%d) cannot be greater than %s max entries (%d)",
+						PolicySharedMapEndpointMaxName, f.sharedMapEndpointMaxEntries,
+						SharedPolicyMapName, maxEntries),
+					overlay.Close(),
+					shared.Close(),
+				)
+			}
 			f.sharedMap, f.overlayMap = shared, overlay
-			f.sharedMapMaxEntries = shared.MaxEntries()
+			f.sharedMapMaxEntries = maxEntries
 			f.allocator = NewRuleSetAllocator()
 
 			f.logger.Info("Recovering shared policy state")

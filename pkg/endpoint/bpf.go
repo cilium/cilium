@@ -768,7 +768,7 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 		// is possible for further incremental changes to be applied before and after the
 		// bpf policy maps have been synchronized for the new policy.
 		err = e.applyPolicyMapChangesLocked(regenContext, e.desiredPolicy != e.realizedPolicy)
-		if err != nil && !errors.Is(err, ErrPolicyEntryMaxExceeded) {
+		if err != nil && (e.sharedPolicyEnabled() || !errors.Is(err, ErrPolicyEntryMaxExceeded)) {
 			return newRegenerationError(regenerationFailureReasonPolicyBPFError, err)
 		}
 
@@ -1400,6 +1400,9 @@ func (e *Endpoint) syncSharedPolicyChangesLocked(ctx *datapathRegenerationContex
 		return nil
 	}
 	if ctx.sharedPolicyBatch != nil {
+		if err := e.checkSharedPolicyEndpointMaxLocked(); err != nil {
+			return err
+		}
 		overlay := e.policyMapFactory.PrepareEndpointOverlay(e.ID, e.desiredPolicy.Entries())
 		e.sharedPolicyPending = overlay
 		ctx.sharedPolicySync = &sharedPolicySync{
@@ -1416,10 +1419,46 @@ func (e *Endpoint) syncSharedPolicyChangesLocked(ctx *datapathRegenerationContex
 // syncSharedPolicyLocked syncs the endpoint's desired policy to the shared policy map, see
 // sharedPolicySyncedLocked. The Endpoint must be locked.
 func (e *Endpoint) syncSharedPolicyLocked() error {
+	if err := e.checkSharedPolicyEndpointMaxLocked(); err != nil {
+		return err
+	}
 	// This sync supersedes any sync prepared for a batch before.
 	e.sharedPolicyPending = nil
 	err := e.policyMapFactory.SyncEndpointOverlay(e.ID, e.desiredPolicy.Entries())
 	return e.sharedPolicySyncedLocked(err, e.desiredPolicy)
+}
+
+// checkSharedPolicyEndpointMaxLocked returns an error if the endpoint's desired policy has
+// more entries than an endpoint may have in the shared policy map. The policy is then not
+// synced, so that the endpoint keeps its current rule set and doesn't take the space that
+// other endpoints need. If lockdown on policy overflow is enabled, the endpoint is locked down
+// until its policy fits. The Endpoint must be locked.
+func (e *Endpoint) checkSharedPolicyEndpointMaxLocked() error {
+	limit := e.policyMapFactory.SharedPolicyEndpointMaxEntries()
+	if limit <= 0 {
+		return nil
+	}
+	n := e.desiredPolicy.Len()
+	if n <= limit {
+		return nil
+	}
+
+	hadPending := e.sharedPolicyPending != nil
+	e.sharedPolicyPending = nil
+	e.sharedPolicySynced = nil
+	err := fmt.Errorf("%w: the policy has %d entries, more than the %d entries an endpoint may have in the shared policy map (see --%s)",
+		ErrPolicyEntryMaxExceeded, n, limit, policymap.PolicySharedMapEndpointMaxName)
+	if !option.Config.EnableEndpointLockdownOnPolicyOverflow {
+		return err
+	}
+	if lockErr := e.lockdownSharedPolicyLocked("The policy has more entries than an endpoint may have in the shared policy map", err, hadPending); lockErr != nil {
+		select {
+		case e.regenFailedChan <- struct{}{}:
+		default:
+		}
+		return lockErr
+	}
+	return err
 }
 
 // sharedPolicySyncedLocked handles the result of a sync of the endpoint's policy to the
@@ -1454,23 +1493,40 @@ func (e *Endpoint) sharedPolicySyncedLocked(err error, synced *policy.EndpointPo
 	if !option.Config.EnableEndpointLockdownOnPolicyOverflow {
 		return err
 	}
-	if !e.lockdown {
-		e.getLogger().Warn(
-			fmt.Sprintf("The shared policy map is full, %s is enabled, locking the endpoint down.",
-				option.EnableEndpointLockdownOnPolicyOverflow),
-			logfields.Error, err,
-		)
-		if err := e.policyMapFactory.LockdownEndpoint(e.ID); err != nil {
-			e.getLogger().Error(
-				"Failed to lockdown endpoint:"+
-					"Consider quarantining or shutting down this node.",
-				logfields.Error, err,
-			)
-			return err
-		}
-		e.lockdown = true
+	if lockErr := e.lockdownSharedPolicyLocked("The shared policy map is full", err, false); lockErr != nil {
+		return lockErr
 	}
 	return fmt.Errorf("%w: %w", ErrPolicyEntryMaxExceeded, err)
+}
+
+// lockdownSharedPolicyLocked locks the endpoint down, unless it already is (and force is
+// false), so that the datapath denies all of its traffic until its policy is synced to the
+// shared policy map again. 'reason' and 'cause' tell why the policy could not be synced.
+// When force is true, LockdownEndpoint is called even if the endpoint is already locked down,
+// e.g. to supersede a batched sync prepared while the policy fit.
+// The Endpoint must be locked.
+func (e *Endpoint) lockdownSharedPolicyLocked(reason string, cause error, force bool) error {
+	if e.lockdown && !force {
+		return nil
+	}
+	if !e.lockdown {
+		e.getLogger().Warn(
+			fmt.Sprintf("%s, %s is enabled, locking the endpoint down.",
+				reason, option.EnableEndpointLockdownOnPolicyOverflow),
+			logfields.Error, cause,
+		)
+	}
+	if err := e.policyMapFactory.LockdownEndpoint(e.ID); err != nil {
+		e.lockdown = false
+		e.getLogger().Error(
+			"Failed to lockdown endpoint:"+
+				"Consider quarantining or shutting down this node.",
+			logfields.Error, err,
+		)
+		return err
+	}
+	e.lockdown = true
+	return nil
 }
 
 // endpointPolicyLockdown puts the endpoint policy map into a lockdown

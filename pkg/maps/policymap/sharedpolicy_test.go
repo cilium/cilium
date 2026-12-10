@@ -582,3 +582,110 @@ func TestPolicyMapFactoryProvider(t *testing.T) {
 		require.NoError(t, h.Stop(log, context.Background()))
 	})
 }
+
+// TestSharedPolicyEndpointMaxConfig checks that the factory reports the configured limit of
+// entries per endpoint in the shared policy map, defaults to no limit, and rejects negative
+// values or limits larger than the shared policy map max entries.
+func TestSharedPolicyEndpointMaxConfig(t *testing.T) {
+	require.Zero(t, DefaultPolicyConfig.BpfPolicySharedMapEndpointMax, "endpoint cap should be opt-in by default")
+
+	for _, tc := range []struct {
+		name           string
+		enabled        bool
+		sharedMax      int
+		endpointMax    int
+		want           int
+		wantErrContain []string
+	}{
+		{
+			name:        "default",
+			enabled:     true,
+			sharedMax:   DefaultPolicyConfig.BpfPolicySharedMapMax,
+			endpointMax: DefaultPolicyConfig.BpfPolicySharedMapEndpointMax,
+			want:        0,
+		},
+		{
+			name:        "within shared map max",
+			enabled:     true,
+			sharedMax:   1000,
+			endpointMax: 100,
+			want:        100,
+		},
+		{
+			name:        "equal to shared map max",
+			enabled:     true,
+			sharedMax:   1000,
+			endpointMax: 1000,
+			want:        1000,
+		},
+		{
+			name:        "no limit with zero shared max and disabled",
+			enabled:     false,
+			sharedMax:   0,
+			endpointMax: 0,
+			want:        0,
+		},
+		{
+			name:           "negative",
+			enabled:        true,
+			sharedMax:      DefaultPolicyConfig.BpfPolicySharedMapMax,
+			endpointMax:    -1,
+			wantErrContain: []string{PolicySharedMapEndpointMaxName, "negative"},
+		},
+		{
+			name:           "exceeds default shared map max",
+			enabled:        true,
+			sharedMax:      DefaultPolicyConfig.BpfPolicySharedMapMax,
+			endpointMax:    DefaultPolicyConfig.BpfPolicySharedMapMax + 1,
+			wantErrContain: []string{PolicySharedMapEndpointMaxName, PolicySharedMapMaxName},
+		},
+		{
+			name:           "exceeds custom shared map max",
+			enabled:        true,
+			sharedMax:      1000,
+			endpointMax:    1001,
+			wantErrContain: []string{PolicySharedMapEndpointMaxName, PolicySharedMapMaxName},
+		},
+		{
+			name:           "exceeds zero shared map max",
+			enabled:        true,
+			sharedMax:      0,
+			endpointMax:    10,
+			wantErrContain: []string{PolicySharedMapEndpointMaxName, PolicySharedMapMaxName},
+		},
+		{
+			name:           "invalid even when shared policy is disabled",
+			enabled:        false,
+			sharedMax:      1000,
+			endpointMax:    1001,
+			wantErrContain: []string{PolicySharedMapEndpointMaxName, PolicySharedMapMaxName},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := DefaultPolicyConfig
+			cfg.BpfPolicySharedMapMax = tc.sharedMax
+			cfg.BpfPolicySharedMapEndpointMax = tc.endpointMax
+			var f Factory
+			h := hive.New(
+				cell.Provide(
+					newStatsMap,
+					createFactory,
+					func() PolicyConfig { return cfg },
+					func() *option.DaemonConfig { return &option.DaemonConfig{EnableSharedPolicy: tc.enabled} },
+					func() *registry.MapRegistry { return &registry.MapRegistry{} },
+				),
+				cell.Invoke(func(p Factory) { f = p }),
+			)
+			err := h.Populate(hivetest.Logger(t))
+			if len(tc.wantErrContain) > 0 {
+				require.Error(t, err)
+				for _, substr := range tc.wantErrContain {
+					require.ErrorContains(t, err, substr)
+				}
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, f.SharedPolicyEndpointMaxEntries())
+		})
+	}
+}

@@ -88,19 +88,27 @@ func TestRegenerateBPFFailureReverts(t *testing.T) {
 
 type lockdownTestPolicyMapFactory struct {
 	fakepolicymap.Factory
-	syncErr    error
-	lockedDown []uint16
+	syncErr     error
+	lockdownErr error
+	lockedDown  []uint16
+	// endpointMax is the limit of entries per endpoint, or 0 for no limit.
+	endpointMax int
+	// syncs counts the syncs of endpoint policies.
+	syncs int
 }
 
 func (f *lockdownTestPolicyMapFactory) SharedPolicyEnabled() bool { return true }
 
+func (f *lockdownTestPolicyMapFactory) SharedPolicyEndpointMaxEntries() int { return f.endpointMax }
+
 func (f *lockdownTestPolicyMapFactory) SyncEndpointOverlay(uint16, iter.Seq2[types.Key, types.MapStateEntry]) error {
+	f.syncs++
 	return f.syncErr
 }
 
 func (f *lockdownTestPolicyMapFactory) LockdownEndpoint(epID uint16) error {
 	f.lockedDown = append(f.lockedDown, epID)
-	return nil
+	return f.lockdownErr
 }
 
 // TestSharedPolicyLockdown checks that with the shared policy map, an endpoint whose policy
@@ -156,6 +164,172 @@ func TestSharedPolicyLockdown(t *testing.T) {
 	require.False(t, ep.lockdown)
 	require.Equal(t, []uint16{1}, factory.lockedDown)
 	require.Len(t, ep.regenFailedChan, 1)
+}
+
+// policyWithEntries returns an endpoint policy with n entries.
+func policyWithEntries(t *testing.T, n int) *policy.EndpointPolicy {
+	t.Helper()
+	p := policy.NewEndpointPolicy(hivetest.Logger(t), &policy.Repository{})
+	m := make(types.MapStateMap, n)
+	for i := range n {
+		m[types.KeyForDirection(0).WithIdentity(identity.NumericIdentity(1000+i))] = types.AllowEntry()
+	}
+	p.CopyMapStateFrom(m)
+	require.Equal(t, n, p.Len())
+	return p
+}
+
+// TestSharedPolicyEndpointMax checks that with the shared policy map, a policy with more
+// entries than an endpoint may have is not synced, so that the endpoint keeps its current
+// rule set, that the endpoint is locked down if lockdown on policy overflow is enabled, and
+// that the lockdown ends once the policy fits again. This applies both to the syncs of
+// regenerations and to incremental changes synced in a batch.
+func TestSharedPolicyEndpointMax(t *testing.T) {
+	lockdown := option.Config.EnableEndpointLockdownOnPolicyOverflow
+	t.Cleanup(func() { option.Config.EnableEndpointLockdownOnPolicyOverflow = lockdown })
+	option.Config.EnableEndpointLockdownOnPolicyOverflow = false
+
+	factory := &lockdownTestPolicyMapFactory{endpointMax: 2}
+	ep := &Endpoint{
+		ID:               1,
+		policyMapFactory: factory,
+		desiredPolicy:    policyWithEntries(t, 2),
+		regenFailedChan:  make(chan struct{}, 1),
+	}
+	ep.logger.Store(hivetest.Logger(t))
+
+	// A policy within the limit is synced.
+	require.NoError(t, ep.syncSharedPolicyLocked())
+	require.Equal(t, 1, factory.syncs)
+
+	// A policy over the limit is not synced, so the endpoint keeps its current rule set.
+	ep.desiredPolicy = policyWithEntries(t, 3)
+	err := ep.syncSharedPolicyLocked()
+	require.ErrorIs(t, err, ErrPolicyEntryMaxExceeded)
+	require.ErrorContains(t, err, policymap.PolicySharedMapEndpointMaxName)
+	require.Equal(t, 1, factory.syncs)
+	require.Nil(t, ep.sharedPolicySynced)
+	require.False(t, ep.lockdown)
+	require.Empty(t, factory.lockedDown)
+	require.Empty(t, ep.regenFailedChan, "a retry does not help until the policy changes")
+
+	// Incremental changes over the limit are not added to a batch either, and clear any
+	// pending batch sync so its finish cannot overwrite the failure.
+	ep.sharedPolicyPending = new(policymap.EndpointOverlay)
+	ctx := &datapathRegenerationContext{sharedPolicyBatch: &SharedPolicyBatch{}}
+	require.ErrorIs(t, ep.syncSharedPolicyChangesLocked(ctx), ErrPolicyEntryMaxExceeded)
+	require.Nil(t, ctx.sharedPolicySync)
+	require.Nil(t, ep.sharedPolicyPending)
+
+	// If LockdownEndpoint fails, the error is returned, lockdown stays false so it will be
+	// retried, and regeneration is signaled.
+	option.Config.EnableEndpointLockdownOnPolicyOverflow = true
+	errLockdown := errors.New("lockdown failed")
+	factory.lockdownErr = errLockdown
+	err = ep.syncSharedPolicyLocked()
+	require.ErrorIs(t, err, errLockdown)
+	require.NotErrorIs(t, err, ErrPolicyEntryMaxExceeded)
+	require.False(t, ep.lockdown)
+	require.Equal(t, []uint16{1}, factory.lockedDown)
+	require.Len(t, ep.regenFailedChan, 1, "failed lockdown triggers a retry")
+	<-ep.regenFailedChan
+
+	// Once LockdownEndpoint succeeds, the endpoint is locked down, once.
+	factory.lockdownErr = nil
+	require.ErrorIs(t, ep.syncSharedPolicyLocked(), ErrPolicyEntryMaxExceeded)
+	require.True(t, ep.lockdown)
+	require.Equal(t, []uint16{1, 1}, factory.lockedDown)
+	require.Empty(t, ep.regenFailedChan)
+	require.ErrorIs(t, ep.syncSharedPolicyChangesLocked(ctx), ErrPolicyEntryMaxExceeded)
+	require.Nil(t, ctx.sharedPolicySync)
+	require.Equal(t, []uint16{1, 1}, factory.lockedDown)
+	require.Equal(t, 1, factory.syncs)
+
+	// If a batched sync was prepared while locked down and the policy exceeds the limit
+	// again before it finishes, LockdownEndpoint is called again to supersede it.
+	ep.sharedPolicyPending = new(policymap.EndpointOverlay)
+	require.ErrorIs(t, ep.syncSharedPolicyChangesLocked(ctx), ErrPolicyEntryMaxExceeded)
+	require.Nil(t, ep.sharedPolicyPending)
+	require.True(t, ep.lockdown)
+	require.Equal(t, []uint16{1, 1, 1}, factory.lockedDown)
+
+	// If that forced LockdownEndpoint fails, lockdown is cleared so it will be retried.
+	ep.sharedPolicyPending = new(policymap.EndpointOverlay)
+	factory.lockdownErr = errLockdown
+	require.ErrorIs(t, ep.syncSharedPolicyLocked(), errLockdown)
+	require.Nil(t, ep.sharedPolicyPending)
+	require.False(t, ep.lockdown)
+	require.Len(t, ep.regenFailedChan, 1)
+	<-ep.regenFailedChan
+	factory.lockdownErr = nil
+	require.ErrorIs(t, ep.syncSharedPolicyLocked(), ErrPolicyEntryMaxExceeded)
+	require.True(t, ep.lockdown)
+
+	// The policy fits again: it is synced, and the lockdown ends.
+	ep.desiredPolicy = policyWithEntries(t, 2)
+	require.NoError(t, ep.syncSharedPolicyLocked())
+	require.False(t, ep.lockdown)
+	require.Equal(t, 2, factory.syncs)
+
+	// Incremental changes within the limit are added to the batch.
+	ep.desiredPolicy = policyWithEntries(t, 1)
+	require.NoError(t, ep.syncSharedPolicyChangesLocked(ctx))
+	require.NotNil(t, ctx.sharedPolicySync)
+
+	// Without a limit, any policy is synced.
+	factory.endpointMax = 0
+	ep.desiredPolicy = policyWithEntries(t, 3)
+	require.NoError(t, ep.syncSharedPolicyLocked())
+	require.Equal(t, 3, factory.syncs)
+}
+
+// TestSharedPolicyRegenerateBPFCapExceeded checks that regenerateBPF returns an error and
+// reverts changes when the endpoint's desired policy exceeds the shared policy endpoint cap,
+// even when desiredPolicy == realizedPolicy (e.g. after incremental updates mutated the policy
+// in place).
+func TestSharedPolicyRegenerateBPFCapExceeded(t *testing.T) {
+	origLockdown := option.Config.EnableEndpointLockdownOnPolicyOverflow
+	t.Cleanup(func() { option.Config.EnableEndpointLockdownOnPolicyOverflow = origLockdown })
+
+	for _, lockdown := range []bool{false, true} {
+		t.Run(fmt.Sprintf("lockdown=%t", lockdown), func(t *testing.T) {
+			option.Config.EnableEndpointLockdownOnPolicyOverflow = lockdown
+
+			endpointPolicy := policyWithEntries(t, 3)
+			factory := &lockdownTestPolicyMapFactory{endpointMax: 2}
+			ep := newRegenTestEndpoint(t, &policy.Repository{}, endpointPolicy)
+			ep.ID = 1
+			ep.SecurityIdentity = &identity.Identity{ID: 100}
+			ep.policyMapFactory = factory
+			ep.policyFetcher = &compute.IdentityPolicyComputer{}
+			ep.Options = option.NewIntOptions(&option.OptionLibrary{})
+
+			datapath := &datapathRegenerationContext{
+				policyResult: &policyGenerateResult{
+					endpointPolicy:   endpointPolicy,
+					identity:         ep.SecurityIdentity.ID,
+					identityRevision: ep.identityRevision,
+				},
+				ctCleaned: make(chan struct{}),
+			}
+			var reverted bool
+			datapath.revertibles.AddRevert(func() error {
+				reverted = true
+				return nil
+			})
+
+			ep.buildMutex.Lock()
+			defer ep.buildMutex.Unlock()
+			_, err := ep.regenerateBPF(&regenerationContext{
+				parentContext:               t.Context(),
+				datapathRegenerationContext: datapath,
+			})
+			require.ErrorIs(t, err, ErrPolicyEntryMaxExceeded)
+			require.True(t, reverted)
+			require.Equal(t, lockdown, ep.lockdown)
+			require.Nil(t, ep.sharedPolicySynced)
+		})
+	}
 }
 
 // An endpoint's first regeneration reuses the policy that ComputeInitialPolicy

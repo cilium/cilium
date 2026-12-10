@@ -22,6 +22,7 @@ import (
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/maps/policymap"
 	fakepolicymap "github.com/cilium/cilium/pkg/maps/policymap/fake"
+	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
 	"github.com/cilium/cilium/pkg/policy/api"
 	policytypes "github.com/cilium/cilium/pkg/policy/types"
@@ -42,7 +43,9 @@ type batchTestPolicyMapFactory struct {
 	batches  [][]uint16
 	prepared map[*policymap.EndpointOverlay]uint16
 	// errs are the sync errors of the endpoints.
-	errs map[uint16]error
+	errs        map[uint16]error
+	endpointMax int
+	lockedDown  []uint16
 }
 
 func newBatchTestPolicyMapFactory() *batchTestPolicyMapFactory {
@@ -53,6 +56,19 @@ func newBatchTestPolicyMapFactory() *batchTestPolicyMapFactory {
 }
 
 func (f *batchTestPolicyMapFactory) SharedPolicyEnabled() bool { return true }
+
+func (f *batchTestPolicyMapFactory) SharedPolicyEndpointMaxEntries() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.endpointMax
+}
+
+func (f *batchTestPolicyMapFactory) LockdownEndpoint(epID uint16) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lockedDown = append(f.lockedDown, epID)
+	return nil
+}
 
 func (f *batchTestPolicyMapFactory) SyncEndpointOverlay(epID uint16, _ iter.Seq2[policytypes.Key, policytypes.MapStateEntry]) error {
 	f.mu.Lock()
@@ -314,4 +330,50 @@ func TestSharedPolicyBatchProxyPolicyRevision(t *testing.T) {
 		require.ErrorIs(t, gotErr, tc.syncErr)
 		require.Equal(t, tc.revision, gotRevision)
 	}
+}
+
+// TestSharedPolicyBatchEndpointMax checks that an endpoint whose policy grows past the
+// shared policy endpoint cap during incremental updates fails ApplyPolicyMapChangesBatched
+// synchronously without being added to the batch, while any stale pending batch cannot clear
+// its lockdown or overwrite its failure.
+func TestSharedPolicyBatchEndpointMax(t *testing.T) {
+	lockdown := option.Config.EnableEndpointLockdownOnPolicyOverflow
+	t.Cleanup(func() { option.Config.EnableEndpointLockdownOnPolicyOverflow = lockdown })
+	option.Config.EnableEndpointLockdownOnPolicyOverflow = true
+
+	factory := newBatchTestPolicyMapFactory()
+	eps, addPeer := newSharedPolicyTestEndpoints(t, factory, 1)
+	ep := eps[0]
+	cmp := completion.NewWaitGroup(context.Background())
+
+	// Allow up to the initial entries plus one peer.
+	baseLen := ep.desiredPolicy.Len()
+	factory.endpointMax = baseLen + 1
+
+	// Adding peer1 fits and prepares a batched sync (not yet executed).
+	addPeer("peer1")
+	var batch1 SharedPolicyBatch
+	err, revertible, rev := ep.ApplyPolicyMapChangesBatched(cmp, &batch1)
+	require.NoError(t, err)
+	require.Nil(t, revertible)
+	require.Zero(t, rev)
+	require.Len(t, batch1.syncs, 1)
+
+	// Before batch1 finishes, peer2 pushes the endpoint over the cap.
+	addPeer("peer2")
+	var batch2 SharedPolicyBatch
+	err, revertible, rev = ep.ApplyPolicyMapChangesBatched(cmp, &batch2)
+	require.ErrorIs(t, err, ErrPolicyEntryMaxExceeded)
+	require.Nil(t, revertible)
+	require.Zero(t, rev)
+	require.Empty(t, batch2.syncs)
+	require.True(t, ep.lockdown)
+	require.Equal(t, []uint16{1}, factory.lockedDown)
+
+	// When the stale batch1 completes, it must not clear lockdown or mark the policy synced.
+	var batch1Err error
+	batch1.Sync(func(_ *Endpoint, err error, _ revert.Revertible, _ uint64) { batch1Err = err })
+	require.NoError(t, batch1Err)
+	require.True(t, ep.lockdown)
+	require.Nil(t, ep.sharedPolicySynced)
 }
