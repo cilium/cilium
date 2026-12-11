@@ -344,6 +344,14 @@ spec:
           mountPropagation: HostToContainer
         - name: etc-cni-netd
           mountPath: {{ .Values.cni.hostConfDirMountPath }}
+        {{- if eq .Values.ipam.mode "delegated-plugin" }}
+        # Required with delegated IPAM: the agent runs the delegated IPAM
+        # plugin from the host's CNI bin directory to allocate and release
+        # infrastructure IPs (e.g. the ingress IP).
+        - name: cni-path
+          mountPath: {{ .Values.cni.hostBinDirMountPath }}
+          readOnly: true
+        {{- end }}
         {{- if .Values.etcd.enabled }}
         - name: etcd-config-path
           mountPath: /var/lib/etcd-config
