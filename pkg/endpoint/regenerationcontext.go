@@ -137,6 +137,15 @@ func ParseExternalRegenerationMetadata(ctx context.Context, logger *slog.Logger,
 	}
 }
 
+// policyMapSyncAction records the full policy map sync attempted by regeneration.
+type policyMapSyncAction uint8
+
+const (
+	policyMapSyncNotStarted policyMapSyncAction = iota // The full sync has yet to run.
+	policyMapSyncUnchanged                             // The full sync ran without writing to the map.
+	policyMapSyncWrite                                 // The full sync may have changed the map, even if it failed.
+)
+
 // datapathRegenerationContext contains information related to regenerating the
 // datapath (BPF, proxy, etc.).
 type datapathRegenerationContext struct {
@@ -154,8 +163,8 @@ type datapathRegenerationContext struct {
 	// be current at.
 	policyRevision uint64
 
-	policyMapSyncDone bool
-	policyMapDump     policy.MapStateMap
+	policyMapSyncAction policyMapSyncAction
+	policyMapDump       policy.MapStateMap
 
 	// proxyPolicyRevision is the desired policy revision recorded while the
 	// endpoint is locked, zero for none.

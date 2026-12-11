@@ -435,6 +435,7 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	if err != nil {
 		return 0, err
 	}
+	policyMapSyncedEarly := datapathRegenCtxt.policyMapSyncAction != policyMapSyncNotStarted
 
 	// Avoid BPF program compilation and installation if the endpoint or node
 	// configuration hasn't changed. Hashing the endpoint configuration requires
@@ -522,8 +523,8 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 		// Must wait for proxy updates before exposing new bpf programs if
 		// the policy map has already been synced.
 		// We still hold the build mutex for the possible recompile below.
-		// A no-op if the endpoint does not require any proxy redirects.
-		if datapathRegenCtxt.policyMapSyncDone {
+		// An early no-op sync still checks for cancellation before BPF reload.
+		if policyMapSyncedEarly {
 			if err := proxyWait(); err != nil {
 				return 0, err
 			}
@@ -573,12 +574,11 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 
 	e.ctCleaned = true
 
-	if !datapathRegenCtxt.policyMapSyncDone {
-		err = e.policyMapSync(datapathRegenCtxt.policyMapDump, stats)
+	if !policyMapSyncedEarly {
+		err = e.policyMapSync(regenContext, datapathRegenCtxt.policyMapDump)
 		if err != nil {
 			return 0, newRegenerationErrorf(regenerationFailureReasonPolicyBPFError, "policymap synchronization failed: %w", err)
 		}
-		datapathRegenCtxt.policyMapSyncDone = true
 	}
 
 	// Initialize (if not done yet) the DNS history trigger to allow DNS proxy to trigger
@@ -599,12 +599,17 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 // This must be done after allocating the new redirects, to update the
 // policy map with the new proxy ports.
 //
-// Sync is done against 'policyMapDump' if non-empty, otherwise it is done against e.realizedPolicy
+// Sync is done against 'policyMapDump' if non-empty, otherwise it is done against e.realizedPolicy.
+// The sync action records a no-op or a write attempt, including a failed attempt.
 // e.mutex must be held!
-func (e *Endpoint) policyMapSync(policyMapDump policy.MapStateMap, stats *regenerationStatistics) (err error) {
+func (e *Endpoint) policyMapSync(regenContext *regenerationContext, policyMapDump policy.MapStateMap) (err error) {
+	stats := &regenContext.Stats
+	datapathRegenCtxt := regenContext.datapathRegenerationContext
 	stats.mapSync.Start()
+	datapathRegenCtxt.policyMapSyncAction = policyMapSyncUnchanged
 	// Nothing to do if the desired policy is already fully realized.
 	if e.realizedPolicy != e.desiredPolicy {
+		datapathRegenCtxt.policyMapSyncAction = policyMapSyncWrite
 		if len(policyMapDump) > 0 {
 			_, _, err = e.syncPolicyMapWith(policyMapDump, false)
 		} else {
@@ -821,11 +826,10 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 		// Sync policy map before bpf compilation if the bpf policymap is empty.
 		// This allows for upgrades and downgrades from versions using a different policy map
 		if len(datapathRegenCtxt.policyMapDump) == 0 {
-			err = e.policyMapSync(nil, stats)
+			err = e.policyMapSync(regenContext, nil)
 			if err != nil {
 				return newRegenerationErrorf(regenerationFailureReasonPolicyBPFError, "policymap synchronization failed: %w", err)
 			}
-			datapathRegenCtxt.policyMapSyncDone = true
 		} else {
 			// There is an edge case where on startup, the policy map for an endpoint
 			// is not empty (policyMapDump > 0) but no policy has been realized yet (realizedPolicy is empty).
@@ -842,7 +846,7 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 			// 3. New policies need to be applied for this endpoint (hence desiredPolicy != realizedPolicy)
 			// GH-37724: https://github.com/cilium/cilium/issues/37724
 			e.getLogger().Debug(
-				"Policy map is not empty, but no policy has been realized yet, setting policyMapSyncDone to false",
+				"Deferring sync of restored policy map until proxy wait completes",
 			)
 			// Ensure that e.realizedPolicy actually represents the
 			// current policy map state in case rollback is
@@ -851,15 +855,12 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 			// This may be the case if the agent just restarted,
 			// for example. See GH-38998.
 			e.realizedPolicy.CopyMapStateFrom(datapathRegenCtxt.policyMapDump)
-			// Not strictly required to set as false, but it is a good idea to absolutely
-			// ensure that the policy map is in sync with the desired policy.
-			datapathRegenCtxt.policyMapSyncDone = false
 		}
 	}
 
 	// sync policy map for fake endpoints, bpf compilation will be skipped for them.
-	if e.isPropertyLocked(endpointtypes.PropertyFakeEndpoint) {
-		err = e.policyMapSync(nil, stats)
+	if e.isPropertyLocked(endpointtypes.PropertyFakeEndpoint) && datapathRegenCtxt.policyMapSyncAction == policyMapSyncNotStarted {
+		err = e.policyMapSync(regenContext, nil)
 		if err != nil {
 			return newRegenerationErrorf(regenerationFailureReasonPolicyBPFError, "fake ep policymap synchronization failed: %w", err)
 		}
