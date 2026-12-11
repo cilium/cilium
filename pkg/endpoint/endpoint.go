@@ -1905,11 +1905,11 @@ func (e *Endpoint) metadataResolver(ctx context.Context,
 
 	ns, podName := e.GetK8sNamespace(), e.GetK8sPodName()
 
-	if err := e.lockAlive(); err != nil {
+	if err := e.rlockAlive(); err != nil {
 		return false, err
 	}
 	initialLabelsModifiedSeq := e.labelsModifiedSeq
-	e.unlock()
+	e.runlock()
 
 	pod, k8sMetadata, err := resolveMetadata(ns, podName, e.K8sUID, !restoredEndpoint)
 	if err != nil {
@@ -2222,22 +2222,14 @@ func (e *Endpoint) InitWithNodeLabels(ctx context.Context, nodeLabels map[string
 // Returns 'true' if endpoint regeneration was triggered.
 // identityLabels must be non-nil; infoLabels may be nil.
 func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool) (regenTriggered bool) {
-	e.getLogger().Debug(
-		"Refreshing labels of endpoint",
-		logfields.SourceFilter, sourceFilter,
-		logfields.IdentityLabels, map[string]labels.Label(identityLabels),
-		logfields.InfoLabels, map[string]labels.Label(infoLabels),
-	)
-
-	if err := e.lockAlive(); err != nil {
-		e.logDisconnectedMutexAction(err, "when trying to refresh endpoint labels")
-		return false
-	}
-
-	return e.updateLabelsLocked(ctx, sourceFilter, identityLabels, infoLabels, blocking)
+	return e.updateLabels(ctx, sourceFilter, identityLabels, infoLabels, blocking, nil)
 }
 
 func (e *Endpoint) updateLabelsIfUnchanged(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool, expectedModifiedSeq uint64) bool {
+	return e.updateLabels(ctx, sourceFilter, identityLabels, infoLabels, blocking, &expectedModifiedSeq)
+}
+
+func (e *Endpoint) updateLabels(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool, expectedModifiedSeq *uint64) bool {
 	e.getLogger().Debug(
 		"Refreshing labels of endpoint",
 		logfields.SourceFilter, sourceFilter,
@@ -2250,7 +2242,7 @@ func (e *Endpoint) updateLabelsIfUnchanged(ctx context.Context, sourceFilter str
 		return false
 	}
 
-	if e.labelsModifiedSeq != expectedModifiedSeq {
+	if expectedModifiedSeq != nil && e.labelsModifiedSeq != *expectedModifiedSeq {
 		e.unlock()
 		e.Logger(resolveLabels).Debug(
 			"Skipping metadata resolver label update because endpoint labels were concurrently modified",
@@ -2259,11 +2251,18 @@ func (e *Endpoint) updateLabelsIfUnchanged(ctx context.Context, sourceFilter str
 		return false
 	}
 
-	return e.updateLabelsLocked(ctx, sourceFilter, identityLabels, infoLabels, blocking)
+	rev := e.updateLabelsLocked(sourceFilter, identityLabels, infoLabels)
+	e.unlock()
+
+	if rev != 0 {
+		return e.runIdentityResolver(ctx, blocking, 0)
+	}
+
+	return false
 }
 
-// updateLabelsLocked must be called with e.lockAlive() held and releases the lock before returning.
-func (e *Endpoint) updateLabelsLocked(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool) (regenTriggered bool) {
+// updateLabelsLocked must be called with e.mutex held.
+func (e *Endpoint) updateLabelsLocked(sourceFilter string, identityLabels, infoLabels labels.Labels) int {
 	e.replaceInformationLabels(sourceFilter, infoLabels)
 	// replace identity labels and update the identity if labels have changed
 	// UpdateLabels keeps all generated source labels.
@@ -2288,12 +2287,7 @@ func (e *Endpoint) updateLabelsLocked(ctx context.Context, sourceFilter string, 
 		rev = e.replaceIdentityLabels(labels.LabelSourceAny, idLabls)
 	}
 
-	e.unlock()
-	if rev != 0 {
-		return e.runIdentityResolver(ctx, blocking, 0)
-	}
-
-	return false
+	return rev
 }
 
 // UpdateLabelsFrom is a convenience function to update an endpoint's identity
