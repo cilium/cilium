@@ -154,6 +154,9 @@ The following options have been introduced in this version of Cilium:
 * The ``cni.checkHostPortConflict`` Helm value (``--cni-check-host-port-conflict`` agent flag)
   controls whether Cilium checks whether a Pod HostPort conflicts with an existing
   listener in the host network namespace. Defaults to ``true``.
+* The ``--enable-ip-bypass`` option (Helm value ``ipBypass.enabled``) makes
+  Cilium skip processing on native devices for host addresses that external
+  tools list in BPF maps. It is disabled by default. See :ref:`ip_bypass`.
 
 Changed Options
 ###############

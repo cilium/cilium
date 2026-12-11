@@ -146,6 +146,7 @@ func baseHostPermutations() *loadPermutationBuilder {
 			t.EnableNAT46X64 = true
 			t.EnableNAT46X64Gateway = true
 			t.EnablePolicyVerdictNotification = true
+			t.EnableIPBypass = true
 		}),
 
 		Increment(func(t *config.BPFHost, v bool) { t.Node.PolicyDenyResponseEnabled = v }),

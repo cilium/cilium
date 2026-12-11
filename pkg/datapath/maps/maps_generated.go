@@ -54,6 +54,8 @@ const (
 	CiliumEgresscallPolicy              = "cilium_egresscall_policy"
 	CiliumEncryptState                  = "cilium_encrypt_state"
 	CiliumEvents                        = "cilium_events"
+	CiliumIPBypassV4                    = "cilium_ip_bypass_v4"
+	CiliumIPBypassV6                    = "cilium_ip_bypass_v6"
 	CiliumIPCacheV2                     = "cilium_ipcache_v2"
 	CiliumIPMasqV4                      = "cilium_ipmasq_v4"
 	CiliumIPMasqV6                      = "cilium_ipmasq_v6"
@@ -338,6 +340,34 @@ func newCiliumEventsSpec(btf *btf.Spec) *ebpf.MapSpec {
 		ValueSize:  4,
 		MaxEntries: 0,
 		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumIPBypassV4Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumIPBypassV4,
+		Type:       ebpf.Hash,
+		KeySize:    4,
+		Key:        anyTypeByName(btf, "v4addr"),
+		ValueSize:  1,
+		Value:      anyTypeByName(btf, "__u8"),
+		MaxEntries: 1024,
+		Flags:      unix.BPF_F_NO_PREALLOC | unix.BPF_F_RDONLY_PROG,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumIPBypassV6Spec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumIPBypassV6,
+		Type:       ebpf.Hash,
+		KeySize:    16,
+		Key:        anyTypeByName(btf, "v6addr"),
+		ValueSize:  1,
+		Value:      anyTypeByName(btf, "__u8"),
+		MaxEntries: 1024,
+		Flags:      unix.BPF_F_NO_PREALLOC | unix.BPF_F_RDONLY_PROG,
 		Pinning:    ebpf.PinByName,
 	}
 }
@@ -1284,6 +1314,8 @@ var _outer []newMapFn = []newMapFn{
 	newCiliumEgresscallPolicySpec,
 	newCiliumEncryptStateSpec,
 	newCiliumEventsSpec,
+	newCiliumIPBypassV4Spec,
+	newCiliumIPBypassV6Spec,
 	newCiliumIPCacheV2Spec,
 	newCiliumIPMasqV4Spec,
 	newCiliumIPMasqV6Spec,

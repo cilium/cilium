@@ -16,6 +16,7 @@ import (
 	"github.com/cilium/cilium/pkg/endpointstate"
 	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/loadbalancer"
+	"github.com/cilium/cilium/pkg/maps/ipbypass"
 	"github.com/cilium/cilium/pkg/promise"
 )
 
@@ -44,6 +45,7 @@ type mapSweeperParams struct {
 	BandwidthManager        bandwidth.Manager
 	LBConfig                loadbalancer.Config
 	KPRConfig               kpr.KPRConfig
+	IPBypassConfig          ipbypass.Config
 	DisabledMapsHooks       []DisabledMapsHook `group:"disabled-maps-hooks"`
 }
 
@@ -55,7 +57,8 @@ func registerMapSweeper(params mapSweeperParams) {
 			EndpointManager: params.EndpointManager,
 		},
 		params.LBConfig,
-		params.KPRConfig)
+		params.KPRConfig,
+		params.IPBypassConfig)
 	ms.disabledMapsHooks = params.DisabledMapsHooks
 
 	params.JobGroup.Add(job.OneShot("cleanup", func(ctx context.Context, health cell.Health) error {
