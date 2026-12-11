@@ -20,6 +20,15 @@ experimental ``HTTPRoute`` and ``GRPCRoute`` CRDs as described in
 
 .. note::
 
+    Gateway API v1.7 replaced ``sessionPersistence.sessionName`` and
+    ``sessionPersistence.cookieConfig`` with ``sessionPersistence.cookie.name``
+    and ``sessionPersistence.cookie.lifetimeType``. When you upgrade the
+    Gateway API CRDs, update existing routes to the new fields. Otherwise
+    Cilium generates the cookie name and existing sessions lose their
+    persistence once. See the :ref:`upgrade notes <next_release_required_changes>`.
+
+.. note::
+
     Session persistence is not supported for GAMMA routes whose parent is a
     ``Service``. Cilium rejects such a route with an ``Accepted`` condition set
     to ``False`` and the ``UnsupportedValue`` reason.
@@ -58,8 +67,8 @@ The following ``HTTPRoute`` rule uses an explicitly named session cookie:
           weight: 50
         sessionPersistence:
           type: Cookie
-          sessionName: app-session
-          cookieConfig:
+          cookie:
+            name: app-session
             lifetimeType: Session
 
 The first request is load balanced normally. The response sets the
@@ -68,7 +77,7 @@ directed to the same upstream endpoint.
 
 The default value for the ``type`` field is ``Cookie``, and is currently the
 only supported value. Similarly, the default and only supported value for the
-``cookieConfig.lifetimeType`` is ``Session``. These fields can be safely omitted.
+``cookie.lifetimeType`` is ``Session``. These fields can be safely omitted.
 
 The same field is available on a ``GRPCRoute`` rule:
 
@@ -89,7 +98,8 @@ The same field is available on a ``GRPCRoute`` rule:
         - name: grpc-app
           port: 7070
         sessionPersistence:
-          sessionName: grpc-session
+          cookie:
+            name: grpc-session
 
 Cookie behavior
 ===============
@@ -103,7 +113,7 @@ Cilium configures session persistence cookies as follows:
    * - Setting
      - Behavior
    * - Name
-     - Cilium uses ``sessionName`` when it is set. If it is omitted, Cilium
+     - Cilium uses ``cookie.name`` when it is set. If it is omitted, Cilium
        generates a name beginning with ``cilium-gw-session-`` from the route
        kind, namespace, name, and rule position. Set an explicit name if the
        name must remain stable when rules are reordered.  When choosing a name,
@@ -141,11 +151,11 @@ Cilium supports the following Gateway API fields and values:
    * - ``type``
      - ``Cookie`` (default)
      - ``Header``
-   * - ``sessionName``
+   * - ``cookie.name``
      - A valid, non-empty HTTP cookie name, or omitted to let Cilium generate
        a name
      - An empty or invalid HTTP cookie name
-   * - ``cookieConfig.lifetimeType``
+   * - ``cookie.lifetimeType``
      - ``Session`` (default)
      - ``Permanent``
    * - ``absoluteTimeout``

@@ -42,6 +42,7 @@ for a full list of experimental features.
 If you are updating your current installation, make sure to always check the :ref:`admin_upgrade`
 first to review any breaking changes, deprecated features, or important configuration updates needed for the new version.
 For Cilium 1.20 upgrades, review the Gateway API v1.6.1 and ``TLSRoute`` notes in the upgrade guide before updating Gateway API CRDs.
+For Cilium 1.21 upgrades, review the Gateway API v1.7.0 notes in the upgrade guide before updating Gateway API CRDs.
 
 You can install the set of required CRDs like this:
 
