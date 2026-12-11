@@ -20,9 +20,9 @@ on:
   # See build-images-docs-builder-renovate.yaml
   workflow_call:
     secrets:
-      AUTO_COMMITTER_PEM_202411:
+      AUTO_COMMITTER_PRIVATE_KEY:
         required: true
-      AUTO_COMMITTER_APP_ID_202411:
+      AUTO_COMMITTER_CLIENT_ID:
         required: true
     inputs:
       environment:
@@ -259,17 +259,17 @@ jobs:
 
       - name: Get token
         id: get_token
-        uses: cilium/actions-app-token@61a6271ce92ba02f49bf81c755685d59fb25a59a # v0.21.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          APP_PEM: ${{ secrets.AUTO_COMMITTER_PEM_202411 }}
-          APP_ID: ${{ secrets.AUTO_COMMITTER_APP_ID_202411 }}
+          client-id: ${{ secrets.AUTO_COMMITTER_CLIENT_ID }}
+          private-key: ${{ secrets.AUTO_COMMITTER_PRIVATE_KEY }}
 
       - name: Push changes into PR
         env:
           REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
           git diff HEAD^
-          url="https://x-access-token:${{ steps.get_token.outputs.app_token }}@github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}.git"
+          url="https://x-access-token:${{ steps.get_token.outputs.token }}@github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}.git"
           for attempt in 1 2 3; do
             if git push --no-verify "${url}" HEAD:"$REF"; then
               break

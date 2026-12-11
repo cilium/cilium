@@ -61,14 +61,14 @@ jobs:
 
       - name: Get token
         id: get_token
-        uses: cilium/actions-app-token@61a6271ce92ba02f49bf81c755685d59fb25a59a # v0.21.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          APP_PEM: ${{ secrets.CILIUM_RELEASE_BOT_PEM }}
-          APP_ID: ${{ secrets.CILIUM_RELEASE_BOT_APP_ID }}
+          client-id: ${{ secrets.CILIUM_RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.CILIUM_RELEASE_BOT_PEM }}
 
       - name: Authenticate with GH CLI
         run: |
-          gh auth login --with-token <<< "${{ steps.get_token.outputs.app_token }}"
+          gh auth login --with-token <<< "${{ steps.get_token.outputs.token }}"
 
       - name: Checkout release tool
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,12 +96,12 @@ jobs:
         run: |
           git config user.name "Cilium Release Bot"
           git config user.email "noreply@cilium.io"
-          git remote set-url origin https://x-access-token:${{ steps.get_token.outputs.app_token }}@github.com/${{ github.repository }}.git
+          git remote set-url origin https://x-access-token:${{ steps.get_token.outputs.token }}@github.com/${{ github.repository }}.git
 
       - name: Run release tool
         shell: bash
         env:
-          GITHUB_TOKEN: "${{ steps.get_token.outputs.app_token }}"
+          GITHUB_TOKEN: "${{ steps.get_token.outputs.token }}"
           ORG: "${{ github.repository_owner }}"
         run: |
           cd ../release
@@ -147,14 +147,17 @@ jobs:
 
       - name: Get token
         id: get_token
-        uses: cilium/actions-app-token@61a6271ce92ba02f49bf81c755685d59fb25a59a # v0.21.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          APP_PEM: ${{ secrets.CILIUM_RELEASE_BOT_PEM }}
-          APP_ID: ${{ secrets.CILIUM_RELEASE_BOT_APP_ID }}
+          client-id: ${{ secrets.CILIUM_RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.CILIUM_RELEASE_BOT_PEM }}
+          repositories: |
+            ${{ github.event.repository.name }}
+            charts
 
       - name: Authenticate with GH CLI
         run: |
-          gh auth login --with-token <<< "${{ steps.get_token.outputs.app_token }}"
+          gh auth login --with-token <<< "${{ steps.get_token.outputs.token }}"
 
       - name: Checkout release tool
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,7 +183,7 @@ jobs:
           cd ../charts
           git config user.name "Cilium Release Bot"
           git config user.email "noreply@cilium.io"
-          git remote set-url origin https://x-access-token:${{ steps.get_token.outputs.app_token }}@github.com/cilium/charts.git
+          git remote set-url origin https://x-access-token:${{ steps.get_token.outputs.token }}@github.com/cilium/charts.git
           git remote set-head origin --auto
 
       - name: Checkout cilium source code
@@ -199,7 +202,7 @@ jobs:
         run: |
           git config user.name "Cilium Release Bot"
           git config user.email "noreply@cilium.io"
-          git remote set-url origin https://x-access-token:${{ steps.get_token.outputs.app_token }}@github.com/${{ github.repository }}.git
+          git remote set-url origin https://x-access-token:${{ steps.get_token.outputs.token }}@github.com/${{ github.repository }}.git
 
       # Quay's registry endpoint only accepts credentials or a JWT signed by
       # Quay itself, so the GitHub OIDC token cannot be used as the registry
@@ -243,7 +246,7 @@ jobs:
       - name: Run release tool
         shell: bash
         env:
-          GITHUB_TOKEN: "${{ steps.get_token.outputs.app_token }}"
+          GITHUB_TOKEN: "${{ steps.get_token.outputs.token }}"
           ORG: "${{ github.repository_owner }}"
         run: |
           cd ../release
@@ -260,7 +263,7 @@ jobs:
       - name: Wait for helm chart PR checks and merge
         shell: bash
         env:
-          GITHUB_TOKEN: "${{ steps.get_token.outputs.app_token }}"
+          GITHUB_TOKEN: "${{ steps.get_token.outputs.token }}"
           VERSION: ${{ inputs.version }}
         run: |
           echo "🔄 Waiting for helm chart PR checks and merging for version $VERSION"

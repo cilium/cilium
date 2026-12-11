@@ -39,10 +39,10 @@ jobs:
         # permissions.
         if: ${{ steps.check_secret.outputs.is_CHECK_TEAM_ORG_APP_ID_set == 'true' }}
         id: get_token
-        uses: cilium/actions-app-token@61a6271ce92ba02f49bf81c755685d59fb25a59a # v0.21.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          APP_PEM: ${{ secrets.CHECK_TEAM_ORG_PEM }}
-          APP_ID: ${{ secrets.CHECK_TEAM_ORG_APP_ID }}
+          client-id: ${{ secrets.CHECK_TEAM_ORG_APP_ID }}
+          private-key: ${{ secrets.CHECK_TEAM_ORG_PRIVATE_KEY }}
 
       - name: Check author association
         if: ${{ steps.check_secret.outputs.is_CHECK_TEAM_ORG_APP_ID_set == 'true' }}
@@ -50,7 +50,7 @@ jobs:
         id: author_association
         # https://docs.github.com/en/rest/orgs/members?apiVersion=2022-11-28#check-organization-membership-for-a-user
         with:
-          github-token: ${{ steps.get_token.outputs.app_token }}
+          github-token: ${{ steps.get_token.outputs.token }}
           script: |
             try {
               const result = await github.rest.orgs.checkMembershipForUser({
