@@ -98,6 +98,13 @@ func (p *policyMapPressure) update() {
 	p.gauge.Set(max)
 }
 
+func (p *policyMapPressure) Shutdown() {
+	if p == nil || p.trigger == nil {
+		return
+	}
+	p.trigger.Shutdown()
+}
+
 type metricsGauge interface {
 	Set(value float64)
 }
