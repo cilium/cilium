@@ -234,7 +234,7 @@ SETUP(PROG_TYPE, "02_lxc_to_overlay_synack")
 int lxc_to_overlay_synack_setup(struct __ctx_buff *ctx)
 {
 	ipcache_v4_add_entry_with_flags(CLIENT_NODE_IP, 0, REMOTE_NODE_ID,
-					CLIENT_NODE_IP, 0, true);
+					0, 0, true);
 
 	return pod_send_packet(ctx);
 }
