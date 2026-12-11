@@ -82,9 +82,6 @@ func TestPrivilegedScript(t *testing.T) {
 	testutils.PrivilegedTest(t)
 
 	defer testutils.GoleakVerifyNone(t,
-		// Endpoint-manager policy-map pressure triggers live for the process lifetime.
-		// Disable them to avoid a false negative from Goleak.
-		testutils.GoleakIgnoreAnyFunction("github.com/cilium/cilium/pkg/trigger.(*Trigger).waiter"),
 		// ENI setup workers are not managed by Hive via Jobs and can still be
 		// sleeping between device lookups when the test ends.
 		testutils.GoleakIgnoreAnyFunction("github.com/cilium/cilium/pkg/aws/agent.setupENIDevices"),
