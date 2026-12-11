@@ -335,7 +335,26 @@ func (p *PoolAllocator) computeNewCIDRSets(isV6 bool, prevCIDRSets []cidralloc.C
 
 	cidrSets = slices.DeleteFunc(cidrSets, func(a cidralloc.CIDRAllocator) bool { return a == nil })
 	cidrSets = append(cidrSets, newCIDRSets...)
+
+	// Check that the updated list of CIDRs has no overlaps.
+	if err := checkCIDRSetsOverlap(cidrSets); err != nil {
+		return nil, nil, err
+	}
+
 	return cidrSets, nodePoolsCIDRsDeleter, errors.Join(errs...)
+}
+
+// checkCIDRSetsOverlap checks that there is no overlap among the CIDR of the provided list,
+// returning an error otherwise.
+func checkCIDRSetsOverlap(cidrSets []cidralloc.CIDRAllocator) error {
+	for i := range cidrSets {
+		for j := i + 1; j < len(cidrSets); j++ {
+			if cidrSets[j].InRange(cidrSets[i].Prefix()) {
+				return fmt.Errorf("CIDR %s overlaps with %s", cidrSets[j], cidrSets[i])
+			}
+		}
+	}
+	return nil
 }
 
 func cidrPrefixes(cidrs []poolCIDRConfig) []netip.Prefix {
