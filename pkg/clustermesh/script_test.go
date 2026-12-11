@@ -45,7 +45,6 @@ import (
 	"github.com/cilium/cilium/pkg/lbipamconfig"
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	lbcell "github.com/cilium/cilium/pkg/loadbalancer/cell"
-	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/maglev"
 	"github.com/cilium/cilium/pkg/maps/registry"
@@ -70,15 +69,7 @@ func TestScript(t *testing.T) {
 	}
 	log := hivetest.Logger(t, opts...)
 
-	// Due to the kvstore global variables we cannot run these tests in parallel
-	// (scripttest calls t.Parallel()). Use a mutex to serialize the test execution.
-	// Remove this once kvstore globals are removed.
-	var serializeMu lock.Mutex
-
 	setup := func(t testing.TB, args []string) *script.Engine {
-		serializeMu.Lock()
-		t.Cleanup(serializeMu.Unlock)
-
 		storeFactory := store.NewFactory(hivetest.Logger(t), store.MetricsProvider())
 		configDir := t.TempDir()
 
@@ -195,14 +186,14 @@ func TestScript(t *testing.T) {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
-
 	scripttest.Test(t,
-		ctx,
+		t.Context(),
 		setup,
 		[]string{},
-		"testdata/*.txtar")
+		"testdata/*.txtar",
+		scripttest.WithScriptTimeout(10*time.Second),
+		scripttest.NoParallel, // ClusterInfoCell writes the global ClusterIDMax.
+	)
 }
 
 type dummyRemoteIdentityWatcher struct{}
