@@ -32,6 +32,8 @@ import (
 	"github.com/cilium/cilium/pkg/policy"
 	"github.com/cilium/cilium/pkg/policy/compute"
 	"github.com/cilium/cilium/pkg/policy/types"
+	proxyendpoint "github.com/cilium/cilium/pkg/proxy/endpoint"
+	"github.com/cilium/cilium/pkg/revert"
 	"github.com/cilium/cilium/pkg/testutils"
 	"github.com/cilium/cilium/pkg/u8proto"
 )
@@ -118,6 +120,16 @@ func TestFirstRegenerationComputesPolicyOnce(t *testing.T) {
 			ep.policyFetcher = f.polComputer
 			ep.SecurityIdentity = f.podID
 			ep.Options = option.NewIntOptions(&EndpointMutableOptionLibrary)
+			oldPolicy, oldRevision := ep.desiredPolicy, ep.desiredPolicyRevision
+			var cachedPolicy *policy.EndpointPolicy
+			ep.proxy = &recordingAckRedirectProxy{onPolicy: func(p *policy.EndpointPolicy) revert.Revertible {
+				previous := cachedPolicy
+				cachedPolicy = p
+				return revert.RevertFunc(func() error {
+					cachedPolicy = previous
+					return nil
+				})
+			}}
 			computePolicyForEPAndWait(t, ep, f.polComputer, f.repo.GetRevision())
 
 			regenCtx := &regenerationContext{
@@ -127,7 +139,13 @@ func TestFirstRegenerationComputesPolicyOnce(t *testing.T) {
 			err, release := ep.ComputeInitialPolicy(regenCtx)
 			require.NoError(t, err)
 			defer release()
-			require.NotNil(t, regenCtx.datapathRegenerationContext.policyResult, "initial policy was not computed")
+			result := regenCtx.datapathRegenerationContext.policyResult
+			require.NotNil(t, result, "initial policy was not computed")
+			initialPolicy := result.endpointPolicy
+			require.NotNil(t, initialPolicy)
+			require.Same(t, initialPolicy, cachedPolicy)
+			require.Same(t, oldPolicy, ep.desiredPolicy)
+			require.Equal(t, oldRevision, ep.desiredPolicyRevision)
 
 			tc.change(t, ep)
 
@@ -145,6 +163,9 @@ func TestFirstRegenerationComputesPolicyOnce(t *testing.T) {
 			// needs a policy map.
 			require.ErrorContains(t, err, "endpoint has nil policyMapFactory")
 			require.Equal(t, tc.recomputed, regenCtx.Stats.policyCalculation.Total() > 0)
+			require.Same(t, oldPolicy, ep.desiredPolicy)
+			require.Equal(t, oldRevision, ep.desiredPolicyRevision)
+			require.Same(t, initialPolicy, cachedPolicy, "failed regeneration must preserve the startup policy")
 		})
 	}
 }
@@ -153,7 +174,15 @@ type recordingAckRedirectProxy struct {
 	FakeEndpointProxy
 	redirects map[string]uint16
 	onAck     func()
+	onPolicy  func(*policy.EndpointPolicy) revert.Revertible
 	err       error
+}
+
+func (p *recordingAckRedirectProxy) UpdateNetworkPolicy(_ context.Context, _ proxyendpoint.EndpointUpdater, endpointPolicy *policy.EndpointPolicy, _ *completion.WaitGroup) (error, revert.Revertible) {
+	if p.onPolicy != nil {
+		return nil, p.onPolicy(endpointPolicy)
+	}
+	return nil, nil
 }
 
 func (p *recordingAckRedirectProxy) AckRedirects(_ context.Context, redirects map[string]uint16) error {
@@ -167,7 +196,8 @@ func (p *recordingAckRedirectProxy) AckRedirects(_ context.Context, redirects ma
 type regenerationDatapath struct {
 	fakeendpoint.FakeOrchestrator
 	lxcmap.Map
-	events []string
+	events   []string
+	pressure float64
 }
 
 func (d *regenerationDatapath) ReloadDatapath(context.Context, endpointtypes.Endpoint, *metrics.SpanStat) (string, error) {
@@ -180,8 +210,11 @@ func (d *regenerationDatapath) WriteEndpoint(lxcmap.EndpointFrontend) error {
 	return nil
 }
 
-func (*regenerationDatapath) Update(PolicyMapPressureEvent) {}
-func (*regenerationDatapath) Remove(uint16)                 {}
+func (d *regenerationDatapath) Update(ev PolicyMapPressureEvent) {
+	d.pressure = ev.Value
+}
+
+func (*regenerationDatapath) Remove(uint16) {}
 
 func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 	f := newPolicyTestFixture(t)
@@ -354,6 +387,9 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 							require.Equal(t, original, current)
 						} else {
 							require.Equal(t, entries, current)
+						}
+						if tt.err != nil && !mode.skipBPF {
+							require.Equal(t, float64(len(entries))/float64(pm.MaxEntries()), dp.pressure)
 						}
 					})
 				})

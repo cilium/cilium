@@ -428,10 +428,7 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 		// for which we do not Wait.
 		datapathRegenCtxt.proxyWaitGroup.Cancel()
 
-		// Ignore finalizing of proxy state in dry mode.
-		if !e.IsProperty(endpointtypes.PropertyFakeEndpoint) {
-			e.finalizeEndpointRegeneration(regenContext, reterr)
-		}
+		e.finalizeEndpointRegeneration(regenContext, reterr)
 	}()
 
 	err = e.runPreCompilationSteps(regenContext)
@@ -683,12 +680,16 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 	}
 	secID := e.getIdentity()
 	identityRevision := e.identityRevision
+	reusePolicy := datapathRegenCtxt.isPolicyResultCurrent(secID, identityRevision, datapathRegenCtxt.policyRevision)
+	if !reusePolicy {
+		e.discardInitialPolicyLocked(datapathRegenCtxt)
+	}
 	e.unlock()
 
 	// regenerate policy without holding the lock.
 	// This is because policy generation needs the ipcache to make progress, and the ipcache
 	// needs to call endpoint.ApplyPolicyMapChanges()
-	if !datapathRegenCtxt.isPolicyResultCurrent(secID, identityRevision, datapathRegenCtxt.policyRevision) {
+	if !reusePolicy {
 		stats.policyCalculation.Start()
 		err := e.regeneratePolicy(stats, datapathRegenCtxt)
 		stats.policyCalculation.End(err == nil)
@@ -901,6 +902,7 @@ func (e *Endpoint) finalizeEndpointRegeneration(regenContext *regenerationContex
 				logfields.Error, err,
 			)
 		}
+		datapathRegenCtx.revertibles = revert.Revertibles{}
 		e.getLogger().Debug("Finished reverting endpoint changes after BPF regeneration failed")
 	}
 }
