@@ -244,16 +244,8 @@ func reinitializeXDPLocked(ctx context.Context, logger *slog.Logger, reg *regist
 		return nil
 	}
 
-	objPath, err := compileXDPProg(ctx, logger)
-	if err != nil {
-		return fmt.Errorf("compiling XDP program: %w", err)
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
 	for _, dev := range xdpDevs {
-		if err := loadXDPProg(ctx, logger, reg, collLoader, lnc, objPath, dev, xdpConfig.Mode()); err != nil {
+		if err := loadXDPProg(ctx, logger, reg, collLoader, lnc, dev, xdpConfig.Mode()); err != nil {
 			if option.Config.NodePortAcceleration == option.XDPModeBestEffort {
 				logger.Info("Failed to attach XDP program, ignoring due to best-effort mode",
 					logfields.Error, err,
@@ -362,10 +354,7 @@ func (l *loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelCon
 	// Each clang run below has its own ExecTimeout; the rest inherits ctx.
 
 	if lnc.KPRConfig.EnableSocketLB {
-		// compile bpf_sock.c and attach/detach progs for socketLB
-		if err := compileWithOptions(ctx, l.logger, socketProg, socketObj, nil); err != nil {
-			return fmt.Errorf("failed to compile bpf_sock.c: %w", err)
-		}
+		// Attach/detach progs for socketLB.
 		if err := socketlb.Enable(ctx, l.logger, l.registry, l.bpfCollectionLoader, l.sysctl, lnc); err != nil {
 			return err
 		}
