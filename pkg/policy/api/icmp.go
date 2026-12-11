@@ -4,9 +4,6 @@
 package api
 
 import (
-	"encoding/json"
-	"fmt"
-
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
@@ -104,6 +101,7 @@ type ICMPField struct {
 	//
 	// +deepequal-gen=false
 	// +kubebuilder:validation:XIntOrString
+	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:Pattern="^([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5]|EchoReply|DestinationUnreachable|Redirect|Echo|RouterAdvertisement|RouterSelection|TimeExceeded|ParameterProblem|Timestamp|TimestampReply|Photuris|ExtendedEchoRequest|ExtendedEcho Reply|PacketTooBig|ParameterProblem|EchoRequest|MulticastListenerQuery|MulticastListenerReport|MulticastListenerDone|RouterSolicitation|RouterAdvertisement|NeighborSolicitation|NeighborAdvertisement|RedirectMessage|RouterRenumbering|ICMPNodeInformationQuery|ICMPNodeInformationResponse|InverseNeighborDiscoverySolicitation|InverseNeighborDiscoveryAdvertisement|HomeAgentAddressDiscoveryRequest|HomeAgentAddressDiscoveryReply|MobilePrefixSolicitation|MobilePrefixAdvertisement|DuplicateAddressRequestCodeSuffix|DuplicateAddressConfirmationCodeSuffix)$"
 	Type *intstr.IntOrString `json:"type"`
 }
@@ -118,39 +116,6 @@ func (i *ICMPField) DeepEqual(o *ICMPField) bool {
 	}
 
 	return i.deepEqual(o)
-}
-
-// UnmarshalJSON unmarshals the ICMPField from the byte array and check if the Type matches with IP version.
-func (i *ICMPField) UnmarshalJSON(value []byte) error {
-	var t struct {
-		Family string              `json:"family,omitempty"`
-		Type   *intstr.IntOrString `json:"type"`
-	}
-
-	if err := json.Unmarshal(value, &t); err != nil {
-		return err
-	}
-
-	// If i.Type is ICMP type name, the value should be checked if it belongs to the map for the given family.
-	if t.Type.String() != "0" && t.Type.IntValue() == 0 {
-		name := t.Type.String()
-		var nameToCode map[string]string
-		switch t.Family {
-		case IPv6Family:
-			nameToCode = icmpIpv6TypeNameToCode
-		default:
-			nameToCode = icmpIpv4TypeNameToCode
-		}
-
-		if _, ok := nameToCode[name]; !ok {
-			return fmt.Errorf("ICMP type %s not found in %s", name, t.Family)
-		}
-	}
-
-	i.Family = t.Family
-	i.Type = t.Type
-
-	return nil
 }
 
 // Iterate iterates over all elements of ICMPRules.

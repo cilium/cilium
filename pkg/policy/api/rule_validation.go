@@ -9,7 +9,8 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
-	"strings"
+
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/cilium/cilium/pkg/iana"
 	"github.com/cilium/cilium/pkg/labels"
@@ -234,7 +235,7 @@ func (i *IngressCommonRule) sanitize() error {
 	}
 
 	for n := range i.FromCIDR {
-		if err := i.FromCIDR[n].sanitize(); err != nil {
+		if err := i.FromCIDR[n].Validate(); err != nil {
 			return errors.Join(err, retErr)
 		}
 	}
@@ -436,7 +437,7 @@ func (e *EgressCommonRule) sanitize(l3Members map[string]int) error {
 	}
 
 	for i := range e.ToCIDR {
-		if err := e.ToCIDR[i].sanitize(); err != nil {
+		if err := e.ToCIDR[i].Validate(); err != nil {
 			return errors.Join(err, retErr)
 		}
 	}
@@ -611,11 +612,10 @@ func (pp *PortProtocol) sanitize(hasDNSRules bool) (isZero bool, err error) {
 		}
 	}
 
-	// Port names are formatted as IANA Service Names.  This means that
-	// some legal numeric literals are no longer considered numbers, e.g,
-	// 0x10 is now considered a name rather than number 16.
 	if iana.IsSvcName(pp.Port) {
-		pp.Port = strings.ToLower(pp.Port) // Normalize for case insensitive comparison
+		if pp.EndPort != 0 {
+			return isZero, errors.New("endPort cannot be used with a named port")
+		}
 	} else if pp.Port != "" {
 		// Extended IP protocols and tunnel/encapsulation protocols do not have
 		// transport-layer ports. Require port to be empty or 0 for these protocols.
@@ -627,6 +627,9 @@ func (pp *PortProtocol) sanitize(hasDNSRules bool) (isZero bool, err error) {
 			return isZero, fmt.Errorf("unable to parse port: %w", err)
 		}
 		isZero = p == 0
+		if pp.EndPort != 0 && pp.EndPort < int32(p) {
+			return isZero, errors.New("endPort must be greater than or equal to port")
+		}
 		if hasDNSRules && pp.EndPort > int32(p) {
 			return isZero, errors.New("DNS rules do not support port ranges")
 		}
@@ -642,16 +645,48 @@ func (ir *ICMPRule) verify() error {
 	}
 
 	for _, f := range ir.Fields {
-		if f.Family != IPv4Family && f.Family != IPv6Family && f.Family != "" {
-			return fmt.Errorf("wrong family: %s", f.Family)
+		if err := f.Validate(); err != nil {
+			return err
 		}
 	}
 
 	return nil
 }
 
-// sanitize the given CIDR.
-func (c CIDR) sanitize() error {
+func (f *ICMPField) Validate() error {
+	switch f.Family {
+	case IPv4Family, IPv6Family, "":
+	default:
+		return fmt.Errorf("wrong family: %s", f.Family)
+	}
+	if f.Type == nil || f.Type.String() == "" {
+		return fmt.Errorf("ICMP type required")
+	}
+
+	// If i.Type is ICMP type name, the value should be checked if it belongs to the map for the given family.
+	if f.Type.Type == intstr.String {
+		name := f.Type.String()
+		var nameToCode map[string]string
+		switch f.Family {
+		case IPv6Family:
+			nameToCode = icmpIpv6TypeNameToCode
+		default:
+			nameToCode = icmpIpv4TypeNameToCode
+		}
+
+		if _, ok := nameToCode[name]; !ok {
+			return fmt.Errorf("ICMP type name %s not valid for family %s", name, f.Family)
+		}
+	}
+
+	if code := f.Type.IntValue(); code < 0 || code > 255 {
+		return fmt.Errorf("ICMP type code %d not valid", code)
+	}
+	return nil
+}
+
+// Validate the given CIDR.
+func (c CIDR) Validate() error {
 	strCIDR := string(c)
 	if strCIDR == "" {
 		return fmt.Errorf("IP must be specified")
