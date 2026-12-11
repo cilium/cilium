@@ -24,8 +24,8 @@ jobs:
       id-token: write
     uses: ./.github/workflows/build-images-base-v1.18.yaml
     secrets:
-      AUTO_COMMITTER_PEM_202411: ${{ secrets.AUTO_COMMITTER_PEM_202411 }}
-      AUTO_COMMITTER_APP_ID_202411: ${{ secrets.AUTO_COMMITTER_APP_ID_202411 }}
+      AUTO_COMMITTER_PRIVATE_KEY: ${{ secrets.AUTO_COMMITTER_PRIVATE_KEY }}
+      AUTO_COMMITTER_CLIENT_ID: ${{ secrets.AUTO_COMMITTER_CLIENT_ID }}
     with:
       # Build the base images from this environment which is set up specifically
       # for renovate.
