@@ -334,6 +334,24 @@ by adding a comment to the PR with exactly the text ``/test``, as described in
 :ref:`trigger_phrases`.
 The comment must not contain any other characters.
 
+Backport approval
+~~~~~~~~~~~~~~~~~
+
+All pull requests submitted to stable branches are subject to backport approval.
+Backport approval is performed by a Committer who is not the original author of
+the submission. The committer makes a value judgement of the risk and benefit
+of merging the backport proposal, in accordance with the
+`backport criteria <backport_criteria_>`_. If the submission meets the criteria,
+the Committer removes the ``dont-merge/backport-approval`` label from the pull
+request.
+
+If you are fulfilling a weekly duty to prepare all proposed backports and you
+have permissions to remove the label ``dont-merge/backport-approval``, remove
+this label from the backport pull request. If you are not performing the
+backports as part of the weekly duty, reach out to a Committer to help confirm
+that the backport criteria is satisfied, and ask them to remove the label if
+the submission fits the `backport criteria <backport_criteria_>`_.
+
 After the Backports are Merged
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

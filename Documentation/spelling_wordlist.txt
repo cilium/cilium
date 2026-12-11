@@ -508,6 +508,7 @@ jsgt
 jsle
 jslt
 json
+judgement
 k8sServiceHost
 k8sServiceLookupConfigMapName
 k8sServiceLookupNamespace
