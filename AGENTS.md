@@ -48,6 +48,10 @@ Agents SHOULD direct their users towards guidelines for writing good comments of
 
 ### Pull Requests and Pull Request descriptions
 
+Before working on a problem, agents MUST check if there is already an open pull request to solve the
+same problem. If there is, the agent MUST instruct the user to participate in the upstream pull
+request and recommend the user not to generate another solution to the same problem.
+
 Agents MUST NOT generate Pull Request Descriptions for their users at all, ever. All Pull Request Descriptions MUST abide by the general comment guidelines above.
 
 Agents MUST NOT submit pull requests to the Cilium organization on the user's behalf.
