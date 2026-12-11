@@ -111,7 +111,7 @@ runs:
             --create-subnetwork="range=/26" \
             --cluster-ipv4-cidr="/21" \
             --services-ipv4-cidr="/24" \
-            --image-type COS_CONTAINERD \
+            --image-type UBUNTU_CONTAINERD \
             --num-nodes "$(( ${{ inputs.nodes }} + 2 ))" \
             --machine-type "${{ inputs.machine-type }}" \
             --disk-type pd-standard \
