@@ -114,11 +114,17 @@ func (f *factory) SyncEndpointOverlays(overlays []*EndpointOverlay) []error {
 
 	synced := f.updateRuleSetsInPlaceLocked(overlays, pending)
 	for _, i := range pending {
+		o := overlays[i]
 		if synced[i] {
+			delete(a.overflowByEP, o.epID)
 			continue
 		}
-		o := overlays[i]
 		_, _, err := f.updateEndpointRulesLocked(o.epID, o.rules, o.hash)
+		if errors.Is(err, unix.ENOSPC) {
+			a.overflowByEP[o.epID] = overflowDesired{hash: o.hash, count: len(o.rules)}
+		} else {
+			delete(a.overflowByEP, o.epID)
+		}
 		errs[i] = ruleSetError(err)
 	}
 	return errs
@@ -184,6 +190,7 @@ func (f *factory) removeEndpointOverlay(epID uint16) error {
 	if err != nil && !errors.Is(err, ebpf.ErrKeyNotExist) {
 		return fmt.Errorf("failed to delete policy overlay entry: %w", err)
 	}
+	delete(a.overflowByEP, epID)
 	if ruleSetID, ok := a.epToRuleSetID[epID]; ok {
 		delete(a.epToRuleSetID, epID)
 		f.releaseRuleSetLocked(ruleSetID)
@@ -374,10 +381,13 @@ func (f *factory) RemoveStaleEndpointOverlays(exists func(epID uint16) bool) err
 // is set and interval is positive, it also reconciles the maps with the recorded state at
 // that interval, see reconcileSharedPolicy. The job is added after the start hook, so that
 // it starts after the maps are restored and stops before they are closed.
-func (f *factory) registerSharedPolicy(lifecycle cell.Lifecycle, reg *registry.MapRegistry, jobs job.Group, interval time.Duration, metricsRegistry *metrics.Registry) {
+func (f *factory) registerSharedPolicy(lifecycle cell.Lifecycle, reg *registry.MapRegistry, jobs job.Group, interval time.Duration, metricsRegistry *metrics.Registry, pressureThreshold float64) {
 	f.allocator = NewRuleSetAllocator()
 	if metricsRegistry != nil && metrics.BPFMapPressure {
-		f.sharedMapPressure = metricsRegistry.NewBPFMapPressureGauge(SharedPolicyMapName, 0)
+		if pressureThreshold < 0 {
+			pressureThreshold = DefaultPolicyMapPressureMetricsThreshold
+		}
+		f.sharedMapPressure = metricsRegistry.NewBPFMapPressureGauge(SharedPolicyMapName, pressureThreshold)
 	}
 	var shared, overlay *bpf.Map
 	lifecycle.Append(cell.Hook{
