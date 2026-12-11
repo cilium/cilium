@@ -1274,7 +1274,7 @@ skip_local_delivery:
 		 * Maybe the remote cluster performed SNAT for the inter-cluster communication
 		 * and this is the reply for that. In that case, we need to send it back to tunnel.
 		 */
-		if (ENABLE_CLUSTER_AWARE_ADDRESSING && ct_status == CT_REPLY) {
+		if (ENABLE_INTER_CLUSTER_SNAT && ct_status == CT_REPLY) {
 			if (identity_is_remote_node(dst_sec_identity) && ct_state->from_tunnel) {
 				/* Do not modify [info], as this will update IPcache */
 				fake_info.tunnel_endpoint.ip4.be32 = ip4->daddr;
