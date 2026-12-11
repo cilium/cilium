@@ -53,6 +53,7 @@ ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(__u32, security_label, 0x10042)
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
+ASSIGN_CONFIG(bool, enable_bpf_routing, true)
 
 /* Overlapping PodCIDR depends on tunnel */
 ASSIGN_CONFIG(bool, enable_tunnel_mode, true)
@@ -60,6 +61,7 @@ ASSIGN_CONFIG(bool, enable_tunnel_mode, true)
 /* Set dummy ifindex for tunnel device */
 ASSIGN_CONFIG(__u32, encap_ifindex, 1)
 
+#include "lib/endpoint.h"
 #include "lib/ipcache.h"
 #include "lib/lb.h"
 #include "lib/policy.h"
@@ -145,6 +147,13 @@ int lxc_to_overlay_syn_setup(struct __ctx_buff *ctx)
 
 	policy_add_egress_allow_l3_l4_entry(BACKEND_IDENTITY, IPPROTO_TCP,
 					    BACKEND_PORT, 0);
+
+	/* Additionally create an endpoint on the local node with the same
+	 * IP as that of the target backend, so that we assert that traffic
+	 * does not get incorrectly forwarded to it.
+	 */
+	endpoint_v4_add_entry(BACKEND_IP, 0, 0, 0, UNKNOWN_ID,
+			      0, (__u8 *)mac_one, (__u8 *)mac_one);
 
 	return pod_send_packet(ctx);
 }
