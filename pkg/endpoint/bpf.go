@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package endpoint
 
 import (
@@ -589,7 +591,8 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	// datapath is ready to process the trigger.
 	e.initDNSHistoryTrigger()
 
-	fullPolicySynced = datapathRegenCtxt.policyMapSyncAction == policyMapSyncWrite
+	action := datapathRegenCtxt.policyMapSyncAction
+	fullPolicySynced = action == policyMapSyncWrite || action == policyMapSyncCreateOverlay
 	return datapathRegenCtxt.epInfoCache.revision, err
 }
 
@@ -885,12 +888,18 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 	// policy map and per-endpoint policy map is not created. As for the per-endpoint map above,
 	// sync the policy before bpf compilation if the policy the datapath would use is empty,
 	// i.e. the endpoint has no overlay entry.
-	if e.sharedPolicyEnabled() && !e.policyMapFactory.HasEndpointOverlay(e.ID) {
-		err = e.policyMapSync(nil, stats)
-		if err != nil {
-			return newRegenerationErrorf(regenerationFailureReasonPolicyBPFError, "policymap synchronization failed: %w", err)
+	if e.sharedPolicyEnabled() {
+		if !e.policyMapFactory.HasEndpointOverlay(e.ID) {
+			err = e.policyMapSync(regenContext, nil)
+			if datapathRegenCtxt.policyMapSyncAction == policyMapSyncWrite {
+				datapathRegenCtxt.policyMapSyncAction = policyMapSyncCreateOverlay
+			}
+			if err != nil {
+				return newRegenerationErrorf(regenerationFailureReasonPolicyBPFError, "policymap synchronization failed: %w", err)
+			}
+		} else if !e.realizedPolicy.IsValid() {
+			e.realizedPolicy.CopyMapStateFrom(e.policyMapFactory.SnapshotEndpointOverlay(e.ID))
 		}
-		datapathRegenCtxt.policyMapSyncDone = true
 	}
 
 	// sync policy map for fake endpoints, bpf compilation will be skipped for them.
@@ -1180,7 +1189,7 @@ func (e *Endpoint) applyPolicyMapChanges(proxyWaitGroup *completion.WaitGroup, b
 		return nil, nil, 0
 	}
 
-	return e.applyIncrementalPolicyMapChangesLocked(proxyWaitGroup)
+	return e.applyIncrementalPolicyMapChangesLocked(proxyWaitGroup, batch)
 }
 
 // deferredPolicyMapSync holds the waiters and timeout for deferred application.
@@ -1243,7 +1252,7 @@ func (e *Endpoint) applyDeferredPolicyMapChanges(regenContext *regenerationConte
 	defer cancel()
 	proxyWaitGroup := completion.NewWaitGroup(ctx)
 	defer proxyWaitGroup.Cancel()
-	err, revertible, revision := e.applyIncrementalPolicyMapChangesLocked(proxyWaitGroup)
+	err, revertible, revision := e.applyIncrementalPolicyMapChangesLocked(proxyWaitGroup, nil)
 	e.unlock()
 
 	// Wait for Proxy ACK before completing the remaining waiters
@@ -1269,7 +1278,7 @@ func (e *Endpoint) applyDeferredPolicyMapChanges(regenContext *regenerationConte
 }
 
 // applyIncrementalPolicyMapChangesLocked applies identity changes with the endpoint mutex held.
-func (e *Endpoint) applyIncrementalPolicyMapChangesLocked(proxyWaitGroup *completion.WaitGroup) (err error, revertible revert.Revertible, proxyPolicyRevision uint64) {
+func (e *Endpoint) applyIncrementalPolicyMapChangesLocked(proxyWaitGroup *completion.WaitGroup, batch *SharedPolicyBatch) (err error, revertible revert.Revertible, proxyPolicyRevision uint64) {
 	e.PolicyDebug("ApplyPolicyMapChanges")
 
 	if isDetached, t := e.desiredPolicy.SelectorPolicy.IsDetached(); isDetached {
@@ -1543,7 +1552,9 @@ func (e *Endpoint) stopLockdownLocked() bool {
 // desired policy, e.g. because the changes did not affect the endpoint. With a
 // SharedPolicyBatch, it only prepares the sync for the batch. The Endpoint must be locked.
 func (e *Endpoint) syncSharedPolicyChangesLocked(ctx *datapathRegenerationContext) error {
-	if e.sharedPolicySynced == e.desiredPolicy {
+	// Regeneration retries the policy that caused lockdown. The deferred apply
+	// can be operating on the policy restored after that attempt failed.
+	if e.lockdown || e.sharedPolicySynced == e.desiredPolicy {
 		return nil
 	}
 	if ctx.sharedPolicyBatch != nil {

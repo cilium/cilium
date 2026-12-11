@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package policymap
 
 import (
@@ -16,11 +18,14 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/cilium/cilium/pkg/bpf"
+	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/registry"
 	"github.com/cilium/cilium/pkg/metrics"
+	"github.com/cilium/cilium/pkg/policy/trafficdirection"
 	policyTypes "github.com/cilium/cilium/pkg/policy/types"
 	"github.com/cilium/cilium/pkg/time"
+	"github.com/cilium/cilium/pkg/u8proto"
 )
 
 // ErrSharedPolicyMapFull is returned when an endpoint's policy does not fit in the shared
@@ -52,7 +57,37 @@ func (f *factory) SyncEndpointOverlay(epID uint16, entries iter.Seq2[policyTypes
 	if f.allocator == nil {
 		return nil
 	}
+	if entries == nil {
+		return f.removeEndpointOverlay(epID)
+	}
 	return f.SyncEndpointOverlays([]*EndpointOverlay{f.PrepareEndpointOverlay(epID, entries)})[0]
+}
+
+// SnapshotEndpointOverlay returns the restored entries from the allocator for endpoints
+// that have yet to realize a policy since agent startup.
+func (f *factory) SnapshotEndpointOverlay(epID uint16) policyTypes.MapStateMap {
+	a := f.allocator
+	if a == nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	entry := a.byID[a.epToRuleSetID[epID]]
+	if entry == nil {
+		return nil
+	}
+	entries := make(policyTypes.MapStateMap, len(entry.rules))
+	for _, rule := range entry.rules {
+		key := policyTypes.KeyForDirection(trafficdirection.TrafficDirection(rule.Key.TrafficDirection)).
+			WithIdentity(identity.NumericIdentity(rule.Key.Identity)).
+			WithPortProtoPrefix(u8proto.U8proto(rule.Key.Nexthdr), rule.Key.GetDestPort(), rule.Key.GetPortPrefixLen())
+		entries[key] = (policyTypes.MapStateEntry{
+			Precedence: rule.Entry.Precedence,
+			ProxyPort:  rule.Entry.GetProxyPort(),
+			Cookie:     rule.Entry.Cookie,
+		}).WithDeny(rule.Entry.IsDeny())
+	}
+	return entries
 }
 
 // PrepareEndpointOverlay copies the endpoint's policy entries and computes their hash, so

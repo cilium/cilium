@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package fake
 
 import (
@@ -24,6 +26,7 @@ func (*Factory) SharedPolicyEnabled() bool      { return false }
 func (*Factory) SyncEndpointOverlay(uint16, iter.Seq2[policyTypes.Key, policyTypes.MapStateEntry]) error {
 	return nil
 }
+func (*Factory) SnapshotEndpointOverlay(uint16) policyTypes.MapStateMap { return nil }
 func (*Factory) PrepareEndpointOverlay(uint16, iter.Seq2[policyTypes.Key, policyTypes.MapStateEntry]) *policymap.EndpointOverlay {
 	return &policymap.EndpointOverlay{}
 }

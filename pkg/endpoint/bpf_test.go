@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package endpoint
 
 import (
@@ -9,8 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"iter"
+	"log/slog"
+	"maps"
 	"net/netip"
 	"os"
 	"slices"
@@ -144,9 +147,11 @@ func TestSharedPolicyLockdown(t *testing.T) {
 	require.Equal(t, []uint16{1}, factory.lockedDown)
 	require.Len(t, ep.regenFailedChan, 1)
 
-	// The policy fits again: the lockdown ends.
+	// Regeneration can end lockdown once the policy fits.
 	<-ep.regenFailedChan
 	factory.syncErr = nil
+	require.NoError(t, ep.syncSharedPolicyChangesLocked(&datapathRegenerationContext{}))
+	require.True(t, ep.lockdown)
 	require.NoError(t, ep.syncSharedPolicyLocked())
 	require.False(t, ep.lockdown)
 	require.Empty(t, ep.regenFailedChan)
@@ -301,10 +306,13 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 	f := newPolicyTestFixture(t)
 	nackErr := errors.New("proxy rejected update")
 	rulesErr := errors.New("installing proxy rules failed")
+	overlayErr := errors.New("writing the first shared overlay failed")
 	for _, mode := range []struct {
 		name      string
 		restored  bool
+		shared    bool
 		skipBPF   bool
+		noID      bool
 		level     regeneration.DatapathRegenerationLevel
 		beforeAck []string
 		afterAck  []string
@@ -312,6 +320,13 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 		{
 			name: "empty-map", level: regeneration.RegenerateWithDatapath,
 			afterAck: []string{"redirect-rules", "load-bpf", "publish-endpoint"},
+		},
+		{
+			name: "missing-overlay", shared: true, level: regeneration.RegenerateWithDatapath,
+			afterAck: []string{"redirect-rules", "load-bpf", "publish-endpoint"},
+		},
+		{
+			name: "missing-overlay-no-identity", shared: true, noID: true, level: regeneration.RegenerateWithDatapath,
 		},
 		{
 			name: "restored-map", restored: true, level: regeneration.RegenerateWithDatapath,
@@ -334,15 +349,23 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 				cancel     bool
 				reject     bool
 				rulesError error
+				overlayErr error
 				err        error
 			}{
 				{name: "ack"},
 				{name: "nack", reject: true, err: nackErr},
 				{name: "parent-canceled", cancel: true, err: context.Canceled},
 				{name: "rules-error", rulesError: rulesErr, err: rulesErr},
+				{name: "overlay-error", overlayErr: overlayErr, err: overlayErr},
 			} {
 				if mode.skipBPF && tt.rulesError != nil {
 					continue // Ingress endpoints have no redirects to acknowledge.
+				}
+				if mode.noID && !tt.cancel {
+					continue
+				}
+				if tt.overlayErr != nil && !mode.shared {
+					continue
 				}
 				t.Run(tt.name, func(t *testing.T) {
 					synctest.Test(t, func(t *testing.T) {
@@ -382,15 +405,18 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 							ep.isIngress = true
 							ep.properties = map[string]any{endpointtypes.PropertySkipBPFPolicy: true, endpointtypes.PropertyAtHostNS: true}
 						}
-						pm := fakepolicymap.NewFakePolicyMap()
-						ep.policyMap = pm
-						if mode.restored {
-							k := policymap.NewKeyFromPolicyKey(key)
-							v := policymap.NewEntryFromPolicyEntry(k, (policy.MapStateEntry{}).WithDeny(false))
-							require.NoError(t, pm.Update(&k, &v))
+						if mode.shared {
+							ep.policyMapFactory = &syncErrorSharedPolicyMap{syncErr: tt.overlayErr}
+						} else {
+							pm := fakepolicymap.NewFakePolicyMap()
+							ep.policyMap = pm
+							if mode.restored {
+								k := policymap.NewKeyFromPolicyKey(key)
+								v := policymap.NewEntryFromPolicyEntry(k, (policy.MapStateEntry{}).WithDeny(false))
+								require.NoError(t, pm.Update(&k, &v))
+							}
 						}
-						original, err := pm.DumpToMapStateMap()
-						require.NoError(t, err)
+						original := readRegenTestPolicyMap(t, ep)
 						dir := t.TempDir()
 						datapath := &datapathRegenerationContext{
 							policyResult: &policyGenerateResult{
@@ -403,8 +429,17 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 							nextDir:           dir,
 							regenerationLevel: mode.level,
 						}
+						if mode.noID {
+							ep.SecurityIdentity = nil
+							datapath.policyResult = nil
+						}
 						var pending, result *completion.Completion
 						ep.dnsRulesAPI = noopDNSRulesAPI{onRead: func() {
+							if mode.noID {
+								// Cancel the build with an empty proxy wait group.
+								cancel()
+								return
+							}
 							pending = datapath.proxyWaitGroup.AddCompletion(nil)
 							result = datapath.proxyWaitGroup.AddCompletion(nil)
 						}}
@@ -427,14 +462,23 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 							done <- err
 						}()
 
-						// Leave proxy updates pending until regeneration blocks on them.
 						synctest.Wait()
-						require.True(t, policySubmitted)
-						require.NotNil(t, pending)
 						require.Zero(t, ep.proxyPolicyRevision)
 						require.Equal(t, mode.beforeAck, dp.events)
-						current, err := pm.DumpToMapStateMap()
-						require.NoError(t, err)
+						current := readRegenTestPolicyMap(t, ep)
+						if mode.noID {
+							require.ErrorIs(t, <-done, context.Canceled)
+							require.Equal(t, original, current)
+							return
+						}
+						require.True(t, policySubmitted)
+						require.NotNil(t, pending)
+						if tt.overlayErr != nil {
+							require.ErrorIs(t, <-done, tt.err)
+							require.ErrorIs(t, pending.Err(), context.Canceled)
+							require.Equal(t, original, current)
+							return
+						}
 						if mode.restored || mode.skipBPF {
 							require.Equal(t, original, current)
 						} else {
@@ -469,21 +513,53 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 							}
 							require.Equal(t, want, dp.events)
 						}
-						current, err = pm.DumpToMapStateMap()
-						require.NoError(t, err)
+						current = readRegenTestPolicyMap(t, ep)
 						if tt.err != nil || mode.skipBPF {
 							require.Equal(t, original, current)
 						} else {
 							require.Equal(t, entries, current)
 						}
-						if tt.err != nil && !mode.skipBPF {
-							require.Equal(t, float64(len(entries))/float64(pm.MaxEntries()), dp.pressure)
+						if tt.err != nil && !mode.shared && !mode.skipBPF {
+							require.Equal(t, float64(len(entries))/float64(ep.policyMap.MaxEntries()), dp.pressure)
 						}
 					})
 				})
 			}
 		})
 	}
+}
+
+type syncErrorSharedPolicyMap struct {
+	fakepolicymap.Factory
+	entries policy.MapStateMap
+	syncErr error
+}
+
+func (*syncErrorSharedPolicyMap) SharedPolicyEnabled() bool        { return true }
+func (m *syncErrorSharedPolicyMap) HasEndpointOverlay(uint16) bool { return m.entries != nil }
+func (m *syncErrorSharedPolicyMap) SyncEndpointOverlay(_ uint16, entries iter.Seq2[types.Key, types.MapStateEntry]) error {
+	if entries == nil {
+		m.entries = nil
+	} else {
+		m.entries = maps.Collect(entries)
+	}
+	err := m.syncErr
+	m.syncErr = nil
+	return err
+}
+
+func (m *syncErrorSharedPolicyMap) SnapshotEndpointOverlay(uint16) policy.MapStateMap {
+	return maps.Clone(m.entries)
+}
+
+func readRegenTestPolicyMap(t *testing.T, ep *Endpoint) policy.MapStateMap {
+	t.Helper()
+	if ep.sharedPolicyEnabled() {
+		return ep.policyMapFactory.SnapshotEndpointOverlay(ep.ID)
+	}
+	entries, err := ep.policyMap.DumpToMapStateMap()
+	require.NoError(t, err)
+	return entries
 }
 
 type syncErrorPolicyMap struct {
@@ -513,7 +589,7 @@ func (u *blockingSelectorCacheUser) IdentitySelectionUpdated(_ *slog.Logger, _ t
 	}
 }
 
-func newDeferredIdentityEndpoint(t *testing.T, f *policyTestFixture, selectors policy.SelectorPolicy, failSync bool) (*Endpoint, policy.MapStateMap) {
+func newDeferredIdentityEndpoint(t *testing.T, f *policyTestFixture, selectors policy.SelectorPolicy, shared, failSync bool) (*Endpoint, policy.MapStateMap) {
 	t.Helper()
 	logger := hivetest.Logger(t)
 	ep := newRegenTestEndpoint(t, f.repo, policy.NewEndpointPolicy(logger, f.repo))
@@ -531,19 +607,22 @@ func newDeferredIdentityEndpoint(t *testing.T, f *policyTestFixture, selectors p
 	ep.desiredPolicy, ep.realizedPolicy = original, original
 	ep.desiredPolicyRevision = f.repo.GetRevision() - 1
 
-	pm := &syncErrorPolicyMap{PolicyMap: fakepolicymap.NewFakePolicyMap()}
+	var syncErr error
 	if failSync {
-		pm.syncErr = errors.New("test map write failed")
+		syncErr = errors.New("test map write failed")
 	}
-	ep.policyMap = pm
-	for key, entry := range original.Entries() {
-		mapKey := policymap.NewKeyFromPolicyKey(key)
-		mapEntry := policymap.NewEntryFromPolicyEntry(mapKey, entry)
-		require.NoError(t, pm.Update(&mapKey, &mapEntry))
+	if shared {
+		ep.policyMapFactory = &syncErrorSharedPolicyMap{entries: maps.Collect(original.Entries()), syncErr: syncErr}
+	} else {
+		pm := &syncErrorPolicyMap{PolicyMap: fakepolicymap.NewFakePolicyMap(), syncErr: syncErr}
+		ep.policyMap = pm
+		for key, entry := range original.Entries() {
+			mapKey := policymap.NewKeyFromPolicyKey(key)
+			mapEntry := policymap.NewEntryFromPolicyEntry(mapKey, entry)
+			require.NoError(t, pm.Update(&mapKey, &mapEntry))
+		}
 	}
-	before, err := pm.DumpToMapStateMap()
-	require.NoError(t, err)
-	return ep, before
+	return ep, readRegenTestPolicyMap(t, ep)
 }
 
 type deferredIdentityProxyUpdate struct {
@@ -679,6 +758,7 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 	nackErr := errors.New("proxy rejected policy")
 	for i, tc := range []struct {
 		name              string
+		shared            bool
 		updateTiming      int
 		regenErr          error
 		failSync          bool
@@ -701,6 +781,14 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 		{name: "full sync and proxy revert fail", failSync: true, failProxyRevert: true},
 		{name: "incremental wait canceled", waitErr: context.Canceled},
 		{name: "incremental deadline already expired", waitErr: context.DeadlineExceeded},
+		{name: "shared/sync succeeds", shared: true},
+		{name: "shared/regeneration covers the deferred update", shared: true, updateTiming: beforeRegeneration, allWaitersCovered: true},
+		{name: "shared/proxy rejects policy", shared: true, regenErr: nackErr},
+		{name: "shared/regeneration canceled", shared: true, regenErr: context.Canceled},
+		{name: "shared/full sync fails", shared: true, failSync: true},
+		{name: "shared/full sync and proxy revert fail", shared: true, failSync: true, failProxyRevert: true},
+		{name: "shared/incremental wait canceled", shared: true, waitErr: context.Canceled},
+		{name: "shared/incremental deadline already expired", shared: true, waitErr: context.DeadlineExceeded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.bpfOnlyUpdate {
@@ -708,7 +796,7 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 				t.Cleanup(func() { option.Config.EnableEnvoyConfig = true })
 			}
 			synctest.Test(t, func(t *testing.T) {
-				ep, before := newDeferredIdentityEndpoint(t, f, selectors, tc.failSync)
+				ep, before := newDeferredIdentityEndpoint(t, f, selectors, tc.shared, tc.failSync)
 				oldRevision := ep.desiredPolicyRevision
 				peer := identity.NumericIdentity(45001 + i)
 				addPeer := func() {
@@ -762,10 +850,16 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 				}
 				waitCtx, cancelWait := context.WithTimeout(t.Context(), waitTimeout)
 				defer cancelWait()
+				apply := ep.ApplyPolicyMapChanges
+				if tc.shared {
+					apply = func(wg *completion.WaitGroup) (error, revert.Revertible, uint64) {
+						return ep.ApplyPolicyMapChangesBatched(wg, &SharedPolicyBatch{})
+					}
+				}
 				registerUpdate := func() *completion.WaitGroup {
 					t.Helper()
 					wg := completion.NewWaitGroup(waitCtx)
-					err, revertible, revision := ep.ApplyPolicyMapChanges(wg)
+					err, revertible, revision := apply(wg)
 					require.NoError(t, err)
 					require.Nil(t, revertible)
 					require.Zero(t, revision)
@@ -800,9 +894,7 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 				if covered != nil {
 					require.Empty(t, covered, "covered waiter finished before map sync")
 				}
-				current, err := ep.policyMap.DumpToMapStateMap()
-				require.NoError(t, err)
-				require.Equal(t, before, current)
+				require.Equal(t, before, readRegenTestPolicyMap(t, ep))
 
 				deferredTimeout := waitTimeout
 				if errors.Is(tc.waitErr, context.DeadlineExceeded) {
@@ -847,7 +939,7 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 					require.NoError(t, deferredUpdate.Complete(nil))
 				}
 
-				err = <-build.done
+				err := <-build.done
 				if tc.waitErr == nil {
 					require.NoError(t, <-applied)
 					if handoffStarted != nil {
@@ -864,8 +956,7 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 				}
 
 				peerKey := policy.EgressKey().WithIdentity(peer).WithPortProto(u8proto.TCP, 80)
-				entries, dumpErr := ep.policyMap.DumpToMapStateMap()
-				require.NoError(t, dumpErr)
+				entries := readRegenTestPolicyMap(t, ep)
 				require.Contains(t, entries, peerKey)
 				require.True(t, entries[peerKey].IsDeny())
 				if err == nil {
@@ -900,7 +991,7 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 		sc := repo.GetSelectorCache()
 		sc.Commit()
 
-		ep, _ := newDeferredIdentityEndpoint(t, &policyTestFixture{repo: repo, podID: f.podID}, selectors, false)
+		ep, _ := newDeferredIdentityEndpoint(t, &policyTestFixture{repo: repo, podID: f.podID}, selectors, false, false)
 		candidate := selectors.DistillPolicy(ep.getLogger(), ep, nil)
 
 		// Publish after distilling so the candidate's proxy snapshot stays older.

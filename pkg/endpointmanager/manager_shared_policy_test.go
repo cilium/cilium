@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package endpointmanager
 
 import (
@@ -17,6 +19,7 @@ import (
 	"github.com/cilium/cilium/pkg/endpoint"
 	fakeendpoint "github.com/cilium/cilium/pkg/endpoint/fake"
 	"github.com/cilium/cilium/pkg/endpoint/regeneration"
+	"github.com/cilium/cilium/pkg/fqdn/rules"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/identity/identitymanager"
 	"github.com/cilium/cilium/pkg/ipcache"
@@ -32,6 +35,7 @@ import (
 	policytypes "github.com/cilium/cilium/pkg/policy/types"
 	testcompute "github.com/cilium/cilium/pkg/testutils/compute"
 	testidentity "github.com/cilium/cilium/pkg/testutils/identity"
+	testmonitor "github.com/cilium/cilium/pkg/testutils/monitor"
 	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 	fakewireguard "github.com/cilium/cilium/pkg/wireguard/fake"
 )
@@ -83,6 +87,7 @@ func (f *sharedPolicyRecorder) reset() {
 // TestUpdatePolicyMapsSharedPolicyBatch checks that UpdatePolicyMaps syncs the endpoints whose
 // policy changed to the shared policy map in one batch, and does not sync the others.
 func TestUpdatePolicyMapsSharedPolicyBatch(t *testing.T) {
+	t.Chdir(t.TempDir())
 	logger := hivetest.Logger(t)
 	idmgr := identitymanager.NewIDManager(logger)
 	repo := policy.NewPolicyRepository(logger, cmtypes.DefaultClusterInfo, nil, nil, nil, idmgr, testpolicy.NewPolicyMetricsNoop())
@@ -108,7 +113,9 @@ func TestUpdatePolicyMapsSharedPolicyBatch(t *testing.T) {
 		model := newTestEndpointModel(501+i, endpoint.StateWaitingForIdentity)
 		ep, err := endpoint.NewEndpointFromChangeModel(endpoint.EndpointParams{
 			Logger:           logger,
-			EPBuildQueue:     &endpoint.MockEndpointBuildQueue{},
+			EPBuildQueue:     endpoint.NewEndpointBuildQueue(),
+			CompilationLock:  &lock.RWMutex{},
+			MonitorAgent:     &testmonitor.TestMonitorAgent{},
 			Orchestrator:     &fakeendpoint.FakeOrchestrator{},
 			PolicyRepo:       repo,
 			PolicyFetcher:    fetcher,
@@ -122,7 +129,7 @@ func TestUpdatePolicyMapsSharedPolicyBatch(t *testing.T) {
 				logger,
 				kvstore.SetupDummy(t, kvstore.DisabledBackendName),
 			),
-		}, nil, nil, model, nil)
+		}, rules.NewDNSRulesService(logger, nil, repo), nil, model, nil)
 		require.NoError(t, err)
 		ep.Start(uint16(model.ID))
 		t.Cleanup(ep.Stop)
@@ -135,14 +142,6 @@ func TestUpdatePolicyMapsSharedPolicyBatch(t *testing.T) {
 		}))
 		eps = append(eps, ep)
 	}
-	factory.reset()
-
-	// The mock build queue skips the regeneration after the initial policy computation, so
-	// the policies are not in the shared policy map yet. The first update syncs them.
-	require.NoError(t, mgr.UpdatePolicyMaps(t.Context()))
-	require.Empty(t, factory.syncs, "the endpoints are not synced one by one")
-	require.Len(t, factory.batches, 1)
-	require.ElementsMatch(t, []uint16{eps[0].ID, eps[1].ID}, factory.batches[0])
 
 	// Nothing changed since.
 	factory.reset()

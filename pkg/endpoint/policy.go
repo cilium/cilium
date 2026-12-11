@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package endpoint
 
 import (
@@ -423,31 +425,52 @@ func (e *Endpoint) setDesiredPolicy(datapathRegenCtxt *datapathRegenerationConte
 				e.desiredPolicy.Detach(e.getLogger())
 				e.desiredPolicy = e.realizedPolicy
 
-				if e.policyMap == nil || e.lockdown {
+				if e.lockdown {
 					return nil
 				}
-				switch action := datapathRegenCtxt.policyMapSyncAction; action {
-				case policyMapSyncNotStarted, policyMapSyncUnchanged:
-					return nil
-				case policyMapSyncWrite:
-					// Restore the map below.
-				default:
-					return fmt.Errorf("unknown policy map sync action %d", action)
-				}
-				currentMap, err := e.policyMap.DumpToMapStateMap()
-				if err != nil {
-					return fmt.Errorf("unable to dump PolicyMap when trying to revert failed endpoint regeneration: %w", err)
-				}
-				_, _, err = e.syncPolicyMapWith(currentMap, false)
-				if err != nil {
-					return fmt.Errorf("failed to restore policy map after regeneration failure: %w", err)
-				}
+				return e.restorePolicyMapLocked(datapathRegenCtxt.policyMapSyncAction)
 			}
 			return nil
 		})
 	}
 	res.endpointPolicy = nil
 
+	return nil
+}
+
+// restorePolicyMapLocked repairs map writes using the restored desired policy.
+// The endpoint lock must be held.
+func (e *Endpoint) restorePolicyMapLocked(action policyMapSyncAction) error {
+	switch action {
+	case policyMapSyncNotStarted, policyMapSyncUnchanged:
+		return nil
+	case policyMapSyncCreateOverlay:
+		e.sharedPolicyPending = nil
+		e.sharedPolicySynced = nil
+		if err := e.policyMapFactory.SyncEndpointOverlay(e.ID, nil); err != nil {
+			return fmt.Errorf("failed to remove shared policy overlay after regeneration failure: %w", err)
+		}
+		return nil
+	case policyMapSyncWrite:
+		if e.sharedPolicyEnabled() {
+			if err := e.syncSharedPolicyLocked(); err != nil {
+				return fmt.Errorf("failed to restore shared policy overlay after regeneration failure: %w", err)
+			}
+			return nil
+		}
+	default:
+		return fmt.Errorf("unknown policy map sync action %d", action)
+	}
+	if e.policyMap == nil {
+		return nil
+	}
+	currentMap, err := e.policyMap.DumpToMapStateMap()
+	if err != nil {
+		return fmt.Errorf("unable to dump PolicyMap when trying to revert failed endpoint regeneration: %w", err)
+	}
+	if _, _, err := e.syncPolicyMapWith(currentMap, false); err != nil {
+		return fmt.Errorf("failed to restore policy map after regeneration failure: %w", err)
+	}
 	return nil
 }
 

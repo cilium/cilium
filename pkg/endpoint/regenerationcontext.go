@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package endpoint
 
 import (
@@ -142,9 +144,10 @@ func ParseExternalRegenerationMetadata(ctx context.Context, logger *slog.Logger,
 type policyMapSyncAction uint8
 
 const (
-	policyMapSyncNotStarted policyMapSyncAction = iota // The full sync has yet to run.
-	policyMapSyncUnchanged                             // The full sync ran without writing to the map.
-	policyMapSyncWrite                                 // The full sync may have changed the map, even if it failed.
+	policyMapSyncNotStarted    policyMapSyncAction = iota // The full sync has yet to run.
+	policyMapSyncUnchanged                                // The full sync ran without writing to the map.
+	policyMapSyncWrite                                    // The full sync may have changed the map, even if it failed.
+	policyMapSyncCreateOverlay                            // The full sync tried to create the first shared overlay.
 )
 
 // datapathRegenerationContext contains information related to regenerating the

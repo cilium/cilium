@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package policymap
 
 import (
@@ -78,7 +80,9 @@ type Factory interface {
 	StatsMaxEntries() int
 
 	SharedPolicyEnabled() bool
+	// SyncEndpointOverlay publishes the entries, or removes the overlay if entries is nil.
 	SyncEndpointOverlay(epID uint16, entries iter.Seq2[policyTypes.Key, policyTypes.MapStateEntry]) error
+	SnapshotEndpointOverlay(epID uint16) policyTypes.MapStateMap
 	// PrepareEndpointOverlay prepares the endpoint's policy entries to be synced to the
 	// shared policy map with SyncEndpointOverlays. It must be called with the endpoint
 	// locked, as each sync of an endpoint supersedes the ones prepared before it.

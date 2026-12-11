@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package endpointmanager
 
 import (
@@ -29,7 +31,6 @@ import (
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/maps/ctmap"
-	"github.com/cilium/cilium/pkg/maps/policymap"
 	fakepolicymap "github.com/cilium/cilium/pkg/maps/policymap/fake"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
@@ -266,12 +267,6 @@ func newUpdatePolicyMapsTestRepo(t *testing.T, withL7Rules bool) (*policy.Reposi
 	return repo, idmgr, fetcher
 }
 
-type initialPolicyMapFactory struct{ policymap.Factory }
-
-func (initialPolicyMapFactory) OpenEndpoint(uint16) (policymap.PolicyMap, error) {
-	return fakepolicymap.NewFakePolicyMap(), nil
-}
-
 func newUpdatePolicyMapsTestEndpoint(t *testing.T, mgr *endpointManager, repo policy.PolicyRepository, idmgr identitymanager.IDManager, fetcher compute.PolicyRecomputer, proxy endpoint.EndpointProxy, modelID int, addr netip.Addr) *endpoint.Endpoint {
 	t.Helper()
 
@@ -293,7 +288,7 @@ func newUpdatePolicyMapsTestEndpoint(t *testing.T, mgr *endpointManager, repo po
 		),
 		CompilationLock:  &lock.RWMutex{},
 		MonitorAgent:     &testmonitor.TestMonitorAgent{},
-		PolicyMapFactory: initialPolicyMapFactory{},
+		PolicyMapFactory: &fakepolicymap.Factory{},
 	}, rules.NewDNSRulesService(mgr.logger, nil, repo), proxy, model, nil)
 	require.NoError(t, err)
 
