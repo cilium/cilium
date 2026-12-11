@@ -14,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/logging/logfields"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 type HealthAPIServerConfig struct {
@@ -57,8 +58,12 @@ func registerHealthAPIServer(lc cell.Lifecycle, params parameters) {
 	}
 
 	srv := &http.Server{
-		Handler: mux,
-		Addr:    fmt.Sprintf(":%d", params.Config.HealthPort),
+		Handler:           mux,
+		Addr:              fmt.Sprintf(":%d", params.Config.HealthPort),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 
 	lc.Append(cell.Hook{
