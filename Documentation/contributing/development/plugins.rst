@@ -124,7 +124,7 @@ The ``attachmentPolicy`` must be one of the following values:
 
 * ``Always``: Cilium must be able to talk to the plugin to successfully load and attach any BPF collection. Plugin failures will cause Cilium to fail to reload BPF programs.
 
-* ``BestEffort``: If Cilium cannot talk to the plugin, Cilium will ignore the plugin and proceed to load BPF programs without the plugin. 
+* ``BestEffort``: If Cilium cannot talk to the plugin, Cilium will ignore the plugin and proceed to load BPF programs without the plugin.
 
 Any time a ``CiliumDatapathPlugin`` is created, updated, or deleted Cilium triggers a full
 datapath reinitialization. Bump the ``version`` string if you upgrade your
@@ -212,7 +212,7 @@ compromised cluster at a level similar to cluster admin.
 Putting It All Together: Example Plugin
 =======================================
 
-Cilium provides an `example plugin <https://github.com/cilium/cilium/examples/datapath-plugin>`_
+Cilium provides an `example plugin <https://github.com/cilium/cilium/tree/main/examples/datapath-plugin>`_
 that illustrates how to instrument each kind of collection and program. To
 deploy it, make sure that datapath plugins :ref:`are enabled<enabling_datapath_plugins>`
 in your kind cluster then run the following commands:
@@ -304,4 +304,3 @@ gRPC API Reference
    :maxdepth: 3
 
    Datapath Plugins <../../_api/v1/datapathplugins/README>
-
