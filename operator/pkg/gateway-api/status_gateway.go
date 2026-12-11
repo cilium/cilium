@@ -162,16 +162,27 @@ func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gateway
 				return fmt.Errorf("unable to list nodes")
 			}
 			for _, node := range nodes.Items {
-				// take the first InternalIP/ExternalIP; some cloud providers
-				// (e.g. vSphere) list the Hostname first.
+				// prefer the first ExternalIP, reachable by clients outside
+				// the cluster; fall back to the first InternalIP.
+				var ip netip.Addr
 				for _, a := range node.Status.Addresses {
 					if a.Type != corev1.NodeInternalIP && a.Type != corev1.NodeExternalIP {
 						continue
 					}
-					if ip, err := netip.ParseAddr(a.Address); err == nil {
-						ips = append(ips, ip.Unmap())
+					addr, err := netip.ParseAddr(a.Address)
+					if err != nil {
+						continue
+					}
+					if a.Type == corev1.NodeExternalIP {
+						ip = addr
 						break
 					}
+					if !ip.IsValid() {
+						ip = addr
+					}
+				}
+				if ip.IsValid() {
+					ips = append(ips, ip.Unmap())
 				}
 			}
 		}
