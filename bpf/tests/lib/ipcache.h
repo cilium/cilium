@@ -4,7 +4,7 @@
 static __always_inline void
 ipcache_add_entry(struct ipcache_key *key, __u32 sec_identity,
 		  const union v6addr *tunnel_ep, __u8 spi, bool flag_skip_tunnel,
-		  bool ipv6_underlay)
+		  bool ipv6_underlay, bool flag_remote_cluster)
 {
 	struct remote_endpoint_info value = {};
 
@@ -18,6 +18,7 @@ ipcache_add_entry(struct ipcache_key *key, __u32 sec_identity,
 	}
 	value.key = spi;
 	value.flag_skip_tunnel = flag_skip_tunnel;
+	value.flag_remote_cluster = flag_remote_cluster;
 	if (tunnel_ep->p1)
 		value.flag_has_tunnel_ep = true;
 
@@ -27,7 +28,7 @@ ipcache_add_entry(struct ipcache_key *key, __u32 sec_identity,
 static __always_inline void
 __ipcache_v4_add_entry(__be32 addr, __u8 cluster_id, __u32 sec_identity,
 		       const union v6addr *tunnel_ep, __u8 spi, bool flag_skip_tunnel,
-		       bool ipv6_underlay, __u32 mask_size)
+		       bool ipv6_underlay, bool flag_remote_cluster, __u32 mask_size)
 {
 	struct ipcache_key key = {};
 
@@ -37,7 +38,7 @@ __ipcache_v4_add_entry(__be32 addr, __u8 cluster_id, __u32 sec_identity,
 	key.ip4.be32 = addr;
 
 	ipcache_add_entry(&key, sec_identity, tunnel_ep, spi,
-			  flag_skip_tunnel, ipv6_underlay);
+			  flag_skip_tunnel, ipv6_underlay, flag_remote_cluster);
 }
 
 static __always_inline void
@@ -45,7 +46,7 @@ ipcache_v4_add_world_entry()
 {
 	union v6addr tunnel_ep = {0};
 
-	__ipcache_v4_add_entry(v4_all, 0, world_ipv4_id(), &tunnel_ep, 0, false, false, 0);
+	__ipcache_v4_add_entry(v4_all, 0, world_ipv4_id(), &tunnel_ep, 0, false, false, false, 0);
 }
 
 static __always_inline void
@@ -53,7 +54,7 @@ ipcache_v4_add_entry(__be32 addr, __u8 cluster_id, __u32 sec_identity,
 		     __u32 tunnel_ep, __u8 spi)
 {
 	__ipcache_v4_add_entry(addr, cluster_id, sec_identity, (union v6addr *)&tunnel_ep, spi,
-			       false, false, V4_CACHE_KEY_LEN);
+			       false, false, false, V4_CACHE_KEY_LEN);
 }
 
 static __always_inline void
@@ -61,15 +62,16 @@ ipcache_v4_add_entry_ipv6_underlay(__be32 addr, __u8 cluster_id, __u32 sec_ident
 				   const union v6addr *tunnel_ep, __u8 spi)
 {
 	__ipcache_v4_add_entry(addr, cluster_id, sec_identity, tunnel_ep, spi, false, true,
-			       V4_CACHE_KEY_LEN);
+			       false, V4_CACHE_KEY_LEN);
 }
 
 static __always_inline void
 ipcache_v4_add_entry_with_flags(__be32 addr, __u8 cluster_id, __u32 sec_identity,
-				__u32 tunnel_ep, __u8 spi, bool flag_skip_tunnel)
+				__u32 tunnel_ep, __u8 spi, bool flag_skip_tunnel,
+				bool flag_remote_cluster)
 {
 	__ipcache_v4_add_entry(addr, cluster_id, sec_identity, (union v6addr *)&tunnel_ep, spi,
-			       flag_skip_tunnel, false, V4_CACHE_KEY_LEN);
+			       flag_skip_tunnel, false, flag_remote_cluster, V4_CACHE_KEY_LEN);
 }
 
 static __always_inline void
@@ -77,13 +79,13 @@ ipcache_v4_add_entry_with_mask_size(__be32 addr, __u8 cluster_id, __u32 sec_iden
 				    __u32 tunnel_ep, __u8 spi, __u32 mask_size)
 {
 	__ipcache_v4_add_entry(addr, cluster_id, sec_identity, (union v6addr *)&tunnel_ep, spi,
-			       false, false, mask_size);
+			       false, false, false, mask_size);
 }
 
 static __always_inline void
 __ipcache_v6_add_entry(const union v6addr *addr, __u8 cluster_id, __u32 sec_identity,
 		       const union v6addr *tunnel_ep, __u8 spi, bool flag_skip_tunnel,
-		       bool ipv6_underlay, __u32 mask_size)
+		       bool ipv6_underlay, bool flag_remote_cluster, __u32 mask_size)
 {
 	struct ipcache_key key __align_stack_8 = {
 		.lpm_key.prefixlen = IPCACHE_PREFIX_LEN(mask_size),
@@ -94,7 +96,7 @@ __ipcache_v6_add_entry(const union v6addr *addr, __u8 cluster_id, __u32 sec_iden
 	memcpy(&key.ip6, addr, sizeof(*addr));
 
 	ipcache_add_entry(&key, sec_identity, tunnel_ep, spi,
-			  flag_skip_tunnel, ipv6_underlay);
+			  flag_skip_tunnel, ipv6_underlay, flag_remote_cluster);
 }
 
 static __always_inline void
@@ -103,7 +105,7 @@ ipcache_v6_add_world_entry()
 	union v6addr tunnel_ep = {0};
 
 	__ipcache_v6_add_entry((union v6addr *)v6_all, 0, world_ipv6_id(),
-			       &tunnel_ep, 0, false, false, 0);
+			       &tunnel_ep, 0, false, false, false, 0);
 }
 
 static __always_inline void
@@ -111,7 +113,7 @@ ipcache_v6_add_entry(const union v6addr *addr, __u8 cluster_id, __u32 sec_identi
 		     __u32 tunnel_ep, __u8 spi)
 {
 	__ipcache_v6_add_entry(addr, cluster_id, sec_identity, (union v6addr *)&tunnel_ep, spi,
-			       false, false, V6_CACHE_KEY_LEN);
+			       false, false, false, V6_CACHE_KEY_LEN);
 }
 
 static __always_inline void
@@ -119,15 +121,16 @@ ipcache_v6_add_entry_ipv6_underlay(const union v6addr *addr, __u8 cluster_id, __
 				   const union v6addr *tunnel_ep, __u8 spi)
 {
 	__ipcache_v6_add_entry(addr, cluster_id, sec_identity, tunnel_ep, spi, false, true,
-			       V6_CACHE_KEY_LEN);
+			       false, V6_CACHE_KEY_LEN);
 }
 
 static __always_inline void
 ipcache_v6_add_entry_with_flags(const union v6addr *addr, __u8 cluster_id, __u32 sec_identity,
-				__u32 tunnel_ep, __u8 spi, bool flag_skip_tunnel)
+				__u32 tunnel_ep, __u8 spi, bool flag_skip_tunnel,
+				bool flag_remote_cluster)
 {
 	__ipcache_v6_add_entry(addr, cluster_id, sec_identity, (union v6addr *)&tunnel_ep, spi,
-			       flag_skip_tunnel, false, V6_CACHE_KEY_LEN);
+			       flag_skip_tunnel, false, flag_remote_cluster, V6_CACHE_KEY_LEN);
 }
 
 static __always_inline void
@@ -136,5 +139,5 @@ ipcache_v6_add_entry_with_mask_size_ipv6_underlay(const union v6addr *addr, __u8
 						  __u8 spi, __u32 mask_size)
 {
 	__ipcache_v6_add_entry(addr, cluster_id, sec_identity, tunnel_ep, spi,
-			       false, true, mask_size);
+			       false, true, false, mask_size);
 }

@@ -5,6 +5,19 @@
 #include "common.h"
 #include "pktgen.h"
 
+static volatile __u32 tunnel_remote_ipv4;
+
+static __always_inline int
+mock_ctx_set_tunnel_key(struct __sk_buff *ctx, const struct bpf_tunnel_key *key,
+			__u32 size, __u32 flags)
+{
+	tunnel_remote_ipv4 = key->remote_ipv4;
+	return skb_set_tunnel_key(ctx, key, size, flags);
+}
+
+#undef ctx_set_tunnel_key
+#define ctx_set_tunnel_key mock_ctx_set_tunnel_key
+
 /*
  * Test configurations
  */
@@ -13,6 +26,7 @@
 #define CLIENT_IP			v4_pod_one
 #define BACKEND_IP			v4_pod_two
 #define CLIENT_NODE_IP			v4_ext_one
+#define CLIENT_TUNNEL_IP		v4_node_two
 #define BACKEND_PORT			tcp_src_one
 #define CLIENT_INTER_CLUSTER_SNAT_PORT	tcp_src_two
 #define CLIENT_CLUSTER_ID		1
@@ -235,7 +249,7 @@ SETUP(PROG_TYPE, "02_lxc_to_overlay_synack")
 int lxc_to_overlay_synack_setup(struct __ctx_buff *ctx)
 {
 	ipcache_v4_add_entry_with_flags(CLIENT_NODE_IP, 0, REMOTE_NODE_ID,
-					0, 0, true);
+					0, 0, true, true);
 
 	return pod_send_packet(ctx);
 }
@@ -409,4 +423,95 @@ int overlay_to_lxc_ack_check(struct __ctx_buff *ctx)
 		test_fatal("rx packet didn't hit conntrack entry");
 
 	test_finish();
+}
+
+static __always_inline int
+setup_reply_tunnel(struct __ctx_buff *ctx, __be32 tunnel_ip, bool remote_cluster)
+{
+	struct ipv4_ct_tuple tuple = {
+		.saddr = BACKEND_IP,
+		.daddr = CLIENT_NODE_IP,
+		.sport = CLIENT_INTER_CLUSTER_SNAT_PORT,
+		.dport = BACKEND_PORT,
+		.nexthdr = IPPROTO_TCP,
+		.flags = TUPLE_F_IN,
+	};
+	struct ct_state state = {
+		.src_sec_id = CLIENT_IDENTITY,
+		.from_tunnel = true,
+	};
+
+	if (ct_create4(&cilium_ct4_global, NULL, &tuple, ctx, CT_INGRESS, &state, NULL) < 0)
+		return TEST_ERROR;
+
+	tunnel_remote_ipv4 = 0;
+	ipcache_v4_add_entry_with_flags(CLIENT_NODE_IP, 0, REMOTE_NODE_ID,
+					tunnel_ip, 0, true, remote_cluster);
+
+	return pod_send_packet(ctx);
+}
+
+static __always_inline int
+check_reply_tunnel(struct __ctx_buff *ctx, int expected_action, __be32 expected_tunnel_ip)
+{
+	void *data = (void *)(long)ctx_data(ctx);
+	void *data_end = (void *)(long)ctx->data_end;
+	__s32 *status_code = data;
+	__u32 expected_remote = bpf_ntohl(expected_tunnel_ip);
+
+	test_init();
+
+	if (data + sizeof(__u32) > data_end)
+		test_fatal("status code out of bounds");
+
+	if (*status_code != expected_action)
+		test_fatal("unexpected status code %d, want %d", *status_code, expected_action);
+
+	if (tunnel_remote_ipv4 != expected_remote)
+		test_fatal("unexpected tunnel destination %x, want %x", tunnel_remote_ipv4,
+			   expected_remote);
+
+	test_finish();
+}
+
+PKTGEN(PROG_TYPE, "04_synack_same_cluster_node")
+int synack_same_cluster_node_pktgen(struct __ctx_buff *ctx)
+{
+	return pktgen_from_lxc(ctx, true, true);
+}
+
+SETUP(PROG_TYPE, "04_synack_same_cluster_node")
+int synack_same_cluster_node_setup(struct __ctx_buff *ctx)
+{
+	return setup_reply_tunnel(ctx, 0, false);
+}
+
+CHECK(PROG_TYPE, "04_synack_same_cluster_node")
+int synack_same_cluster_node_check(struct __ctx_buff *ctx)
+{
+	/* The node belongs to the local cluster, hence the reply should not
+	 * be redirected to the tunnel.
+	 */
+	return check_reply_tunnel(ctx, CTX_ACT_OK, 0);
+}
+
+PKTGEN(PROG_TYPE, "05_synack_remote_cilium_internal_ip")
+int synack_remote_cilium_internal_ip_pktgen(struct __ctx_buff *ctx)
+{
+	return pktgen_from_lxc(ctx, true, true);
+}
+
+SETUP(PROG_TYPE, "05_synack_remote_cilium_internal_ip")
+int synack_remote_cilium_internal_ip_setup(struct __ctx_buff *ctx)
+{
+	return setup_reply_tunnel(ctx, CLIENT_TUNNEL_IP, true);
+}
+
+CHECK(PROG_TYPE, "05_synack_remote_cilium_internal_ip")
+int synack_remote_cilium_internal_ip_check(struct __ctx_buff *ctx)
+{
+	/* The destination already has a tunnel endpoint configured, which
+	 * should not be overwritten with the IP of the destination itself.
+	 */
+	return check_reply_tunnel(ctx, CTX_ACT_REDIRECT, CLIENT_TUNNEL_IP);
 }
