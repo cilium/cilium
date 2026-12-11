@@ -251,6 +251,8 @@ func newDefaultEndpointManager(p endpointManagerParams) endpointManagerOut {
 		OnStop: func(cell.HookContext) error {
 			// Stop all endpoints (its goroutines) on exit.
 			mgr.stopEndpoints()
+
+			mgr.policyMapPressure.Shutdown()
 			return nil
 		},
 	})
