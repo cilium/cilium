@@ -771,6 +771,7 @@ func TestReconcileUpdate(t *testing.T) {
 	)
 
 	tlog := hivetest.Logger(t)
+	labelsfilter.ParseLabelPrefixCfg(tlog, nil, nil, "")
 	hive.Start(tlog, t.Context())
 	cesStore, _ := ciliumEndpointSlice.Store(t.Context())
 	podStore, _ := pods.Store(t.Context())
@@ -869,6 +870,7 @@ func TestReconcileDelete(t *testing.T) {
 	)
 
 	tlog := hivetest.Logger(t)
+	labelsfilter.ParseLabelPrefixCfg(tlog, nil, nil, "")
 	hive.Start(tlog, t.Context())
 	cesStore, _ := ciliumEndpointSlice.Store(t.Context())
 	podStore, _ := pods.Store(t.Context())
@@ -959,6 +961,7 @@ func TestReconcileNoop(t *testing.T) {
 	)
 
 	tlog := hivetest.Logger(t)
+	labelsfilter.ParseLabelPrefixCfg(tlog, nil, nil, "")
 	hive.Start(tlog, t.Context())
 	cesStore, _ := ciliumEndpointSlice.Store(t.Context())
 	podStore, _ := pods.Store(t.Context())
