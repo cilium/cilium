@@ -154,6 +154,10 @@ The following options have been introduced in this version of Cilium:
 * The ``cni.checkHostPortConflict`` Helm value (``--cni-check-host-port-conflict`` agent flag)
   controls whether Cilium checks whether a Pod HostPort conflicts with an existing
   listener in the host network namespace. Defaults to ``true``.
+* The ``--bpf-conntrack-dir-accounting`` agent flag (Helm value
+  ``bpf.ctDirAccounting``) enables per-direction packet and byte statistics
+  in the connection tracking stats maps. It replaces
+  ``--bpf-conntrack-accounting`` (Helm value ``bpf.ctAccounting``).
 
 Changed Options
 ###############
@@ -230,6 +234,11 @@ you may need to take action to migrate to an alternative.
 
 * The ``bpf.monitorTraceIPOption`` Helm value is deprecated in favor of
   ``monitor.traceIPOption``.
+
+* The agent option ``--bpf-conntrack-accounting`` and the Helm value
+  ``bpf.ctAccounting`` are deprecated in favor of
+  ``--bpf-conntrack-dir-accounting`` and ``bpf.ctDirAccounting``, and will be
+  removed in v1.22.
 
 Removed Options
 ###############
