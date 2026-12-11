@@ -794,7 +794,7 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 		//
 		// Do this before updating the bpf policy maps (later), so that the proxy listeners
 		// have a chance to be ready when new traffic is redirected to them.
-		err = e.applyPolicyMapChangesLocked(regenContext, e.desiredPolicy != e.realizedPolicy)
+		err = e.applyPolicyMapChangesLocked(regenContext)
 		if err != nil && !errors.Is(err, ErrPolicyEntryMaxExceeded) {
 			return newRegenerationError(regenerationFailureReasonPolicyBPFError, err)
 		}
@@ -1264,7 +1264,7 @@ func (e *Endpoint) applyIncrementalPolicyMapChangesLocked(proxyWaitGroup *comple
 			proxyWaitGroup: proxyWaitGroup,
 		},
 	}
-	err = e.applyPolicyMapChangesLocked(&regenCtx, false)
+	err = e.applyPolicyMapChangesLocked(&regenCtx)
 
 	if err != nil {
 		e.logStatusLocked(Policy, Failure, err.Error())
@@ -1290,7 +1290,7 @@ func (e *Endpoint) applyIncrementalPolicyMapChangesLocked(proxyWaitGroup *comple
 // collected on the desired policy. Endpoint's Envoy NetworkPolicy is also
 // updated if needed. Endpoint must be locked. It returns one special error
 // that must be considered, "ErrPolicyEntryMaxExceeded".
-func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext, hasNewPolicy bool) error {
+func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext) error {
 	e.PolicyDebug("applyPolicyMapChanges")
 
 	// Note that after successful endpoint regeneration the desired and realized policies are
@@ -1315,6 +1315,7 @@ func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext
 	stats := &regenContext.Stats
 	datapathRegenCtxt := regenContext.datapathRegenerationContext
 	proxyWaitGroup := datapathRegenCtxt.proxyWaitGroup
+	fullSyncPending := e.policyMapSyncState == mapSyncPending
 
 	// Ingress endpoint does not need to wait.
 	// This also lets daemon/cmd integration tests to proceed
@@ -1345,7 +1346,7 @@ func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext
 		// When EnvoyConfig is enabled, policy filters will be applied on listeners that might
 		// not be referenced in policy rules(eg. L7 load balancing). Always update proxy policy
 		// in such cases to propagate incremental updates.
-		if option.Config.EnableEnvoyConfig || hasNewPolicy || hasEnvoyRedirect || e.isIngress {
+		if option.Config.EnableEnvoyConfig || fullSyncPending || hasEnvoyRedirect || e.isIngress {
 			e.getLogger().Debug("applyPolicyMapChanges: Updating Envoy NetworkPolicy")
 			stats.proxyPolicyCalculation.Start()
 			proxyErr, revertible := e.proxy.UpdateNetworkPolicy(context.Background(), e, e.desiredPolicy, proxyWaitGroup)
@@ -1359,7 +1360,7 @@ func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext
 					// Desired policy may advance before the wait finishes. Report
 					// the revision submitted here, not the later desired revision.
 					datapathRegenCtxt.proxyPolicyRevision = e.desiredPolicy.SelectorPolicy.L4Policy.Revision
-					if e.policyMapSyncState == mapSyncPending {
+					if fullSyncPending {
 						// Either revision can be ahead. Deferred waiters need both the
 						// BPF map sync and the Envoy ACK to cover their revision.
 						datapathRegenCtxt.fullSyncSelectorRevision = min(
@@ -1389,7 +1390,7 @@ func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext
 		// selector. Refresh them before changing the BPF policy map, so the proxy is ready
 		// when the datapath starts allowing the new entries.
 		//
-		// This must happen regardless of hasNewPolicy: the selector policy may have
+		// This must happen even if a full sync is pending: the selector policy may have
 		// received incremental identity updates between the DNS redirects being populated
 		// during full policy regeneration (addNewRedirects) and the consumption of those
 		// changes here. ConsumeMapChanges above already drained them from the pending
@@ -1397,9 +1398,7 @@ func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext
 		e.applyDNSRedirectUpdatesLocked()
 	}
 
-	if hasNewPolicy {
-		// A full bpf map sync will be done for a new policy after proxy has ACKed the
-		// redirects and network policy.
+	if fullSyncPending {
 		return nil
 	}
 

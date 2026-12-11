@@ -275,7 +275,12 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 						logger := hivetest.Logger(t)
 						ctx, cancel := context.WithCancel(t.Context())
 						dp := &regenerationDatapath{}
+						var policySubmitted bool
 						proxy := &recordingAckRedirectProxy{
+							onPolicy: func(*policy.EndpointPolicy, *completion.WaitGroup) revert.Revertible {
+								policySubmitted = true
+								return nil
+							},
 							err: tt.rulesError,
 							onAck: func() {
 								dp.events = append(dp.events, "redirect-rules")
@@ -300,6 +305,7 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 						ep.PolicyMapPressureUpdater = dp
 						ep.Options = option.NewIntOptions(&EndpointMutableOptionLibrary)
 						if mode.skipBPF {
+							ep.isIngress = true
 							ep.properties = map[string]any{endpointtypes.PropertySkipBPFPolicy: true, endpointtypes.PropertyAtHostNS: true}
 						}
 						pm := fakepolicymap.NewFakePolicyMap()
@@ -349,6 +355,7 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 
 						// Leave proxy updates pending until regeneration blocks on them.
 						synctest.Wait()
+						require.True(t, policySubmitted)
 						require.NotNil(t, pending)
 						require.Zero(t, ep.proxyPolicyRevision)
 						require.Equal(t, mode.beforeAck, dp.events)
@@ -603,9 +610,11 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 		failSync          bool
 		failProxyRevert   bool
 		allWaitersCovered bool
+		bpfOnlyUpdate     bool
 		waitErr           error
 	}{
 		{name: "sync succeeds"},
+		{name: "BPF-only update skips Envoy after full sync", bpfOnlyUpdate: true},
 		{name: "caller joins deferred group during handoff", updateTiming: duringHandoff},
 		{name: "regeneration covers the deferred update", updateTiming: beforeRegeneration, allWaitersCovered: true},
 		{name: "newer waiter waits for deferred apply", updateTiming: afterDeferral},
@@ -620,6 +629,10 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 		{name: "incremental deadline already expired", waitErr: context.DeadlineExceeded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.bpfOnlyUpdate {
+				option.Config.EnableEnvoyConfig = false
+				t.Cleanup(func() { option.Config.EnableEnvoyConfig = true })
+			}
 			synctest.Test(t, func(t *testing.T) {
 				ep, before := newDeferredIdentityEndpoint(t, f, selectors, tc.failSync)
 				oldRevision := ep.desiredPolicyRevision
@@ -743,9 +756,9 @@ func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
 					require.Empty(t, build.proxyUpdates, "late caller submitted its own proxy update")
 					close(resumeHandoff)
 				}
-				if tc.allWaitersCovered {
+				if tc.allWaitersCovered || tc.bpfOnlyUpdate {
 					synctest.Wait()
-					require.Empty(t, build.proxyUpdates, "regeneration already applied and acknowledged the update")
+					require.Empty(t, build.proxyUpdates, "deferred apply submitted an unexpected proxy update")
 				} else {
 					// Waiters beyond the build's coverage need the deferred apply's own ACK.
 					deferredUpdate := build.nextProxyUpdate(t)
