@@ -180,9 +180,8 @@ func (m *metadata) setInjectedRevision(rev uint64) {
 func (m *metadata) waitForRevision(ctx context.Context, rev uint64) error {
 	// Allow callers to bail out by cancelling the context
 	cleanupCancellation := context.AfterFunc(ctx, func() {
-		// We need to acquire injectedRevisionCond.L here to be sure that the
-		// Broadcast won't occur before the call to Wait, which would result
-		// in a missed signal.
+		// Hold the lock so the broadcast cannot fall between the waiter's
+		// cancellation check and its call to Wait.
 		m.injectedRevisionCond.L.Lock()
 		defer m.injectedRevisionCond.L.Unlock()
 		m.injectedRevisionCond.Broadcast()
@@ -191,6 +190,10 @@ func (m *metadata) waitForRevision(ctx context.Context, rev uint64) error {
 
 	m.injectedRevisionCond.L.Lock()
 	defer m.injectedRevisionCond.L.Unlock()
+	// The cancellation callback may have already broadcast before we took the lock.
+	if m.injectedRevision < rev && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	for m.injectedRevision < rev {
 		m.injectedRevisionCond.Wait()
 		if ctx.Err() != nil {

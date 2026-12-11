@@ -26,8 +26,29 @@ type desiredState struct {
 
 	devices       sets.Set[string]
 	localNodeInfo localNodeInfo
-	proxies       map[string]proxyInfo
+	proxies       map[string]proxyInfo // Acknowledged ports.
 	noTrackPods   sets.Set[noTrackPodInfo]
+
+	// Replay the startup snapshot during the grace period, even after a failed rebuild.
+	restoredProxyPorts map[string]uint16
+}
+
+// proxyRules yields the rules for a full rebuild. An acknowledged port takes
+// precedence over the restored port for the same proxy name.
+func (s *desiredState) proxyRules(yield func(proxyInfo) bool) {
+	for name, port := range s.restoredProxyPorts {
+		if _, acknowledged := s.proxies[name]; acknowledged || port == 0 {
+			continue
+		}
+		if !yield(proxyInfo{name: name, port: port}) {
+			return
+		}
+	}
+	for _, proxy := range s.proxies {
+		if !yield(proxy) {
+			return
+		}
+	}
 }
 
 type localNodeInfo struct {
@@ -118,6 +139,7 @@ func reconciliationLoop(
 	health cell.Health,
 	installIptRules bool,
 	params *reconcilerParams,
+	restoredProxyPorts map[string]uint16,
 	updateRules func(state desiredState, firstInit bool) error,
 	updateProxyRules func(proxyPort uint16, name string) error,
 	installNoTrackRules func(addr netip.Addr, port uint16) error,
@@ -139,6 +161,8 @@ func reconciliationLoop(
 		installRules: installIptRules,
 		proxies:      make(map[string]proxyInfo),
 		noTrackPods:  sets.New[noTrackPodInfo](),
+
+		restoredProxyPorts: restoredProxyPorts,
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -173,9 +197,25 @@ func reconciliationLoop(
 
 	firstInit := true
 
+	var restoredPortsExpireAt time.Time
+	reconcileRules := func() error {
+		if !restoredPortsExpireAt.IsZero() && !params.clock.Now().Before(restoredPortsExpireAt) {
+			state.restoredProxyPorts = nil
+			restoredPortsExpireAt = time.Time{}
+		}
+		if err := updateRules(state, firstInit); err != nil {
+			return err
+		}
+		// Start the grace period only after the first successful rebuild.
+		if firstInit && len(state.restoredProxyPorts) != 0 {
+			restoredPortsExpireAt = params.clock.Now().Add(fullReconciliationInterval)
+		}
+		return nil
+	}
+
 	// Run an initial full reconciliation before listening on partial reconciliation
 	// request channels (like proxies and no track rules).
-	if err := updateRules(state, firstInit); err != nil {
+	if err := reconcileRules(); err != nil {
 		health.Degraded("iptables rules update failed", err)
 		// Keep stateChanged=true and firstInit=true to try again on the next tick.
 	} else {
@@ -215,6 +255,14 @@ stop:
 				break stop
 			}
 			if info, ok := state.proxies[req.info.name]; ok && info == req.info {
+				// Dropping a duplicate leaves its InstallProxyRules caller
+				// blocked on req.updated. Let a pending rebuild close it,
+				// or close it here if the rule is already current.
+				if stateChanged {
+					updatedChs = append(updatedChs, req.updated)
+				} else {
+					close(req.updated)
+				}
 				continue
 			}
 
@@ -300,7 +348,7 @@ stop:
 				continue
 			}
 
-			if err := updateRules(state, firstInit); err != nil {
+			if err := reconcileRules(); err != nil {
 				if fullLogLimiter.Allow() {
 					log.Error("iptables rules full reconciliation failed, will retry another one later", logfields.Error, err)
 				}
