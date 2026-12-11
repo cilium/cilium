@@ -169,6 +169,23 @@ jobs:
             mode: "gke"
             kpr: "true"
 
+          - index: 8
+            name: "tunnel-kpr"
+            mode: "tunnel"
+            kpr: "true"
+
+          - index: 9
+            name: "native-kpr-ipsec"
+            mode: "gke"
+            encryption: "ipsec"
+            kpr: "true"
+
+          - index: 10
+            name: "native-kpr-wireguard"
+            mode: "gke"
+            encryption: "wireguard"
+            kpr: "true"
+
     steps:
       - name: Set commit status to pending
         # commit-status-start does not re-run, so this is only needed on a re-run. It's ok
