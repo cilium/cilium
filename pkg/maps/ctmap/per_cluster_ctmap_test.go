@@ -29,7 +29,7 @@ func setup(tb testing.TB) {
 func BenchmarkPrivilegedPerClusterCTMapUpdate(b *testing.B) {
 	setup(b)
 
-	om := newPerClusterCTMap(mapTypeIPv4TCPGlobal)
+	om := newPerClusterCTMap(mapTypeIPv4TCPGlobal, true)
 	require.NotNil(b, om, "Failed to initialize map")
 
 	require.NoError(b, om.OpenOrCreate(), "Failed to create outer map")
@@ -48,7 +48,7 @@ func BenchmarkPrivilegedPerClusterCTMapUpdate(b *testing.B) {
 func BenchmarkPrivilegedPerClusterCTMapLookup(b *testing.B) {
 	setup(b)
 
-	om := newPerClusterCTMap(mapTypeIPv4TCPGlobal)
+	om := newPerClusterCTMap(mapTypeIPv4TCPGlobal, true)
 	require.NotNil(b, om, "Failed to initialize map")
 
 	require.NoError(b, om.OpenOrCreate(), "Failed to create outer map")
@@ -72,7 +72,7 @@ func TestPrivilegedPerClusterCTMaps(t *testing.T) {
 	setup(t)
 	logger := hivetest.Logger(t)
 
-	maps := NewPerClusterCTMaps(true, true)
+	maps := NewPerClusterCTMaps(true, true, true)
 	for _, om := range []*PerClusterCTMap{maps.tcp4, maps.any4, maps.tcp6, maps.any6} {
 		require.NotNil(t, om, "Failed to initialize maps")
 	}
@@ -80,6 +80,7 @@ func TestPrivilegedPerClusterCTMaps(t *testing.T) {
 	require.NoError(t, maps.OpenOrCreate(), "Failed to create outer maps")
 	for _, om := range []*PerClusterCTMap{maps.tcp4, maps.any4, maps.tcp6, maps.any6} {
 		require.FileExists(t, bpf.MapPath(logger, om.Map.Name()), "Failed to create outer maps")
+		require.FileExists(t, bpf.MapPath(logger, om.stats.Name()), "Failed to create outer stats maps")
 	}
 
 	t.Cleanup(func() {
@@ -112,6 +113,12 @@ func TestPrivilegedPerClusterCTMaps(t *testing.T) {
 
 			// After update, the inner map should exist
 			require.FileExists(t, bpf.MapPath(logger, om.newInnerMap(id).Map.Name()), "Inner map not correctly present (id=%v, map=%v)", id, om.Name())
+
+			// Same for the stats maps
+			value, err = om.stats.Lookup(&PerClusterCTMapKey{id})
+			require.NoError(t, err, "Outer stats map not updated correctly (id=%v, map=%v)", id, om.stats.Name())
+			require.NotZero(t, value, "Outer stats map not updated correctly (id=%v, map=%v)", id, om.stats.Name())
+			require.FileExists(t, bpf.MapPath(logger, ClusterInnerStatsMapName(om.m, id)), "Inner stats map not correctly present (id=%v, map=%v)", id, om.Name())
 		}
 
 		// After update, it should be possible to get and open the inner map
@@ -120,7 +127,9 @@ func TestPrivilegedPerClusterCTMaps(t *testing.T) {
 		for _, im := range ims {
 			require.NotNil(t, im, "Failed to get inner map (id=%v, map=%v)", id, im.Name())
 			require.NoError(t, err, "Failed to get inner map (id=%v, map=%v)", id, im.Name())
-			require.NoError(t, im.Open(), "Failed to open inner map (id=%v, map=%v)", im.Name())
+			_, err = OpenCTMap(im)
+			require.NoError(t, err, "Failed to open inner map (id=%v, map=%v)", id, im.Name())
+			require.NotNil(t, im.StatsMap(), "Failed to open inner stats map (id=%v, map=%v)", id, im.Name())
 			im.Close()
 		}
 	}
@@ -144,6 +153,11 @@ func TestPrivilegedPerClusterCTMaps(t *testing.T) {
 
 			// After delete, the inner map should not exist
 			require.NoFileExists(t, bpf.MapPath(logger, om.newInnerMap(id).Map.Name()), "Inner map not correctly deleted (id=%v, map=%v)", id, om.Name())
+
+			// Same for the stats maps
+			_, err = om.stats.Lookup(&PerClusterCTMapKey{id})
+			require.Error(t, err, "Outer stats map not updated correctly (id=%v, map=%v)", id, om.stats.Name())
+			require.NoFileExists(t, bpf.MapPath(logger, ClusterInnerStatsMapName(om.m, id)), "Inner stats map not correctly deleted (id=%v, map=%v)", id, om.Name())
 		}
 
 		// After delete, it should be no longer be possible to open the inner map
@@ -193,7 +207,7 @@ func TestPrivilegedPerClusterCTMapsCleanup(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Pick up edge and middle values since filling all slots consumes too much memory.
 			ids := []uint32{1, 128, cmtypes.ClusterIDMax}
-			gm := NewPerClusterCTMaps(true, true)
+			gm := NewPerClusterCTMaps(true, true, true)
 
 			require.NoError(t, gm.OpenOrCreate(), "Failed to create outer maps")
 			t.Cleanup(func() {
@@ -218,9 +232,44 @@ func TestPrivilegedPerClusterCTMapsCleanup(t *testing.T) {
 			for _, typ := range tt.absent {
 				for _, id := range ids {
 					require.NoFileExists(t, bpf.MapPath(logger, ClusterInnerMapName(typ, id)), "Inner map should have been deleted (id=%v, type=%v)", id, typ.name())
+					require.NoFileExists(t, bpf.MapPath(logger, ClusterInnerStatsMapName(typ, id)), "Inner stats map should have been deleted (id=%v, type=%v)", id, typ.name())
 				}
 				require.NoFileExists(t, bpf.MapPath(logger, ClusterOuterMapName(typ)), "Outer map should have been deleted (type=%v)", typ.name())
+				require.NoFileExists(t, bpf.MapPath(logger, ClusterOuterStatsMapName(typ)), "Outer stats map should have been deleted (type=%v)", typ.name())
 			}
 		})
+	}
+}
+
+func TestPrivilegedPerClusterCTMapsStatsDisabled(t *testing.T) {
+	setup(t)
+	logger := hivetest.Logger(t)
+
+	const id = uint32(1)
+	types := []mapType{mapTypeIPv4TCPGlobal, mapTypeIPv4AnyGlobal, mapTypeIPv6TCPGlobal, mapTypeIPv6AnyGlobal}
+
+	t.Cleanup(func() {
+		require.NoError(t, CleanupPerClusterCTMaps(true, true), "Failed to cleanup maps")
+	})
+
+	disabled := NewPerClusterCTMaps(true, true, false)
+	require.NoError(t, disabled.OpenOrCreate(), "Failed to create outer maps")
+	t.Cleanup(func() { require.NoError(t, disabled.Close()) })
+	require.NoError(t, disabled.CreateClusterCTMaps(id), "Failed to create maps")
+
+	for _, typ := range types {
+		require.FileExists(t, bpf.MapPath(logger, ClusterOuterMapName(typ)), "Outer map should exist (type=%v)", typ.name())
+		require.FileExists(t, bpf.MapPath(logger, ClusterInnerMapName(typ, id)), "Inner map should exist (type=%v)", typ.name())
+		require.NoFileExists(t, bpf.MapPath(logger, ClusterOuterStatsMapName(typ)), "Outer stats map should not exist (type=%v)", typ.name())
+		require.NoFileExists(t, bpf.MapPath(logger, ClusterInnerStatsMapName(typ, id)), "Inner stats map should not exist (type=%v)", typ.name())
+	}
+
+	ims, err := GetClusterCTMaps(id, true, true)
+	require.NoError(t, err, "Failed to get inner maps")
+	for _, im := range ims {
+		_, err = OpenCTMap(im)
+		require.NoError(t, err, "Failed to open inner map (map=%v)", im.Name())
+		require.Nil(t, im.StatsMap(), "Inner map should not be paired with a stats map (map=%v)", im.Name())
+		im.Close()
 	}
 }

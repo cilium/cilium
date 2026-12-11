@@ -196,6 +196,9 @@
             "integer"
           ]
         },
+        "ctDirAccounting": {
+          "type": "boolean"
+        },
         "ctTcpMax": {
           "type": [
             "null",

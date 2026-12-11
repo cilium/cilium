@@ -4,14 +4,7 @@
 #pragma once
 
 #include "common.h"
-#include "config.h"
 #include "clustermesh.h"
-
-/*
- * This value is mainly used for BPF tests.
- * The userspace will override this default value at load time.
- */
-#define CT_DEFAULT_MAX_ENTRIES 4096
 
 struct {
 	__uint(type, BPF_MAP_TYPE_LRU_HASH);

@@ -26,6 +26,7 @@ static volatile const __u8 *server_mac = mac_two;
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_host_firewall, true)
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 
 #include "lib/endpoint.h"
 #include "lib/ipcache.h"
@@ -111,6 +112,14 @@ check_redirect(struct __ctx_buff *ctx, bool to_pod)
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->proxy_redirect);
 
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 0);
+
 	test_finish();
 }
 
@@ -171,6 +180,14 @@ check_passthrough(const struct __ctx_buff *ctx, bool to_pod)
 	assert(ct_entry->packets == 1);
 	assert(!ct_entry->proxy_redirect);
 
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 0);
+
 	/* Check that the original CT entry was not hit */
 	tuple.sport = NODE_PORT;
 	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
@@ -179,6 +196,14 @@ check_passthrough(const struct __ctx_buff *ctx, bool to_pod)
 		test_fatal("no CT entry found");
 
 	assert(ct_entry->packets == 1);
+
+	stats4 = map_lookup_elem(__get_ct_stats_map(false, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 0);
 
 	test_finish();
 }

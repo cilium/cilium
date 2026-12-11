@@ -28,6 +28,7 @@ ASSIGN_CONFIG(bool, enable_masquerade_ipv6, true)
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_ipv6, true)
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
+ASSIGN_CONFIG(bool, enable_conntrack_dir_accounting, true)
 ASSIGN_CONFIG(bool, enable_masquerade_ipv4, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
 
@@ -106,6 +107,14 @@ int host_bpf_masq_v4_1_udp_check(const struct __ctx_buff *ctx)
 
 	assert(ct_entry->packets == 1);
 
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 0);
+
 	test_finish();
 }
 
@@ -180,6 +189,14 @@ int host_bpf_masq_v6_1_udp_check(const struct __ctx_buff *ctx)
 		test_fatal("no CT entry found");
 
 	assert(ct_entry->packets == 1);
+
+	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats6)
+		test_fatal("no CT stats entry found");
+
+	assert(stats6->tx_packets == 1);
+	assert(stats6->rx_packets == 0);
 
 	test_finish();
 }
@@ -459,6 +476,14 @@ int host_bpf_masq_v4_4_icmp_echo_check(const struct __ctx_buff *ctx)
 
 	assert(ct_entry->packets == 1);
 
+	struct ct_stats *stats4 = map_lookup_elem(__get_ct_stats_map(false, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats4)
+		test_fatal("no CT stats entry found");
+
+	assert(stats4->tx_packets == 1);
+	assert(stats4->rx_packets == 0);
+
 	test_finish();
 }
 
@@ -528,6 +553,14 @@ int host_bpf_masq_v6_4_icmp_echo_check(const struct __ctx_buff *ctx)
 		test_fatal("no CT entry found");
 
 	assert(ct_entry->packets == 1);
+
+	struct ct_stats *stats6 = map_lookup_elem(__get_ct_stats_map(true, false, CT_STATS_LOCAL), &tuple);
+
+	if (!stats6)
+		test_fatal("no CT stats entry found");
+
+	assert(stats6->tx_packets == 1);
+	assert(stats6->rx_packets == 0);
 
 	test_finish();
 }

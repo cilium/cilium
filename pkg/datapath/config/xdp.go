@@ -46,6 +46,7 @@ func XDP(lnc *Config, link netlink.Link) any {
 	ipv6Prefix := lbRSSCfg.IPv6Prefix()
 	cfg.IPv6RSSPrefix.Addr = ipv6Prefix.Addr().As16()
 	cfg.IPv6RSSPrefixBits = uint8(ipv6Prefix.Bits())
+	cfg.EnableConntrackDirAccounting = option.Config.BPFConntrackDirAccounting
 
 	return cfg
 }
