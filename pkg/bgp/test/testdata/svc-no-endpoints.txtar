@@ -19,23 +19,29 @@ k8s/add cilium-node.yaml bgp-node-config.yaml bgp-peer-config.yaml bgp-advertise
 gobgp/wait-state 10.99.4.112 ESTABLISHED
 
 # Validate that LB IP is NOT advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-empty.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-empty.expected routes.actual
+}
 
 # Add corresponding endpointSlice
 k8s/add endpoints.yaml
 
 # Validate that LB IP is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes.expected routes.actual
+}
 
 # Update endpoints with terminating=true, ready=false
 k8s/update endpoints-terminating.yaml
 sleep 0.1s # give some time for the change to propagate to avoid false positive
 
 # Validate that LB IP is withdrawn
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-empty.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-empty.expected routes.actual
+}
 
 #####
 

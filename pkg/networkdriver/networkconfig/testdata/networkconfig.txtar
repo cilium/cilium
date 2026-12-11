@@ -1,4 +1,3 @@
-#
 # Validate reflection and indexing of Table[LocalResourceNetworkConfig]
 #
 
@@ -33,7 +32,9 @@ cmp configs_name.table actual.table
 k8s/delete config.yaml
 
 # Table should be empty
-* db/empty k8s-cilium-resource-netconfigs
+retry {
+  db/empty k8s-cilium-resource-netconfigs
+}
 
 -- health.table --
 Component                                                                                       Level   Message

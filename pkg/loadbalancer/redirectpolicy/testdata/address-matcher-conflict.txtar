@@ -33,7 +33,9 @@ cmp lrp.actual lrp-inactive.expected
 # Removing the LRP tears down the pseudo-service and its backend, and
 # leaves kube-dns untouched.
 k8s/delete lrp-addr.yaml
-* db/empty localredirectpolicies
+retry {
+  db/empty localredirectpolicies
+}
 db/cmp services services-before.table
 db/cmp frontends frontends-before.table
 db/cmp backends backends-after.table

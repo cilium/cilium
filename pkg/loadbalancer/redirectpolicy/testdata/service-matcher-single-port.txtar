@@ -16,8 +16,10 @@ db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
 # Verify service maps
-lb/maps-dump lbmaps-initial.actual
-* cmp lbmaps-initial.actual lbmaps-initial.expected
+retry {
+  lb/maps-dump lbmaps-initial.actual
+  cmp lbmaps-initial.actual lbmaps-initial.expected
+}
 
 # Add the serviceMatcher LRP with a matched toPort[0].
 k8s/add lrp-matched.yaml
@@ -29,12 +31,16 @@ db/cmp frontends frontends-lrp-matched.table
 db/cmp backends backends-lrp-matched.table
 
 # Verify service maps
-lb/maps-dump lbmaps-lrp-matched.actual
-* cmp lbmaps-lrp-matched.actual lbmaps-lrp-matched.expected
+retry {
+  lb/maps-dump lbmaps-lrp-matched.actual
+  cmp lbmaps-lrp-matched.actual lbmaps-lrp-matched.expected
+}
 
 # Verify the REST API model output
-lrp/list lrp-matched.actual
-* cmp lrp-matched.actual lrp-matched.expected
+retry {
+  lrp/list lrp-matched.actual
+  cmp lrp-matched.actual lrp-matched.expected
+}
 
 # Delete the serviceMatcher LRP with matching toPort[0].
 k8s/delete lrp-matched.yaml
@@ -45,11 +51,13 @@ db/cmp services services-initial.table
 db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
-lb/maps-dump lbmaps-reverted1.actual
-* cmp lbmaps-reverted1.actual lbmaps-reverted1.expected
+retry {
+  lb/maps-dump lbmaps-reverted1.actual
+  cmp lbmaps-reverted1.actual lbmaps-reverted1.expected
 
-lrp/list lrp-empty.actual
-* cmp lrp-empty.actual lrp-empty.expected
+  lrp/list lrp-empty.actual
+  cmp lrp-empty.actual lrp-empty.expected
+}
 
 # Now we add the serviceMatcher LRP with a mismatched toPort[0].
 k8s/add lrp-mismatched.yaml
@@ -61,12 +69,16 @@ db/cmp frontends frontends-lrp-mismatched.table
 db/cmp backends backends-lrp-mismatched.table
 
 # Verify service maps
-lb/maps-dump lbmaps-lrp-mismatched.actual
-* cmp lbmaps-lrp-mismatched.actual lbmaps-lrp-mismatched.expected
+retry {
+  lb/maps-dump lbmaps-lrp-mismatched.actual
+  cmp lbmaps-lrp-mismatched.actual lbmaps-lrp-mismatched.expected
+}
 
 # Verify the REST API model output
-lrp/list lrp-mismatched.actual
-* cmp lrp-mismatched.actual lrp-mismatched.expected
+retry {
+  lrp/list lrp-mismatched.actual
+  cmp lrp-mismatched.actual lrp-mismatched.expected
+}
 
 ###
 

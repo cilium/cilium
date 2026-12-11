@@ -7,8 +7,10 @@ hive start
 k8s/add pod.yaml lrp-addr.yaml
 
 # Wait for the IPv4 frontend
-db/show frontends
-* stdout '169.254.169.254:8080/TCP.*10.244.2.1:80/TCP.*Done'
+retry {
+  db/show frontends
+  stdout '169.254.169.254:8080/TCP.*10.244.2.1:80/TCP.*Done'
+}
 
 # Then add IPv6 and check tables
 k8s/add lrp-addr-ipv6.yaml
@@ -20,8 +22,10 @@ db/cmp backends backends.table
 # Maps should have the created frontends:
 # 169.254.169.254 => 10.244.2.1
 # 2001::1 => 2002::2
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps.expected
+}
 
 # Remove the IPv6 redirect
 k8s/delete lrp-addr-ipv6.yaml
@@ -32,9 +36,11 @@ k8s/update lrp-addr.yaml
 
 # Entries and map should be empty
 # The entry should now have type none and maps should be empty
-db/show localredirectpolicies
-* db/empty localredirectpolicies
-* lb/maps-empty
+retry {
+  db/show localredirectpolicies
+  db/empty localredirectpolicies
+  lb/maps-empty
+}
 
 # Changing back to an allowed address reverts
 replace '10.1.1.1' '169.254.169.253' lrp-addr.yaml
@@ -42,14 +48,18 @@ k8s/update lrp-addr.yaml
 db/cmp localredirectpolicies lrp-fixed.table
 
 # Check the BPF maps
-lb/maps-dump lbmaps.actual
-* cmp lbmaps.actual maps-v4.expected
+retry {
+  lb/maps-dump lbmaps.actual
+  cmp lbmaps.actual maps-v4.expected
+}
 
 # Policy can be deleted and added back and we'll get to same state
 k8s/delete lrp-addr.yaml
 
 # Policy and service table is now empty
-* db/empty localredirectpolicies services
+retry {
+  db/empty localredirectpolicies services
+}
 
 # Adding it back gets us to the same state as before
 k8s/add lrp-addr.yaml
@@ -61,8 +71,10 @@ db/cmp frontends frontends-ipv4.table
 k8s/delete lrp-addr.yaml
 
 # Tables and maps should now be empty.
-* db/empty services frontends backends localredirectpolicies
-* lb/maps-empty
+retry {
+  db/empty services frontends backends localredirectpolicies
+  lb/maps-empty
+}
 
 # ---
 

@@ -223,7 +223,7 @@ func Test_MultiPoolManager(t *testing.T) {
 
 		// Allocation from an unknown pool should create a new pending allocation
 		jupiterIPv4CIDR := netip.MustParsePrefix("192.168.1.0/16")
-		juptierIPv6CIDR := netip.MustParsePrefix("fc00:33::/96")
+		jupiterIPv6CIDR := netip.MustParsePrefix("fc00:33::/96")
 
 		faultyAllocation, err = mgr.AllocateIP(netip.MustParseAddr("192.168.1.1"), "jupiter-pod-0", "jupiter", IPv4, false)
 		assert.ErrorIs(t, err, &ErrPoolNotReadyYet{})
@@ -292,7 +292,7 @@ func Test_MultiPoolManager(t *testing.T) {
 				Pool: "jupiter",
 				CIDRs: []iputil.Prefix{
 					iputil.PrefixFrom(jupiterIPv4CIDR),
-					iputil.PrefixFrom(juptierIPv6CIDR),
+					iputil.PrefixFrom(jupiterIPv6CIDR),
 				},
 			},
 			{
@@ -327,7 +327,7 @@ func Test_MultiPoolManager(t *testing.T) {
 		allocatedJupiterIP1, err := mgr.AllocateNext("jupiter-pod-1", "jupiter", IPv6, false)
 		require.NoError(t, err)
 		require.NotNil(t, allocatedJupiterIP1)
-		assert.True(t, juptierIPv6CIDR.Contains(allocatedJupiterIP1.IP))
+		assert.True(t, jupiterIPv6CIDR.Contains(allocatedJupiterIP1.IP))
 
 		// Release IPs from jupiter pool. This should fully remove it from both
 		// "requested" and "allocated"
@@ -1633,6 +1633,27 @@ func testAllocateNextSkipMasquerade(t *testing.T, family Family) {
 	res, err = mgr.AllocateNextWithoutSyncUpstream("ns/pod", "green")
 	require.NoError(t, err)
 	require.False(t, res.SkipMasquerade, "SkipMasquerade should default to false")
+}
+
+func TestMultiPoolManagerReleasesAddrOnPrefixLengthLookupFailure(t *testing.T) {
+	logger := hivetest.Logger(t)
+	lookupErr := errors.New("no pool CIDR contains the address")
+	mgr := &MultiPoolManager{
+		logger:                logger,
+		ipv4Enabled:           true,
+		pools:                 map[Pool]*poolPair{},
+		poolsUpdated:          make(chan struct{}, 1),
+		pendingIPsPerPool:     newPendingAllocationsPerPool(logger),
+		skipMasqueradeForPool: func(Pool) (bool, error) { return false, nil },
+		prefixLengthForAddr:   func(Pool, netip.Addr) (int, error) { return 0, lookupErr },
+	}
+
+	prefix := iputil.PrefixFrom(netip.MustParsePrefix("10.20.0.0/24"))
+	mgr.upsertPoolLocked("default", []iputil.Prefix{prefix}, false, false)
+
+	_, err := mgr.AllocateNext("pod-a", "default", IPv4, false)
+	require.ErrorIs(t, err, lookupErr)
+	require.Zero(t, mgr.pools["default"].v4.inUseIPCount())
 }
 
 func TestMultiPoolManagerUpdatesFirstLastIPSettingsBeforeAllocation(t *testing.T) {

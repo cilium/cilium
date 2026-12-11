@@ -10,8 +10,10 @@ driver/ipam/restore-finished
 db/empty networkdriver-dra-allocations
 
 # The addresses allocated from the pool before the failure are released.
-k8s/get cilium.io.v2.ciliumnodes test-local-node -o node.actual.yaml
-* cmp node.actual.yaml node-released.expected.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-local-node -o node.actual.yaml
+  cmp node.actual.yaml node-released.expected.yaml
+}
 
 hive stop
 

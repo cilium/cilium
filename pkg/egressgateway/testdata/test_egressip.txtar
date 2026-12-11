@@ -16,8 +16,10 @@ k8s/add policy1.yaml
 k8s/add ciliumendpoint1.yaml
 
 # Check that manager realizes expected bpf map state.
- egress/policy-maps-dump policymap.actual
- * cmp policymap.actual policymap.expected.1
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.1
+}
 
 db/show sysctl --columns Name,Value
 db/cmp --timeout=10s sysctl sysctl.expected.1
@@ -29,8 +31,10 @@ db/cmp --timeout=10s sysctl sysctl.expected.1
  k8s/update policy1_2.yaml
 
 # Check that manager realizes expected bpf map state.
- egress/policy-maps-dump policymap.actual
- * cmp policymap.actual policymap.expected.2
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.2
+}
 
 db/show sysctl --columns Name,Value
 db/cmp --timeout=10s sysctl sysctl.expected.2
@@ -41,8 +45,10 @@ db/cmp --timeout=10s sysctl sysctl.expected.2
  k8s/update policy1_3.yaml
 
 # Check that manager realizes expected bpf map state.
- egress/policy-maps-dump policymap.actual
- * cmp policymap.actual policymap.expected.3
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.3
+}
 
 db/show sysctl --columns Name,Value
 db/cmp --timeout=10s sysctl sysctl.expected.2
@@ -54,8 +60,10 @@ db/cmp --timeout=10s sysctl sysctl.expected.2
  k8s/update policy1_4.yaml
 
 # Check that manager realizes expected bpf map state.
- egress/policy-maps-dump policymap.actual
- * cmp policymap.actual policymap.expected.4
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.4
+}
 
 -- devices.expected --
 Name Index Selected Type VRFTable MTU HWAddr Flags Addresses                                            OperStatus

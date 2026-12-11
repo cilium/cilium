@@ -8,7 +8,9 @@ driver/ipam/restore-finished
 # Just like in a real cluster, this is retried until successful. An initial failure
 # is not an error: as an example, when referencing a CiliumResourceIPPool, the address
 # allocation fails until the operator assigns a CIDR to the node.
-* driver/prepare-resource-claims default/test-claim
+retry {
+  driver/prepare-resource-claims default/test-claim
+}
 
 # The addresses are allocated from the pool of the claim.
 driver/check-claim-addresses default/test-claim test-device test-ip-pool
@@ -26,8 +28,10 @@ driver/unprepare-resource-claims default/test-claim
 
 # Check CiliumNode resource pools after release
 # `resourcePools: {}` will be an empty slice not `nil`.
-k8s/get cilium.io.v2.ciliumnodes test-local-node -o node-released.actual.yaml
-* cmp node-released.actual.yaml node-released.expected.yaml
+retry {
+  k8s/get cilium.io.v2.ciliumnodes test-local-node -o node-released.actual.yaml
+  cmp node-released.actual.yaml node-released.expected.yaml
+}
 
 hive stop
 

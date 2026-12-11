@@ -87,51 +87,35 @@ func testScript(t *testing.T) {
 	// Set the node name
 	nodeTypes.SetName("testnode")
 
-	files, err := filepath.Glob("testdata/*.txtar")
-	require.NoError(t, err)
-	require.NotEmpty(t, files, "no script testdata")
-
-	for _, file := range files {
-		t.Run(filepath.Base(file), func(t *testing.T) {
-			// Keep interactive debugging sequential, as in scripttest.Test.
-			if f := flag.Lookup("scripttest.break"); f == nil || f.Value.String() != "true" {
-				t.Parallel()
+	scripttest.Test(t,
+		t.Context(),
+		func(t testing.TB, args []string) *script.Engine {
+			var opts []hivetest.LogOption
+			if *debug {
+				opts = append(opts, hivetest.LogLevel(slog.LevelDebug))
+				logging.SetLogLevel(slog.LevelDebug)
 			}
-
-			// Start the timeout after acquiring a parallel slot so each script
-			// has the full budget for startup and retries.
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			t.Cleanup(cancel)
-			scripttest.Test(t, ctx, newScriptEngine, []string{
-				/* empty environment */
-			}, file, scripttest.NoParallel)
-		})
-	}
-}
-
-func newScriptEngine(t testing.TB, args []string) *script.Engine {
-	var opts []hivetest.LogOption
-	if *debug {
-		opts = append(opts, hivetest.LogLevel(slog.LevelDebug))
-		logging.SetLogLevel(slog.LevelDebug)
-	}
-	log := hivetest.Logger(t, opts...)
-	conds := map[string]script.Cond{
-		"privileged": script.BoolCondition("testutils.IsPrivileged", testutils.IsPrivileged()),
-	}
-	rt := &scriptRuntime{
-		t:        t,
-		log:      log,
-		baseArgs: append([]string(nil), args...),
-		workDir:  filepath.Join(filepath.Dir(t.TempDir()), "001"),
-	}
-	rt.engine = &script.Engine{
-		Conds:            conds,
-		RetryInterval:    20 * time.Millisecond,
-		MaxRetryInterval: 500 * time.Millisecond,
-	}
-	require.NoError(t, rt.recreate(), "create initial hive")
-	return rt.engine
+			log := hivetest.Logger(t, opts...)
+			conds := map[string]script.Cond{
+				"privileged": script.BoolCondition("testutils.IsPrivileged", testutils.IsPrivileged()),
+			}
+			rt := &scriptRuntime{
+				t:        t,
+				log:      log,
+				baseArgs: append([]string(nil), args...),
+				workDir:  filepath.Join(filepath.Dir(t.TempDir()), "001"),
+			}
+			rt.engine = &script.Engine{
+				Conds:            conds,
+				RetryInterval:    20 * time.Millisecond,
+				MaxRetryInterval: 500 * time.Millisecond,
+			}
+			require.NoError(t, rt.recreate(), "create initial hive")
+			return rt.engine
+		},
+		[]string{
+			/* empty environment */
+		}, "testdata/*.txtar", scripttest.WithScriptTimeout(10*time.Second))
 }
 
 // scriptRuntime owns the application instance used by a single script. Recreating

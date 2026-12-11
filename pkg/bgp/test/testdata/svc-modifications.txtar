@@ -18,37 +18,47 @@ gobgp/wait-state 10.99.4.252 ESTABLISHED
 k8s/add service-vip-1.yaml
 
 # Validate that LB IP 1 is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-1.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-1.expected routes.actual
+}
 
 # Update service VIP
 k8s/update service-vip-2.yaml
 
 # Validate that LB IP 2 is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-2.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-2.expected routes.actual
+}
 
 # Update service LB class to non-cilium
 k8s/update service-vip-2-claas-other.yaml
 
 # Validate that LB IP is withdrawn
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-empty.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-empty.expected routes.actual
+}
 
 # Update service LB class back to cilium
 k8s/update service-vip-2.yaml
 
 # Validate that LB IP 2 is advertised
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-2.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-2.expected routes.actual
+}
 
 # Delete service
 k8s/delete service-vip-2.yaml
 sleep 0.1s # give some time for the change to propagate to avoid false positive
 
 # Validate that LB IP is withdrawn
-gobgp/routes -o routes.actual
-* cmp gobgp-routes-empty.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes-empty.expected routes.actual
+}
 
 #####
 

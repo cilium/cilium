@@ -619,6 +619,8 @@ func TestReconcileNoopDefault(t *testing.T) {
 
 	assert.True(t, noRequest)
 
+	assert.False(t, m.mapping.hasCESName("ces1"), "Empty CES is dropped once reconciled")
+
 	hive.Stop(tlog, t.Context())
 }
 
@@ -1003,6 +1005,8 @@ func TestReconcileNoop(t *testing.T) {
 	r.reconcileCES(t.Context(), CESName("ces1"))
 
 	assert.True(t, noRequest)
+
+	assert.False(t, m.mapping.hasCESName("ces1"), "Empty CES is dropped once reconciled")
 
 	hive.Stop(tlog, t.Context())
 }

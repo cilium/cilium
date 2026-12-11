@@ -15,8 +15,16 @@ db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
 # Verify service maps
-lb/maps-dump lbmaps-initial.actual
-* cmp lbmaps-initial.actual lbmaps-initial.expected
+retry {
+  lb/maps-dump lbmaps-initial.actual
+  cmp lbmaps-initial.actual lbmaps-initial.expected
+}
+
+# Wait for the pod reflector to expose backend2 and its DTLS port.
+retry {
+  db/show k8s-pods
+  stdout 'test/backend2.*8443/UDP.*dtls'
+}
 
 # Add the serviceMatcher LRP with matching ports. This should properly
 # match on http, https, dtls, but ignore the api port. All services should
@@ -30,11 +38,13 @@ db/cmp services services-lrp-matched.table
 db/cmp frontends frontends-lrp-matched.table
 db/cmp backends backends-lrp-matched.table
 
-lb/maps-dump lbmaps-lrp-matched.actual
-* cmp lbmaps-lrp-matched.actual lbmaps-lrp-matched.expected
+retry {
+  lb/maps-dump lbmaps-lrp-matched.actual
+  cmp lbmaps-lrp-matched.actual lbmaps-lrp-matched.expected
 
-lrp/list lrp-matched.actual
-* cmp lrp-matched.actual lrp-matched.expected
+  lrp/list lrp-matched.actual
+  cmp lrp-matched.actual lrp-matched.expected
+}
 
 # We can now delete the first LRP.
 k8s/delete lrp-matched.yaml
@@ -45,11 +55,13 @@ db/cmp services services-initial.table
 db/cmp frontends frontends-initial.table
 db/cmp backends backends-initial.table
 
-lb/maps-dump lbmaps-reverted.actual
-* cmp lbmaps-reverted.actual lbmaps-reverted.expected
+retry {
+  lb/maps-dump lbmaps-reverted.actual
+  cmp lbmaps-reverted.actual lbmaps-reverted.expected
 
-lrp/list lrp-deleted.actual
-* cmp lrp-deleted.actual lrp-deleted.expected
+  lrp/list lrp-deleted.actual
+  cmp lrp-deleted.actual lrp-deleted.expected
+}
 
 # Add the serviceMatcher LRP with mismatched ports. Unlike the first,
 # this should only match on http and https, with dtls failing because
@@ -63,11 +75,13 @@ db/cmp services services-lrp-mismatched.table
 db/cmp frontends frontends-lrp-mismatched.table
 db/cmp backends backends-lrp-mismatched.table
 
-lb/maps-dump lbmaps-lrp-mismatched.actual
-* cmp lbmaps-lrp-mismatched.actual lbmaps-lrp-mismatched.expected
+retry {
+  lb/maps-dump lbmaps-lrp-mismatched.actual
+  cmp lbmaps-lrp-mismatched.actual lbmaps-lrp-mismatched.expected
 
-lrp/list lrp-mismatched.actual
-* cmp lrp-mismatched.actual lrp-mismatched.expected
+  lrp/list lrp-mismatched.actual
+  cmp lrp-mismatched.actual lrp-mismatched.expected
+}
 
 -- lrp-initial.table --
 Name   Type   Service   FrontendType   Frontends   BackendSelector

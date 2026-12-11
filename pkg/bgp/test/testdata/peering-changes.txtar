@@ -19,12 +19,16 @@ k8s/add bgp-node-config-1.yaml bgp-peer-config-1.yaml
 gobgp/wait-state 10.99.0.130 ESTABLISHED
 
 # Validate peering state
-gobgp/peers -o peers.actual
-* cmp gobgp-peers-1.expected peers.actual
+retry {
+  gobgp/peers -o peers.actual
+  cmp gobgp-peers-1.expected peers.actual
+}
 
 # Validate routes
-gobgp/routes -o routes.actual
-* cmp gobgp-routes.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes.expected routes.actual
+}
 
 # Re-configure GoBGP server with the new IP
 gobgp/delete-server test
@@ -37,12 +41,16 @@ k8s/update bgp-node-config-2.yaml
 gobgp/wait-state 10.99.0.130 ESTABLISHED
 
 # Validate peering state
-gobgp/peers -o peers.actual
-* cmp gobgp-peers-1.expected peers.actual
+retry {
+  gobgp/peers -o peers.actual
+  cmp gobgp-peers-1.expected peers.actual
+}
 
 # Validate routes
-gobgp/routes -o routes.actual
-* cmp gobgp-routes.expected routes.actual
+retry {
+  gobgp/routes -o routes.actual
+  cmp gobgp-routes.expected routes.actual
+}
 
 # Update peering parameters
 k8s/update bgp-peer-config-2.yaml
@@ -54,8 +62,10 @@ gobgp/wait-state 10.99.0.130 IDLE
 gobgp/wait-state 10.99.0.130 ESTABLISHED
 
 # Validate peering state
-gobgp/peers -o peers.actual
-* cmp gobgp-peers-2.expected peers.actual
+retry {
+  gobgp/peers -o peers.actual
+  cmp gobgp-peers-2.expected peers.actual
+}
 
 #####
 

@@ -1,4 +1,3 @@
-#
 # Validate the reflection and indexing of Table[Namespace].
 #
 
@@ -30,7 +29,9 @@ cmp namespaces.table actual.table
 k8s/delete ns-default.yaml
 
 # Table should be empty
-* db/empty k8s-namespaces
+retry {
+  db/empty k8s-namespaces
+}
 
 -- health.table --
 Module        Component                                    Level      Message

@@ -7,6 +7,7 @@ community members who are engaging with the project:
 - [Mark as draft to address feedback](./address-feedback.txt)
 - [Disclose motivation and generative AI use](./why-implement-like-this.txt)
 - [Complete the PR template](./complete-template.md)
+- [Closing inauthentic submission](./inauthentic-submission.txt)
 
 To use these, browse to [your saved replies] and add a new saved reply using
 the form at the bottom. When responding to an issue or PR, there is an icon in

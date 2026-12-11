@@ -4,14 +4,17 @@
 package ciliumendpointslice
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	cidtest "github.com/cilium/cilium/operator/pkg/ciliumidentity/testutils"
 	capi_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	capi_v2a1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
+	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	wgtypes "github.com/cilium/cilium/pkg/wireguard/types"
 )
 
@@ -83,6 +86,39 @@ func TestFCFSManagerDefault(t *testing.T) {
 		assert.Equal(t, 1, m.mapping.getCESCount(), "Total number of CESs allocated is 1")
 		assert.Equal(t, 2, m.mapping.countCEPs(), "Total number of CEPs inserted is 2")
 	})
+	t.Run("Test reusing an emptied CES", func(*testing.T) {
+		m := newDefaultManager(2, log)
+		key := m.UpdateCEPMapping(getCEP("c1", 0), "ns")
+		m.RemoveCEPMapping(getCEP("c1", 0), "ns")
+		assert.Equal(t, key, m.UpdateCEPMapping(getCEP("c2", 0), "ns"))
+	})
+	t.Run("Test reusing the same CES when several have room", func(*testing.T) {
+		// Leave two CESes empty, then leave them with one spot left each.
+		for _, removed := range [][]int{{0, 1, 2, 3}, {0, 2}} {
+			m := newDefaultManager(2, log)
+			for i := range 4 {
+				m.UpdateCEPMapping(getCEP(fmt.Sprintf("c%d", i), 0), "ns")
+			}
+			for _, i := range removed {
+				m.RemoveCEPMapping(getCEP(fmt.Sprintf("c%d", i), 0), "ns")
+			}
+			key := m.UpdateCEPMapping(getCEP("c4", 0), "ns")
+			for range 10 {
+				m.RemoveCEPMapping(getCEP("c4", 0), "ns")
+				assert.Equal(t, key, m.UpdateCEPMapping(getCEP("c4", 0), "ns"))
+			}
+		}
+	})
+}
+
+func TestSlimManagerReusesEmptiedCES(t *testing.T) {
+	m := newSlimManager(2, hivetest.Logger(t))
+	pod := func(i int) *slim_corev1.Pod {
+		return cidtest.NewPod(fmt.Sprintf("p%d", i), "ns", nil, "node1")
+	}
+	key := m.AddPodMapping(pod(1), "node1", nil)
+	m.RemovePodMapping(pod(1))
+	assert.Equal(t, key, m.AddPodMapping(pod(2), "node1", nil))
 }
 
 func TestSlimManagerNodes(t *testing.T) {

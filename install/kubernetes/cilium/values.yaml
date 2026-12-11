@@ -439,6 +439,10 @@ securityContext:
       # If available, SYS_ADMIN can be removed.
       #- PERFMON
       #- BPF
+  extraCapabilities:
+    # -- Additional capabilities for the `cilium-agent` container that are appended to
+    # `securityContext.capabilities.ciliumAgent`
+    ciliumAgent: []
 # -- Minimum number of seconds for which a newly created agent pod should be ready
 # before it is considered available. Defaults to 0 (pod is considered available as soon as it is ready).
 # ref: https://kubernetes.io/docs/tasks/manage-daemon/update-daemon-set/

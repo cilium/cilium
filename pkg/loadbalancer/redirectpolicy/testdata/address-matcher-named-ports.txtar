@@ -22,7 +22,9 @@ cmp lrp.actual lrp-list.expected
 k8s/delete lrp-addr.yaml
 
 # Tables and maps should now be empty.
-* db/empty services frontends backends localredirectpolicies
+retry {
+  db/empty services frontends backends localredirectpolicies
+}
 
 # Add the LRP -- LRP-selected pod already exists.
 k8s/add lrp-addr.yaml
@@ -37,7 +39,9 @@ db/cmp backends backends.table
 k8s/delete lrp-addr.yaml
 
 # Tables and maps should now be empty.
-* db/empty services frontends backends localredirectpolicies
+retry {
+  db/empty services frontends backends localredirectpolicies
+}
 
 # Add LRP with single named port.
 k8s/add lrp-addr-single.yaml
@@ -53,7 +57,9 @@ db/cmp backends backends-single.table
 k8s/delete lrp-addr-single.yaml
 
 # Tables and maps should now be empty.
-* db/empty services frontends backends localredirectpolicies
+retry {
+  db/empty services frontends backends localredirectpolicies
+}
 
 # Add LRP with single unnamed port to cover https://github.com/cilium/cilium/issues/41407
 k8s/add lrp-addr-unnamed.yaml
