@@ -172,8 +172,8 @@ func (res *policyGenerateResult) release(logger *slog.Logger) {
 // updateRealizedState have been called
 //
 // There are a few fields that depend on this exact configuration of locking:
-//   - ep.desiredPolicy: ep.mutex must be locked between writing this and committing to
-//     the policy maps, or else policy drops may occur
+//   - ep.desiredPolicy: ep.mutex must be held when installing the desired policy
+//     and deferring identity updates until the policy map is synced
 //   - ep.policyRevision: ep.mutex and ep.buildMutex must be held to write to this
 //   - ep.selectorPolicy: this may be nulled if the endpoints identity changes; we must
 //     check for this when committing. ep.mutex must be held
@@ -363,19 +363,9 @@ func (e *Endpoint) waitForPolicyComputationResult(
 
 // setDesiredPolicy updates the endpoint with the results of a policy calculation.
 //
-// The endpoint write lock must be held and not released until the desired policy has
-// been pushed in to the policymaps via `syncPolicyMapWith`. This is so that we block
-// ApplyPolicyMapChanges, which has the effect of blocking the ipcache from updating
-// the ipcache bpf map. It is required that any pending changes are pushed in to
-// the policymap before the ipcache map, otherwise endpoints could experience transient
-// policy drops.
-//
-// Specifically, since policy is calculated asynchronously from the ipcacache's apply loop,
-// it is probable that the new policy diverges from the bpf PolicyMap. So, we cannot safely
-// consume incremental changes (and thus allow the ipcache to continue) until we have
-// successfully performed a full sync with the endpoints PolicyMap. Otherwise,
-// the ipcache may remove an identity from the ipcache that the bpf PolicyMap is still
-// relying on.
+// The endpoint write lock must be held. Regeneration defers concurrent identity updates
+// until the full sync or rollback completes. Policy map changes must reach the datapath
+// before IPCache updates to avoid transient policy drops.
 func (e *Endpoint) setDesiredPolicy(datapathRegenCtxt *datapathRegenerationContext) error {
 	res := datapathRegenCtxt.policyResult
 	// nil result means endpoint had no identity while policy was calculated
@@ -440,6 +430,14 @@ func (e *Endpoint) setDesiredPolicy(datapathRegenCtxt *datapathRegenerationConte
 
 				if e.policyMap == nil || e.lockdown {
 					return nil
+				}
+				switch action := datapathRegenCtxt.policyMapSyncAction; action {
+				case policyMapSyncNotStarted, policyMapSyncUnchanged:
+					return nil
+				case policyMapSyncWrite:
+					// Restore the map below.
+				default:
+					return fmt.Errorf("unknown policy map sync action %d", action)
 				}
 				currentMap, err := e.policyMap.DumpToMapStateMap()
 				if err != nil {

@@ -1500,6 +1500,38 @@ func TestMapState_AccumulateMapChangesDeny(t *testing.T) {
 	}
 }
 
+func TestMapChangesSyncRevisions(t *testing.T) {
+	logger := hivetest.Logger(t)
+	p := &EndpointPolicy{policyMapState: emptyMapState(logger)}
+	mc := MapChanges{logger: logger, lastRev: 2}
+
+	for i, tc := range []struct {
+		name      string
+		revision  types.SelectorRevision
+		hasChange bool
+		wantRev   types.SelectorRevision
+		wantAdds  int
+	}{
+		{name: "callback older than distillation", revision: 1, hasChange: true, wantRev: 2},
+		{name: "callback for distilled revision", revision: 2, hasChange: true, wantRev: 2},
+		{name: "new revision", revision: 3, hasChange: true, wantRev: 3, wantAdds: 1},
+		{name: "duplicate revision", revision: 3, hasChange: true, wantRev: 3},
+		{name: "new revision without map changes", revision: 4, wantRev: 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.hasChange {
+				mc.AccumulateMapChanges(0, 0, identity.NumericIdentitySlice{identity.NumericIdentity(100 + i)}, nil, EgressKey(), allowEntry())
+			}
+			snapshot := types.MockSelectorSnapshot()
+			snapshot.Revision = tc.revision
+			mc.SyncMapChanges(snapshot)
+			_, changes := mc.consumeMapChanges(p, 0)
+			require.Equal(t, tc.wantRev, p.MapStateSelectorRevision())
+			require.Len(t, changes.Adds, tc.wantAdds)
+		})
+	}
+}
+
 func TestMapState_AccumulateMapChanges(t *testing.T) {
 	csFoo := newTestCachedSelector("Foo", false)
 	csBar := newTestCachedSelector("Bar", false)

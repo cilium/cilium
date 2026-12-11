@@ -13,6 +13,7 @@ import (
 	identityPkg "github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/policy"
+	policytypes "github.com/cilium/cilium/pkg/policy/types"
 	"github.com/cilium/cilium/pkg/revert"
 )
 
@@ -171,6 +172,9 @@ type datapathRegenerationContext struct {
 	// After successful Wait this is the revision realized by the Envoy proxy
 	// for this endpoint.
 	proxyPolicyRevision uint64
+
+	// The selector revision covered by the map state and the submitted proxy policy.
+	fullSyncSelectorRevision policytypes.SelectorRevision
 
 	revertibles revert.Revertibles
 }

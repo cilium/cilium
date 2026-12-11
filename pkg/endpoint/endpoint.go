@@ -314,6 +314,10 @@ type Endpoint struct {
 	// a policy map overflow.
 	lockdown bool
 
+	// The endpoint mutex protects the sync state and the deferred updates.
+	policyMapSyncState    mapSyncState
+	deferredPolicyMapSync *deferredPolicyMapSync
+
 	// pod
 	pod atomic.Pointer[slim_corev1.Pod]
 

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -402,6 +403,8 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	stats.waitingForLock.Start()
 
 	datapathRegenCtxt := regenContext.datapathRegenerationContext
+	var fullPolicySynced bool
+	defer func() { e.applyDeferredPolicyMapChanges(regenContext, fullPolicySynced) }()
 
 	// Wait for the datapath to be initialized before we take the compilation read lock.
 	// If we take the read lock before the datapath is initialized, we end up blocking
@@ -586,6 +589,7 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	// datapath is ready to process the trigger.
 	e.initDNSHistoryTrigger()
 
+	fullPolicySynced = datapathRegenCtxt.policyMapSyncAction == policyMapSyncWrite
 	return datapathRegenCtxt.epInfoCache.revision, err
 }
 
@@ -601,6 +605,7 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 //
 // Sync is done against 'policyMapDump' if non-empty, otherwise it is done against e.realizedPolicy.
 // The sync action records a no-op or a write attempt, including a failed attempt.
+// The endpoint sync state keeps concurrent identity updates deferred through a failed sync's rollback.
 // e.mutex must be held!
 func (e *Endpoint) policyMapSync(regenContext *regenerationContext, policyMapDump policy.MapStateMap) (err error) {
 	stats := &regenContext.Stats
@@ -617,8 +622,23 @@ func (e *Endpoint) policyMapSync(regenContext *regenerationContext, policyMapDum
 		}
 	}
 	stats.mapSync.End(err == nil)
-	return err
+	if err != nil {
+		e.policyMapSyncState = mapSyncPendingRollback
+		return err
+	}
+	e.policyMapSyncState = mapSyncIdle
+	return nil
 }
+
+// mapSyncState tracks whether concurrent identity updates must wait for
+// regeneration's full map sync or rollback.
+type mapSyncState uint8
+
+const (
+	mapSyncIdle            mapSyncState = iota // No full sync or rollback is pending.
+	mapSyncPending                             // New desired policy not synced yet.
+	mapSyncPendingRollback                     // Full sync failed, must roll back.
+)
 
 func (e *Endpoint) realizeBPFState(regenContext *regenerationContext) (err error) {
 	stats := &regenContext.Stats
@@ -749,6 +769,9 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 	// Mark the new desired policy as ready when done before the lock is released
 	if e.desiredPolicy != e.realizedPolicy {
 		defer e.desiredPolicy.Ready()
+		if !e.isPropertyLocked(endpointtypes.PropertySkipBPFPolicy) {
+			e.policyMapSyncState = mapSyncPending
+		}
 	}
 
 	// Apply pending policy map changes so that desired map is up-to-date before
@@ -770,9 +793,7 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 		// redirect is added.
 		//
 		// Do this before updating the bpf policy maps (later), so that the proxy listeners
-		// have a chance to be ready when new traffic is redirected to them.  Note that it
-		// is possible for further incremental changes to be applied before and after the
-		// bpf policy maps have been synchronized for the new policy.
+		// have a chance to be ready when new traffic is redirected to them.
 		err = e.applyPolicyMapChangesLocked(regenContext, e.desiredPolicy != e.realizedPolicy)
 		if err != nil && !errors.Is(err, ErrPolicyEntryMaxExceeded) {
 			return newRegenerationError(regenerationFailureReasonPolicyBPFError, err)
@@ -896,6 +917,7 @@ func (e *Endpoint) finalizeEndpointRegeneration(regenContext *regenerationContex
 			return
 		}
 		defer e.unlock() // In case a revertible panics
+		e.policyMapSyncState = mapSyncIdle
 		e.getLogger().Debug("Reverting endpoint changes after BPF regeneration failed")
 		if err := datapathRegenCtx.revertibles.Revert(); err != nil {
 			e.getLogger().Error(
@@ -1101,6 +1123,7 @@ func (e *Endpoint) addPolicyKey(keyToAdd policy.Key, entry policy.MapStateEntry)
 // ApplyPolicyMapChanges updates the Endpoint's PolicyMap with the changes
 // that have accumulated for the PolicyMap via various outside events (e.g.,
 // identities added / deleted).
+// Regeneration owns deferred updates and reports their completion to proxyWaitGroup.
 // 'proxyWaitGroup' may not be nil. The caller must revert or finalize the returned
 // revertible, if non-nil, and notify OnProxyPolicyUpdate with the returned revision
 // after a successful wait. Zero means no policy was submitted with a proxy wait.
@@ -1110,6 +1133,120 @@ func (e *Endpoint) ApplyPolicyMapChanges(proxyWaitGroup *completion.WaitGroup) (
 	}
 	defer e.unlock()
 
+	// Defer the apply if regeneration is ongoing at the same time.
+	// The sync state can go idle before regeneration takes the deferred group,
+	// keep new callers in that group until the handoff.
+	if e.policyMapSyncState != mapSyncIdle || e.deferredPolicyMapSync != nil {
+		if e.deferredPolicyMapSync == nil {
+			timeout := EndpointGenerationTimeout
+			// Honor endpoint manager's timeout if it has not passed yet.
+			if deadline, ok := proxyWaitGroup.Deadline(); ok {
+				if remaining := time.Until(deadline); remaining > 0 {
+					timeout = remaining
+				}
+			}
+			e.deferredPolicyMapSync = &deferredPolicyMapSync{proxyTimeout: timeout}
+		}
+		// Register a completion so the manager can enforce its proxy deadline
+		// after all endpoint apply calls return.
+		// The identity updater waits for selector notifications before requesting an apply.
+		e.deferredPolicyMapSync.waiters = append(e.deferredPolicyMapSync.waiters, deferredPolicyMapWaiter{
+			selectorRevision: e.desiredPolicy.LastSelectorRevision(),
+			completion:       proxyWaitGroup.AddCompletion(nil),
+		})
+		return nil, nil, 0
+	}
+
+	return e.applyIncrementalPolicyMapChangesLocked(proxyWaitGroup)
+}
+
+// deferredPolicyMapSync holds the waiters and timeout for deferred application.
+// The endpoint policies continue to accumulate changes.
+type deferredPolicyMapSync struct {
+	proxyTimeout time.Duration
+	waiters      []deferredPolicyMapWaiter
+}
+
+type deferredPolicyMapWaiter struct {
+	selectorRevision policytypes.SelectorRevision
+	completion       *completion.Completion
+}
+
+// applyDeferredPolicyMapChanges applies the accumulated changes after regeneration's
+// full map sync or rollback and proxy finalization. The build mutex is still held.
+func (e *Endpoint) applyDeferredPolicyMapChanges(regenContext *regenerationContext, fullPolicySynced bool) {
+	e.unconditionalLock()
+	deferred := e.deferredPolicyMapSync
+	if deferred == nil {
+		e.unlock()
+		return
+	}
+	e.deferredPolicyMapSync = nil
+
+	// Complete all waiters on every return path
+	var err error
+	defer func() {
+		for _, waiter := range deferred.waiters {
+			waiter.completion.Complete(err)
+		}
+	}()
+
+	if e.IsDisconnecting() {
+		e.unlock()
+		return
+	}
+
+	// Complete waiters whose selector revision has already been applied
+	datapathRegenCtxt := regenContext.datapathRegenerationContext
+	if fullPolicySynced && datapathRegenCtxt.proxyPolicyRevision != 0 {
+		deferred.waiters = slices.DeleteFunc(deferred.waiters, func(waiter deferredPolicyMapWaiter) bool {
+			if waiter.selectorRevision > datapathRegenCtxt.fullSyncSelectorRevision {
+				return false
+			}
+			waiter.completion.Complete(nil)
+			return true
+		})
+		if len(deferred.waiters) == 0 {
+			// Newer selector updates stay queued for the next manager pass
+			// scheduled by the identity updater.
+			e.unlock()
+			return
+		}
+	}
+
+	// Use the endpoint lifetime so applying the deferred identity updates can continue after
+	// the caller or build cancels.
+	ctx, cancel := context.WithTimeout(e.aliveCtx, deferred.proxyTimeout)
+	defer cancel()
+	proxyWaitGroup := completion.NewWaitGroup(ctx)
+	defer proxyWaitGroup.Cancel()
+	err, revertible, revision := e.applyIncrementalPolicyMapChangesLocked(proxyWaitGroup)
+	e.unlock()
+
+	// Wait for Proxy ACK before completing the remaining waiters
+	if regenContext.DoneFunc != nil {
+		regenContext.DoneFunc()
+	}
+	if err == nil {
+		err = proxyWaitGroup.Wait()
+		if revertible != nil {
+			if err == nil || errors.Is(err, context.DeadlineExceeded) {
+				revertible.Finalize()
+			} else {
+				err = errors.Join(err, revertible.Revert())
+			}
+		}
+		if err == nil && revision != 0 {
+			e.OnProxyPolicyUpdate(revision)
+		}
+	}
+	if err != nil {
+		e.getLogger().Warn("Failed to apply deferred policy map changes", logfields.Error, err)
+	}
+}
+
+// applyIncrementalPolicyMapChangesLocked applies identity changes with the endpoint mutex held.
+func (e *Endpoint) applyIncrementalPolicyMapChangesLocked(proxyWaitGroup *completion.WaitGroup) (err error, revertible revert.Revertible, proxyPolicyRevision uint64) {
 	e.PolicyDebug("ApplyPolicyMapChanges")
 
 	if isDetached, t := e.desiredPolicy.SelectorPolicy.IsDetached(); isDetached {
@@ -1222,6 +1359,14 @@ func (e *Endpoint) applyPolicyMapChangesLocked(regenContext *regenerationContext
 					// Desired policy may advance before the wait finishes. Report
 					// the revision submitted here, not the later desired revision.
 					datapathRegenCtxt.proxyPolicyRevision = e.desiredPolicy.SelectorPolicy.L4Policy.Revision
+					if e.policyMapSyncState == mapSyncPending {
+						// Either revision can be ahead. Deferred waiters need both the
+						// BPF map sync and the Envoy ACK to cover their revision.
+						datapathRegenCtxt.fullSyncSelectorRevision = min(
+							e.desiredPolicy.MapStateSelectorRevision(),
+							e.desiredPolicy.GetPolicySelectors().Revision,
+						)
+					}
 				}
 			} else {
 				e.getLogger().Debug("applyPolicyMapChanges: UpdateNetworkPolicy failed",

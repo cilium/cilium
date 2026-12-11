@@ -80,17 +80,20 @@ func TestDistillPolicyMapStateRace(t *testing.T) {
 	// holding the endpoint lock.
 	go func() {
 		defer wg.Done()
+		snapshot := types.MockSelectorSnapshot()
 		for i := range iterations {
 			id := identity.NumericIdentity(i%numIdentities + 1000)
 			owner.mutex.Lock()
 			current.policyMapChanges.AccumulateMapChanges(0, 0,
 				identity.NumericIdentitySlice{id}, nil, key, entry)
-			current.policyMapChanges.SyncMapChanges(types.MockSelectorSnapshot())
+			current.policyMapChanges.SyncMapChanges(snapshot)
+			snapshot.Revision++
 			current.policyMapChanges.consumeMapChanges(current, features)
 
 			current.policyMapChanges.AccumulateMapChanges(0, 0,
 				nil, identity.NumericIdentitySlice{id}, key, entry)
-			current.policyMapChanges.SyncMapChanges(types.MockSelectorSnapshot())
+			current.policyMapChanges.SyncMapChanges(snapshot)
+			snapshot.Revision++
 			current.policyMapChanges.consumeMapChanges(current, features)
 			owner.mutex.Unlock()
 		}
