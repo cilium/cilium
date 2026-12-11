@@ -1199,15 +1199,19 @@
    * - :spelling:ignore:`encryption.strictMode`
      - Configure the Encryption Pod2Pod strict mode.
      - object
-     - ``{"egress":{"allowRemoteNodeIdentities":false,"cidr":"","enabled":false},"ingress":{"enabled":false}}``
+     - ``{"egress":{"allowRemoteNodeIdentities":false,"cidr":"","cidrs":[],"enabled":false},"ingress":{"enabled":false}}``
    * - :spelling:ignore:`encryption.strictMode.egress.allowRemoteNodeIdentities`
      - Allow dynamic lookup of remote node identities. This is required when tunneling is used or direct routing is used and the node CIDR and pod CIDR overlap.
      - bool
      - ``false``
    * - :spelling:ignore:`encryption.strictMode.egress.cidr`
-     - CIDR for the Encryption Pod2Pod strict egress mode.
+     - CIDR for the Encryption Pod2Pod strict egress mode. Deprecated in favor of encryption.strictMode.egress.cidrs, will be removed in v1.22. If set, it is added to encryption.strictMode.egress.cidrs.
      - string
      - ``""``
+   * - :spelling:ignore:`encryption.strictMode.egress.cidrs`
+     - IPv4 and IPv6 CIDRs for the Encryption Pod2Pod strict egress mode.
+     - list
+     - ``[]``
    * - :spelling:ignore:`encryption.strictMode.egress.enabled`
      - Enable strict egress encryption.
      - bool

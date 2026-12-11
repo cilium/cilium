@@ -681,6 +681,7 @@ Makefile* @cilium/build
 /pkg/maps/ @cilium/sig-datapath
 /pkg/maps/egressmap @cilium/egress-gateway
 /pkg/maps/encrypt @cilium/ipsec
+/pkg/maps/encrypt/strict_egress* @cilium/sig-encryption @cilium/ipsec @cilium/wireguard
 /pkg/maps/eventsmap @cilium/datapath-monitor
 /pkg/maps/ipcache @cilium/ipcache
 /pkg/maps/lxcmap @cilium/endpoint

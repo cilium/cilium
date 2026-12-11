@@ -331,9 +331,13 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	option.BindEnv(vp, option.EnableEncryptionStrictModeEgress)
 
 	flags.String(option.EncryptionStrictEgressCIDR, "", "In strict-mode-egress encryption, all unencrypted traffic coming from this CIDR and going to this same CIDR will be dropped.")
+	flags.MarkDeprecated(option.EncryptionStrictEgressCIDR, fmt.Sprintf("use --%s instead. This option will be removed in v1.22", option.EncryptionStrictEgressCIDRs))
 	option.BindEnv(vp, option.EncryptionStrictEgressCIDR)
 
-	flags.Bool(option.EncryptionStrictEgressAllowRemoteNodeIdentities, false, "Allows unencrypted traffic from pods to remote node identities within the strict mode CIDR. This is required when tunneling is used or direct routing is used and the node CIDR and pod CIDR overlap.")
+	flags.StringSlice(option.EncryptionStrictEgressCIDRs, nil, "In strict-mode-egress encryption, all unencrypted traffic with source and destination addresses in these CIDRs will be dropped.")
+	option.BindEnv(vp, option.EncryptionStrictEgressCIDRs)
+
+	flags.Bool(option.EncryptionStrictEgressAllowRemoteNodeIdentities, false, "Allows unencrypted traffic from pods to remote node identities within the strict mode CIDRs. This is required when tunneling is used or direct routing is used and the node CIDR and pod CIDRs overlap.")
 	option.BindEnv(vp, option.EncryptionStrictEgressAllowRemoteNodeIdentities)
 
 	flags.Bool(option.EnableEncryptionStrictModeIngress, false, "Enable strict mode encryption enforcement for ingress traffic")

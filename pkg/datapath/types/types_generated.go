@@ -1019,22 +1019,44 @@ type SRv6VRFKey6 struct {
 	}
 }
 
-// StrictEncryptionCfg is generated from the BPF C type strict_encryption_cfg.
-type StrictEncryptionCfg struct {
-	_       structs.HostLayout
-	Enabled bool
-	_       [3]byte
-	IPv4Net struct {
+// StrictEgressKey is generated from the BPF C type strict_egress_key.
+type StrictEgressKey struct {
+	_   structs.HostLayout
+	LPM struct {
+		_         structs.HostLayout
+		Prefixlen uint32
+		Data      [0]uint8
+	}
+	Family uint8
+	Pad    [3]uint8
+	IP4    struct {
 		_    structs.HostLayout
 		Addr [4]uint8
 	}
+	_ [12]byte
+}
+
+// StrictEgressValue is generated from the BPF C type strict_egress_value.
+type StrictEgressValue struct {
+	_     structs.HostLayout
+	Flags uint8
+}
+
+// StrictEncryptionCfg is generated from the BPF C type strict_encryption_cfg.
+type StrictEncryptionCfg struct {
+	_                structs.HostLayout
+	Enabled          bool
+	_                [3]byte
 	IPv4EncryptIface struct {
 		_    structs.HostLayout
 		Addr [4]uint8
 	}
-	IPv4NetSize      uint8
+	IPv6EncryptIface struct {
+		_    structs.HostLayout
+		Addr [16]uint8
+	}
 	AllowRemoteNodes bool
-	_                [2]byte
+	_                [3]byte
 }
 
 // SubnetKey is generated from the BPF C type subnet_key.

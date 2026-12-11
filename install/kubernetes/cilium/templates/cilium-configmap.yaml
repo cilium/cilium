@@ -820,8 +820,18 @@ data:
 {{- end }}
 
 {{- if .Values.encryption.strictMode.egress.enabled }}
+  {{- $strictEgressCIDRs := .Values.encryption.strictMode.egress.cidrs }}
+  {{- if .Values.encryption.strictMode.egress.cidr }}
+    {{- $strictEgressCIDRs = append $strictEgressCIDRs .Values.encryption.strictMode.egress.cidr }}
+  {{- end }}
   enable-encryption-strict-mode-egress: {{ .Values.encryption.strictMode.egress.enabled | quote }}
+  {{- if $strictEgressCIDRs }}
+  encryption-strict-egress-cidrs: {{ $strictEgressCIDRs | uniq | join "," | quote }}
+  {{- end }}
+  {{- if .Values.encryption.strictMode.egress.cidr }}
+  {{- /* Only read by v1.20 agents, which may still run during an upgrade. Remove in v1.22 together with the cidr value. */}}
   encryption-strict-egress-cidr: {{ .Values.encryption.strictMode.egress.cidr | quote }}
+  {{- end }}
   encryption-strict-egress-allow-remote-node-identities: {{ .Values.encryption.strictMode.egress.allowRemoteNodeIdentities | quote }}
 {{- end }}
 

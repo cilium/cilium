@@ -53,6 +53,7 @@ const (
 	CiliumEgressGWPolicyV6              = "cilium_egress_gw_policy_v6"
 	CiliumEgresscallPolicy              = "cilium_egresscall_policy"
 	CiliumEncryptState                  = "cilium_encrypt_state"
+	CiliumEncryptStrictEgress           = "cilium_encrypt_strict_egress"
 	CiliumEvents                        = "cilium_events"
 	CiliumIPCacheV2                     = "cilium_ipcache_v2"
 	CiliumIPMasqV4                      = "cilium_ipmasq_v4"
@@ -326,6 +327,20 @@ func newCiliumEncryptStateSpec(btf *btf.Spec) *ebpf.MapSpec {
 		Value:      anyTypeByName(btf, "encrypt_config"),
 		MaxEntries: 1,
 		Flags:      unix.BPF_F_RDONLY_PROG,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
+func newCiliumEncryptStrictEgressSpec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumEncryptStrictEgress,
+		Type:       ebpf.LPMTrie,
+		KeySize:    24,
+		Key:        anyTypeByName(btf, "strict_egress_key"),
+		ValueSize:  1,
+		Value:      anyTypeByName(btf, "strict_egress_value"),
+		MaxEntries: 2,
+		Flags:      unix.BPF_F_NO_PREALLOC | unix.BPF_F_RDONLY_PROG,
 		Pinning:    ebpf.PinByName,
 	}
 }
@@ -1283,6 +1298,7 @@ var _outer []newMapFn = []newMapFn{
 	newCiliumEgressGWPolicyV6Spec,
 	newCiliumEgresscallPolicySpec,
 	newCiliumEncryptStateSpec,
+	newCiliumEncryptStrictEgressSpec,
 	newCiliumEventsSpec,
 	newCiliumIPCacheV2Spec,
 	newCiliumIPMasqV4Spec,

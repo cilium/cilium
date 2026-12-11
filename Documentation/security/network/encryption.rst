@@ -57,16 +57,18 @@ about how to write network policies that restrict egress traffic to certain
 endpoints.
 
 Another way to mitigate this issue is to set
-``encryption.strictMode.egress.enabled`` to ``true`` and the expected pod
-CIDR as ``encryption.strictMode.egress.cidr``. This encryption strict mode
-egress enforces that traffic exiting a node to the set CIDR is always
-encrypted. Be aware that information about new pod endpoints must
-propagate to the node before the node can send traffic to them.
+``encryption.strictMode.egress.enabled`` to ``true`` and the expected IPv4
+and IPv6 pod CIDRs in ``encryption.strictMode.egress.cidrs``. This encryption
+strict mode egress enforces that unencrypted traffic is dropped when both its
+source and destination match any of the configured CIDRs. Be aware that
+information about new pod endpoints must propagate to the node before the node
+can send traffic to them.
+
+The deprecated ``encryption.strictMode.egress.cidr`` value is still accepted
+and is added to ``encryption.strictMode.egress.cidrs``.
 
 Encryption strict mode egress has the following limitations:
 
-- The pod CIDR and therefore the encryption strict mode egress CIDR must be
-  IPv4. IPv6 traffic is not protected by the strict mode and can be leaked.
 - To disable all dynamic lookups, you must use direct routing mode and the
   node CIDR and pod CIDR must not overlap. Otherwise,
   ``encryption.strictMode.egress.allowRemoteNodeIdentities`` must be set to

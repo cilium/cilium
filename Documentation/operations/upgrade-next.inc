@@ -154,6 +154,9 @@ The following options have been introduced in this version of Cilium:
 * The ``cni.checkHostPortConflict`` Helm value (``--cni-check-host-port-conflict`` agent flag)
   controls whether Cilium checks whether a Pod HostPort conflicts with an existing
   listener in the host network namespace. Defaults to ``true``.
+* The ``--encryption-strict-egress-cidrs`` agent flag (Helm value
+  ``encryption.strictMode.egress.cidrs``) configures multiple CIDRs for
+  encryption strict mode egress, which now also protects IPv6 traffic.
 
 Changed Options
 ###############
@@ -230,6 +233,15 @@ you may need to take action to migrate to an alternative.
 
 * The ``bpf.monitorTraceIPOption`` Helm value is deprecated in favor of
   ``monitor.traceIPOption``.
+
+* The ``--encryption-strict-egress-cidr`` agent flag (Helm value
+  ``encryption.strictMode.egress.cidr``) is deprecated in favor of
+  ``--encryption-strict-egress-cidrs`` (Helm value
+  ``encryption.strictMode.egress.cidrs``) and will be removed in v1.22. If
+  set, its value is added to the CIDRs, so existing configurations continue
+  to work unchanged. Downgrading is only supported if a single IPv4 CIDR is
+  configured via the deprecated option, as earlier releases ignore
+  ``encryption.strictMode.egress.cidrs`` and don't support IPv6 CIDRs.
 
 Removed Options
 ###############
