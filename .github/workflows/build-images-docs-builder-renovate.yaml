@@ -23,8 +23,8 @@ jobs:
       id-token: write
     uses: ./.github/workflows/build-images-docs-builder-v1.19.yaml
     secrets:
-      AUTO_COMMITTER_PEM_202411: ${{ secrets.AUTO_COMMITTER_PEM_202411 }}
-      AUTO_COMMITTER_APP_ID_202411: ${{ secrets.AUTO_COMMITTER_APP_ID_202411 }}
+      AUTO_COMMITTER_PRIVATE_KEY: ${{ secrets.AUTO_COMMITTER_PRIVATE_KEY }}
+      AUTO_COMMITTER_CLIENT_ID: ${{ secrets.AUTO_COMMITTER_CLIENT_ID }}
     with:
       # Build the docs-builder image from this environment which is set up
       # specifically for renovate.
