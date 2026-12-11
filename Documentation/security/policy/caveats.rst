@@ -44,8 +44,8 @@ When the node-scoped shared policy map (``--enable-shared-policy`` /
   updates for other endpoints (including in other namespaces) to fail, or lock
   them down if ``--enable-endpoint-lockdown-on-policy-overflow`` is enabled.
   Monitor ``cilium_bpf_map_pressure{map_name="cilium_policy_shared"}`` and
-  optionally set ``--bpf-policy-shared-map-endpoint-max`` to cap entries per
-  endpoint.
+  tune ``--bpf-policy-shared-map-endpoint-max`` (default ``16384``, ``0`` for
+  no limit) to cap entries per endpoint.
 * Manual edits via ``cilium-dbg bpf policy add`` and
   ``cilium-dbg bpf policy delete`` are disabled because multiple endpoints may
   share a rule set.

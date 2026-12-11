@@ -584,10 +584,12 @@ func TestPolicyMapFactoryProvider(t *testing.T) {
 }
 
 // TestSharedPolicyEndpointMaxConfig checks that the factory reports the configured limit of
-// entries per endpoint in the shared policy map, defaults to no limit, and rejects negative
-// values or limits larger than the shared policy map max entries.
+// entries per endpoint in the shared policy map, defaults to the per-endpoint policy map
+// size, allows 0 for no limit, and rejects negative values or limits larger than the shared
+// policy map max entries.
 func TestSharedPolicyEndpointMaxConfig(t *testing.T) {
-	require.Zero(t, DefaultPolicyConfig.BpfPolicySharedMapEndpointMax, "endpoint cap should be opt-in by default")
+	require.Equal(t, DefaultPolicyConfig.BpfPolicyMapMax, DefaultPolicyConfig.BpfPolicySharedMapEndpointMax,
+		"endpoint cap should default to the per-endpoint policy map max")
 
 	for _, tc := range []struct {
 		name           string
@@ -602,6 +604,13 @@ func TestSharedPolicyEndpointMaxConfig(t *testing.T) {
 			enabled:     true,
 			sharedMax:   DefaultPolicyConfig.BpfPolicySharedMapMax,
 			endpointMax: DefaultPolicyConfig.BpfPolicySharedMapEndpointMax,
+			want:        DefaultPolicyConfig.BpfPolicyMapMax,
+		},
+		{
+			name:        "no limit",
+			enabled:     true,
+			sharedMax:   DefaultPolicyConfig.BpfPolicySharedMapMax,
+			endpointMax: 0,
 			want:        0,
 		},
 		{
@@ -637,6 +646,13 @@ func TestSharedPolicyEndpointMaxConfig(t *testing.T) {
 			enabled:        true,
 			sharedMax:      DefaultPolicyConfig.BpfPolicySharedMapMax,
 			endpointMax:    DefaultPolicyConfig.BpfPolicySharedMapMax + 1,
+			wantErrContain: []string{PolicySharedMapEndpointMaxName, PolicySharedMapMaxName},
+		},
+		{
+			name:           "default exceeds custom small shared map max",
+			enabled:        true,
+			sharedMax:      500,
+			endpointMax:    DefaultPolicyConfig.BpfPolicySharedMapEndpointMax,
 			wantErrContain: []string{PolicySharedMapEndpointMaxName, PolicySharedMapMaxName},
 		},
 		{

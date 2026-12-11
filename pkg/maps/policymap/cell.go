@@ -54,10 +54,12 @@ type PolicyConfig struct {
 }
 
 var DefaultPolicyConfig = PolicyConfig{
-	BpfPolicyMapMax:               16384,
-	BpfPolicyStatsMapMax:          1 << 16,
-	BpfPolicySharedMapMax:         1 << 21,
-	BpfPolicySharedMapEndpointMax: 0,
+	BpfPolicyMapMax:       16384,
+	BpfPolicyStatsMapMax:  1 << 16,
+	BpfPolicySharedMapMax: 1 << 21,
+	// Match the default per-endpoint policy map size to bound any single endpoint's
+	// share of the shared policy map.
+	BpfPolicySharedMapEndpointMax: 16384,
 }
 
 func (cfg PolicyConfig) Validate() error {

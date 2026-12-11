@@ -57,9 +57,11 @@ Additional agent flags control capacity and isolation:
        rule sets on the node. Changing this value requires an agent restart,
        which recreates the pinned map.
    * - ``--bpf-policy-shared-map-endpoint-max``
-     - ``0``
-     - Optional maximum number of entries a single endpoint's policy may use in
-       ``cilium_policy_shared`` (``0`` disables the per-endpoint cap). Must be
+     - ``16384``
+     - Maximum number of entries a single endpoint's policy may use in
+       ``cilium_policy_shared`` (defaults to the per-endpoint
+       ``--bpf-policy-map-max`` default; ``0`` disables the per-endpoint cap).
+       Applies only when ``--enable-shared-policy`` is enabled. Must be
        non-negative and no greater than ``--bpf-policy-shared-map-max``.
    * - ``--enable-endpoint-lockdown-on-policy-overflow``
      - ``false``
@@ -113,9 +115,9 @@ with ``ENOSPC``.
   ends automatically. See :ref:`lockdown_mode`.
 
 In multi-tenant clusters, alert on
-``cilium_bpf_map_pressure{map_name="cilium_policy_shared"}`` and consider
-setting ``--bpf-policy-shared-map-endpoint-max`` to bound how many entries any
-single endpoint can consume.
+``cilium_bpf_map_pressure{map_name="cilium_policy_shared"}`` and tune
+``--bpf-policy-shared-map-endpoint-max`` (default ``16384``) to bound how many
+entries any single endpoint can consume.
 
 Recovery
 ~~~~~~~~
