@@ -231,7 +231,7 @@ jobs:
 
           if [ "${{ matrix.kpr }}" = "true" ] ; then
             CILIUM_INSTALL_DEFAULTS+=" --helm-set=kubeProxyReplacement=true --helm-set=bpf.hostLegacyRouting=false \
-              --helm-set=bandwidthManager.enabled=true --helm-set=hubble.enabled=false"
+              --helm-set=bandwidthManager.enabled=true --helm-set=hubble.enabled=false --helm-set=bpf.datapathMode=netkit"
           fi
 
           NODE_TAINTS="ignore-taint.cluster-autoscaler.kubernetes.io/cilium-agent-not-ready=true:NoExecute"
