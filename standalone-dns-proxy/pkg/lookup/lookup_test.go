@@ -21,12 +21,8 @@ import (
 	"github.com/cilium/cilium/standalone-dns-proxy/pkg/client"
 )
 
-func newIPTable(db *statedb.DB) statedb.RWTable[client.IPtoEndpointInfo] {
-	table, err := statedb.NewTable(
-		db,
-		client.IPtoEndpointTableName,
-		client.IdIPToEndpointIndex,
-	)
+func newEndpointsTable(db *statedb.DB) statedb.RWTable[client.EndpointInfo] {
+	table, err := client.NewEndpointInfoTable(db)
 	if err != nil {
 		return nil
 	}
@@ -38,12 +34,7 @@ func newIPTable(db *statedb.DB) statedb.RWTable[client.IPtoEndpointInfo] {
 }
 
 func newPrefixToIdentityTable(db *statedb.DB) statedb.RWTable[client.PrefixToIdentity] {
-	table, err := statedb.NewTable(
-		db,
-		client.PrefixToIdentityTableName,
-		client.IdentityToPrefixIndex,
-		client.PrefixToIdentityIndex,
-	)
+	table, err := client.NewPrefixToIdentityTable(db)
 	if err != nil {
 		return nil
 	}
@@ -66,10 +57,10 @@ func insertPrefixes(db *statedb.DB, table statedb.RWTable[client.PrefixToIdentit
 	w.Commit()
 }
 
-func insertIP(db *statedb.DB, table statedb.RWTable[client.IPtoEndpointInfo], ip netip.Addr, id uint64, ident identity.NumericIdentity) {
+func insertIP(db *statedb.DB, table statedb.RWTable[client.EndpointInfo], ip netip.Addr, id uint64, ident identity.NumericIdentity) {
 	w := db.WriteTxn(table)
-	table.Insert(w, client.IPtoEndpointInfo{
-		IP:       []netip.Addr{ip},
+	table.Insert(w, client.EndpointInfo{
+		IPs:      []netip.Addr{ip},
 		ID:       id,
 		Identity: ident,
 	})
@@ -79,7 +70,7 @@ func insertIP(db *statedb.DB, table statedb.RWTable[client.IPtoEndpointInfo], ip
 func TestLookupRegisteredEndpoint(t *testing.T) {
 	var rc lookup.ProxyLookupHandler
 	h := hive.New(
-		cell.Provide(newIPTable),
+		cell.Provide(newEndpointsTable),
 		cell.Provide(newRulesClient),
 		cell.Provide(newPrefixToIdentityTable),
 		cell.Invoke(func(_lh lookup.ProxyLookupHandler) {
@@ -108,7 +99,7 @@ func TestLookupRegisteredEndpoint(t *testing.T) {
 func TestLookupSecIDByIP(t *testing.T) {
 	var rc lookup.ProxyLookupHandler
 	h := hive.New(
-		cell.Provide(newIPTable),
+		cell.Provide(newEndpointsTable),
 		cell.Provide(newRulesClient),
 		cell.Provide(newPrefixToIdentityTable),
 		cell.Invoke(func(_lh lookup.ProxyLookupHandler) {

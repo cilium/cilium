@@ -31,7 +31,7 @@ type clientParams struct {
 	cell.In
 
 	Logger           *slog.Logger
-	IPToIdentity     statedb.RWTable[client.IPtoEndpointInfo]
+	Endpoints        statedb.RWTable[client.EndpointInfo]
 	PrefixToIdentity statedb.RWTable[client.PrefixToIdentity]
 	DB               *statedb.DB
 	JobGroup         job.Group
@@ -40,7 +40,7 @@ type clientParams struct {
 func newRulesClient(params clientParams) lookup.ProxyLookupHandler {
 	r := &rulesClient{
 		logger:                params.Logger,
-		ipToIdentityTable:     params.IPToIdentity,
+		endpointsTable:        params.Endpoints,
 		prefixToIdentityTable: params.PrefixToIdentity,
 		db:                    params.DB,
 		prefixLengths:         counter.DefaultPrefixLengthCounter(),

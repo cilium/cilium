@@ -32,7 +32,7 @@ var Cell = cell.Module(
 	cell.Provide(newGRPCClient),
 	cell.Provide(newDefaultDialClient),
 	cell.Provide(newDNSRulesTable),
-	cell.Provide(NewIPtoEndpointTable),
+	cell.Provide(NewEndpointInfoTable),
 	cell.Provide(NewPrefixToIdentityTable),
 )
 
@@ -45,7 +45,7 @@ type clientParams struct {
 	DialClient            dialClient
 	DB                    *statedb.DB
 	DNSRulesTable         statedb.RWTable[DNSRules]
-	IPtoEndpointTable     statedb.RWTable[IPtoEndpointInfo]
+	EndpointsTable        statedb.RWTable[EndpointInfo]
 	PrefixToIdentityTable statedb.RWTable[PrefixToIdentity]
 	Metrics               *metrics.Metrics
 }
