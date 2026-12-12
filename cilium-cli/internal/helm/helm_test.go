@@ -138,3 +138,93 @@ func TestGetDefaultVersionString(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, version.Pre)
 }
+
+func TestMergeMaps(t *testing.T) {
+	t.Run("nil base map", func(t *testing.T) {
+		b := map[string]any{
+			"k8sServiceHost": "10.96.0.1",
+			"cluster":        map[string]any{"name": "prod"},
+		}
+		got := MergeMaps(nil, b)
+		assert.Equal(t, map[string]any{
+			"k8sServiceHost": "10.96.0.1",
+			"cluster":        map[string]any{"name": "prod"},
+		}, got)
+
+		got["cluster"].(map[string]any)["name"] = "mutated"
+		assert.Equal(t, "prod", b["cluster"].(map[string]any)["name"])
+	})
+
+	t.Run("nil override map", func(t *testing.T) {
+		a := map[string]any{
+			"k8sServiceHost": "172.18.0.2",
+			"cluster":        map[string]any{"name": "prod", "id": 1},
+		}
+		got := MergeMaps(a, nil)
+		assert.Equal(t, a, got)
+
+		got["k8sServiceHost"] = "changed"
+		got["cluster"].(map[string]any)["name"] = "changed"
+		assert.Equal(t, "172.18.0.2", a["k8sServiceHost"])
+		assert.Equal(t, "prod", a["cluster"].(map[string]any)["name"])
+	})
+
+	t.Run("deep nested merge and explicit nil override without mutating inputs", func(t *testing.T) {
+		a := map[string]any{
+			"k8sServiceHost": "172.18.0.2",
+			"k8sServicePort": 8443,
+			"cluster": map[string]any{
+				"name": "prod",
+				"id":   1,
+			},
+			"nestedOnlyInA": map[string]any{
+				"enabled": true,
+			},
+			"tolerations": []any{
+				map[string]any{"key": "node-role", "operator": "Exists"},
+			},
+		}
+		b := map[string]any{
+			"k8sServiceHost": nil,
+			"cluster": map[string]any{
+				"name": "staging",
+			},
+			"encryption": map[string]any{
+				"enabled": true,
+			},
+		}
+
+		got := MergeMaps(a, b)
+		expected := map[string]any{
+			"k8sServiceHost": nil,
+			"k8sServicePort": 8443,
+			"cluster": map[string]any{
+				"name": "staging",
+				"id":   1,
+			},
+			"nestedOnlyInA": map[string]any{
+				"enabled": true,
+			},
+			"tolerations": []any{
+				map[string]any{"key": "node-role", "operator": "Exists"},
+			},
+			"encryption": map[string]any{
+				"enabled": true,
+			},
+		}
+		assert.Equal(t, expected, got)
+
+		// Mutating merged maps and slices must not affect either input map.
+		got["cluster"].(map[string]any)["id"] = 99
+		got["nestedOnlyInA"].(map[string]any)["enabled"] = false
+		got["tolerations"].([]any)[0].(map[string]any)["operator"] = "Equal"
+		got["encryption"].(map[string]any)["enabled"] = false
+
+		assert.Equal(t, "172.18.0.2", a["k8sServiceHost"])
+		assert.Equal(t, 1, a["cluster"].(map[string]any)["id"])
+		assert.Equal(t, true, a["nestedOnlyInA"].(map[string]any)["enabled"])
+		assert.Equal(t, "Exists", a["tolerations"].([]any)[0].(map[string]any)["operator"])
+		assert.Equal(t, "staging", b["cluster"].(map[string]any)["name"])
+		assert.Equal(t, true, b["encryption"].(map[string]any)["enabled"])
+	})
+}

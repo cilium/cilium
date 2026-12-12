@@ -213,6 +213,17 @@ func (k *K8sInstaller) preinstall(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return k.preinstallWithValues(ctx, helmValues, nil)
+}
+
+func (k *K8sInstaller) preinstallWithValues(ctx context.Context, cliVals, existingVals map[string]any) error {
+	// existingVals is merged only into the local helmValues map used for
+	// autodetection and validation; it is never added to k.params.HelmOpts
+	// or forwarded to Helm upgrade.
+	helmValues := cliVals
+	if len(existingVals) > 0 {
+		helmValues = helm.MergeMaps(existingVals, cliVals)
+	}
 
 	if err := k.autodetectAndValidate(ctx, helmValues); err != nil {
 		return err
