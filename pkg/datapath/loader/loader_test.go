@@ -128,8 +128,7 @@ func testReloadDatapath(t *testing.T, ep *testutils.TestEndpoint) {
 	stats := &metrics.SpanStat{}
 
 	l := newTestLoader(t)
-	_, err := l.ReloadDatapath(ctx, ep, &localNodeConfig, stats)
-	require.NoError(t, err)
+	require.NoError(t, l.ReloadDatapath(ctx, ep, &localNodeConfig, stats))
 }
 
 // TestPrivilegedCompileOrLoadDefaultEndpoint checks that the datapath can be compiled
@@ -208,7 +207,7 @@ func testCompileFailure(t *testing.T, ep *testutils.TestEndpoint) {
 	var err error
 	stats := &metrics.SpanStat{}
 	for err == nil && time.Now().Before(timeout) {
-		_, err = l.ReloadDatapath(ctx, ep, &localNodeConfig, stats)
+		err = l.ReloadDatapath(ctx, ep, &localNodeConfig, stats)
 	}
 	require.Error(t, err)
 }

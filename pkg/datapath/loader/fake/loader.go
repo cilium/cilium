@@ -23,7 +23,7 @@ func (f *Loader) CompileOrLoad(ctx context.Context, ep endpoint.Endpoint, stats 
 	panic("implement me")
 }
 
-func (f *Loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *config.Config, stats *metrics.SpanStat) (string, error) {
+func (f *Loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *config.Config, stats *metrics.SpanStat) error {
 	panic("implement me")
 }
 
@@ -48,17 +48,6 @@ func (f *Loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelCon
 }
 
 func (f *Loader) HostDatapathInitialized() <-chan struct{} {
-	return nil
-}
-
-// EndpointTemplateReady returns a closed channel, so that tests see a ready template.
-func (f *Loader) EndpointTemplateReady() <-chan struct{} {
-	ready := make(chan struct{})
-	close(ready)
-	return ready
-}
-
-func (f *Loader) PrecompileEndpointTemplate(_ context.Context) error {
 	return nil
 }
 

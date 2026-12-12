@@ -170,9 +170,9 @@ type regenerationDatapath struct {
 	events []string
 }
 
-func (d *regenerationDatapath) ReloadDatapath(context.Context, endpointtypes.Endpoint, *metrics.SpanStat) (string, error) {
+func (d *regenerationDatapath) ReloadDatapath(context.Context, endpointtypes.Endpoint, *metrics.SpanStat) error {
 	d.events = append(d.events, "load-bpf")
-	return "", nil
+	return nil
 }
 
 func (d *regenerationDatapath) WriteEndpoint(lxcmap.EndpointFrontend) error {

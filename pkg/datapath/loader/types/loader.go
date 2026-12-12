@@ -21,10 +21,8 @@ type Loader interface {
 	CallsMapPath(id uint16) string
 	Unload(ep endpoint.Endpoint)
 	HostDatapathInitialized() <-chan struct{}
-	EndpointTemplateReady() <-chan struct{}
-	PrecompileEndpointTemplate(ctx context.Context) error
 
-	ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, cfg *config.Config, stats *metrics.SpanStat) (string, error)
+	ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, cfg *config.Config, stats *metrics.SpanStat) error
 	EndpointHash(cfg endpoint.Config, lnCfg *config.Config) (string, error)
 	ReinitializeHostDev(ctx context.Context, mtu int) error
 	Reinitialize(ctx context.Context, cfg *config.Config, tunnelConfig tunnel.Config, iptMgr iptables.Manager, p proxy.Proxy, bigtcp bigtcp.Config) error

@@ -5,6 +5,8 @@ package loader
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +20,7 @@ import (
 	"github.com/cilium/statedb"
 	"github.com/vishvananda/netlink"
 
+	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
@@ -67,30 +70,23 @@ func endpointMapRenames(ep endpoint.Config, lnc *config.Config) (renames []map[s
 	return renames
 }
 
-// ReloadDatapath reloads the BPF datapath programs for the specified endpoint.
-//
-// It attempts to find a pre-compiled
-// template datapath object to use, to avoid a costly compile operation.
-// Only if there is no existing template that has the same configuration
-// parameters as the specified endpoint, this function will compile a new
-// template for this configuration.
-//
-// This function will block if the cache does not contain an entry for the
-// same EndpointConfiguration and multiple goroutines attempt to concurrently
-// CompileOrLoad with the same configuration parameters. When the first
-// goroutine completes compilation of the template, all other CompileOrLoad
-// invocations will be released.
-func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *config.Config, stats *metrics.SpanStat) (string, error) {
-	dirs := directoryInfo{
-		Library: option.Config.BpfDir,
-		Runtime: option.Config.StateDir,
-		State:   ep.StateDir(),
-		Output:  ep.StateDir(),
+// ReloadDatapath reloads the BPF datapath programs for the specified endpoint
+// from an embedded object.
+func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *config.Config, stats *metrics.SpanStat) error {
+	objName := endpointObj
+	if ep.IsHost() {
+		objName = hostEndpointObj
 	}
 
-	spec, hash, err := l.templateCache.fetchOrCompile(ctx, ep, &dirs, stats)
+	objFile, err := dpbpf.Collections.Open(objName)
 	if err != nil {
-		return "", err
+		return fmt.Errorf("opening eBPF ELF %s: %w", objName, err)
+	}
+	defer objFile.Close()
+
+	spec, err := ebpf.LoadCollectionSpecFromReader(objFile.(io.ReaderAt))
+	if err != nil {
+		return fmt.Errorf("loading eBPF ELF %s: %w", objName, err)
 	}
 
 	if ep.IsHost() {
@@ -104,38 +100,13 @@ func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *
 			close(l.hostDpInitialized)
 		})
 
-		return hash, err
+		return err
 	}
 
 	// Reload an lxc endpoint program.
 	stats.BpfLoadProg.Start()
 	err = reloadEndpoint(ctx, l.logger, l.registry, l.bpfCollectionLoader, l.db, l.devices, l.routeManager, ep, lnc, spec)
 	stats.BpfLoadProg.End(err == nil)
-	return hash, err
-}
-
-// defaultWorkloadConfig is the compile time configuration of the workload endpoints, whose options
-// do not affect the bpf_lxc template.
-type defaultWorkloadConfig struct{}
-
-func (*defaultWorkloadConfig) GetOptions() *option.IntOptions {
-	return option.NewIntOptions(&option.OptionLibrary{})
-}
-func (*defaultWorkloadConfig) RequireEgressProg() bool    { return false }
-func (*defaultWorkloadConfig) RequireBPFRouting() bool    { return false }
-func (*defaultWorkloadConfig) RequireEndpointRoute() bool { return false }
-func (*defaultWorkloadConfig) IsHost() bool               { return false }
-
-// PrecompileEndpointTemplate compiles the bpf_lxc template shared by the workload endpoints. It must
-// run after Reinitialize has recorded the datapath hash.
-func (l *loader) PrecompileEndpointTemplate(ctx context.Context) error {
-	// Like an endpoint build, hold the read lock so that Reinitialize cannot replace the hash
-	// meanwhile.
-	l.compilationLock.RLock()
-	defer l.compilationLock.RUnlock()
-	dirs := directoryInfo{Library: option.Config.BpfDir, Runtime: option.Config.StateDir}
-	cfg := wrap(&defaultWorkloadConfig{})
-	_, _, err := l.templateCache.fetchOrCompile(ctx, cfg, &dirs, nil)
 	return err
 }
 
@@ -194,10 +165,22 @@ func (l *loader) Unload(ep endpoint.Endpoint) {
 	}
 }
 
-// EndpointHash hashes the specified endpoint configuration with the current
-// datapath hash cache and returns the hash as string.
+// EndpointHash hashes the runtime constants used to load the endpoint datapath.
 func (l *loader) EndpointHash(cfg endpoint.Config, lnCfg *config.Config) (string, error) {
-	return l.templateCache.baseHash.hashEndpoint(l.templateCache, lnCfg, cfg)
+	var configs []any
+	if cfg.IsHost() {
+		configs = ciliumHostConfiguration(cfg, lnCfg)
+	} else {
+		configs = endpointConfiguration(cfg, lnCfg)
+	}
+
+	h := sha256.New()
+	for _, cfg := range configs {
+		if _, err := fmt.Fprintf(h, "%+v", cfg); err != nil {
+			return "", fmt.Errorf("hashing endpoint runtime configuration: %w", err)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func (l *loader) WriteEndpointConfig(w io.Writer, e endpoint.Config) error {

@@ -434,7 +434,6 @@ func ciliumDbgCommands(cmdDir string) []string {
 		"cilium-dbg bpf ipmasq list",
 		"cilium-dbg bpf ipcache list",
 		"cilium-dbg bpf policy get --all --numeric",
-		"cilium-dbg bpf sha list",
 		"cilium-dbg bpf fs show",
 		"cilium-dbg bpf recorder list",
 		"cilium-dbg ip list -n -o json",
