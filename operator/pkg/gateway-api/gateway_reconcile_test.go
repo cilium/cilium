@@ -2049,3 +2049,93 @@ func addStatusAndIndexersToClient(logger *slog.Logger, clientBuilder *fake.Clien
 		}
 	}
 }
+
+func Test_gatewayReconciler_deletesPerPortEndpointSlicesWithSeed(t *testing.T) {
+	t.Parallel()
+
+	gw := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "l4-gateway",
+			Namespace: "default",
+			UID:       types.UID("gateway-uid"),
+		},
+	}
+	svcName := shortener.ShortenDNSLabelK8sName(gatewayApiTranslation.CiliumGatewayPrefix + gw.Name)
+	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: svcName, Namespace: gw.Namespace}}
+
+	slice := func(name string, uid types.UID, owner metav1.OwnerReference) *discoveryv1.EndpointSlice {
+		return &discoveryv1.EndpointSlice{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: gw.Namespace,
+				UID:       uid,
+				Labels: map[string]string{
+					gatewayApiTranslation.EndpointSliceServiceNameLabel: svcName,
+					gatewayApiTranslation.EndpointSliceManagedByLabel:   gatewayApiTranslation.EndpointSliceManagedByValue,
+				},
+				OwnerReferences: []metav1.OwnerReference{owner},
+			},
+			AddressType: discoveryv1.AddressTypeIPv4,
+		}
+	}
+	gwOwner := metav1.OwnerReference{
+		APIVersion: gatewayv1.GroupVersion.String(),
+		Kind:       "Gateway",
+		Name:       gw.Name,
+		UID:        gw.UID,
+		Controller: ptr.To(true),
+	}
+	seedOwner := func(name string, uid types.UID) metav1.OwnerReference {
+		return metav1.OwnerReference{
+			APIVersion: discoveryv1.SchemeGroupVersion.String(),
+			Kind:       "EndpointSlice",
+			Name:       name,
+			UID:        uid,
+			Controller: ptr.To(true),
+		}
+	}
+	objects := func() []client.Object {
+		return []client.Object{
+			gw, svc,
+			slice("kept", "kept-uid", gwOwner),
+			slice("kept-9090", "kept-child-uid", seedOwner("kept", "kept-uid")),
+			slice("stale", "stale-uid", gwOwner),
+			slice("stale-9090", "stale-child-uid", seedOwner("stale", "stale-uid")),
+		}
+	}
+	exists := func(t *testing.T, c client.Client, name string) bool {
+		err := c.Get(t.Context(), types.NamespacedName{Namespace: gw.Namespace, Name: name}, &discoveryv1.EndpointSlice{})
+		if err == nil {
+			return true
+		}
+		require.True(t, apierrors.IsNotFound(err), err)
+		return false
+	}
+	newReconciler := func(t *testing.T) (*gatewayReconciler, client.Client) {
+		c := fake.NewClientBuilder().
+			WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+			WithObjects(objects()...).
+			Build()
+		return &gatewayReconciler{client: c, logger: hivetest.Logger(t)}, c
+	}
+
+	t.Run("stale seed", func(t *testing.T) {
+		r, c := newReconciler(t)
+		desired := slice("kept", "", gwOwner)
+		require.NoError(t, r.reconcileEndpointSlices(t.Context(), gw, svc, []*discoveryv1.EndpointSlice{desired}))
+
+		require.True(t, exists(t, c, "kept"))
+		require.True(t, exists(t, c, "kept-9090"))
+		require.False(t, exists(t, c, "stale"))
+		require.False(t, exists(t, c, "stale-9090"))
+	})
+
+	t.Run("handoff", func(t *testing.T) {
+		r, c := newReconciler(t)
+		require.NoError(t, r.ensureOwnedEndpointSlicesDeleted(t.Context(), gw))
+
+		for _, name := range []string{"kept", "kept-9090", "stale", "stale-9090"} {
+			require.False(t, exists(t, c, name), name)
+		}
+	})
+}
