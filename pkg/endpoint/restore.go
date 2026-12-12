@@ -24,6 +24,7 @@ import (
 	"github.com/cilium/cilium/pkg/fqdn"
 	"github.com/cilium/cilium/pkg/fqdn/restore"
 	"github.com/cilium/cilium/pkg/identity"
+	ciliumio "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/labelsfilter"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -213,7 +214,15 @@ func (e *Endpoint) restoreIdentity(regenerator *Regenerator) error {
 		return err
 	}
 	// Filter the restored labels with the new daemon's filter
-	l, _ := labelsfilter.Filter(e.labels.AllLabels())
+	restoredLabels := e.labels.AllLabels()
+	l, _ := labelsfilter.Filter(restoredLabels)
+	// Named-port identity labels bypass filtering on creation and must retain
+	// their persisted values on restoration, including continuation labels.
+	for key, lbl := range restoredLabels {
+		if lbl.Source == labels.LabelSourceGenerated && ciliumio.IsNamedPortsIdentityLabelName(lbl.Key) {
+			l[key] = lbl
+		}
+	}
 	e.runlock()
 
 	// Getting the ep's identity while we are restoring should block the
