@@ -1172,6 +1172,16 @@ ipv4_forward_to_destination(struct __ctx_buff *ctx, struct iphdr *ip4,
 		__be32 daddr = ip4->daddr;
 		const struct endpoint_info *ep;
 
+		/* If cluster aware addressing is enabled, make sure to only perform
+		 * an endpoint lookup if the cluster ID does match that of the local
+		 * cluster, otherwise we may incorrectly deliver traffic destined to
+		 * remote backends. Note that the cluster ID is not set for pod to
+		 * pod traffic, and is therefore treated specially.
+		 */
+		if (ENABLE_CLUSTER_AWARE_ADDRESSING &&
+		    cluster_id && cluster_id != CONFIG(cluster_id))
+			goto skip_local_delivery;
+
 		/* Loopback replies are addressed to config service_loopback_ipv4,
 		 * so an endpoint lookup with ip4->daddr won't work.
 		 *
@@ -1211,6 +1221,8 @@ ipv4_forward_to_destination(struct __ctx_buff *ctx, struct iphdr *ip4,
 						   false, 0);
 		}
 	}
+
+skip_local_delivery:
 
 	/* L7 proxy result in VTEP redirection in bpf_host, but when L7 proxy disabled
 	 * We want VTEP redirection handled earlier here to avoid packets passing to
@@ -1262,8 +1274,9 @@ ipv4_forward_to_destination(struct __ctx_buff *ctx, struct iphdr *ip4,
 		 * Maybe the remote cluster performed SNAT for the inter-cluster communication
 		 * and this is the reply for that. In that case, we need to send it back to tunnel.
 		 */
-		if (ENABLE_CLUSTER_AWARE_ADDRESSING && ct_status == CT_REPLY) {
-			if (identity_is_remote_node(dst_sec_identity) && ct_state->from_tunnel) {
+		if (ENABLE_INTER_CLUSTER_SNAT && ct_status == CT_REPLY) {
+			if (identity_is_remote_node(dst_sec_identity) && ct_state->from_tunnel &&
+			    info && info->flag_remote_cluster && !info->flag_has_tunnel_ep) {
 				/* Do not modify [info], as this will update IPcache */
 				fake_info.tunnel_endpoint.ip4.be32 = ip4->daddr;
 				fake_info.flag_has_tunnel_ep = true;

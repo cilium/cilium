@@ -113,10 +113,10 @@ setup(struct __ctx_buff *ctx, bool flag_skip_tunnel, bool v4)
 
 	if (v4)
 		ipcache_v4_add_entry_with_flags(DST_IPV4,
-						0, 1230, v4_node_two, 0, flag_skip_tunnel);
+						0, 1230, v4_node_two, 0, flag_skip_tunnel, false);
 	else
 		ipcache_v6_add_entry_with_flags((union v6addr *)DST_IPV6,
-						0, 1230, v4_node_two, 0, flag_skip_tunnel);
+						0, 1230, v4_node_two, 0, flag_skip_tunnel, false);
 
 	return host_send_packet(ctx);
 }
