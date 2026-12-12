@@ -2441,8 +2441,17 @@ func (ct *ConnectivityTest) createProfilingPerfDeployment(ctx context.Context, n
 							if command -v perf 2>&1 >/dev/null; then
 								echo "Nice, perf appears to be already installed"
 							elif command -v apt 2>&1 >/dev/null; then
-								echo "Attempting to install perf with apt"
-								apt update && apt install -y linux-perf
+								KVER=$(uname -r)
+								if [[ $KVER == *"gke"* ]]; then
+									echo "Attempting to install perf on GKE with apt"
+									apt update
+									apt install -y linux-tools-common #linux-tools-gke linux-cloud-tools-gke
+									apt install -y linux-cloud-tools-$KVER linux-tools-$KVER
+									apt install -y linux-cloud-tools-${KVER%-gke} linux-gke-tools-${KVER%-gke}
+								else
+									echo "Attempting to install perf with apt"
+									apt update && apt install -y linux-perf
+								fi
 							elif command -v yum 2>&1 >/dev/null; then
 								echo "Attempting to install perf with dnf"
 								dnf install -y perf
@@ -2450,6 +2459,8 @@ func (ct *ConnectivityTest) createProfilingPerfDeployment(ctx context.Context, n
 								echo "Could not install perf using attempted package managers."
 								exit 1
 							fi
+							command -v perf
+							perf --version
 							`,
 						}},
 						SecurityContext: &corev1.SecurityContext{Privileged: ptr.To(true)},
