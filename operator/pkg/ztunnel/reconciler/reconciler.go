@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
+	"slices"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/statedb"
@@ -78,12 +79,12 @@ func NewEnrollmentReconciler(cfg params) reconciler.Operations[*table.EnrolledNa
 }
 
 func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn, rev statedb.Revision, ns *table.EnrolledNamespace) error {
-	// Namespace was enrolled, remove all service accounts in the namespace from the CA.
-	sas := ops.serviceAccountTable.List(txn, ServiceAccountNamespaceIndex.Query(ns.Name))
-	ids := []string{}
-	for sa := range sas {
-		ids = append(ids, fmt.Sprintf("%s/%s", sa.Namespace, sa.Name))
-	}
+	ids := ops.enrollmentServiceAccounts(txn, ns)
+	// A namespace removal must leave accounts used by opted-in pods in place.
+	// A pod removal must leave accounts that still have an enrolled workload.
+	ids = slices.DeleteFunc(ids, func(id string) bool {
+		return ops.enrollmentIncludesServiceAccount(txn, ns.Name, id)
+	})
 	if len(ids) == 0 {
 		ops.logger.Info("No service accounts found in deleted enrolled namespace", logfields.K8sNamespace, ns.Name)
 		return nil
@@ -111,13 +112,7 @@ func (ops *EnrollmentReconciler) Prune(ctx context.Context, txn statedb.ReadTxn,
 func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn, rev statedb.Revision, ns *table.EnrolledNamespace) error {
 	ops.logger.Debug("Reconciling namespace", logfields.K8sNamespace, ns.Name)
 
-	// Namespace is enrolled, ensure all service accounts in the namespace are
-	// present in the CA.
-	sas := ops.serviceAccountTable.List(txn, ServiceAccountNamespaceIndex.Query(ns.Name))
-	var ids []string
-	for sa := range sas {
-		ids = append(ids, fmt.Sprintf("%s/%s", sa.Namespace, sa.Name))
-	}
+	ids := ops.enrollmentServiceAccounts(txn, ns)
 	if len(ids) == 0 {
 		ops.logger.Info("No service accounts found in enrolled namespace", logfields.K8sNamespace, ns.Name)
 		return nil
@@ -135,6 +130,25 @@ func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn
 		logfields.Count, len(ids))
 	ops.metrics.EnrollmentOps.WithLabelValues(LabelValueMethodUpsert, LabelValueOutcomeSuccess).Add(float64(len(ids)))
 	return nil
+}
+
+func (ops *EnrollmentReconciler) enrollmentServiceAccounts(txn statedb.ReadTxn, scope *table.EnrolledNamespace) []string {
+	if scope.PodUID != "" {
+		return []string{scope.Name + "/" + scope.ServiceAccount}
+	}
+	var ids []string
+	for sa := range ops.serviceAccountTable.List(txn, ServiceAccountNamespaceIndex.Query(scope.Name)) {
+		ids = append(ids, sa.Namespace+"/"+sa.Name)
+	}
+	return ids
+}
+
+func (ops *EnrollmentReconciler) enrollmentIncludesServiceAccount(txn statedb.ReadTxn, namespace, id string) bool {
+	if _, _, enrolled := ops.enrolledNamespaceTable.Get(txn, table.EnrolledNamespaceByName(namespace)); enrolled {
+		return true
+	}
+	_, _, found := ops.enrolledNamespaceTable.Get(txn, table.PodEnrollmentsByServiceAccount(id))
+	return found
 }
 
 var _ reconciler.Operations[*table.EnrolledNamespace] = &EnrollmentReconciler{}
@@ -198,8 +212,7 @@ func (ops *EnrollmentReconciler) Start(cell.HookContext) error {
 					}
 				} else {
 					ops.logger.Debug("ServiceAccount added/updated", logfields.Name, sa.Name)
-					_, _, found := ops.enrolledNamespaceTable.Get(ops.db.ReadTxn(), table.EnrolledNamespaceByName(sa.Namespace))
-					if !found {
+					if !ops.enrollmentIncludesServiceAccount(ops.db.ReadTxn(), sa.Namespace, id) {
 						ops.logger.Debug("Namespace not enrolled for mTLS", logfields.K8sNamespace, sa.Namespace)
 						continue
 					}

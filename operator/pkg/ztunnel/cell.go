@@ -5,12 +5,14 @@ package ztunnel
 
 import (
 	"github.com/cilium/hive/cell"
+	"github.com/cilium/hive/job"
 	"github.com/cilium/statedb"
 	"github.com/cilium/statedb/reconciler"
 
 	"github.com/cilium/cilium/operator/pkg/ztunnel/config"
 	ztunnelReconciler "github.com/cilium/cilium/operator/pkg/ztunnel/reconciler"
 	"github.com/cilium/cilium/operator/pkg/ztunnel/spire"
+	"github.com/cilium/cilium/pkg/k8s/client"
 	k8sTables "github.com/cilium/cilium/pkg/k8s/tables"
 	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/ztunnel/table"
@@ -27,10 +29,14 @@ var Cell = cell.Module(
 	cell.Provide(
 		k8sTables.NewNamespaceTableAndReflector,
 		table.NewEnrolledNamespacesTable,
+		func(jg job.Group, db *statedb.DB, cs client.Clientset, cfg config.Config) (statedb.Table[table.EnrolledPod], error) {
+			return table.NewEnrolledPodsTable(jg, db, cs, cfg.UseSpireCA())
+		},
 		ztunnelReconciler.NewServiceAccountTable,
 		ztunnelReconciler.NewEnrollmentReconciler,
 	),
 	cell.Invoke(statedb.Derive("derive-desired-mtls-namespace-enrollments", table.K8sNamespaceToEnrolledNamespace)),
+	cell.Invoke(statedb.Derive("derive-desired-mtls-pod-enrollments", table.PodToEnrollment)),
 	cell.Invoke(registerEnrollmentReconciler),
 	cell.Invoke(enableMetrics),
 )

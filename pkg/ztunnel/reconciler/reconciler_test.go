@@ -70,6 +70,10 @@ func (m *MockEndpointEnroller) DisenrollEndpoint(ep *endpoint.Endpoint) error {
 	return nil
 }
 
+func (m *MockEndpointEnroller) IsEndpointEnrolled(ep *endpoint.Endpoint) bool {
+	return m.enrolledEndpoints[ep.ID] == ep
+}
+
 // SeedInitialSnapshot sends an initial snapshot of endpoints to ztunnel.
 func (m *MockEndpointEnroller) SeedInitialSnapshot(endpoints ...*endpoint.Endpoint) {
 	for _, ep := range endpoints {
@@ -622,6 +626,25 @@ func TestEnrollmentReconciler_Delete(t *testing.T) {
 	}
 }
 
+func TestNamespaceUnenrollmentRemovesWorkloadAfterEndpointObjectIsGone(t *testing.T) {
+	originalEnableCES := option.Config.EnableCiliumEndpointSlice
+	t.Cleanup(func() { option.Config.EnableCiliumEndpointSlice = originalEnableCES })
+
+	for _, enableCES := range []bool{false, true} {
+		option.Config.EnableCiliumEndpointSlice = enableCES
+		db, _, epMgr, _, ops, events := setupTest(t)
+		ep := createTestEndpoint(1, "test-ns", "test-pod", "/var/run/netns/test")
+		ep.K8sUID = "old-pod-uid"
+		epMgr.Endpoints = []*endpoint.Endpoint{ep}
+
+		ns := &table.EnrolledNamespace{Name: "test-ns"}
+		require.NoError(t, ops.Delete(t.Context(), db.ReadTxn(), 1, ns))
+		require.Len(t, events, 1, "CiliumEndpointSlice enabled: %t", enableCES)
+		removed := xds.EndpointEventCollection{<-events}.ToDeltaDiscoveryResponse().RemovedResources
+		require.Equal(t, []string{"old-pod-uid"}, removed)
+	}
+}
+
 // TestEnrollmentReconciler_EndpointCreated tests the EndpointCreated event handler,
 // which enrolls newly created endpoints if their namespace is enrolled.
 func TestEnrollmentReconciler_EndpointCreated(t *testing.T) {
@@ -700,6 +723,32 @@ func TestEnrollmentReconciler_EndpointCreated(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPodEndpointRemovedAfterEnrollmentDisappears(t *testing.T) {
+	db, tbl, _, enroller, ops, _ := setupTest(t)
+	selected := createTestEndpoint(1, "test-ns", "pod-1", "/var/run/netns/test1")
+	selected.K8sUID = "selected"
+	other := createTestEndpoint(2, "test-ns", "pod-2", "/var/run/netns/test2")
+	other.K8sUID = "other"
+	row := &table.EnrolledNamespace{Name: selected.K8sNamespace, PodName: selected.K8sPodName, PodUID: selected.K8sUID}
+
+	txn := db.WriteTxn(tbl)
+	_, _, err := tbl.Insert(txn, row)
+	require.NoError(t, err)
+	txn.Commit()
+	ops.EndpointCreated(selected)
+	ops.EndpointCreated(other)
+	require.True(t, enroller.IsEndpointEnrolled(selected))
+	require.False(t, enroller.IsEndpointEnrolled(other))
+
+	txn = db.WriteTxn(tbl)
+	_, _, err = tbl.Delete(txn, row)
+	require.NoError(t, err)
+	txn.Commit()
+	ops.EndpointDeleted(selected, endpoint.DeleteConfig{})
+	require.False(t, enroller.IsEndpointEnrolled(selected))
+	require.Equal(t, []uint16{selected.ID}, enroller.disenrolledIDs)
 }
 
 // TestEnrollmentReconciler_EndpointDeleted tests the EndpointDeleted event handler,
