@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/fsnotify/fsnotify"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 
@@ -20,6 +21,7 @@ import (
 	k8sConst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	k8sCiliumUtils "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/utils"
 	cilium_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2/validator"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -35,6 +37,7 @@ type policyWatcher struct {
 	log            *slog.Logger
 	config         Config
 	policyImporter policycell.PolicyImporter
+	validator      *validator.NPValidator
 	clusterName    string
 	synced         sync.WaitGroup
 	// maps cnp file name to cnp object. this is required to retrieve data during delete.
@@ -43,9 +46,35 @@ type policyWatcher struct {
 
 func (p *policyWatcher) translateToCNPObject(data []byte) (*cilium_v2.CiliumNetworkPolicy, error) {
 	// yaml to json conversion
-	jsonData, err := yaml.YAMLToJSON([]byte(data))
+	jsonData, err := yaml.YAMLToJSON(data)
 	if err != nil {
 		return nil, err
+	}
+
+	// Validate the raw policy before typed decoding discards unknown fields.
+	var policy unstructured.Unstructured
+	if err := json.Unmarshal(jsonData, &policy); err != nil {
+		return nil, err
+	}
+	if policy.GetAPIVersion() != cilium_v2.SchemeGroupVersion.String() {
+		return nil, fmt.Errorf("unsupported policy apiVersion %q", policy.GetAPIVersion())
+	}
+	switch policy.GetKind() {
+	case cilium_v2.CNPKindDefinition:
+		if policy.GetNamespace() == "" {
+			return nil, fmt.Errorf("%s must have a namespace", policy.GetKind())
+		}
+		err = p.validator.ValidateCNP(&policy)
+	case cilium_v2.CCNPKindDefinition:
+		if policy.GetNamespace() != "" {
+			return nil, fmt.Errorf("%s must not have a namespace", policy.GetKind())
+		}
+		err = p.validator.ValidateCCNP(&policy)
+	default:
+		return nil, fmt.Errorf("unsupported policy kind %q", policy.GetKind())
+	}
+	if err != nil {
+		return nil, fmt.Errorf("policy schema validation failed: %w", err)
 	}
 
 	// translate json to cnp object
