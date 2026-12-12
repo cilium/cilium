@@ -4,6 +4,7 @@
 package translation
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"sort"
 	"strconv"
@@ -20,8 +21,10 @@ import (
 	statefulsessionv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/stateful_session/v3"
 	httpConnectionManagerv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	envoy_type_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
+	"k8s.io/apimachinery/pkg/util/sets"
 
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/envoy"
@@ -36,6 +39,12 @@ const (
 	// ExtProcFilterNamePrefix is the prefix for ext_proc (EPP) filter instance names
 	// Full name: "<prefix>/<eppClusterName>". Used as the TypedPerFilterConfig key on routes.
 	ExtProcFilterNamePrefix = "envoy.filters.http.ext_proc"
+)
+
+var baseHTTPFilters = sets.New(
+	"envoy.filters.http.grpc_web",
+	"envoy.filters.http.grpc_stats",
+	"envoy.filters.http.router",
 )
 
 // ExtAuthzFilterName returns the HCM filter instance name for a given ext_authz cluster.
@@ -159,7 +168,12 @@ func (i *cecTranslator) getHTTPConnectionManagerHttpFilters(m *model.Model) []*h
 }
 
 // desiredHTTPConnectionManager returns a new HTTP connection manager filter with the given name and route.
-func (i *cecTranslator) desiredHTTPConnectionManager(name, routeName string, m *model.Model) (ciliumv2.XDSResource, error) {
+func (i *cecTranslator) desiredHTTPConnectionManager(name string, m *model.Model, portKey string) (ciliumv2.XDSResource, error) {
+	httpFilters := i.getHTTPConnectionManagerHttpFilters(m)
+	routeName, err := routeConfigurationName(portKey, httpFilters)
+	if err != nil {
+		return ciliumv2.XDSResource{}, err
+	}
 	connectionManager := &httpConnectionManagerv3.HttpConnectionManager{
 		StatPrefix: name,
 		AccessLog:  getHTTPAccessLogs(m),
@@ -168,7 +182,7 @@ func (i *cecTranslator) desiredHTTPConnectionManager(name, routeName string, m *
 		},
 		UseRemoteAddress: &wrapperspb.BoolValue{Value: true},
 		SkipXffAppend:    false,
-		HttpFilters:      i.getHTTPConnectionManagerHttpFilters(m),
+		HttpFilters:      httpFilters,
 		UpgradeConfigs: []*httpConnectionManagerv3.HttpConnectionManager_UpgradeConfig{
 			{UpgradeType: "websocket"},
 		},
@@ -185,6 +199,48 @@ func (i *cecTranslator) desiredHTTPConnectionManager(name, routeName string, m *
 	}
 
 	return toXdsResource(connectionManager, envoy.HttpConnectionManagerTypeURL)
+}
+
+// routeConfigurationName hashes the HCM's HTTP filter list, including the
+// filters names and configs, when the list contains a filter outside
+// baseHTTPFilters. It appends the hash to the route configuration name.
+//
+// Examples of non-base filters include: RBAC, BasicAuth, ExternalAuth,
+// endpoint-picker, ext_proc, CORS, and session persistence.
+//
+// The input to the hash is exactly the serialized representation of all HTTP
+// filters and their full configuration which appear on the HCM.
+//
+// Any filter which is added in the future and not added to the list of
+// baseHTTPFilters will cause these hashes to change. For most filters, this
+// will be expected, because route configuration can depend upon the filter
+// configuration.
+//
+// Adding this hash keeps an HCM on a draining listener from picking up a route
+// configuration built for a different filter chain. The bug that prompted this
+// change caused unrelated routes to return 403 after an ExternalAuth filter
+// was removed, because existing connections used the old HCM with a new route
+// config that no longer disabled the filter on those routes.
+func routeConfigurationName(portKey string, httpFilters []*httpConnectionManagerv3.HttpFilter) (string, error) {
+	name := "routeconfig-" + portKey
+	dynamicFilters := false
+	for _, filter := range httpFilters {
+		if !baseHTTPFilters.Has(filter.Name) {
+			dynamicFilters = true
+			break
+		}
+	}
+	if !dynamicFilters {
+		return name, nil
+	}
+
+	config := &httpConnectionManagerv3.HttpConnectionManager{HttpFilters: httpFilters}
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(config)
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.Sum256(data)
+	return fmt.Sprintf("%s-%x", name, hash[:8]), nil
 }
 
 // buildExtAuthzHTTPFilter creates one named ext_authz HCM HttpFilter for a deduplicated

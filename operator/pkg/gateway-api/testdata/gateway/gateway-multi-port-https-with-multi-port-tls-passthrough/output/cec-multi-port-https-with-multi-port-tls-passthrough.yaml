@@ -52,7 +52,7 @@ spec:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
                 internalAddressConfig: {}
                 rds:
-                  routeConfigName: listener-443
+                  routeConfigName: routeconfig-443
                 statPrefix: listener-443
                 streamIdleTimeout: 300s
                 upgradeConfigs:
@@ -181,7 +181,7 @@ spec:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
                 internalAddressConfig: {}
                 rds:
-                  routeConfigName: listener-50051
+                  routeConfigName: routeconfig-50051
                 statPrefix: listener-50051
                 streamIdleTimeout: 300s
                 upgradeConfigs:
@@ -217,7 +217,7 @@ spec:
           level: "6"
           name: "6"
     - "@type": type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-      name: listener-443
+      name: routeconfig-443
       virtualHosts:
         - domains:
             - web.example.test
@@ -231,7 +231,7 @@ spec:
                 maxStreamDuration:
                   maxStreamDuration: 0s
     - "@type": type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-      name: listener-50051
+      name: routeconfig-50051
       virtualHosts:
         - domains:
             - api.example.test

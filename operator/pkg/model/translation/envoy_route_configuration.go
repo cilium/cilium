@@ -117,9 +117,13 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 		if !insecure {
 			listenerPort = m.HTTP[0].Port
 		}
+		httpFilters := i.getHTTPConnectionManagerHttpFilters(m)
 		// the route name should match the value in http connection manager
 		// otherwise the request will be dropped by envoy
-		routeName := fmt.Sprintf("listener-%s", port)
+		routeName, err := routeConfigurationName(port, httpFilters)
+		if err != nil {
+			return nil, err
+		}
 
 		hostNames, exists := portHostNameRedirect[port]
 		if !exists {

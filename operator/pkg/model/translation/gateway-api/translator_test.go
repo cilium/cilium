@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,6 +124,33 @@ func Test_translator_Translate(t *testing.T) {
 			diffOutput := cmp.Diff(wantCEC, cec, protocmp.Transform())
 			if len(diffOutput) != 0 {
 				t.Errorf("CiliumEnvoyConfigs did not match:\n%s\n", diffOutput)
+			}
+		})
+	}
+}
+
+func Test_translator_Translate_RouteOrder(t *testing.T) {
+	for _, name := range []string{
+		"httproute_external_auth_order",
+		"httproute_endpoint_picker_order",
+	} {
+		t.Run(name, func(t *testing.T) {
+			trans := &gatewayAPITranslator{cecTranslator: translation.NewCECTranslator(translation.Config{})}
+			inputPath := fmt.Sprintf("testdata/%s/input.yaml", name)
+			var original, reversed model.Model
+			readInput(t, inputPath, &original)
+			readInput(t, inputPath, &reversed)
+			require.Len(t, reversed.HTTP, 1)
+			require.Len(t, reversed.HTTP[0].Routes, 2)
+			slices.Reverse(reversed.HTTP[0].Routes)
+
+			want, _, _, err := trans.Translate(&original)
+			require.NoError(t, err)
+			require.NotNil(t, want)
+			got, _, _, err := trans.Translate(&reversed)
+			require.NoError(t, err)
+			if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+				t.Errorf("Reversing routes changed the CiliumEnvoyConfig (-original +reversed):\n%s", diff)
 			}
 		})
 	}

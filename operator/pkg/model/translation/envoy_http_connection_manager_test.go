@@ -24,11 +24,79 @@ import (
 	"github.com/cilium/cilium/operator/pkg/model"
 )
 
+func Test_routeConfigurationName(t *testing.T) {
+	const name = "routeconfig-insecure"
+	grpcWeb := &httpConnectionManagerv3.HttpFilter{Name: "envoy.filters.http.grpc_web"}
+
+	t.Run("base filters only", func(t *testing.T) {
+		translator := &cecTranslator{}
+		filters := translator.getHTTPConnectionManagerHttpFilters(&model.Model{})
+		got, err := routeConfigurationName(insecureHost, filters)
+		require.NoError(t, err)
+		require.Equal(t, name, got)
+	})
+
+	t.Run("single base filter", func(t *testing.T) {
+		got, err := routeConfigurationName(insecureHost, []*httpConnectionManagerv3.HttpFilter{grpcWeb})
+		require.NoError(t, err)
+		require.Equal(t, name, got)
+	})
+
+	authFilter := func(filterName string, failOpen bool) *httpConnectionManagerv3.HttpFilter {
+		return &httpConnectionManagerv3.HttpFilter{
+			Name: filterName,
+			ConfigType: &httpConnectionManagerv3.HttpFilter_TypedConfig{
+				TypedConfig: toAny(&extauthzv3.ExtAuthz{FailureModeAllow: failOpen}),
+			},
+		}
+	}
+
+	first := authFilter(ExtAuthzFilterName("first"), false)
+	second := authFilter(ExtAuthzFilterName("second"), false)
+	baseline, err := routeConfigurationName(insecureHost, []*httpConnectionManagerv3.HttpFilter{first, second})
+	require.NoError(t, err)
+	require.Regexp(t, `^routeconfig-insecure-[0-9a-f]{16}$`, baseline)
+
+	t.Run("equivalent filter chain", func(t *testing.T) {
+		filters := []*httpConnectionManagerv3.HttpFilter{
+			authFilter(first.Name, false),
+			authFilter(second.Name, false),
+		}
+		// The hash is the same for an equivalent filter chain
+		got, err := routeConfigurationName(insecureHost, filters)
+		require.NoError(t, err)
+		require.Equal(t, baseline, got)
+	})
+
+	for _, tt := range []struct {
+		name    string
+		filters []*httpConnectionManagerv3.HttpFilter
+	}{
+		{name: "filter removed", filters: []*httpConnectionManagerv3.HttpFilter{first}},
+		{name: "filter renamed", filters: []*httpConnectionManagerv3.HttpFilter{
+			authFilter(ExtAuthzFilterName("renamed"), false), second,
+		}},
+		{name: "typed config changed", filters: []*httpConnectionManagerv3.HttpFilter{
+			authFilter(first.Name, true), second,
+		}},
+		{name: "filters reordered", filters: []*httpConnectionManagerv3.HttpFilter{second, first}},
+		{name: "base filter added", filters: []*httpConnectionManagerv3.HttpFilter{grpcWeb, first, second}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := routeConfigurationName(insecureHost, tt.filters)
+			require.NoError(t, err)
+			require.Regexp(t, `^routeconfig-insecure-[0-9a-f]{16}$`, got)
+			// Each of these changes changes the hash
+			require.NotEqual(t, baseline, got)
+		})
+	}
+}
+
 func Test_desiredHTTPConnectionManager(t *testing.T) {
 	t.Run("no CORS filter enabled", func(t *testing.T) {
 		i := &cecTranslator{}
 		m := &model.Model{}
-		res, err := i.desiredHTTPConnectionManager("dummy-name", "dummy-route-name", m)
+		res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
 		require.NoError(t, err)
 
 		httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
@@ -38,7 +106,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 
 		require.Equal(t, "dummy-name", httpConnectionManager.StatPrefix)
 		require.Equal(t, &httpConnectionManagerv3.HttpConnectionManager_Rds{
-			Rds: &httpConnectionManagerv3.Rds{RouteConfigName: "dummy-route-name"},
+			Rds: &httpConnectionManagerv3.Rds{RouteConfigName: "routeconfig-insecure"},
 		}, httpConnectionManager.GetRouteSpecifier())
 
 		require.Len(t, httpConnectionManager.GetHttpFilters(), 3)
@@ -60,7 +128,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 				},
 			},
 		}}
-		res, err := i.desiredHTTPConnectionManager("dummy-name", "dummy-route-name", m)
+		res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
 		require.NoError(t, err)
 
 		httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
@@ -70,7 +138,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 
 		require.Equal(t, "dummy-name", httpConnectionManager.StatPrefix)
 		require.Equal(t, &httpConnectionManagerv3.HttpConnectionManager_Rds{
-			Rds: &httpConnectionManagerv3.Rds{RouteConfigName: "dummy-route-name"},
+			Rds: &httpConnectionManagerv3.Rds{RouteConfigName: "routeconfig-insecure-cdfceab901405080"},
 		}, httpConnectionManager.GetRouteSpecifier())
 
 		require.Len(t, httpConnectionManager.GetHttpFilters(), 4)
@@ -96,7 +164,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 				},
 			},
 		}
-		res, err := i.desiredHTTPConnectionManager("dummy-name", "dummy-route-name", m)
+		res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
 		require.NoError(t, err)
 
 		httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
@@ -185,7 +253,7 @@ func Test_desiredHTTPConnectionManager_withExtAuthz(t *testing.T) {
 		}},
 	}
 	authFilters := i.getUniqueAuthFilters(m)
-	res, err := i.desiredHTTPConnectionManager("dummy-name", "dummy-route-name", m)
+	res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
 	require.NoError(t, err)
 
 	hcm := &httpConnectionManagerv3.HttpConnectionManager{}
@@ -496,7 +564,7 @@ func Test_desiredHTTPConnectionManagerWithoutGRPCWebTranslation(t *testing.T) {
 			},
 		},
 	}
-	res, err := i.desiredHTTPConnectionManager("dummy-name", "dummy-route-name", m)
+	res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
 	require.NoError(t, err)
 
 	httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
@@ -525,7 +593,7 @@ func Test_desiredHTTPConnectionManager_withExtProc(t *testing.T) {
 		}},
 	}
 
-	res, err := i.desiredHTTPConnectionManager("dummy-name", "dummy-route-name", m)
+	res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
 	require.NoError(t, err)
 
 	hcm := &httpConnectionManagerv3.HttpConnectionManager{}

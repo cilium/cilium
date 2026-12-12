@@ -34,11 +34,11 @@ notes carefully below to understand what to do during upgrade.
   As a result, if you were previously using ``TLSRoute``, you *must* install the Experimental
   version of the ``TLSRoute`` resource from Gateway API v1.6.1, which still includes the ``v1alpha2``
   version of the CRD.
-  
+
   If you install the v1.6 Standard version of the ``TLSRoute`` resource,
   any existing ``TLSRoute`` objects *will not be able to be read by the apiserver from etcd*,
   and will effectively *disappear* from your cluster.
-  
+
   Please backup your ``TLSRoute`` resources and ensure that Gateway API is upgraded to v1.6.1 before
   upgrading Cilium to v1.20. See :ref:`gs_gateway_api` for installation instructions.
 * In Cilium v1.20.0 - v1.20.4, ``--use-cilium-internal-ip-for-ipsec`` was silently
@@ -51,6 +51,27 @@ notes carefully below to understand what to do during upgrade.
 
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~
+
+* Generated HTTP route configuration names now start with ``routeconfig-``.
+  For listeners with route-dependent HTTP filters, the name also ends with a
+  filter-chain hash. These names appear in the ``envoy_rds_route_config`` label
+  on metrics that track how Envoy receives and applies route configuration.
+  Each new label value creates new Prometheus time series.
+
+  If a dashboard or alert matches the old label value exactly, use a regular
+  expression that accepts the old and new names. For example, this query
+  matches ``test/demo/listener-insecure`` and ``test/demo/routeconfig-insecure``
+  with or without a hash on the new name.
+
+  .. code-block:: text
+
+     envoy_http_rds_update_rejected{
+       envoy_rds_route_config=~"test/demo/(listener-insecure|routeconfig-insecure(-[0-9a-f]{16})?)"
+     }
+
+  Existing selectors for application metrics do not change. For example,
+  ``envoy_http_downstream_rq_total`` and
+  ``envoy_cluster_upstream_rq_time_bucket`` will have no label changes.
 
 * CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy resources that specify
   neither ``spec`` nor ``specs`` are now rejected at admission time by the

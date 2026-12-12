@@ -957,7 +957,7 @@ func TestDesiredEnvoyListenerPerPort(t *testing.T) {
 	require.Equal(t, rawBufferTransportProtocol, l0.FilterChains[0].FilterChainMatch.TransportProtocol)
 	hcm0 := decodeHCM(l0.FilterChains[0])
 	require.Equal(t, "listener-insecure", hcm0.StatPrefix)
-	require.Equal(t, "listener-insecure", hcm0.GetRds().GetRouteConfigName())
+	require.Equal(t, "routeconfig-insecure", hcm0.GetRds().GetRouteConfigName())
 
 	// port 443
 	l1 := decodeListener(res[1])
@@ -966,7 +966,7 @@ func TestDesiredEnvoyListenerPerPort(t *testing.T) {
 	require.Equal(t, tlsTransportProtocol, l1.FilterChains[0].FilterChainMatch.TransportProtocol)
 	require.Equal(t, []string{"example.com"}, l1.FilterChains[0].FilterChainMatch.ServerNames)
 	hcm1 := decodeHCM(l1.FilterChains[0])
-	require.Equal(t, "listener-443", hcm1.GetRds().GetRouteConfigName())
+	require.Equal(t, "routeconfig-443", hcm1.GetRds().GetRouteConfigName())
 	require.Equal(t, tlsTransportSocketType, l1.FilterChains[0].TransportSocket.Name)
 
 	// port 50051
@@ -976,7 +976,7 @@ func TestDesiredEnvoyListenerPerPort(t *testing.T) {
 	require.Equal(t, tlsTransportProtocol, l2.FilterChains[0].FilterChainMatch.TransportProtocol)
 	require.Equal(t, []string{"example.com"}, l2.FilterChains[0].FilterChainMatch.ServerNames)
 	hcm2 := decodeHCM(l2.FilterChains[0])
-	require.Equal(t, "listener-50051", hcm2.GetRds().GetRouteConfigName())
+	require.Equal(t, "routeconfig-50051", hcm2.GetRds().GetRouteConfigName())
 	require.Equal(t, tlsTransportSocketType, l2.FilterChains[0].TransportSocket.Name)
 }
 
@@ -1046,7 +1046,7 @@ func TestDesiredEnvoyListenerCatchAllHTTPSWithMultiPortTLSPassthrough(t *testing
 	require.Equal(t, tlsTransportProtocol, l0.FilterChains[0].FilterChainMatch.TransportProtocol)
 	require.Empty(t, l0.FilterChains[0].FilterChainMatch.ServerNames)
 	hcm := decodeHCM(l0.FilterChains[0])
-	require.Equal(t, "listener-443", hcm.GetRds().GetRouteConfigName())
+	require.Equal(t, "routeconfig-443", hcm.GetRds().GetRouteConfigName())
 	require.Equal(t, tlsTransportSocketType, l0.FilterChains[0].TransportSocket.Name)
 
 	// TLS passthrough listener on port 9443.
@@ -1094,10 +1094,10 @@ func TestDesiredEnvoyListenerSingleHTTPS(t *testing.T) {
 	}
 
 	hcm0 := decodeHCM(l.FilterChains[0])
-	require.Equal(t, "listener-insecure", hcm0.GetRds().GetRouteConfigName())
+	require.Equal(t, "routeconfig-insecure", hcm0.GetRds().GetRouteConfigName())
 
 	hcm1 := decodeHCM(l.FilterChains[1])
-	require.Equal(t, "listener-secure", hcm1.GetRds().GetRouteConfigName())
+	require.Equal(t, "routeconfig-secure", hcm1.GetRds().GetRouteConfigName())
 }
 
 func Test_toTransportSocketFrontendValidation(t *testing.T) {

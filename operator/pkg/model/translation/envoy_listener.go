@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	goslices "slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -454,7 +455,7 @@ func (i *cecTranslator) httpsFilterChains(name string, m *model.Model) ([]*envoy
 		sortTLSFilterChainGroups(groups)
 		for _, group := range groups {
 			secureHCMName := fmt.Sprintf("%s-%s", name, secureHost)
-			secureHCM, err := i.desiredHTTPConnectionManager(secureHCMName, secureHCMName, m)
+			secureHCM, err := i.desiredHTTPConnectionManager(secureHCMName, m, secureHost)
 			if err != nil {
 				return nil, err
 			}
@@ -713,10 +714,14 @@ func (i *cecTranslator) listenerMutatorsForPorts(m *model.Model, ports []uint32)
 
 func (i *cecTranslator) httpFilterChain(name string, m *model.Model) (*envoy_config_listener.FilterChain, error) {
 	insecureHttpConnectionManagerName := fmt.Sprintf("%s-insecure", name)
+	portKey := insecureHost
+	if m.NeedsPerPortHTTPListeners() {
+		portKey = strings.TrimPrefix(insecureHttpConnectionManagerName, "listener-")
+	}
 	insecureHttpConnectionManager, err := i.desiredHTTPConnectionManager(
 		insecureHttpConnectionManagerName,
-		insecureHttpConnectionManagerName,
 		m,
+		portKey,
 	)
 	if err != nil {
 		return nil, err
@@ -756,7 +761,7 @@ func (i *cecTranslator) httpsFilterChainsForPort(name string, port uint32, m *mo
 
 		sortTLSFilterChainGroups(groups)
 		for _, group := range groups {
-			hcm, err := i.desiredHTTPConnectionManager(name, name, m)
+			hcm, err := i.desiredHTTPConnectionManager(name, m, strconv.FormatUint(uint64(port), 10))
 			if err != nil {
 				return nil, err
 			}

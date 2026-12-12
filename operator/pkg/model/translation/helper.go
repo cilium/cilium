@@ -61,8 +61,8 @@ func toXdsResource(m proto.Message, typeUrl string) (ciliumv2.XDSResource, error
 }
 
 func toAny(message proto.Message) *anypb.Any {
-	a, err := anypb.New(message)
-	if err != nil {
+	a := &anypb.Any{}
+	if err := anypb.MarshalFrom(a, message, proto.MarshalOptions{Deterministic: true}); err != nil {
 		return nil
 	}
 	return a

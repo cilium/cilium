@@ -44,7 +44,7 @@ spec:
               '@type': type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
           internalAddressConfig: {}
           rds:
-            routeConfigName: listener-insecure
+            routeConfigName: routeconfig-insecure
           statPrefix: listener-insecure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -74,7 +74,7 @@ spec:
               '@type': type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
           internalAddressConfig: {}
           rds:
-            routeConfigName: listener-secure
+            routeConfigName: routeconfig-secure
           statPrefix: listener-secure
           streamIdleTimeout: 300s
           upgradeConfigs:
@@ -110,9 +110,9 @@ spec:
       level: "6"
       name: "6"
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-insecure
+    name: routeconfig-insecure
   - '@type': type.googleapis.com/envoy.config.route.v3.RouteConfiguration
-    name: listener-secure
+    name: routeconfig-secure
     virtualHosts:
     - domains:
       - secure.test.com
