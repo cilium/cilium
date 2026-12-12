@@ -156,6 +156,8 @@ type VirtualHostParameter struct {
 	HTTPSRedirect                bool
 	ListenerPort                 uint32
 	StatefulSessionFilterEnabled bool
+	// ListenerProtocol is the protocol of the listener serving this virtual host.
+	ListenerProtocol model.ListenerProtocol
 	// AllAuthFilters is the deduplicated list of external auth filters active on this listener.
 	// It is used to build per-route TypedPerFilterConfig entries that enable/disable each filter.
 	AllAuthFilters     []*model.HTTPExternalAuthFilter
@@ -165,6 +167,11 @@ type VirtualHostParameter struct {
 // desiredVirtualHost creates a new VirtualHost with the given HTTP routes, set of pre-defined params as well mutator
 // based on global configuration.
 func (i *cecTranslator) desiredVirtualHost(httpRoutes []model.HTTPRoute, param VirtualHostParameter, mutators ...VirtualHostMutator) *envoy_config_route_v3.VirtualHost {
+	listenerScheme := "http"
+	if param.ListenerProtocol == model.ListenerProtocolHTTPS {
+		listenerScheme = "https"
+	}
+
 	// Envoy uses the first matching route. Apply Gateway API hostname precedence
 	// before request-match precedence, even when the listener narrows multiple
 	// route hostnames to the same virtual host.
@@ -189,7 +196,7 @@ func (i *cecTranslator) desiredVirtualHost(httpRoutes []model.HTTPRoute, param V
 		if param.HTTPSRedirect {
 			envoyRoutes = envoyHTTPSRoutes(group, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
 		} else {
-			envoyRoutes = envoyHTTPRoutes(group, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.ListenerPort, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
+			envoyRoutes = envoyHTTPRoutes(group, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.ListenerPort, listenerScheme, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
 		}
 		// Preserve age, namespace and name ordering on request-match ties.
 		sort.Stable(envoyRoutes)
@@ -407,7 +414,7 @@ func envoyHTTPSRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostName
 	return routes
 }
 
-func envoyHTTPRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostNameSuffixMatch bool, listenerPort uint32, allAuthFilters []*model.HTTPExternalAuthFilter, allEPPs []*model.EndpointPicker, statefulSessionFilterEnabled bool) []*envoy_config_route_v3.Route {
+func envoyHTTPRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostNameSuffixMatch bool, listenerPort uint32, listenerScheme string, allAuthFilters []*model.HTTPExternalAuthFilter, allEPPs []*model.EndpointPicker, statefulSessionFilterEnabled bool) []*envoy_config_route_v3.Route {
 	matchBackendMap := make(map[string][]model.HTTPRoute)
 	for _, r := range httpRoutes {
 		key := r.GetBackendAggregationKey()
@@ -453,8 +460,10 @@ func envoyHTTPRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostNameS
 		}
 
 		if hRoutes[0].RequestRedirect != nil {
-			if hRoutes[0].RequestRedirect.Scheme != nil {
-				route.Match.Headers = append(route.Match.Headers, getRouteRedirectMatch(*hRoutes[0].RequestRedirect.Scheme))
+			// The X-Forwarded-Proto guard stops a redirect loop behind a TLS proxy, but on a
+			// listener that already serves the target scheme it never matches and kills the route.
+			if scheme := hRoutes[0].RequestRedirect.Scheme; scheme != nil && !strings.EqualFold(*scheme, listenerScheme) {
+				route.Match.Headers = append(route.Match.Headers, getRouteRedirectMatch(*scheme))
 			}
 			route.Action = getRouteRedirect(hRoutes[0].RequestRedirect, listenerPort)
 		} else {
