@@ -179,6 +179,11 @@ and ``--set ipMasqAgent.config.masqLinkLocal=false`` (or with the corresponding
 option, for IPv6) when installing Cilium via Helm to
 configure the ``ip-masq-agent`` as above.
 
+The ``ipv4-native-routing-cidr`` and ``ipv6-native-routing-cidr`` options and
+``ip-masq-agent`` exclude destinations from masquerading. With the Multi-Pool
+IP Address Management (IPAM) mode, you can also exclude the pods of an IP pool,
+regardless of their destination. See :ref:`ipam_crd_multi_pool_skip_masquerade`.
+
 iptables-based
 **************
 

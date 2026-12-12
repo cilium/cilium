@@ -1,0 +1,15 @@
+apiVersion: cilium.io/v2
+kind: CiliumPodIPPool
+metadata:
+  name: skip-masquerade-pool
+  annotations:
+    ipam.cilium.io/skip-masquerade: "true"
+spec:
+  ipv4:
+    cidrs:
+      - 10.40.0.0/16
+    maskSize: 24
+  ipv6:
+    cidrs:
+      - fd00:40::/104
+    maskSize: 120

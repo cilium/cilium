@@ -18,6 +18,8 @@ Architecture
 .. image:: multi-pool.png
     :align: center
 
+.. _ipam_crd_multi_pool_pool_selection:
+
 When running in the Multi-Pool IPAM mode, Cilium chooses the pool for a pod in the
 following precedence order:
 
@@ -321,6 +323,8 @@ PodCIDRs from it.
          maskSize: 24
          pool: []
 
+.. _ipam_crd_multi_pool_default_pool:
+
 Per-Node Default Pool
 ---------------------
 
@@ -425,29 +429,60 @@ PodCIDRs allocated from ``CiliumPodIPPools`` can be announced to the network by 
 the ``autoDirectNodeRoutes`` Helm option can be used to enable automatic routing
 between nodes on a L2 network.
 
-Masquerade Behaviour
---------------------
+.. _masquerade_behaviour:
 
-When combining multi-pool IPAM and BGP control plane, you may find it useful to not masquerade
-connections from such pools. As Pod IPs are advertised via BGP to your underlay network and
-return traffic can find its way back, it may not be desirable for the pod source IP to be
-masqueraded as the IP of the node it is on.
+Masquerade behavior
+-------------------
 
-It is not always possible to identify pods that should not be masqueraded with just destination
-IPs (via ``--ipvX-native-routing-cidr`` flag or ``ip-masq-agent`` rules) as there might be overlap
-between masqueraded and non-masqueraded pod destination IPs. In such cases, you can exclude IP
-pools from masquerading when eBPF-based masquerading is enabled, by using the flag
-``--only-masquerade-default-pool`` which disables masquerading for all non-default pools.
-Alternatively, you may configure this on a per-pool basis by annotating the CiliumPodIPPool
-resource with ``ipam.cilium.io/skip-masquerade="true"``.
+When Cilium masquerades the connection of a pod to a destination outside the
+cluster, the destination sees the IP address of the node instead of the IP
+address of the pod. If you advertise the pod IP addresses to your underlay
+network, for example with the :ref:`bgp_control_plane`
+(:ref:`bgp-adverts-multipool`), the return traffic finds its way back to the
+pods and masquerading is not needed. Without masquerading, the source IP address
+of a pod tells your firewall or network address translation rules which pool a
+connection comes from.
 
-Using the flag or the annotation results in the source IP of your pods being preserved when they
-connect to endpoints outside the cluster, allowing them to be differentiated from pods in other
-pools on your underlay network. The pods can then match firewall or NAT rules on your network
-infrastructure.
+The ``--ipv4-native-routing-cidr`` and ``--ipv6-native-routing-cidr`` options
+and ``ip-masq-agent`` decide by destination, so they cannot separate pods that
+connect to the same destination. To skip masquerading by pool instead, use one
+of the following settings:
 
-Changing either the flag or the annotation after a pod has been allocated an IP will not change
-masquerade behaviour for that pod until it has re-scheduled.
+* Set the ``ipam.cilium.io/skip-masquerade`` annotation of a
+  ``CiliumPodIPPool`` to the string ``true``. Cilium ignores any other value.
+* Set the ``--only-masquerade-default-pool`` flag to skip every pool except the
+  default pool.
+
+The ``ipam-default-ip-pool`` option names the default pool. The default value is
+``default``. You can set the option per node (see
+:ref:`ipam_crd_multi_pool_default_pool`), so the pools that the
+``--only-masquerade-default-pool`` flag skips can differ between nodes. The
+annotation also works on the default pool, with or without the flag.
+
+Cilium decides separately for the IPv4 address and the IPv6 address of a pod. If
+the IPv4 address comes from a pool that skips masquerading and the IPv6 address
+does not, the pod keeps its IPv4 source IP address and Cilium masquerades its
+IPv6 source IP address.
+
+Skipping masquerading needs eBPF-based masquerading (see :ref:`masq_modes`).
+With iptables-based masquerading, Cilium ignores the annotation, and the agent
+does not start if you set the flag.
+
+Cilium does not masquerade the connections of a pod in the following cases:
+
+* The destination is in the range of ``ipv4-native-routing-cidr`` or
+  ``ipv6-native-routing-cidr``.
+* The IP address of the pod comes from a pool that skips masquerading.
+* The destination matches an entry of ``nonMasqueradeCIDRs`` in the
+  ``ip-masq-agent`` configuration.
+
+The exception is a connection that matches an :ref:`egress gateway
+<egress-gateway>` policy. Cilium always masquerades such a connection with the
+egress IP address, even if the pool skips masquerading.
+
+A pod keeps its masquerading behavior from the time of its IP address allocation
+until you recreate the pod, also when the agent restarts. For the setup steps,
+see :ref:`ipam_crd_multi_pool_skip_masquerade`.
 
  .. _ipam_crd_multi_pool_limitations:
 
