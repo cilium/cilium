@@ -284,6 +284,10 @@
      - Configure the mount point for the BPF filesystem
      - string
      - ``"/sys/fs/bpf"``
+   * - :spelling:ignore:`bpf.sharedPolicy`
+     - Enable shared policy map (alpha)
+     - bool
+     - ``false``
    * - :spelling:ignore:`bpf.stats.enabled`
      - Enable BPF statistics collection
      - bool
