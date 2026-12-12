@@ -368,6 +368,7 @@ func extractRoutes(logger *slog.Logger,
 	var httpRoutes []model.HTTPRoute
 	for ruleIndex, rule := range hr.Spec.Rules {
 		var backendHTTPFilters []*model.BackendHTTPFilter
+		var backendRewrite *model.HTTPURLRewriteFilter
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
 			toAppend, svc, ok := resolveBackendRef(hr.GetNamespace(), be.BackendRef, gatewayv1.SchemeGroupVersion.WithKind("HTTPRoute"), services, serviceImports, grants)
@@ -409,6 +410,9 @@ func extractRoutes(logger *slog.Logger,
 							HeadersToRemove: f.ResponseHeaderModifier.Remove,
 						},
 					})
+
+				case gatewayv1.HTTPRouteFilterURLRewrite:
+					backendRewrite = toHTTPRewriteFilter(f.URLRewrite)
 				}
 			}
 		}
@@ -493,7 +497,13 @@ func extractRoutes(logger *slog.Logger,
 				StatusCode: 500,
 			}
 		}
-
+		// Envoy configures a path rewrite on the route (not per-weighted cluster), so
+		// a backend-level URL rewrite can only be applied when the rule has a single backend.
+		// With more than one, it is ignored.
+		// A rule level URL rewrite is combined with it per field, backend's wins on conflict.
+		if len(bes) == 1 && backendRewrite != nil {
+			rewriteFilter = mergeURLRewrite(rewriteFilter, backendRewrite)
+		}
 		if externalAuthInvalid {
 			dr = &model.DirectResponse{
 				StatusCode: 500,
@@ -832,22 +842,73 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 }
 
 func toTLSRoutes(listener gatewayv1beta1.Listener, listenerHostnames []string, input []gatewayv1.TLSRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant) []model.TLSPassthroughRoute {
-	var tlsRoutes []model.TLSPassthroughRoute
+	// Oldest first, then namespace and name, so ties in hostname precedence
+	// resolve the same way as for HTTPRoutes.
+	input = slices.Clone(input)
+	sortRoutesByCreationTimeThenNamespacedName(input, func(r gatewayv1.TLSRoute) metav1.ObjectMeta { return r.ObjectMeta })
+
+	type candidate struct {
+		route gatewayv1.TLSRoute
+		hosts []string // intersected hostnames for this listener
+		prec  int      // precedence of the route's original hostnames
+	}
+
+	var candidates []candidate
 	for _, r := range input {
 		if !parentRefsMatchListener(r.Spec.ParentRefs, listener) {
 			continue
 		}
+		routeHosts := toStringSlice(r.Spec.Hostnames)
+		if len(routeHosts) == 0 {
+			// hostnames are required by the API; keep the match-any behaviour for an empty list
+			routeHosts = []string{allHosts}
+		}
+		for _, h := range routeHosts {
+			hosts := model.ComputeHosts([]string{h}, (*string)(listener.Hostname), listenerHostnames)
+			// No matching host, skip this route
+			if len(hosts) == 0 {
+				continue
+			}
 
-		computedHost := model.ComputeHosts(toStringSlice(r.Spec.Hostnames), (*string)(listener.Hostname), listenerHostnames)
-		// No matching host, skip this route
-		if len(computedHost) == 0 {
-			continue
+			candidates = append(candidates, candidate{
+				route: r,
+				hosts: slices.Compact(hosts),
+				prec:  model.HostnamePrecedence(h),
+			})
+		}
+	}
+
+	// Highest hostname precedence first. The sort is stable, so routes with the
+	// same precedence keep the creation-time order from above.
+	slices.SortStableFunc(candidates, func(a, b candidate) int {
+		return cmp.Compare(b.prec, a.prec)
+	})
+
+	var tlsRoutes []model.TLSPassthroughRoute
+	// One TLS passthrough filter chain is built per model route, so a hostname
+	// belongs to a single route. TLSRoutes are ranked by their original hostname,
+	// and the highest ranked route claims each hostname
+	claimed := map[string]struct{}{}
+	for _, c := range candidates {
+		var free []string
+		for _, h := range c.hosts {
+			if _, taken := claimed[h]; !taken {
+				free = append(free, h)
+			}
+		}
+		if len(free) == 0 {
+			continue // every hostname is already claimed by a better route
+		}
+		for _, h := range free {
+			claimed[h] = struct{}{}
 		}
 
+		computedHost := free
 		if len(computedHost) == 1 && computedHost[0] == allHosts {
 			computedHost = nil
 		}
 
+		r := c.route
 		for _, rule := range r.Spec.Rules {
 			bes := make([]model.Backend, 0, len(rule.BackendRefs))
 			for _, be := range rule.BackendRefs {
@@ -1462,12 +1523,14 @@ func toHTTPSessionPersistence(sp *gatewayv1.SessionPersistence, kind, namespace,
 	}
 
 	sessionName := defaultSessionName(kind, namespace, routeName, ruleIndex)
-	if sp.SessionName != nil {
-		sessionName = *sp.SessionName
+	if sp.Cookie != nil && sp.Cookie.Name != nil {
+		sessionName = string(*sp.Cookie.Name)
 	}
 
 	cookiePath := ""
 	switch {
+	case sp.Cookie != nil && sp.Cookie.Path != nil && *sp.Cookie.Path != "":
+		cookiePath = *sp.Cookie.Path
 	case pathMatch.Exact != "":
 		cookiePath = pathMatch.Exact
 	case pathMatch.Prefix != "":
@@ -1490,4 +1553,18 @@ func toHTTPSessionPersistence(sp *gatewayv1.SessionPersistence, kind, namespace,
 func defaultSessionName(kind, namespace, routeName string, ruleIndex int) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s/%s/%s/%d", kind, namespace, routeName, ruleIndex))
 	return fmt.Sprintf("cilium-gw-session-%s", hex.EncodeToString(sum[:8]))
+}
+
+func mergeURLRewrite(rule, backend *model.HTTPURLRewriteFilter) *model.HTTPURLRewriteFilter {
+	if rule == nil {
+		return backend
+	}
+	merged := *rule
+	if backend.HostName != nil {
+		merged.HostName = backend.HostName
+	}
+	if backend.Path != nil {
+		merged.Path = backend.Path
+	}
+	return &merged
 }

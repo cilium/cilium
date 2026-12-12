@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/google/go-cmp/cmp"
@@ -81,6 +82,14 @@ const (
 	ListenersStatusSomeInvalid                  ListenersStatus = "SomeInvalid"
 	ListenersStatusAllValid                     ListenersStatus = "AllValid"
 )
+
+var listenerConditionsCanModify = []string{
+	string(gatewayv1.ListenerConditionAccepted),
+	string(gatewayv1.ListenerConditionProgrammed),
+	string(gatewayv1.ListenerConditionResolvedRefs),
+	string(gatewayv1.ListenerConditionConflicted),
+	string(gatewayv1.ListenerConditionOverlappingTLSConfig),
+}
 
 func NewListenerStatusManager(client client.Client, logger *slog.Logger, controllerName string, cfg helpers.ResourceConfig) *ListenerStatusManager {
 	return &ListenerStatusManager{
@@ -371,7 +380,7 @@ func (m *ListenerStatusManager) setGatewayListenerStatus(
 			if l.Name == gw.Status.Listeners[i].Name {
 				found = true
 				gw.Status.Listeners[i].SupportedKinds = supportedKinds
-				gw.Status.Listeners[i].Conditions = conds
+				gw.Status.Listeners[i].Conditions = keepForeignConditions(conds, gw.Status.Listeners[i].Conditions)
 				gw.Status.Listeners[i].AttachedRoutes = attachedRoutes
 				break
 			}
@@ -509,6 +518,14 @@ func (m *ListenerStatusManager) setListenerSetStatuses(
 			}
 
 			attachedRoutes := m.countAttachedRoutes(gw, &l, &lsSource, httpRoutes, tlsRoutes, grpcRoutes, tcpRoutes, udpRoutes, namespaceLabels, *ls)
+
+			// keep conditions from other controllers
+			for _, old := range ls.Status.Listeners {
+				if old.Name == entry.Name {
+					conds = keepForeignConditions(conds, old.Conditions)
+					break
+				}
+			}
 			listenerStatuses = append(listenerStatuses, gatewayv1.ListenerEntryStatus{
 				Name:           entry.Name,
 				SupportedKinds: supportedKinds,
@@ -967,4 +984,14 @@ func (m *ListenerStatusManager) listenerOwnerNamespace(gw *gatewayv1.Gateway, li
 		return listenerSource.Namespace
 	}
 	return gw.GetNamespace()
+}
+
+// keepForeignConditions appends the conditions in old that Cilium doesn't manage.
+func keepForeignConditions(conds, old []metav1.Condition) []metav1.Condition {
+	for _, c := range old {
+		if !slices.Contains(listenerConditionsCanModify, c.Type) {
+			conds = append(conds, c)
+		}
+	}
+	return conds
 }
