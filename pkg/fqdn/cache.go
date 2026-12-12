@@ -960,15 +960,21 @@ type DNSZombieMappings struct {
 
 	// perHostLimit is the number of maximum number of IP per host.
 	perHostLimit int
+
+	// maxNamesPerIP limits names retained by each zombie. Zero means unlimited.
+	maxNamesPerIP int
+
+	namesLimitReached bool
 }
 
 // NewDNSZombieMappings constructs a DNSZombieMappings that is read to use
-func NewDNSZombieMappings(logger *slog.Logger, max, perHostLimit int) *DNSZombieMappings {
+func NewDNSZombieMappings(logger *slog.Logger, max, perHostLimit, maxNamesPerIP int) *DNSZombieMappings {
 	return &DNSZombieMappings{
-		logger:       logger,
-		deletes:      make(map[netip.Addr]*DNSZombieMapping),
-		max:          max,
-		perHostLimit: perHostLimit,
+		logger:        logger,
+		deletes:       make(map[netip.Addr]*DNSZombieMapping),
+		max:           max,
+		perHostLimit:  perHostLimit,
+		maxNamesPerIP: maxNamesPerIP,
 	}
 }
 
@@ -982,8 +988,12 @@ func (zombies *DNSZombieMappings) Upsert(expiryTime time.Time, addr netip.Addr, 
 
 	zombie, updatedExisting := zombies.deletes[addr]
 	if !updatedExisting {
+		nameCount := len(qname)
+		if zombies.maxNamesPerIP > 0 {
+			nameCount = min(nameCount, zombies.maxNamesPerIP)
+		}
 		zombie = &DNSZombieMapping{
-			Names:           make(nameSet, len(qname)),
+			Names:           make(nameSet, nameCount),
 			IP:              addr,
 			AliveAt:         zombies.lastCTGCUpdate,
 			DeletePendingAt: expiryTime,
@@ -1000,7 +1010,20 @@ func (zombies *DNSZombieMappings) Upsert(expiryTime time.Time, addr netip.Addr, 
 			zombie.AliveAt = zombies.lastCTGCUpdate
 		}
 	}
-	zombie.Names.Insert(qname...)
+	if zombies.maxNamesPerIP == 0 {
+		zombie.Names.Insert(qname...)
+	} else {
+		for _, name := range qname {
+			if _, exists := zombie.Names[name]; exists {
+				continue
+			}
+			if len(zombie.Names) >= zombies.maxNamesPerIP {
+				zombies.namesLimitReached = true
+				break
+			}
+			zombie.Names.Insert(name)
+		}
+	}
 	return updatedExisting
 }
 
@@ -1124,6 +1147,11 @@ func sortZombieMappingSlice(alive []*DNSZombieMapping) {
 func (zombies *DNSZombieMappings) GC() (alive, dead []*DNSZombieMapping) {
 	zombies.Lock()
 	defer zombies.Unlock()
+
+	if zombies.namesLimitReached {
+		zombies.logger.Warn(fmt.Sprintf("Discarding expired DNS names due to the per-IP name limit. Connections allowed by FQDN policies may be interrupted. Raise --%s to mitigate this.", option.ToFQDNsMaxNamesPerIP))
+		zombies.namesLimitReached = false
+	}
 
 	aliveNames := zombies.getAliveNames()
 
@@ -1391,6 +1419,17 @@ func (zombies *DNSZombieMappings) UnmarshalJSON(raw []byte) error {
 	// Reset the conntrack revision to ensure no deletes happen until we run CT GC again
 	for _, zombie := range zombies.deletes {
 		zombie.revisionAddedAt = zombies.ctGCRevision
+		if zombies.maxNamesPerIP > 0 && len(zombie.Names) > zombies.maxNamesPerIP {
+			names := make(nameSet, zombies.maxNamesPerIP)
+			for name := range zombie.Names {
+				names.Insert(name)
+				if len(names) == zombies.maxNamesPerIP {
+					break
+				}
+			}
+			zombie.Names = names
+			zombies.namesLimitReached = true
+		}
 	}
 	return nil
 }

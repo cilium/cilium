@@ -620,7 +620,7 @@ func TestZombiesSiblingsGC(t *testing.T) {
 	logger := hivetest.Logger(t)
 
 	now := time.Now()
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 
 	// Siblings are IPs that resolve to the same name.
 	zombies.Upsert(now, netip.MustParseAddr("1.1.1.1"), "test.com")
@@ -650,7 +650,7 @@ func TestZombiesGC(t *testing.T) {
 	logger := hivetest.Logger(t)
 
 	now := time.Now()
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 
 	zombies.Upsert(now, netip.MustParseAddr("1.1.1.1"), "test.com")
 	zombies.Upsert(now, netip.MustParseAddr("2.2.2.2"), "somethingelse.com")
@@ -747,11 +747,97 @@ func TestZombiesGC(t *testing.T) {
 	})
 }
 
+func TestZombiesNamesPerIPLimit(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		limit int
+		want  []string
+	}{
+		{"unlimited", 0, []string{"first.com", "second.com", "third.com", "fourth.com"}},
+		{"one name", 1, []string{"first.com"}},
+		{"two names", 2, []string{"first.com", "second.com"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			now := time.Now()
+			ip := netip.MustParseAddr("1.1.1.1")
+			otherIP := netip.MustParseAddr("2.2.2.2")
+			zombies := NewDNSZombieMappings(hivetest.Logger(t), 10000, 1000, tt.limit)
+
+			require.False(t, zombies.Upsert(now, ip, "first.com", "first.com", "second.com", "third.com"))
+			require.True(t, zombies.Upsert(now.Add(time.Second), ip, "fourth.com", "second.com"))
+			zombies.Upsert(now, otherIP, "other.com")
+
+			alive, dead := zombies.GC()
+			require.Empty(t, dead)
+			assertZombiesContain(t, alive, map[string][]string{
+				ip.String():      slices.Clone(tt.want),
+				otherIP.String(): {"other.com"},
+			})
+			require.Equal(t, now.Add(time.Second), zombies.deletes[ip].DeletePendingAt)
+
+			zombies.ForceExpireByNameIP(time.Time{}, "first.com", ip)
+			zombies.Upsert(now, ip, "replacement.com", "replacement.com")
+			want := slices.DeleteFunc(slices.Clone(tt.want), func(name string) bool {
+				return name == "first.com"
+			})
+			want = append(want, "replacement.com")
+
+			alive, dead = zombies.GC()
+			require.Empty(t, dead)
+			assertZombiesContain(t, alive, map[string][]string{
+				ip.String():      want,
+				otherIP.String(): {"other.com"},
+			})
+		})
+	}
+}
+
+func TestZombiesNamesPerIPLimitRestore(t *testing.T) {
+	raw := []byte(`{"deletes":{"1.1.1.1":{"ip":"1.1.1.1","names":["first.com","second.com","third.com","first.com"]}}}`)
+	ip := netip.MustParseAddr("1.1.1.1")
+
+	for _, tt := range []struct {
+		name  string
+		limit int
+		want  int
+	}{
+		{"unlimited", 0, 3},
+		{"one name", 1, 1},
+		{"two names", 2, 2},
+		{"below limit", 4, 3},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			zombies := NewDNSZombieMappings(hivetest.Logger(t), 10000, 1000, tt.limit)
+			require.NoError(t, json.Unmarshal(raw, zombies))
+			require.Len(t, zombies.deletes[ip].Names, tt.want)
+			for name := range zombies.deletes[ip].Names {
+				require.Contains(t, []string{"first.com", "second.com", "third.com"}, name)
+			}
+
+			retained := zombies.deletes[ip].Names.sorted()
+			zombies.Upsert(time.Now(), ip, "new.com")
+			want := tt.want
+			if tt.limit == 0 || want < tt.limit {
+				want++
+			}
+			require.Len(t, zombies.deletes[ip].Names, want)
+			for _, name := range retained {
+				require.Contains(t, zombies.deletes[ip].Names, name)
+			}
+
+			alive, dead := zombies.GC()
+			require.Empty(t, dead)
+			require.Len(t, alive, 1)
+			require.Len(t, alive[0].Names, want)
+		})
+	}
+}
+
 func TestZombiesGCOverLimit(t *testing.T) {
 	logger := hivetest.Logger(t)
 
 	now := time.Now()
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, 1)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, 1, defaults.ToFQDNsMaxNamesPerIP)
 
 	// Limit the total number of IPs to be associated with a specific host
 	// to 1, but associate 'test.com' with multiple IPs.
@@ -779,7 +865,7 @@ func TestZombiesGCOverLimitWithCTGC(t *testing.T) {
 	now := time.Now()
 	afterNow := now.Add(1 * time.Nanosecond)
 	maxConnections := 3
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, maxConnections)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, maxConnections, defaults.ToFQDNsMaxNamesPerIP)
 	zombies.SetCTGCTime(now, afterNow)
 
 	// Limit the number of IPs per hostname, but associate 'test.com' with
@@ -814,7 +900,7 @@ func TestZombiesGCDeferredDeletes(t *testing.T) {
 	logger := hivetest.Logger(t)
 
 	now := time.Now()
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 
 	zombies.Upsert(now.Add(0*time.Second), netip.MustParseAddr("1.1.1.1"), "test.com")
 	zombies.Upsert(now.Add(1*time.Second), netip.MustParseAddr("2.2.2.2"), "somethingelse.com")
@@ -829,7 +915,7 @@ func TestZombiesGCDeferredDeletes(t *testing.T) {
 		"3.3.3.3": {"onemorething.com"},
 	})
 
-	zombies = NewDNSZombieMappings(logger, 2, defaults.ToFQDNsMaxIPsPerHost)
+	zombies = NewDNSZombieMappings(logger, 2, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 	zombies.Upsert(now.Add(0*time.Second), netip.MustParseAddr("1.1.1.1"), "test.com")
 
 	// No zombies should be evicted because we are below the limit
@@ -875,7 +961,7 @@ func TestZombiesForceExpire(t *testing.T) {
 	logger := hivetest.Logger(t)
 
 	now := time.Now()
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 
 	zombies.Upsert(now, netip.MustParseAddr("1.1.1.1"), "test.com", "anothertest.com")
 	zombies.Upsert(now, netip.MustParseAddr("2.2.2.2"), "somethingelse.com")
@@ -948,7 +1034,7 @@ func TestCacheToZombiesGCCascade(t *testing.T) {
 
 	now := time.Now()
 	cache := NewDNSCache(0)
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 
 	// Add entries that should expire at different times
 	cache.Update(now, "test.com", []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("2.2.2.2")}, 3)
@@ -994,7 +1080,7 @@ func TestZombiesDumpAlive(t *testing.T) {
 	logger := hivetest.Logger(t)
 
 	now := time.Now()
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 
 	alive := zombies.DumpAlive(nil)
 	require.Empty(t, alive)
@@ -1085,7 +1171,7 @@ func TestOverlimitPreferNewerEntries(t *testing.T) {
 	cache := NewDNSCacheWithLimit(toFQDNsMinTTL, toFQDNsMaxIPsPerHost)
 
 	toFQDNsMaxDeferredConnectionDeletes := 10
-	zombies := NewDNSZombieMappings(logger, toFQDNsMaxDeferredConnectionDeletes, toFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, toFQDNsMaxDeferredConnectionDeletes, toFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 
 	name := "test.com"
 	IPs := []netip.Addr{
@@ -1173,7 +1259,7 @@ func TestPerHostLimitBehaviourForS3(t *testing.T) {
 	dnsTTL := 4 // seconds
 
 	tc := NewDNSCacheWithLimit(0, maxIPs)
-	z := NewDNSZombieMappings(logger, 10000, maxIPs)
+	z := NewDNSZombieMappings(logger, 10000, maxIPs, defaults.ToFQDNsMaxNamesPerIP)
 
 	// These are simulated lookup results for someDomain.
 	reallyOldLookup := []netip.Addr{
@@ -1522,7 +1608,7 @@ func TestZombieNamesSerialize(t *testing.T) {
 
 	// Same, one level up: DNSZombieMappings is the type that reaches the file.
 	t.Run("previous release can decode", func(t *testing.T) {
-		zombies := NewDNSZombieMappings(hivetest.Logger(t), defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+		zombies := NewDNSZombieMappings(hivetest.Logger(t), defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 		zombies.Upsert(time.Unix(2, 0).UTC(), zombie.IP, "zeta.example.com", "alpha.example.com")
 
 		var legacy struct {
@@ -1561,13 +1647,13 @@ func TestZombieNamesDeserialize(t *testing.T) {
 	t.Run("without names", func(t *testing.T) {
 		ip := netip.MustParseAddr("10.0.0.3")
 
-		src := NewDNSZombieMappings(hivetest.Logger(t), defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+		src := NewDNSZombieMappings(hivetest.Logger(t), defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 		src.Upsert(time.Unix(4, 0).UTC(), ip)
 		raw, err := json.Marshal(src)
 		require.NoError(t, err)
 		require.NotContains(t, string(raw), `"names"`, "a nameless zombie must omit the field")
 
-		restored := NewDNSZombieMappings(hivetest.Logger(t), defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+		restored := NewDNSZombieMappings(hivetest.Logger(t), defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 		require.NoError(t, json.Unmarshal(raw, restored))
 
 		require.NotPanics(t, func() {
@@ -1607,7 +1693,7 @@ func TestZombiesGracePeriod(t *testing.T) {
 
 	// The zombie's DeletePendingAt is now, i.e. it becomes eligible for
 	// deletion once CT GC passes now+grace.
-	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost)
+	zombies := NewDNSZombieMappings(logger, defaults.ToFQDNsMaxDeferredConnectionDeletes, defaults.ToFQDNsMaxIPsPerHost, defaults.ToFQDNsMaxNamesPerIP)
 	zombies.Upsert(now, addr, "test.com")
 	isAlive := func() bool {
 		return len(zombies.DumpAlive(nil)) == 1
