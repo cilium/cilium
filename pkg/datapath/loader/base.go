@@ -17,7 +17,6 @@ import (
 	"github.com/vishvananda/netlink"
 
 	"github.com/cilium/cilium/pkg/bpf"
-	"github.com/cilium/cilium/pkg/datapath/alignchecker"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/iptables"
 	"github.com/cilium/cilium/pkg/datapath/linux/bigtcp"
@@ -28,7 +27,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/tunnel"
 	"github.com/cilium/cilium/pkg/defaults"
 	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
-	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/registry"
 	"github.com/cilium/cilium/pkg/option"
@@ -52,7 +50,7 @@ func (l *loader) writeNetdevHeader(dir string) error {
 	}
 	defer f.Close()
 
-	if err := l.templateCache.WriteNetdevConfig(f, option.Config.Opts); err != nil {
+	if err := l.configWriter.WriteNetdevConfig(f, option.Config.Opts); err != nil {
 		return err
 	}
 	return nil
@@ -66,7 +64,7 @@ func (l *loader) writeNodeConfigHeader(cfg *config.Config) error {
 	}
 	defer f.Cleanup()
 
-	if err = l.templateCache.WriteNodeConfig(f, cfg); err != nil {
+	if err = l.configWriter.WriteNodeConfig(f, cfg); err != nil {
 		return fmt.Errorf("failed to write node configuration file at %s: %w", nodeConfigPath, err)
 	}
 	return f.CloseAtomicallyReplace()
@@ -246,16 +244,8 @@ func reinitializeXDPLocked(ctx context.Context, logger *slog.Logger, reg *regist
 		return nil
 	}
 
-	objPath, err := compileXDPProg(ctx, logger)
-	if err != nil {
-		return fmt.Errorf("compiling XDP program: %w", err)
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
 	for _, dev := range xdpDevs {
-		if err := loadXDPProg(ctx, logger, reg, collLoader, lnc, objPath, dev, xdpConfig.Mode()); err != nil {
+		if err := loadXDPProg(ctx, logger, reg, collLoader, lnc, dev, xdpConfig.Mode()); err != nil {
 			if option.Config.NodePortAcceleration == option.XDPModeBestEffort {
 				logger.Info("Failed to attach XDP program, ignoring due to best-effort mode",
 					logfields.Error, err,
@@ -351,23 +341,13 @@ func (l *loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelCon
 		return err
 	}
 
-	// Record the hash only once node_config.h, which carries the tunnel ifindex, is on disk.
-	if err := l.templateCache.UpdateDatapathHash(ctx, lnc); err != nil {
-		l.logger.Warn("Unable to hash the datapath configuration", logfields.Error, err)
-	}
-
 	if err := l.writeNetdevHeader("./"); err != nil {
 		l.logger.Warn("Unable to write netdev header", logfields.Error, err)
 		return err
 	}
 
-	// Each clang run below has its own ExecTimeout; the rest inherits ctx.
-
 	if lnc.KPRConfig.EnableSocketLB {
-		// compile bpf_sock.c and attach/detach progs for socketLB
-		if err := compileWithOptions(ctx, l.logger, socketProg, socketObj, nil); err != nil {
-			return fmt.Errorf("failed to compile bpf_sock.c: %w", err)
-		}
+		// Attach/detach progs for socketLB.
 		if err := socketlb.Enable(ctx, l.logger, l.registry, l.bpfCollectionLoader, l.sysctl, lnc); err != nil {
 			return err
 		}
@@ -379,15 +359,6 @@ func (l *loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelCon
 
 	if err := reinitializeXDPLocked(ctx, l.logger, l.registry, l.bpfCollectionLoader, lnc, devices); err != nil {
 		return fmt.Errorf("failed to reinitialize XDP programs: %w", err)
-	}
-
-	// Compile alignchecker program
-	if err := compileDefault(ctx, l.logger, "bpf_alignchecker.c", defaults.AlignCheckerName); err != nil {
-		return fmt.Errorf("alignchecker compile failed: %w", err)
-	}
-	// Validate alignments of C and Go equivalent structs
-	if err := alignchecker.CheckStructAlignments(defaults.AlignCheckerName); err != nil {
-		logging.Fatal(l.logger, "C and Go structs alignment check failed", logfields.Error, err)
 	}
 
 	if err := reinitializeWireguard(ctx, l.logger, l.registry, l.bpfCollectionLoader, lnc); err != nil {

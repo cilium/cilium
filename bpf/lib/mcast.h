@@ -13,6 +13,7 @@
 #include "lib/common.h"
 #include "lib/drop.h"
 #include "lib/eth.h"
+#include "lib/export_type.h"
 #include "lib/trace.h"
 
 #include "linux/bpf.h"
@@ -41,6 +42,8 @@ struct mcast_subscriber_v4 {
 	/* flags for further subscriber description */
 	__u8  flags;
 };
+
+EXPORT_TYPE(struct mcast_subscriber_v4);
 
 #define MCAST_MAX_GROUP 1024
 #define MCAST_MAX_SUBSCRIBERS 1024

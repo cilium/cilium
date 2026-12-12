@@ -57,13 +57,6 @@ const (
 	// StateDir is the default path for the state directory relative to RuntimePath
 	StateDir = "state"
 
-	// TemplatesDir is the default path for the compiled template objects relative to StateDir
-	TemplatesDir = "templates"
-
-	// TemplateIDPath is the name of a file which contains the ID (aka hash) of
-	// the template used by the endpoint.
-	TemplateIDPath = "template.txt"
-
 	// BpfDir is the default path for template files relative to LibDir
 	BpfDir = "bpf"
 
@@ -261,9 +254,6 @@ const (
 
 	// HealthCheckICMPFailureThreshold is the default value for HealthCheckICMPFailureThreshold
 	HealthCheckICMPFailureThreshold = 3
-
-	// AlignCheckerName is the BPF object name for the alignchecker.
-	AlignCheckerName = "bpf_alignchecker.o"
 
 	// KVStoreStaleLockTimeout is the timeout for when a lock is held for
 	// a kvstore path for too long.

@@ -37,7 +37,6 @@ const (
 type verifierComplexityRecord struct {
 	Kernel     string `json:"kernel"`
 	Collection string `json:"collection"`
-	Build      string `json:"build"`
 	Load       string `json:"load"`
 	Program    string `json:"program"`
 
@@ -177,9 +176,6 @@ func dumpDiffRecords(oldRecords, newRecords map[string]verifierComplexityRecord,
 		}
 		if diffRecords[i].Program != diffRecords[j].Program {
 			return diffRecords[i].Program < diffRecords[j].Program
-		}
-		if diffRecords[i].Build != diffRecords[j].Build {
-			return diffRecords[i].Build < diffRecords[j].Build
 		}
 		return diffRecords[i].Load < diffRecords[j].Load
 	})
@@ -326,19 +322,19 @@ func calcMinMax(records []verifierComplexityRecord, metric func(r verifierComple
 			mm = minMax{
 				origMin: origVal,
 				min:     val,
-				minKey:  kernelBuildLoadKey(r),
+				minKey:  kernelLoadKey(r),
 				origMax: origVal,
 				max:     val,
-				maxKey:  kernelBuildLoadKey(r),
+				maxKey:  kernelLoadKey(r),
 			}
 		}
 		if val < mm.min {
-			mm.minKey = kernelBuildLoadKey(r)
+			mm.minKey = kernelLoadKey(r)
 			mm.origMin = origVal
 			mm.min = val
 		}
 		if val > mm.max {
-			mm.maxKey = kernelBuildLoadKey(r)
+			mm.maxKey = kernelLoadKey(r)
 			mm.origMax = origVal
 			mm.max = val
 		}
@@ -393,7 +389,6 @@ func calcDiffRecords(oldRecords, newRecords map[string]verifierComplexityRecord,
 		diffRecords = append(diffRecords, verifierComplexityRecord{
 			Kernel:     newRecord.Kernel,
 			Collection: newRecord.Collection,
-			Build:      newRecord.Build,
 			Load:       newRecord.Load,
 			Program:    newRecord.Program,
 
@@ -421,7 +416,6 @@ func calcDiffRecords(oldRecords, newRecords map[string]verifierComplexityRecord,
 				diffRecords = append(diffRecords, verifierComplexityRecord{
 					Kernel:     oldRecord.Kernel,
 					Collection: oldRecord.Collection,
-					Build:      oldRecord.Build,
 					Load:       oldRecord.Load,
 					Program:    oldRecord.Program,
 
@@ -445,23 +439,29 @@ func calcDiffRecords(oldRecords, newRecords map[string]verifierComplexityRecord,
 }
 
 func recordKey(r verifierComplexityRecord) string {
-	return r.Kernel + "/" + r.Collection + "/" + r.Program + "/" + r.Build + "/" + r.Load
+	return r.Kernel + "/" + r.Collection + "/" + r.Program + "/" + r.Load
 }
 
 func collectionProgramKey(r verifierComplexityRecord) string {
 	return r.Collection + "/" + r.Program
 }
 
-func kernelBuildLoadKey(r verifierComplexityRecord) string {
+func kernelLoadKey(r verifierComplexityRecord) string {
 	if r.Kernel == "" {
-		return r.Build + "/" + r.Load
+		return r.Load
 	}
 
-	return r.Kernel + "/" + r.Build + "/" + r.Load
+	return r.Kernel + "/" + r.Load
 }
 
 func loadRecords(path string) (map[string]verifierComplexityRecord, error) {
-	var records []verifierComplexityRecord
+	var records []struct {
+		verifierComplexityRecord
+		// Before removing clang we used to have a build field in the JSON output,
+		// which was used to generate permutations of the same program.
+		// This is no longer needed, and we want to reject any files that still contain this field.
+		Build json.RawMessage `json:"build"`
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -476,7 +476,14 @@ func loadRecords(path string) (map[string]verifierComplexityRecord, error) {
 
 	recordMap := make(map[string]verifierComplexityRecord)
 	for _, record := range records {
-		recordMap[recordKey(record)] = record
+		if record.Build != nil {
+			return nil, fmt.Errorf("%s contains legacy build permutations", path)
+		}
+		key := recordKey(record.verifierComplexityRecord)
+		if _, exists := recordMap[key]; exists {
+			return nil, fmt.Errorf("%s contains duplicate verifier record %s", path, key)
+		}
+		recordMap[key] = record.verifierComplexityRecord
 	}
 	return recordMap, nil
 }

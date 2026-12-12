@@ -116,22 +116,3 @@ char __license[] __attribute__((section("license"), used)) = "GPL";
 	require.NoError(t, err)
 	require.NoFileExists(t, manifestPath(obj))
 }
-
-func TestCompileReusesBaseProgram(t *testing.T) {
-	setupCompilationDirectories(t)
-	logger := hivetest.Logger(t)
-	ctx := t.Context()
-	obj := filepath.Join(option.Config.StateDir, socketObj)
-
-	require.NoError(t, compileDefault(ctx, logger, socketProg, socketObj))
-	_, first := rebuilt(t, obj, nil)
-	require.NoError(t, compileDefault(ctx, logger, socketProg, socketObj))
-	replaced, second := rebuilt(t, obj, first)
-	require.False(t, replaced)
-
-	// A compiler environment change leaves the preprocessed source alone but recompiles.
-	t.Setenv("CCC_OVERRIDE_OPTIONS", "# +-O1")
-	require.NoError(t, compileDefault(ctx, logger, socketProg, socketObj))
-	replaced, _ = rebuilt(t, obj, second)
-	require.True(t, replaced)
-}
