@@ -115,6 +115,9 @@ New Options
 
 The following options have been introduced in this version of Cilium:
 
+* ``hubble.relay.tmpVolume`` configures the Hubble Relay temporary volume,
+  including its ``emptyDir.sizeLimit`` and ``emptyDir.medium``. It defaults to
+  a disk-backed ``emptyDir`` without a size limit.
 * Packet monitoring, including monitor aggregation, can now be configured with
   the following Helm values: ``monitor.sidecar``, ``monitor.aggregation``,
   ``monitor.aggregationInterval``, ``monitor.aggregationFlags``, and
