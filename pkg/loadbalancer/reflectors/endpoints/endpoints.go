@@ -42,13 +42,14 @@ type AllEndpoints struct {
 	tail []Endpoints
 }
 
-func (ae AllEndpoints) Insert(deleted bool, ep *k8s.Endpoints) AllEndpoints {
+// Insert adds a new [k8s.Endpoints] to the buffer.
+// To delete an existing [k8s.Endpoints], you should insert it with the same
+// name and an empty backends map.
+func (ae AllEndpoints) Insert(ep *k8s.Endpoints) AllEndpoints {
 	ev := Endpoints{
 		Name:        ep.EndpointSliceName,
 		ServiceName: ep.ServiceName,
-	}
-	if !deleted {
-		ev.Backends = ep.Backends
+		Backends:    ep.Backends,
 	}
 
 	if ae.head.Name == "" || ae.head.Name == ev.Name {
