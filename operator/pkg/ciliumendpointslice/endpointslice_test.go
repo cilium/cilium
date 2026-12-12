@@ -68,7 +68,6 @@ func TestFCFSModeSyncCESsInLocalCacheDefault(t *testing.T) {
 			clientset:           fakeClient,
 			ciliumEndpointSlice: ciliumEndpointSlice,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			doReconciler:        r,
 		},
 		manager:        m,
@@ -219,7 +218,6 @@ func TestDifferentSpeedQueuesDefault(t *testing.T) {
 			clientset:           fakeClient,
 			ciliumEndpointSlice: ciliumEndpointSlice,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			metrics:             cesMetrics,
 			priorityNamespaces:  make(map[string]struct{}),
 			syncDelay:           0,
@@ -326,7 +324,6 @@ func TestCESManagementDefault(t *testing.T) {
 			clientset:           fakeClient,
 			ciliumEndpointSlice: ciliumEndpointSlice,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			metrics:             cesMetrics,
 			priorityNamespaces:  make(map[string]struct{}),
 			syncDelay:           0,
@@ -347,8 +344,8 @@ func TestCESManagementDefault(t *testing.T) {
 		assert.Equal(t, 1, cesController.queue.Len())
 	}
 	cesController.processNextWorkItem(t.Context())
-	// CES names are random, so a processed key must not stay in enqueuedAt.
-	assert.Empty(t, cesController.enqueuedAt)
+	// CES names are random, so a processed key must not stay in the queue state.
+	assert.Empty(t, cesController.queueState.enqueuedAt)
 	//A CEP is enqueued and processed. Then, the same CEP (and CES) is enqueued
 	//to test if the CESStore works properly and if the associated CES can be found in the store
 	cesController.onEndpointUpdate(cep1)
@@ -421,7 +418,6 @@ func TestFCFSModeSyncCESsInLocalCache(t *testing.T) {
 			ciliumNodes:         ciliumNode,
 			namespace:           namespace,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			doReconciler:        r,
 			metrics:             cesMetrics,
 			priorityNamespaces:  make(map[string]struct{}),
@@ -548,7 +544,6 @@ func TestDifferentSpeedQueues(t *testing.T) {
 			ciliumNodes:         ciliumNode,
 			namespace:           namespace,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			doReconciler:        r,
 			metrics:             cesMetrics,
 			priorityNamespaces:  make(map[string]struct{}),
@@ -675,7 +670,6 @@ func TestCESManagement(t *testing.T) {
 			ciliumNodes:         ciliumNode,
 			namespace:           namespace,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			doReconciler:        r,
 			metrics:             cesMetrics,
 			priorityNamespaces:  make(map[string]struct{}),
@@ -796,7 +790,6 @@ func TestSyncCESsInLocalCacheOperatorDowntime(t *testing.T) {
 			ciliumNodes:         ciliumNode,
 			namespace:           namespace,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			doReconciler:        r,
 			metrics:             cesMetrics,
 			priorityNamespaces:  make(map[string]struct{}),
@@ -951,7 +944,6 @@ func TestSliceEventsDefault(t *testing.T) {
 			clientset:           fakeClient,
 			ciliumEndpointSlice: ciliumEndpointSlice,
 			rateLimit:           rateLimitConfig,
-			enqueuedAt:          make(map[CESKey]time.Time),
 			metrics:             cesMetrics,
 			priorityNamespaces:  make(map[string]struct{}),
 			syncDelay:           0,
@@ -972,7 +964,7 @@ func TestSliceEventsDefault(t *testing.T) {
 		key, _, _ := cesController.queue.GetWithPriority()
 		cesController.queue.Done(key)
 		cesController.queue.Forget(key)
-		cesController.getAndResetCESProcessingDelay(key)
+		cesController.queueState.dequeue(key)
 	}
 
 	cepStore.CacheStore().Add(tu.CreateStoreEndpoint("cep-0", "ns", 1))
@@ -994,7 +986,7 @@ func TestSliceEventsDefault(t *testing.T) {
 
 	// The echo doesn't schedule a sync, as there's nothing to reconcile.
 	cesController.onSliceUpdate(echo)
-	assert.True(t, cesController.enqueuedAt[key].IsZero())
+	assert.True(t, cesController.queueState.enqueuedAt[key].IsZero())
 	require.Equal(t, 0, cesController.queue.Len())
 
 	// The same CES with its endpoints in a different order doesn't schedule a

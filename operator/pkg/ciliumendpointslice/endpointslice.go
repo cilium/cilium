@@ -133,29 +133,10 @@ func (c *Controller) enqueueCESReconciliation(cess []CESKey) {
 	for _, ces := range cess {
 		c.logger.Debug("Enqueueing CES (if not empty name)", logfields.CESName, ces.string())
 		if ces.Name != "" {
-			c.enqueuedAtLock.Lock()
-			if c.enqueuedAt[ces].IsZero() {
-				c.enqueuedAt[ces] = time.Now()
-			}
-			c.enqueuedAtLock.Unlock()
+			c.queueState.enqueue(ces)
 			c.addToQueue(ces)
 		}
 	}
-}
-
-func (c *Controller) getAndResetCESProcessingDelay(ces CESKey) float64 {
-	c.enqueuedAtLock.Lock()
-	defer c.enqueuedAtLock.Unlock()
-	enqueued, exists := c.enqueuedAt[ces]
-	if !exists {
-		return 0
-	}
-	if !enqueued.IsZero() {
-		delay := time.Since(enqueued)
-		delete(c.enqueuedAt, ces)
-		return delay.Seconds()
-	}
-	return 0
 }
 
 // start the worker thread, reconciles the modified CESs with api-server
@@ -806,7 +787,7 @@ func (c *Controller) processNextWorkItem(ctx context.Context) bool {
 
 	c.logger.Debug("Processing CES", logfields.CESName, key.string())
 
-	queueDelay := c.getAndResetCESProcessingDelay(key)
+	queueDelay := c.queueState.dequeue(key)
 	err := c.doReconciler.reconcileCES(ctx, CESName(key.Name))
 	if priority == highPriority {
 		c.metrics.CiliumEndpointSliceQueueDelay.WithLabelValues(LabelQueueFast).Observe(queueDelay)

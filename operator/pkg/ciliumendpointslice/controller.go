@@ -79,8 +79,7 @@ type Controller struct {
 	rateLimit   rateLimitConfig
 	rateLimiter workqueue.TypedRateLimiter[CESKey]
 
-	enqueuedAt     map[CESKey]time.Time
-	enqueuedAtLock lock.Mutex
+	queueState queueState
 
 	metrics                  *Metrics
 	workqueueMetricsProvider workqueue.MetricsProvider
@@ -162,7 +161,6 @@ func registerController(p params) error {
 		maxCEPsInCES:               p.Cfg.CESMaxCEPsInCES,
 		emptyBeforeDeleteThreshold: p.Cfg.CESEmptyBeforeDeleteThreshold,
 		rateLimit:                  rateLimitConfig,
-		enqueuedAt:                 make(map[CESKey]time.Time),
 		metrics:                    p.Metrics,
 		workqueueMetricsProvider:   p.WorkqueueMetricsProvider,
 		syncDelay:                  DefaultCESSyncTime,
