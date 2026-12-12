@@ -70,6 +70,82 @@ spec:
   policyName: cilium-agent-node-name
   validationActions: [Deny]
 
+---
+# Enforce that the cilium agent may only write to endpoints with a NodeName
+# matching that of the agent's node.
+# An empty node name is permitted for upgrade/downgrade purposes, but will
+# be removed in v1.22.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cilium-agent-endpoint-node-name
+  {{- with .Values.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.commonLabels }}
+  labels:
+    app.kubernetes.io/part-of: cilium
+    helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cilium.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["ciliumendpoints", "ciliumendpoints/status"]
+  matchConditions:
+    # only enforce requests from the relevant service account
+    - name: "service-account-name"
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:%s'" ( include "cilium.namespace" . )  .Values.serviceAccounts.cilium.name | quote }} 
+  variables:
+    # determine token's node name
+    - name: userNodeName
+      expression: >-
+        request.userInfo.extra[?'authentication.kubernetes.io/node-name'][0].orValue('')
+    - name: oldNodeName
+      expression: >-
+        (request.operation != 'CREATE') ? oldObject.?status.?nodeName.orValue('') : ''
+    - name: newNodeName
+      expression: >-
+        (request.operation != 'DELETE') ? object.?status.?nodeName.orValue('') : ''
+  validations:
+    # require that the token contains the node name
+    - expression: variables.userNodeName != ""
+      message: >-
+        no node association found for user, this user must run in a pod on a node.
+    # require that the object's node name match the user's node name
+    - expression: variables.oldNodeName == '' || variables.oldNodeName == variables.userNodeName
+      messageExpression: >-
+        "this user running on node '"+variables.userNodeName+"' may not modify CiliumEndpooint '" + request.name +
+        "' because the name does not match the node name"
+    - expression: variables.newNodeName == '' || variables.newNodeName == variables.userNodeName
+      messageExpression: >-
+        "this user running on node '"+variables.userNodeName+"' may not modify CiliumEndpooint '" + request.name +
+        "' because the name does not match the node name"
+
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cilium-agent-endpoint-node-name
+  {{- with .Values.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.commonLabels }}
+  labels:
+    app.kubernetes.io/part-of: cilium
+    helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  policyName: cilium-agent-endpoint-node-name
+  validationActions: [Deny]
+
 {{- if.Values.l2announcements.enabled }}
 ---
 # Enforce that the cilium agent can only affect leases

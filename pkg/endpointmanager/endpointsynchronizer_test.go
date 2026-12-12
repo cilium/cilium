@@ -4,202 +4,508 @@
 package endpointmanager
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
-	"net/netip"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
-	"github.com/stretchr/testify/assert"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
+	"github.com/stretchr/testify/require"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	k8stypes "k8s.io/apimachinery/pkg/types"
 	k8stesting "k8s.io/client-go/testing"
+	"k8s.io/client-go/util/workqueue"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/cilium/cilium/api/v1/models"
+	"github.com/cilium/cilium/pkg/backoff"
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/endpoint"
-	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
-	"github.com/cilium/cilium/pkg/k8s/client/clientset/versioned/fake"
+	"github.com/cilium/cilium/pkg/identity"
+	"github.com/cilium/cilium/pkg/k8s"
+	cilium_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	"github.com/cilium/cilium/pkg/k8s/client/testutils"
+	"github.com/cilium/cilium/pkg/k8s/resource"
 	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+	k8sTypes "github.com/cilium/cilium/pkg/k8s/types"
 	"github.com/cilium/cilium/pkg/node"
+	"github.com/cilium/cilium/pkg/policy"
+	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
+	"github.com/cilium/cilium/pkg/time"
 )
 
-func Test_updateCEPUID(t *testing.T) {
-	logger := hivetest.Logger(t)
-	podWithHostIP := func(hostIP string) *slim_corev1.Pod {
-		return &slim_corev1.Pod{
-			Status: slim_corev1.PodStatus{
-				HostIP: hostIP,
-			},
-		}
-	}
-	epWithUID := func(uid string, pod *slim_corev1.Pod) *endpoint.Endpoint {
-		ep := &endpoint.Endpoint{}
-		ep.SetPod(pod)
-		ep.SetCiliumEndpointUID(types.UID(uid))
-		return ep
-	}
-	testIP := "1.2.3.4"
-	someUID := func(s string) *types.UID {
-		id := types.UID(s)
-		return &id
-	}
-	for name, test := range map[string]struct {
-		err           error
-		cep           *v2.CiliumEndpoint
-		ep            *endpoint.Endpoint
-		nodeIP        string
-		expectedEPUID *types.UID
-	}{
-		// In this test, our CEP has a UID that is different from the local Endpoint.
-		// This means that the CEP is not owned by this EP.
-		// Ownership should fail due to Endpoint not having a pod.
-		// This condition is typically triggered when the pod is deleted.
-		"no pod": {
-			ep:     epWithUID("000", nil),
-			err:    fmt.Errorf("no pod"),
-			nodeIP: testIP,
-			cep: &v2.CiliumEndpoint{
-				ObjectMeta: v1.ObjectMeta{
-					UID: "111", // Different UID from the local Endpoint.
-				},
-			},
-		},
-		"CiliumEndpoint not local": {
-			// The CEP is explicitly not local (i.e the CEP's pod's hostIP doesn't match the nodeIP).
-			ep:     epWithUID("1234", podWithHostIP(testIP)),
-			nodeIP: "4.3.2.1",
-			err:    fmt.Errorf("is not local"),
-			cep: &v2.CiliumEndpoint{
-				ObjectMeta: v1.ObjectMeta{UID: "1111"},
-			},
-		},
-		"CiliumEndpoint not local, but already owned": {
-			// The CEP is explicitly not local. But the CEP is already owned by the endpoint.
-			// So ownership should proceed without error.
-			ep:     epWithUID("000", podWithHostIP("4.3.2.1")), // matches CEP.
-			nodeIP: testIP,
-			cep: &v2.CiliumEndpoint{
-				ObjectMeta: v1.ObjectMeta{UID: "000"},
-			},
-		},
-		"ciliumendpoint already exists": {
-			// CEP already exists, on the same node, we cannot take ownership of it
-			// due to differing UID ref.
-			//
-			// This would be the case where two endpoint sync controllers are running for
-			// a Pod with the same namespace/name on the same Agent, so we'd have to wait
-			// until the other controller terminates and cleans up the CEP.
-			err:           fmt.Errorf("did not match CEP UID"),
-			expectedEPUID: someUID("b"),
-			ep:            epWithUID("b", podWithHostIP(testIP)),
-			nodeIP:        testIP,
-			cep: &v2.CiliumEndpoint{
-				ObjectMeta: v1.ObjectMeta{UID: types.UID("a")},
-			},
-		},
-		// This is the normal case of taking ownership.
-		// Note that this also happens when the nodeIP changes during a reboot
-		// but the endpoint snapshot is lost on reboot. The endpoint UID will
-		// remain empty, but the CEP object will have a UID and a wrong nodeIP.
-		// It is to counter this case that we check the pods hostIP against the
-		// nodeIP instead of the CEP's node IP.
-		"take ownership of cep due to empty CiliumEndpointUID ref": {
-			ep:            epWithUID("", podWithHostIP(testIP)),
-			nodeIP:        testIP,
-			expectedEPUID: someUID("a"),
-			cep: &v2.CiliumEndpoint{
-				ObjectMeta: v1.ObjectMeta{UID: types.UID("a")},
-				Status: v2.EndpointStatus{
-					Networking: &v2.EndpointNetworking{
-						NodeIP: "4.5.6.7",
-					},
-				},
-			},
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			ln := node.LocalNode{}
-			ln.SetNodeInternalIP(netip.MustParseAddr(test.nodeIP))
-			eps := &EndpointSynchronizer{
-				localNodeStore: node.NewTestLocalNodeStore(ln),
-			}
-			err := eps.updateCEPUID(t.Context(), logger, test.ep, test.cep)
-			if test.err == nil {
-				assert.NoError(t, err)
-			} else {
-				assert.ErrorContains(t, err, test.err.Error())
-			}
-			if test.expectedEPUID != nil {
-				assert.Equal(t, *test.expectedEPUID, test.ep.GetCiliumEndpointUID())
-			}
-		})
-	}
+// fakeCEPStore presents no CEPs in the local informer cache.
+type fakeCEPStore struct {
+	resource.Store[*k8sTypes.CiliumEndpoint]
+	cep *k8sTypes.CiliumEndpoint
 }
 
-// Test_deleteCEP verifies that cleanup preserves a CEP adopted by another
-// endpoint and uses both UID and resourceVersion to guard deletion of its own CEP.
-func Test_deleteCEP(t *testing.T) {
-	logger := hivetest.Logger(t)
-	ep := &endpoint.Endpoint{ID: 2, K8sNamespace: "default", K8sPodName: "workload"}
-	ep.SetCiliumEndpointUID("cep-uid")
-	ep.SetPod(&slim_corev1.Pod{ObjectMeta: slim_metav1.ObjectMeta{Namespace: "default"}})
-	for name, test := range map[string]struct {
-		endpointID  int64
-		uid         types.UID
-		identifiers *models.EndpointIdentifiers
-		wantDelete  bool
-	}{
-		"current owner": {
-			endpointID: 2,
-			uid:        "cep-uid",
-			wantDelete: true,
-		},
-		"replacement with the same CEP UID": {
-			endpointID: 3,
-			uid:        "cep-uid",
-		},
-		"different CNI attachment": {
-			endpointID:  2,
-			uid:         "cep-uid",
-			identifiers: &models.EndpointIdentifiers{CniAttachmentID: "sandbox-b"},
-		},
-		"different CEP UID": {
-			endpointID: 2,
-			uid:        "other-cep",
-		},
-		"legacy CEP without attachment ID": {
-			endpointID:  2,
-			uid:         "cep-uid",
-			identifiers: &models.EndpointIdentifiers{},
-			wantDelete:  true,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			cep := &v2.CiliumEndpoint{
-				ObjectMeta: v1.ObjectMeta{
-					Name:            ep.K8sPodName,
-					Namespace:       ep.K8sNamespace,
-					UID:             test.uid,
-					ResourceVersion: "1",
-				},
-				Status: v2.EndpointStatus{
-					ID:                  test.endpointID,
-					ExternalIdentifiers: test.identifiers,
-				},
-			}
-			client := fake.NewSimpleClientset(cep)
-			assert.NoError(t, deleteCEP(t.Context(), logger, client.CiliumV2(), ep))
-
-			resource := v2.SchemeGroupVersion.WithResource("ciliumendpoints")
-			expected := []k8stesting.Action{
-				k8stesting.NewGetActionWithOptions(resource, cep.Namespace, cep.Name, v1.GetOptions{}),
-			}
-			if test.wantDelete {
-				expected = append(expected, k8stesting.NewDeleteActionWithOptions(resource, cep.Namespace, cep.Name, v1.DeleteOptions{
-					Preconditions: &v1.Preconditions{UID: &cep.UID, ResourceVersion: &cep.ResourceVersion},
-				}))
-			}
-			assert.Equal(t, expected, client.Actions())
-		})
+func (s *fakeCEPStore) GetByKey(resource.Key) (*k8sTypes.CiliumEndpoint, bool, error) {
+	if s.cep != nil {
+		return s.cep, true, nil
 	}
+	return nil, false, nil
+}
+
+type fakeEPM struct {
+	e *endpoint.Endpoint
+}
+
+func (m *fakeEPM) LookupCEPName(string) *endpoint.Endpoint {
+	return m.e
+}
+
+type lns struct {
+	n node.LocalNode
+}
+
+func (l *lns) Get(ctx context.Context) (node.LocalNode, error) {
+	return l.n, nil
+}
+
+type fakeEncryptionConfig struct {
+}
+
+func (*fakeEncryptionConfig) Enabled() bool {
+	return false
+}
+
+func (*fakeEncryptionConfig) UseCiliumInternalIP() bool {
+	return true
+}
+
+func (*fakeEncryptionConfig) DNSProxyInsecureSkipTransparentModeCheckEnabled() bool {
+	return false
+}
+
+func jsonEquivalent(t *testing.T, a, b any, msgAndArgs ...any) {
+	ja, err := json.Marshal(a)
+	require.NoError(t, err)
+	jb, err := json.Marshal(b)
+	require.NoError(t, err)
+	require.JSONEq(t, string(ja), string(jb), msgAndArgs...)
+}
+
+func TestEndpointSync(t *testing.T) {
+	t.Parallel()
+	log := hivetest.Logger(t)
+	nodeStore := &lns{
+		n: node.LocalNode{
+			Local: &node.LocalNodeInfo{},
+		},
+	}
+
+	ep, err := endpoint.NewEndpointFromChangeModel(
+		endpoint.EndpointParams{
+			Logger:         log,
+			LocalNodeStore: nodeStore,
+			PolicyRepo:     policy.NewPolicyRepository(log, cmtypes.DefaultClusterInfo, nil, nil, nil, nil, testpolicy.NewPolicyMetricsNoop()),
+			WgConfig:       &fakeEncryptionConfig{},
+			IPSecConfig:    &fakeEncryptionConfig{},
+		},
+		nil,
+		nil,
+		&models.EndpointChangeRequest{
+			ContainerID:            "container-id",
+			ContainerInterfaceName: "eth0",
+		},
+		nil,
+	)
+	require.NoError(t, err)
+
+	pod := &slim_corev1.Pod{
+		APIVersion: "v1",
+		Kind:       "Pod",
+
+		Name:      "pod",
+		Namespace: "ns",
+		UID:       "pod-uid",
+	}
+	ep.SetPod(pod)
+	ep.K8sPodName = pod.Name
+	ep.K8sNamespace = pod.Namespace
+
+	epStore := &fakeCEPStore{}
+	epm := &fakeEPM{e: ep}
+
+	var lastVerb string
+	var onAPICall k8stesting.ReactionFunc
+	fakeClient, clientset := testutils.NewFakeClientset(hivetest.Logger(t))
+	fakeClient.CiliumFakeClientset.PrependReactor("*", "ciliumendpoints",
+		func(action k8stesting.Action) (bool, runtime.Object, error) {
+			if action.GetVerb() == "get" {
+				return false, nil, nil
+			}
+			lastVerb = action.GetVerb()
+			return onAPICall(action)
+		})
+
+	initialized := make(chan struct{})
+	close(initialized)
+	epSync := &endpointSynchronizer{
+		clientset: clientset,
+		cepStore:  epStore,
+		epmgr:     epm,
+
+		initialized: initialized,
+		nodeName:    "test-node",
+
+		deleteQueue: workqueue.NewTypedRateLimitingQueueWithConfig(
+			workqueue.NewTypedItemExponentialFailureRateLimiter[*endpoint.Endpoint](minDeleteBackoff, maxDeleteBackoff),
+			workqueue.TypedRateLimitingQueueConfig[*endpoint.Endpoint]{
+				Name: "ciliumendpoint_deferred_delete",
+			}),
+		resyncInterval: backoff.ClusterSizeDependantInterval(baseResyncInterval, 0),
+		nextSyncDue:    make(map[*endpoint.Endpoint]time.Time),
+	}
+
+	doSync := func() *cilium_v2.CiliumEndpoint {
+		err = epSync.runK8sCiliumEndpointSync(t.Context(), ep)
+		require.NoError(t, err)
+
+		cep, err := fakeClient.CiliumV2().CiliumEndpoints(ep.K8sNamespace).Get(t.Context(), ep.GetK8sCEPName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NotEmpty(t, cep.UID)
+		cep = cep.DeepCopy()
+
+		// update the slim cep watcher
+		epStore.cep, err = k8s.TransformToCiliumEndpoint(cep)
+		require.NoError(t, err)
+
+		return cep
+	}
+
+	// First-time synchronize.
+	//
+	// Ensure it is created.
+	onAPICall = func(action k8stesting.Action) (bool, runtime.Object, error) {
+		require.Equal(t, "create", action.GetVerb())
+		require.Equal(t, "ns", action.GetNamespace())
+		return false, nil, nil
+	}
+
+	lastCEP := doSync()
+	require.Equal(t, lastCEP.UID, ep.GetCiliumEndpointUID(), "ensure endpoint has CEP uid")
+	require.NotEmpty(t, ep.GetCiliumEndpointUID())
+	require.Equal(t, "create", lastVerb)
+	lastVerb = ""
+
+	require.Equal(t, slim_metav1.OwnerReference{
+		APIVersion: "v1",
+		Kind:       "Pod",
+		Name:       "pod",
+		UID:        "pod-uid",
+	}, epStore.cep.OwnerReferences[0])
+
+	// Check that the next synchronization time is sane
+	require.GreaterOrEqual(t, epSync.nextSyncDue[ep], time.Now().Add(20*time.Minute))
+
+	// Run synchronization again, ensure that no updates were made
+	lastCEP = doSync()
+	require.Empty(t, lastVerb)
+
+	// Change some affected value of the endpoint, ensure a patch is issued
+	ep.SecurityIdentity = &identity.Identity{ID: 42}
+
+	onAPICall = func(action k8stesting.Action) (bool, runtime.Object, error) {
+		require.Equal(t, "patch", action.GetVerb())
+		pa, ok := action.(k8stesting.PatchAction)
+		require.True(t, ok)
+		require.Equal(t, "ns", action.GetNamespace())
+		require.Equal(t, k8stypes.JSONPatchType, pa.GetPatchType())
+		var patch []k8s.JSONPatch
+		err := json.Unmarshal(pa.GetPatch(), &patch)
+		require.NoError(t, err)
+		require.Len(t, patch, 2)
+
+		// Check that the patch makes sense.
+		// Unstructured mania
+
+		jsonEquivalent(t, lastCEP.OwnerReferences, patch[0].Value)
+		wantStatus := ep.GetCiliumEndpointStatus()
+		require.NotNil(t, wantStatus)
+		jsonEquivalent(t, wantStatus, patch[1].Value)
+
+		return false, nil, nil
+	}
+	lastCEP = doSync()
+	require.Equal(t, "patch", lastVerb)
+}
+
+func TestEnsureCEPCreate(t *testing.T) {
+	t.Parallel()
+
+	var actions []k8stesting.Action
+	var firstError error
+
+	otherError := k8serrors.NewInternalError(fmt.Errorf("you must construct additional pylons"))
+
+	fakeClient, clientset := testutils.NewFakeClientset(hivetest.Logger(t))
+	fakeClient.CiliumFakeClientset.PrependReactor("*", "ciliumendpoints",
+		func(action k8stesting.Action) (bool, runtime.Object, error) {
+			if action.GetVerb() == "get" {
+				return false, nil, nil
+			}
+			actions = append(actions, action)
+			if firstError != nil {
+				e := firstError
+				firstError = nil
+				return true, nil, e
+			}
+			return false, nil, nil
+		})
+
+	epSync := &endpointSynchronizer{
+		clientset: clientset,
+	}
+
+	// test that create falls back appropriately
+	newCEP := &cilium_v2.CiliumEndpoint{
+		Namespace: "ns",
+		Name:      "name",
+	}
+
+	// create tests
+
+	// create, no failure
+	cep, err := epSync.ensureCEP(t.Context(), newCEP, true)
+	require.Len(t, actions, 1)
+	require.NotNil(t, cep)
+	require.NoError(t, err)
+
+	// server failure: we should not retry
+	actions = nil
+	firstError = otherError
+	cep, err = epSync.ensureCEP(t.Context(), newCEP, true)
+	require.Len(t, actions, 1)
+	require.Equal(t, "create", actions[0].GetVerb())
+	require.Nil(t, cep)
+	require.Error(t, err)
+
+	// attempt to create when existing: we should retry
+	// (the fake client does this for us)
+	actions = nil
+	cep, err = epSync.ensureCEP(t.Context(), newCEP, true)
+	require.Len(t, actions, 2)
+	require.NotNil(t, cep)
+	require.NoError(t, err)
+	require.Equal(t, "create", actions[0].GetVerb())
+	require.Equal(t, "patch", actions[1].GetVerb())
+
+	// update tests
+
+	// update with existing should succeed
+	actions = nil
+	cep, err = epSync.ensureCEP(t.Context(), newCEP, false)
+	require.Len(t, actions, 1)
+	require.NotNil(t, cep)
+	require.NoError(t, err)
+	require.Equal(t, "patch", actions[0].GetVerb())
+
+	// server failure: we should not retry
+	actions = nil
+	firstError = otherError
+	cep, err = epSync.ensureCEP(t.Context(), newCEP, false)
+	require.Len(t, actions, 1)
+	require.Equal(t, "patch", actions[0].GetVerb())
+	require.Nil(t, cep)
+	require.Error(t, err)
+
+	// Update with no object in apiserver.
+	// should retry with create
+	err = fakeClient.CiliumV2().
+		CiliumEndpoints(newCEP.Namespace).
+		Delete(t.Context(), newCEP.Name, metav1.DeleteOptions{})
+	require.NoError(t, err)
+	actions = nil
+	cep, err = epSync.ensureCEP(t.Context(), newCEP, false)
+	require.Len(t, actions, 2)
+	require.NotNil(t, cep)
+	require.NoError(t, err)
+	require.Equal(t, "patch", actions[0].GetVerb())
+	require.Equal(t, "create", actions[1].GetVerb())
+
+}
+
+func TestDeleteCEP(t *testing.T) {
+	t.Parallel()
+	log := hivetest.Logger(t)
+	nodeStore := &lns{
+		n: node.LocalNode{
+			Local: &node.LocalNodeInfo{},
+		},
+	}
+
+	ep, err := endpoint.NewEndpointFromChangeModel(
+		endpoint.EndpointParams{
+			Logger:         log,
+			LocalNodeStore: nodeStore,
+			PolicyRepo:     policy.NewPolicyRepository(log, cmtypes.DefaultClusterInfo, nil, nil, nil, nil, testpolicy.NewPolicyMetricsNoop()),
+			WgConfig:       &fakeEncryptionConfig{},
+			IPSecConfig:    &fakeEncryptionConfig{},
+		},
+		nil,
+		nil,
+		&models.EndpointChangeRequest{
+			ContainerID:            "container-id",
+			ContainerInterfaceName: "eth0",
+		},
+		nil,
+	)
+	require.NoError(t, err)
+
+	pod := &slim_corev1.Pod{
+		APIVersion: "v1",
+		Kind:       "Pod",
+
+		Name:      "pod",
+		Namespace: "ns",
+		UID:       "pod-uid",
+	}
+	ep.SetPod(pod)
+	ep.K8sPodName = pod.Name
+	ep.K8sNamespace = pod.Namespace
+
+	epStore := &fakeCEPStore{}
+	epm := &fakeEPM{e: ep}
+
+	var actions []k8stesting.Action
+	var firstError error
+
+	var currentCEP *cilium_v2.CiliumEndpoint
+	fakeClient, clientset := testutils.NewFakeClientset(hivetest.Logger(t))
+	fakeClient.CiliumFakeClientset.PrependReactor("*", "ciliumendpoints",
+		func(action k8stesting.Action) (bool, runtime.Object, error) {
+			if action.GetVerb() == "get" {
+				return false, nil, nil
+			}
+			actions = append(actions, action)
+
+			// Enforce deletion conditions
+			if action.GetVerb() == "delete" && currentCEP != nil {
+				deleteAction := action.(k8stesting.DeleteAction)
+				opts := deleteAction.GetDeleteOptions()
+				if opts.Preconditions != nil && opts.Preconditions.UID != nil {
+					if currentCEP != nil && currentCEP.UID != *opts.Preconditions.UID {
+						return true, nil, k8serrors.NewConflict(
+							schema.GroupResource{Group: "cilium.io", Resource: "ciliumendpoints"},
+							deleteAction.GetName(),
+							fmt.Errorf("precondition failed"))
+					}
+				}
+			}
+
+			if firstError != nil {
+				e := firstError
+				firstError = nil
+				return true, nil, e
+			}
+			return false, nil, nil
+		})
+	cepClient := clientset.CiliumV2().CiliumEndpoints("ns")
+
+	initialized := make(chan struct{})
+	close(initialized)
+	epSync := &endpointSynchronizer{
+		clientset: clientset,
+		cepStore:  epStore,
+		epmgr:     epm,
+
+		initialized: initialized,
+		nodeName:    "test-node",
+
+		deleteQueue: workqueue.NewTypedRateLimitingQueueWithConfig(
+			workqueue.NewTypedItemExponentialFailureRateLimiter[*endpoint.Endpoint](minDeleteBackoff, maxDeleteBackoff),
+			workqueue.TypedRateLimitingQueueConfig[*endpoint.Endpoint]{
+				Name: "ciliumendpoint_deferred_delete",
+			}),
+		resyncInterval: backoff.ClusterSizeDependantInterval(baseResyncInterval, 0),
+		nextSyncDue:    make(map[*endpoint.Endpoint]time.Time),
+	}
+
+	doSync := func() {
+		err = epSync.runK8sCiliumEndpointSync(t.Context(), ep)
+		require.NoError(t, err)
+
+		cep, err := fakeClient.CiliumV2().CiliumEndpoints(ep.K8sNamespace).Get(t.Context(), ep.GetK8sCEPName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NotEmpty(t, cep.UID)
+		currentCEP = cep.DeepCopy()
+	}
+
+	// create the CEP in the fake api server
+	doSync()
+
+	// delete it. It should go away
+	actions = nil
+	err = epSync.deleteCEP(t.Context(), ep)
+	require.NoError(t, err)
+	_, err = cepClient.Get(t.Context(), "pod", metav1.GetOptions{})
+	require.True(t, k8serrors.IsNotFound(err))
+
+	require.Len(t, actions, 1)
+	action := actions[0]
+	delAction, ok := action.(k8stesting.DeleteAction)
+	require.True(t, ok)
+	require.Equal(t, ep.GetCiliumEndpointUID(), *(delAction.GetDeleteOptions().Preconditions.UID))
+
+	// delete again.
+	actions = nil
+	err = epSync.deleteCEP(t.Context(), ep)
+	require.NoError(t, err)
+
+	// re-create the CEP
+	doSync()
+
+	// fake the endpoint having the wrong uid
+	// Deletion should have two actions: a precondition failure
+	// and a second deletion
+	ep.SetCiliumEndpointUID("wrong")
+	actions = nil
+	err = epSync.deleteCEP(t.Context(), ep)
+	require.NoError(t, err)
+	require.Len(t, actions, 2)
+
+	// re-create the CEP
+	doSync()
+	ep.SetCiliumEndpointUID("wrong")
+
+	// Update the CEP to have a different owner.
+	// This can happen with stateful sets
+	currentCEP.OwnerReferences[0].UID = "new-uid"
+	currentCEP, err = cepClient.Update(t.Context(), currentCEP, metav1.UpdateOptions{})
+	require.NoError(t, err)
+
+	// Ensure that we do not delete because the owner is divergent
+	actions = nil
+	err = epSync.deleteCEP(t.Context(), ep)
+	require.NoError(t, err)
+	require.Len(t, actions, 1)
+	currentCEP, err = cepClient.Get(t.Context(), "pod", metav1.GetOptions{})
+	require.NoError(t, err)
+	require.NotNil(t, currentCEP)
+
+	// re-create the CEP
+	cepClient.Delete(t.Context(), "pod", metav1.DeleteOptions{})
+	doSync()
+	ep.SetCiliumEndpointUID("wrong")
+
+	// Update the CEP to have a different node name.
+	// This can happen with stateful sets
+	currentCEP.Status.NodeName = "some-other-node"
+	currentCEP, err = cepClient.Update(t.Context(), currentCEP, metav1.UpdateOptions{})
+	require.NoError(t, err)
+
+	// Ensure we do not touch a CEP we do not own
+	actions = nil
+	err = epSync.deleteCEP(t.Context(), ep)
+	require.NoError(t, err)
+	require.Len(t, actions, 1)
+	currentCEP, err = cepClient.Get(t.Context(), "pod", metav1.GetOptions{})
+	require.NoError(t, err)
+	require.NotNil(t, currentCEP)
 }

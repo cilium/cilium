@@ -69,10 +69,6 @@ type endpointManager struct {
 	// pod's IPv6 address is discoverable.
 	mcastManager *mcastmanager.MCastManager
 
-	// EndpointSynchronizer updates external resources (e.g., Kubernetes) with
-	// up-to-date information about endpoints managed by the endpoint manager.
-	EndpointResourceSynchronizer
-
 	// subscribers are notified when events occur in the endpointManager.
 	subscribers map[Subscriber]struct{}
 
@@ -114,21 +110,20 @@ type endpointManager struct {
 type endpointDeleteFunc func(*endpoint.Endpoint, endpoint.DeleteConfig) []error
 
 // New creates a new endpointManager.
-func New(logger *slog.Logger, registry *metrics.Registry, epSynchronizer EndpointResourceSynchronizer, lns *node.LocalNodeStore, health cell.Health, monitorAgent monitoragent.Agent, config EndpointManagerConfig) *endpointManager {
+func New(logger *slog.Logger, registry *metrics.Registry, lns *node.LocalNodeStore, health cell.Health, monitorAgent monitoragent.Agent, config EndpointManagerConfig) *endpointManager {
 	mgr := endpointManager{
-		logger:                       logger,
-		config:                       config,
-		health:                       health,
-		endpoints:                    make(map[uint16]*endpoint.Endpoint),
-		endpointsAux:                 make(map[string]*endpoint.Endpoint),
-		mcastManager:                 mcastmanager.New(logger, option.Config.IPv6MCastDevice),
-		EndpointResourceSynchronizer: epSynchronizer,
-		subscribers:                  make(map[Subscriber]struct{}),
-		controllers:                  controller.NewManager(),
-		localNodeStore:               lns,
-		epIDAllocator:                newEPIDAllocator(),
-		monitorAgent:                 monitorAgent,
-		policyUpdateCallbackDetails:  newPolicyUpdateCallbackDetails(),
+		logger:                      logger,
+		config:                      config,
+		health:                      health,
+		endpoints:                   make(map[uint16]*endpoint.Endpoint),
+		endpointsAux:                make(map[string]*endpoint.Endpoint),
+		mcastManager:                mcastmanager.New(logger, option.Config.IPv6MCastDevice),
+		subscribers:                 make(map[Subscriber]struct{}),
+		controllers:                 controller.NewManager(),
+		localNodeStore:              lns,
+		epIDAllocator:               newEPIDAllocator(),
+		monitorAgent:                monitorAgent,
+		policyUpdateCallbackDetails: newPolicyUpdateCallbackDetails(),
 	}
 	mgr.deleteEndpoint = mgr.removeEndpoint
 	mgr.policyMapPressure = newPolicyMapPressure(logger, registry, config.BPFPolicyMapPressureMetricsThreshold)
@@ -704,7 +699,6 @@ func (mgr *endpointManager) expose(ep *endpoint.Endpoint) error {
 	mgr.mutex.Unlock()
 
 	ep.InitEndpointHealth(mgr.health)
-	mgr.EndpointResourceSynchronizer.RunK8sCiliumEndpointSync(ep, mgr, ep.GetReporter("cep-k8s-sync"))
 
 	return nil
 }

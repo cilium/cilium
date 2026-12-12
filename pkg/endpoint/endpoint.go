@@ -543,6 +543,10 @@ func (e *Endpoint) UpdateController(name string, params controller.ControllerPar
 	e.controllers.UpdateController(name, params)
 }
 
+func (e *Endpoint) TriggerController(name string) {
+	e.controllers.TriggerController(name)
+}
+
 // GetIfIndex returns the ifIndex for this endpoint.
 func (e *Endpoint) GetIfIndex() int {
 	return e.ifIndex
