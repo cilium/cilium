@@ -20,6 +20,7 @@ import (
 	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/metrics/metric"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 var Cell = cell.Module(
@@ -59,8 +60,14 @@ func registerMetricsManager(lc cell.Lifecycle, params params) error {
 	manager := metricsManager{
 		logger:   params.Logger,
 		registry: prometheus.NewPedanticRegistry(),
-		server:   http.Server{Addr: params.PrometheusServeAddr},
-		metrics:  params.Metrics,
+		server: http.Server{
+			Addr:              params.PrometheusServeAddr,
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    64 << 10,
+		},
+		metrics: params.Metrics,
 	}
 
 	if params.PrometheusServeAddr != "" {
