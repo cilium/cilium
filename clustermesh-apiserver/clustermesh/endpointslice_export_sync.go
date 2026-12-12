@@ -10,6 +10,7 @@ import (
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/tools/cache"
 
 	operatorK8s "github.com/cilium/cilium/operator/k8s"
@@ -117,6 +118,11 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 	endpointSliceEvents := s.EndpointSlices.Events(ctx)
 	namespaceEvents := s.Namespaces.Events(ctx)
 
+	// seenEndpointSlices tracks the keys of the endpoint slices that have been
+	// emitted as upsert events by the subscriber, and not yet emitted as delete
+	// events.
+	seenEndpointSlices := sets.New[resource.Key]()
+
 	getService := func(namespace, name string) (*slim_corev1.Service, bool, error) {
 		return services.GetByKey(resource.Key{Namespace: namespace, Name: name})
 	}
@@ -150,6 +156,13 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 				}
 				ev.Done(nil)
 				continue
+			}
+
+			switch ev.Kind {
+			case resource.Upsert:
+				seenEndpointSlices.Insert(ev.Key)
+			case resource.Delete:
+				seenEndpointSlices.Delete(ev.Key)
 			}
 
 			toUpsert, toDelete, err := converter.Convert(ev, getService)
@@ -194,6 +207,12 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 			}
 
 			for _, eps := range epsList {
+				if !seenEndpointSlices.Has(resource.NewKey(eps)) {
+					// The endpoint slice has not been emitted by the subscriber yet.
+					// It will be processed when the corresponding upsert event is
+					// received, if it still exists at that point.
+					continue
+				}
 				toUpsert, toDelete, err := converter.Convert(
 					resource.Event[*slim_discovery_v1.EndpointSlice]{
 						Kind: ev.Kind, Key: resource.NewKey(eps), Object: eps,
@@ -244,6 +263,10 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 
 			var errs []error
 			for _, eps := range epsList {
+				if !seenEndpointSlices.Has(resource.NewKey(eps)) {
+					// The endpoint slice has not been emitted by the subscriber yet.
+					continue
+				}
 				toUpsert, toDelete, err := converter.Convert(
 					resource.Event[*slim_discovery_v1.EndpointSlice]{
 						Kind: ev.Kind, Key: resource.NewKey(eps), Object: eps,
