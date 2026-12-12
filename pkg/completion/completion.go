@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/cilium/cilium/pkg/lock"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 // WaitGroup waits for a collection of Completions to complete.
@@ -38,6 +39,11 @@ type WaitGroup struct {
 func NewWaitGroup(ctx context.Context) *WaitGroup {
 	ctx2, cancel := context.WithCancel(ctx)
 	return &WaitGroup{ctx: ctx2, cancel: cancel}
+}
+
+// Deadline returns the deadline for waiting on the group, if any.
+func (wg *WaitGroup) Deadline() (time.Time, bool) {
+	return wg.ctx.Deadline()
 }
 
 // Cancel cancels the underlying context and drains pending completions through
