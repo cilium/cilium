@@ -4,6 +4,8 @@
 package ciliumendpointslice
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -12,6 +14,8 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
+	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/controller/priorityqueue"
 
 	"github.com/cilium/cilium/operator/k8s"
@@ -25,6 +29,7 @@ import (
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client/testutils"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
+	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/labelsfilter"
 	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/testutils"
@@ -165,7 +170,7 @@ func queueLengths(t *testing.T, c *Controller) (standardQueueLen, fastQueueLen i
 		priorities = append(priorities, priority)
 		c.queue.Done(key)
 
-		if priority == highPriority {
+		if _, isPriority := parseQueuePriority(priority); isPriority {
 			fastQueueLen++
 		} else {
 			standardQueueLen++
@@ -232,6 +237,12 @@ func TestDifferentSpeedQueuesDefault(t *testing.T) {
 	var ns = "NotSoImportant"
 	var standardQueueLen int
 	var fastQueueLen int
+	assertQueueLengths := func(standardQueueLen, fastQueueLen int) {
+		t.Helper()
+		standardLen, fastLen := queueLengths(t, cesController.Controller)
+		assert.Equal(t, standardQueueLen, standardLen)
+		assert.Equal(t, fastQueueLen, fastLen)
+	}
 
 	for i := range 10 {
 		if i == 6 {
@@ -251,14 +262,7 @@ func TestDifferentSpeedQueuesDefault(t *testing.T) {
 			fastQueueLen = i - 5
 		}
 		// Ensure that the lengths of the queues after adding an element are correct
-		if err := testutils.WaitUntil(func() bool {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			return standardLen == standardQueueLen && fastLen == fastQueueLen
-		}, time.Second); err != nil {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			assert.Equal(t, standardQueueLen, standardLen)
-			assert.Equal(t, fastQueueLen, fastLen)
-		}
+		assertQueueLengths(standardQueueLen, fastQueueLen)
 	}
 
 	for i := range 10 {
@@ -271,18 +275,137 @@ func TestDifferentSpeedQueuesDefault(t *testing.T) {
 			fastQueueLen = 0
 		}
 		// Ensure that the lengths of the queues after removing an element are correct
-		if err := testutils.WaitUntil(func() bool {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			return standardLen == standardQueueLen && fastLen == fastQueueLen
-		}, time.Second); err != nil {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			assert.Equal(t, standardQueueLen, standardLen)
-			assert.Equal(t, fastQueueLen, fastLen)
-		}
+		assertQueueLengths(standardQueueLen, fastQueueLen)
 	}
+
+	// FastNamespace was idle while the standard CESs above were processed. Its
+	// new CESs must not use that idle time to get ahead of a new standard CES,
+	// so the standard CES is processed within priorityShare+1 items.
+	for i := range priorityShare + 2 {
+		ns := "FastNamespace"
+		if i == 0 {
+			ns = "NotSoImportant"
+		}
+		cep := tu.CreateManagerEndpoint("cep1", int64(i), "node1")
+		ces := tu.CreateStoreEndpointSlice(fmt.Sprintf("ces-idle-%d", i), ns, []cilium_v2a1.CoreCiliumEndpoint{cep})
+		cesController.onSliceUpdate(ces)
+	}
+	assertQueueLengths(1, priorityShare+1)
+	for range priorityShare + 1 {
+		cesController.processNextWorkItem(t.Context())
+	}
+	assertQueueLengths(0, 1)
 
 	cesController.queue.ShutDown()
 	hive.Stop(log, t.Context())
+}
+
+// TestPendingCESKeepsPriority checks that CESs already in the queue when their
+// namespace becomes priority keep their tags. Re-adding them as priority
+// without advancing the tag would let all of them run ahead of a standard CES.
+func TestPendingCESKeepsPriority(t *testing.T) {
+	r := &failingReconciler{}
+	c := newQueueTestController(t, r)
+	setPriority := func(ns string, isPriority bool) {
+		var value string
+		if isPriority {
+			value = "priority"
+		}
+		c.updateNamespaceAnnotations(&slim_corev1.Namespace{ObjectMeta: slim_metav1.ObjectMeta{
+			Name:        ns,
+			Annotations: map[string]string{priorityNamespaceAnnotation: value},
+		}})
+	}
+
+	standard := NewCESKey("standard", "NotSoImportant")
+	c.addToQueue(standard)
+	flipped := make([]CESKey, 0, 10)
+	for i := range cap(flipped) {
+		flipped = append(flipped, NewCESKey(fmt.Sprintf("flipped-%d", i), "Flipped"))
+		c.addToQueue(flipped[i])
+	}
+	for _, isPriority := range []bool{true, false, true} {
+		setPriority("Flipped", isPriority)
+		for _, key := range flipped {
+			c.addToQueue(key)
+		}
+	}
+
+	setPriority("FastNamespace", true)
+	for i := range priorityShare + 1 {
+		c.addToQueue(NewCESKey(fmt.Sprintf("fast-%d", i), "FastNamespace"))
+		c.processNextWorkItem(t.Context())
+	}
+	require.Equal(t, []CESName{"fast-0", "fast-1", "fast-2", "fast-3", "standard"}, r.reconciled)
+}
+
+// failingReconciler records the order of reconciled CESs and fails the next
+// fail[name] reconciles of a CES.
+type failingReconciler struct {
+	fail       map[CESName]int
+	reconciled []CESName
+}
+
+func (r *failingReconciler) reconcileCES(_ context.Context, cesName CESName) error {
+	r.reconciled = append(r.reconciled, cesName)
+	if r.fail[cesName] > 0 {
+		r.fail[cesName]--
+		return errors.New("injected failure")
+	}
+	return nil
+}
+
+func (r *failingReconciler) cesUpToDate(*cilium_v2a1.CiliumEndpointSlice) bool { return false }
+func (r *failingReconciler) cesHasEndpoints(CESName) bool                      { return true }
+
+// newQueueTestController returns a Controller that reconciles CESs with r,
+// with no rate limit and no retry backoff.
+func newQueueTestController(t *testing.T, r *failingReconciler) *Controller {
+	c := &Controller{
+		logger:             hivetest.Logger(t),
+		priorityNamespaces: make(map[string]struct{}),
+		rateLimit:          rateLimitConfig{rateLimiter: rate.NewLimiter(rate.Inf, 0)},
+		rateLimiter:        workqueue.NewTypedItemExponentialFailureRateLimiter[CESKey](0, 0),
+		metrics:            NewMetrics(),
+		doReconciler:       r,
+	}
+	c.queue = priorityqueue.New("test", func(opts *priorityqueue.Opts[CESKey]) {
+		opts.RateLimiter = c.rateLimiter
+	})
+	t.Cleanup(c.queue.ShutDown)
+	return c
+}
+
+// TestRetryKeepsFairShare checks that CESs retried after a failure take turns
+// with the other group. Retrying them with the tags they were dequeued with
+// would let all of them run ahead of the priority CESs.
+func TestRetryKeepsFairShare(t *testing.T) {
+	r := &failingReconciler{fail: make(map[CESName]int)}
+	c := newQueueTestController(t, r)
+	c.priorityNamespaces["FastNamespace"] = struct{}{}
+	for i := range 2 * priorityShare {
+		key := NewCESKey(fmt.Sprintf("std-%d", i), "NotSoImportant")
+		r.fail[CESName(key.Name)] = 1
+		c.addToQueue(key)
+	}
+	for range 2 * priorityShare {
+		c.processNextWorkItem(t.Context())
+	}
+	require.Zero(t, c.queueState.pending[NewCESKey("std-0", "NotSoImportant")].enqueuedAt,
+		"retry reports a queueing delay")
+
+	for i := range 2 * priorityShare {
+		c.addToQueue(NewCESKey(fmt.Sprintf("fast-%d", i), "FastNamespace"))
+	}
+	r.reconciled = nil
+	for range 4 * priorityShare {
+		c.processNextWorkItem(t.Context())
+	}
+	require.Equal(t, []CESName{
+		"fast-0", "fast-1", "fast-2", "fast-3", "std-0",
+		"fast-4", "fast-5", "fast-6", "fast-7", "std-1",
+		"std-2", "std-3", "std-4", "std-5", "std-6", "std-7",
+	}, r.reconciled)
 }
 
 func TestCESManagementDefault(t *testing.T) {
@@ -345,7 +468,7 @@ func TestCESManagementDefault(t *testing.T) {
 	}
 	cesController.processNextWorkItem(t.Context())
 	// CES names are random, so a processed key must not stay in the queue state.
-	assert.Empty(t, cesController.queueState.enqueuedAt)
+	assert.Empty(t, cesController.queueState.pending)
 	//A CEP is enqueued and processed. Then, the same CEP (and CES) is enqueued
 	//to test if the CESStore works properly and if the associated CES can be found in the store
 	cesController.onEndpointUpdate(cep1)
@@ -579,14 +702,9 @@ func TestDifferentSpeedQueues(t *testing.T) {
 			fastQueueLen = i - 5
 		}
 		// Ensure that the lengths of the queues after adding an element are correct
-		if err := testutils.WaitUntil(func() bool {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			return standardLen == standardQueueLen && fastLen == fastQueueLen
-		}, time.Second); err != nil {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			assert.Equal(t, standardQueueLen, standardLen)
-			assert.Equal(t, fastQueueLen, fastLen)
-		}
+		standardLen, fastLen := queueLengths(t, cesController.Controller)
+		assert.Equal(t, standardQueueLen, standardLen)
+		assert.Equal(t, fastQueueLen, fastLen)
 	}
 
 	for i := range 10 {
@@ -599,14 +717,9 @@ func TestDifferentSpeedQueues(t *testing.T) {
 			fastQueueLen = 0
 		}
 		// Ensure that the lengths of the queues after removing an element are correct
-		if err := testutils.WaitUntil(func() bool {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			return standardLen == standardQueueLen && fastLen == fastQueueLen
-		}, time.Second); err != nil {
-			standardLen, fastLen := queueLengths(t, cesController.Controller)
-			assert.Equal(t, standardQueueLen, standardLen)
-			assert.Equal(t, fastQueueLen, fastLen)
-		}
+		standardLen, fastLen := queueLengths(t, cesController.Controller)
+		assert.Equal(t, standardQueueLen, standardLen)
+		assert.Equal(t, fastQueueLen, fastLen)
 	}
 
 	cesController.queue.ShutDown()
@@ -961,10 +1074,10 @@ func TestSliceEventsDefault(t *testing.T) {
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			require.Equal(c, 1, cesController.queue.Len())
 		}, time.Second, 10*time.Millisecond)
-		key, _, _ := cesController.queue.GetWithPriority()
+		key, priority, _ := cesController.queue.GetWithPriority()
 		cesController.queue.Done(key)
 		cesController.queue.Forget(key)
-		cesController.queueState.dequeue(key)
+		cesController.queueState.dequeue(key, priority)
 	}
 
 	cepStore.CacheStore().Add(tu.CreateStoreEndpoint("cep-0", "ns", 1))
@@ -986,7 +1099,7 @@ func TestSliceEventsDefault(t *testing.T) {
 
 	// The echo doesn't schedule a sync, as there's nothing to reconcile.
 	cesController.onSliceUpdate(echo)
-	assert.True(t, cesController.queueState.enqueuedAt[key].IsZero())
+	assert.NotContains(t, cesController.queueState.pending, key)
 	require.Equal(t, 0, cesController.queue.Len())
 
 	// The same CES with its endpoints in a different order doesn't schedule a

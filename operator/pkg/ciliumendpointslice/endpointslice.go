@@ -43,8 +43,9 @@ const (
 	// dropped out of the queue.
 	maxRetries = 15
 
-	// highPriority is the priority used for CES work from priority namespaces.
-	highPriority = 100
+	// priorityShare is the number of CESs from priority namespaces processed
+	// for each CES from other namespaces while both have work ready.
+	priorityShare = 4
 
 	// Default CES Synctime, multiple consecutive syncs with k8s-apiserver are
 	// batched and synced together after a short delay.
@@ -119,13 +120,10 @@ func (c *Controller) onSliceDelete(ces *capi_v2a1.CiliumEndpointSlice) {
 
 func (c *Controller) addToQueue(ces CESKey) {
 	c.priorityNamespacesLock.RLock()
-	_, exists := c.priorityNamespaces[ces.Namespace]
+	_, isPriority := c.priorityNamespaces[ces.Namespace]
 	c.priorityNamespacesLock.RUnlock()
 
-	opts := priorityqueue.AddOpts{After: c.syncDelay}
-	if exists {
-		opts.Priority = new(highPriority)
-	}
+	opts := priorityqueue.AddOpts{After: c.syncDelay, Priority: new(c.queueState.enqueue(ces, isPriority, false))}
 	c.queue.AddWithOpts(opts, ces)
 }
 
@@ -133,7 +131,6 @@ func (c *Controller) enqueueCESReconciliation(cess []CESKey) {
 	for _, ces := range cess {
 		c.logger.Debug("Enqueueing CES (if not empty name)", logfields.CESName, ces.string())
 		if ces.Name != "" {
-			c.queueState.enqueue(ces)
 			c.addToQueue(ces)
 		}
 	}
@@ -142,9 +139,7 @@ func (c *Controller) enqueueCESReconciliation(cess []CESKey) {
 // start the worker thread, reconciles the modified CESs with api-server
 func (c *DefaultController) Start(ctx cell.HookContext) error {
 	// Processing CES/CEP events:
-	// CES or CEP event is retrieved and checked whether it is from a priority namespace.
-	// Event is added with priority highPriority (100) if the namespace was priority, or with
-	// default priority (0) otherwise.
+	// CES or CEP event is retrieved and given a priority by queueState.enqueue.
 	//
 	// If an error appears while reconciling and maximum number of retries for this
 	// element has not been reached, it is re-added to the priority queue.
@@ -218,9 +213,7 @@ func (c *DefaultController) Start(ctx cell.HookContext) error {
 // start the worker thread, reconciles the modified CESs with api-server
 func (c *SlimController) Start(ctx cell.HookContext) error {
 	// Processing CES/Pod events:
-	// CES or Pod event is retrieved and checked whether it is from a priority namespace.
-	// Event is added with priority 100 if the namespace was priority, or with
-	// default priority otherwise.
+	// CES or Pod event is retrieved and given a priority by queueState.enqueue.
 
 	// Processing queue handled as with DefaultController.
 
@@ -785,17 +778,18 @@ func (c *Controller) processNextWorkItem(ctx context.Context) bool {
 	}
 	defer c.queue.Done(key)
 
+	queueDelay, isPriority := c.queueState.dequeue(key, priority)
+
 	c.logger.Debug("Processing CES", logfields.CESName, key.string())
 
-	queueDelay := c.queueState.dequeue(key)
 	err := c.doReconciler.reconcileCES(ctx, CESName(key.Name))
-	if priority == highPriority {
+	if isPriority {
 		c.metrics.CiliumEndpointSliceQueueDelay.WithLabelValues(LabelQueueFast).Observe(queueDelay.Seconds())
 	} else {
 		c.metrics.CiliumEndpointSliceQueueDelay.WithLabelValues(LabelQueueStandard).Observe(queueDelay.Seconds())
 	}
 
-	isRetried := c.handleErr(err, key, priority)
+	isRetried := c.handleErr(err, key, isPriority)
 	if err != nil {
 		if isRetried {
 			c.metrics.CiliumEndpointSliceSyncTotal.WithLabelValues(LabelValueOutcomeFail, LabelFailureTypeTransient).Inc()
@@ -809,7 +803,7 @@ func (c *Controller) processNextWorkItem(ctx context.Context) bool {
 	return true
 }
 
-func (c *Controller) handleErr(err error, key CESKey, priority int) (retry bool) {
+func (c *Controller) handleErr(err error, key CESKey, isPriority bool) (retry bool) {
 	if err == nil {
 		c.queue.Forget(key)
 		return false
@@ -822,7 +816,7 @@ func (c *Controller) handleErr(err error, key CESKey, priority int) (retry bool)
 				logfields.Error, err,
 				logfields.Attempt, c.queue.NumRequeues(key)+1)
 		}
-		opts := priorityqueue.AddOpts{RateLimited: true, Priority: &priority}
+		opts := priorityqueue.AddOpts{RateLimited: true, Priority: new(c.queueState.enqueue(key, isPriority, true))}
 		c.queue.AddWithOpts(opts, key)
 		return true
 	}
