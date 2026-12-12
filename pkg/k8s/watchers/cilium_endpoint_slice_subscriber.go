@@ -18,7 +18,7 @@ import (
 )
 
 type endpointWatcher interface {
-	endpointUpdated(oldC, newC *types.CiliumEndpoint)
+	endpointUpdated(oldC, newC *types.CiliumEndpoint) bool
 	endpointDeleted(c *types.CiliumEndpoint)
 }
 
@@ -140,16 +140,17 @@ func (cs *cesSubscriber) onDelete(ces *cilium_v2a1.CiliumEndpointSlice, cep *typ
 	)
 	// Delete CEP if and only if that CEP is owned by a CES, that was used during CES updated.
 	// Delete CEP only if there is match in CEPToCES map and also delete CEPName in CEPToCES map.
-	cs.deleteCEPfromCES(CEPName, ces.GetName(), cep)
+	cs.deleteCEPfromCES(CEPName, ces.GetName())
 }
 
-// deleteCEP deletes the CEP and CES from the map.
-// If this was last CES for the CEP it triggers endpointDeleted.
-// If this was used CES for the CEP it picks other CES and triggers endpointUpdated.
-func (cs *cesSubscriber) deleteCEPfromCES(CEPName, CESName string, c *types.CiliumEndpoint) {
+// deleteCEPfromCES deletes the CEP and CES from the map.
+// If this was last CES for the CEP it triggers endpointDeleted with the last applied CEP.
+// If this was used CES for the CEP it picks other CES and triggers endpointUpdated from the last applied CEP.
+func (cs *cesSubscriber) deleteCEPfromCES(CEPName, CESName string) {
 	cs.cepMap.cesMutex.Lock()
 	defer cs.cepMap.cesMutex.Unlock()
-	needUpdate := cs.cepMap.currentCES[CEPName] == CESName
+	oldCep, exists := cs.cepMap.getCEPLocked(CEPName)
+	needUpdate := exists && cs.cepMap.currentCES[CEPName] == CESName
 	cs.cepMap.deleteCEPLocked(CEPName, CESName)
 	if !needUpdate {
 		return
@@ -161,26 +162,27 @@ func (cs *cesSubscriber) deleteCEPfromCES(CEPName, CESName string, c *types.Cili
 			logfields.CESName, CESName,
 			logfields.CEPName, CEPName,
 		)
-		cs.epWatcher.endpointDeleted(c)
+		cs.epWatcher.endpointDeleted(oldCep)
 	} else {
 		cs.logger.Debug(
 			"CEP deleted, other CEP exists, calling endpointUpdated",
 			logfields.CESName, CESName,
 			logfields.CEPName, CEPName,
 		)
-		cs.epWatcher.endpointUpdated(c, cep)
+		cs.epWatcher.endpointUpdated(oldCep, cep)
 	}
 }
 
-// addCEPwithCES insert CEP with CES to the map and triggers endpointUpdated.
+// addCEPwithCES triggers endpointUpdated and inserts CEP with CES into the map if applied.
 func (cs *cesSubscriber) addCEPwithCES(CEPName, CESName string, newCep *types.CiliumEndpoint) {
 	cs.cepMap.cesMutex.Lock()
 	defer cs.cepMap.cesMutex.Unlock()
 	// Not checking if exists because it's fine and WAI if oldCep is nil.
 	// When there is no previous endpoint the endpointUpdated should be called with nil.
 	oldCep, _ := cs.cepMap.getCEPLocked(CEPName)
-	cs.cepMap.insertCEPLocked(CEPName, CESName, newCep)
-	cs.epWatcher.endpointUpdated(oldCep, newCep)
+	if cs.epWatcher.endpointUpdated(oldCep, newCep) {
+		cs.cepMap.insertCEPLocked(CEPName, CESName, newCep)
+	}
 }
 
 type cesToCEPRef map[string]*types.CiliumEndpoint
