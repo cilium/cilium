@@ -78,12 +78,45 @@ func (f *fakeStore[T]) ByIndex(indexName, indexedValue string) ([]T, error) {
 	return out, nil
 }
 
+// fakeResource is a resource.Resource whose events are emitted by the test,
+// independently of the content of the store, to model the subscriber lag.
+type fakeResource[T runtime.Object] struct {
+	resource.Resource[T]
+
+	store  *fakeStore[T]
+	events chan resource.Event[T]
+}
+
+func newFakeResource[T runtime.Object](indexers map[string]func(T) []string) *fakeResource[T] {
+	return &fakeResource[T]{store: newFakeStore(indexers), events: make(chan resource.Event[T])}
+}
+
+func (f *fakeResource[T]) Events(context.Context, ...resource.EventsOpt) <-chan resource.Event[T] {
+	return f.events
+}
+
+func (f *fakeResource[T]) Store(context.Context) (resource.Store[T], error) {
+	return f.store, nil
+}
+
+// emit sends an event for the given object, and waits for it to be processed.
+func (f *fakeResource[T]) emit(kind resource.EventKind, obj T) {
+	done := make(chan struct{})
+	event := resource.Event[T]{Kind: kind, Object: obj, Done: func(error) { close(done) }}
+	if kind != resource.Sync {
+		event.Key = resource.NewKey(obj)
+	}
+	f.events <- event
+	<-done
+}
+
 // fakeSyncStore records the current content of the kvstore, as resulting from
 // the upsert and delete operations issued by the synchronizers.
 type fakeSyncStore struct {
 	store.SyncStore
 
-	kvs map[string]string
+	kvs    map[string]string
+	synced bool
 }
 
 func newFakeSyncStore() *fakeSyncStore {
@@ -101,6 +134,11 @@ func (f *fakeSyncStore) UpsertKey(_ context.Context, key store.Key) error {
 
 func (f *fakeSyncStore) DeleteKey(_ context.Context, key store.NamedKey) error {
 	delete(f.kvs, key.GetKeyName())
+	return nil
+}
+
+func (f *fakeSyncStore) Synced(context.Context, ...func(context.Context)) error {
+	f.synced = true
 	return nil
 }
 
