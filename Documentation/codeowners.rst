@@ -217,8 +217,9 @@ external software and protocols:
   of clusterwide state in order to minimize memory usage.
 - `@cilium/sig-lb <https://github.com/orgs/cilium/teams/sig-lb>`__:
   Maintain the layers necessary to coordinate all load balancing
-  configurations within the agent control plane, including Services,
-  ClusterIP, NodePorts, Maglev, local redirect policies, and
+  configurations in the agent control plane and the eBPF datapath,
+  including Services, ClusterIP, NodePorts, DSR, Maglev, XDP
+  acceleration, health checks, local redirect policies, and
   NAT46/NAT64.
 - `@cilium/sig-policy <https://github.com/orgs/cilium/teams/sig-policy>`__:
   Ensure consistency of semantics for all network policy representations.
