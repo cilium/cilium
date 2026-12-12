@@ -154,6 +154,7 @@ func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn
 
 func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn, rev statedb.Revision, ns *table.EnrolledNamespace) error {
 	endpoints := ops.endpointManager.GetEndpointsByNamespace(ns.Name)
+	var removed xds.EndpointEventCollection
 	for _, ep := range endpoints {
 		if ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 			continue
@@ -167,8 +168,15 @@ func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn
 			)
 			return err
 		}
+		if uid := ep.GetK8sPodUID(); uid != "" {
+			removed = append(removed, xds.RemovePod(uid))
+		}
 	}
 
+	removed.EmitTo(ctx, ops.endpointEventCh)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := ops.emitEndpointEvents(ctx, ns.Name, xds.REMOVED); err != nil {
 		return err
 	}
