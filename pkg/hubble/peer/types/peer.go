@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	peerpb "github.com/cilium/cilium/api/v1/peer"
+	ciliumDefaults "github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/hubble/defaults"
 )
 
@@ -114,4 +115,38 @@ func (p Peer) Equal(o Peer) bool {
 		p.TLSEnabled == o.TLSEnabled &&
 		p.TLSServerName == o.TLSServerName &&
 		addrEq
+}
+
+// TLSServerName constructs a server name to be used as the TLS server name.
+// The server name is of the following form:
+//
+//	<nodeName>.<clusterName>.<hubble-grpc-svc-name>.<domain>
+//
+// For example, with nodeName=moseisley and clusterName=tatooine, the following
+// server name is returned:
+//
+//	moseisley.tatooine.hubble-grpc.cilium.io
+//
+// When nodeName is not provided, an empty string is returned. All Dot (.) in
+// nodeName are replaced by Hyphen (-). When clusterName is not provided, it
+// defaults to the default cluster name. All Dot (.) in clusterName are
+// replaced by Hypen (-).
+func TLSServerName(nodeName, clusterName string) string {
+	if nodeName == "" {
+		return ""
+	}
+	// To ensure that each node's ServerName is at the same DNS domain level,
+	// we have to lookout for Dot (.) as Kubernetes allows them in Node names.
+	nn := strings.ReplaceAll(nodeName, ".", "-")
+	if clusterName == "" {
+		clusterName = ciliumDefaults.ClusterName
+	}
+	// The cluster name may also contain dots.
+	cn := strings.ReplaceAll(clusterName, ".", "-")
+	return strings.Join([]string{
+		nn,
+		cn,
+		defaults.GRPCServiceName,
+		defaults.DomainName,
+	}, ".")
 }
