@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/cilium/cilium/pkg/maps/policymap"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -60,5 +61,5 @@ var defaultEndpointManagerConfig = EndpointManagerConfig{
 	EndpointGCInterval:                   5 * time.Minute,
 	EndpointRegenInterval:                2 * time.Minute,
 	EndpointPolicyUpdateTimeout:          10 * time.Second,
-	BPFPolicyMapPressureMetricsThreshold: 0.1,
+	BPFPolicyMapPressureMetricsThreshold: policymap.DefaultPolicyMapPressureMetricsThreshold,
 }

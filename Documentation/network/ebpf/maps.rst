@@ -27,6 +27,7 @@ Service Backends         node             64k               Max 64k cumulative u
 Service Source Ranges    node             64k               Max 64k cumulative LB source ranges across all services
 Service Session Affinity node             64k               Max 64k affinities from different clients
 Policy                   endpoint         16k               Max 16k allowed identity + port + protocol pairs for specific endpoint
+Shared Policy            node             2M                Max 2M total policy entries across all shared rule sets when ``--enable-shared-policy`` is enabled (see :ref:`shared-policy-map`)
 IPv4 Fragmentation       node             8k                Max 8k fragmented datagrams in flight simultaneously on the node
 IPv6 Fragmentation       node             8k                Max 8k fragmented datagrams in flight simultaneously on the node
 IPv4 Masq                node             16k               Max 16k IPv4 cidrs used by BPF-based ip-masq-agent
@@ -39,7 +40,7 @@ For some BPF maps, the upper capacity limit can be overridden using command
 line options for ``cilium-agent``. A given capacity can be set using
 ``--bpf-ct-global-tcp-max``, ``--bpf-ct-global-any-max``,
 ``--bpf-nat-global-max``, ``--bpf-neigh-global-max``, ``--bpf-policy-map-max``,
-``--bpf-fragments-map-max`` and ``--bpf-lb-map-max``.
+``--bpf-policy-shared-map-max``, ``--bpf-fragments-map-max`` and ``--bpf-lb-map-max``.
 
 .. Note::
 

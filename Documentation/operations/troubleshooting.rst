@@ -530,6 +530,8 @@ Opening the ``status``, we can drill down through ``policy.realized.l4``. Do
 your ``ingress`` and ``egress`` rules match what you expect? If not, the
 reference to the errant rules can be found in the ``derived-from-rules`` node.
 
+.. _policymap_pressure_and_overflow:
+
 Policymap pressure and overflow
 -------------------------------
 
@@ -539,7 +541,9 @@ node(s) are impacted.
 The ``cilium_bpf_map_pressure{map_name="cilium_policy_v3_*"}`` metric monitors the
 endpoint's BPF policymap pressure. This metric exposes the maximum BPF map
 pressure on the node, meaning the policymap experiencing the most pressure on a
-particular node.
+particular node. When ``--enable-shared-policy`` is enabled, use
+``cilium_bpf_map_pressure{map_name="cilium_policy_shared"}`` instead (see
+:ref:`shared-policy-map`).
 
 Once the node is known, the troubleshooting steps are as follows:
 
