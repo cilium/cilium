@@ -5,7 +5,9 @@ package xds
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 
 	v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
@@ -25,6 +27,8 @@ import (
 type StreamProcessorParams struct {
 	// The backing gRPC bidi stream initiated by zTunnel
 	Stream v3.AggregatedDiscoveryService_DeltaAggregatedResourcesServer
+	// Optional stream-scoped context that can cancel the processor independently of Stream.Context().
+	StreamCtx context.Context
 	// Channel where the StreamProcessor listens for new DeltaDiscoveryRequest.
 	// this is fed directly from Stream.
 	StreamRecv chan *v3.DeltaDiscoveryRequest
@@ -33,7 +37,7 @@ type StreamProcessorParams struct {
 	EndpointEventRecv chan *EndpointEvent
 	// Reference to agent's CEP watcher and resource cache.
 	// This will be the source of truth for serving WDS API.
-	K8sCiliumEndpointsWatcher *watchers.K8sCiliumEndpointsWatcher
+	K8sCiliumEndpointsWatcher CiliumEndpointsWatcher
 	DB                        *statedb.DB
 	EnrolledNamespaceTable    statedb.RWTable[*table.EnrolledNamespace]
 	Log                       *slog.Logger
@@ -46,6 +50,7 @@ type StreamProcessorParams struct {
 // channels being required on the Server object.
 type StreamProcessor struct {
 	stream                 v3.AggregatedDiscoveryService_DeltaAggregatedResourcesServer
+	streamCtx              context.Context
 	streamRecv             chan *v3.DeltaDiscoveryRequest
 	endpointRecv           chan *EndpointEvent
 	expectedNonce          map[string]struct{}
@@ -72,7 +77,7 @@ type EndpointSource struct {
 	sp                        *StreamProcessor
 }
 
-func NewEndpointSource(k *watchers.K8sCiliumEndpointsWatcher, sp *StreamProcessor) *EndpointSource {
+func NewEndpointSource(k CiliumEndpointsWatcher, sp *StreamProcessor) *EndpointSource {
 	return &EndpointSource{
 		k8sCiliumEndpointsWatcher: k,
 		sp:                        sp,
@@ -102,6 +107,7 @@ func NewStreamProcessor(params *StreamProcessorParams) *StreamProcessor {
 	}
 	sp := &StreamProcessor{
 		stream:                 params.Stream,
+		streamCtx:              params.StreamCtx,
 		streamRecv:             params.StreamRecv,
 		endpointRecv:           params.EndpointEventRecv,
 		log:                    params.Log,
@@ -311,7 +317,10 @@ func (sp *StreamProcessor) handleAddressTypeURL(req *v3.DeltaDiscoveryRequest) e
 			req.ResourceNamesSubscribe, req.ResourceNamesUnsubscribe)
 	}
 
-	ctx := sp.stream.Context()
+	ctx := sp.streamCtx
+	if ctx == nil {
+		ctx = sp.stream.Context()
+	}
 
 	// Subscribe to endpoint events. The subscription buffers all replayed
 	// events until the initial Sync, then sends the batch on syncCh.
@@ -431,24 +440,43 @@ drained:
 // This will occur when the client closes the stream or any halting error is
 // encountered, such as on SendMsg().
 //
-// This function spawns one additional goroutine which is destroyed when
-// the stream is hatled.
+// This function spawns one additional goroutine which exits when
+// the stream is halted.
 func (sp *StreamProcessor) Start() {
+	baseCtx := sp.streamCtx
+	if baseCtx == nil {
+		baseCtx = sp.stream.Context()
+	}
+	streamCtx, cancel := context.WithCancel(baseCtx)
+	defer cancel()
+	sp.streamCtx = streamCtx
+
 	// goroutine to feed our streamRecv channel
 	go func() {
+		defer close(sp.streamRecv)
 		for {
 			// goroutine exit condition
-			if err := sp.stream.Context().Err(); err != nil {
+			if err := streamCtx.Err(); err != nil {
 				return
 			}
 			streamReq, err := sp.stream.Recv()
 			if err != nil {
-				sp.log.Error(
-					"Failed to receive DeltaDiscoveryRequest from stream",
-					logfields.Error, err)
+				if errors.Is(err, io.EOF) || streamCtx.Err() != nil {
+					sp.log.Debug(
+						"DeltaDiscoveryRequest stream closed",
+						logfields.Error, err)
+				} else {
+					sp.log.Error(
+						"Failed to receive DeltaDiscoveryRequest from stream",
+						logfields.Error, err)
+				}
 				return
 			}
-			sp.streamRecv <- streamReq
+			select {
+			case sp.streamRecv <- streamReq:
+			case <-streamCtx.Done():
+				return
+			}
 		}
 	}()
 
@@ -456,12 +484,14 @@ func (sp *StreamProcessor) Start() {
 	for {
 		select {
 		// event loop exit condition
-		case <-sp.stream.Context().Done():
-			sp.log.Error("Stream context done with error", logfields.Error,
-				sp.stream.Context().Err())
+		case <-streamCtx.Done():
+			sp.log.Debug("Stream context done", logfields.Error, streamCtx.Err())
 			return
 		// new request from ztunnel
-		case streamReq := <-sp.streamRecv:
+		case streamReq, ok := <-sp.streamRecv:
+			if !ok {
+				return
+			}
 			if err := sp.handleDeltaDiscoveryReq(streamReq); err != nil {
 				sp.log.Error("Failed to handle DeltaDiscoveryRequest",
 					logfields.Error, err)
