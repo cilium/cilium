@@ -71,16 +71,15 @@ type Controller struct {
 	// CES requests going to api-server, ensures a single CES will not be processed
 	// multiple times concurrently, and if CES is added multiple times before it
 	// can be processed, this will only be processed only once.
-	// Updates from CEP and CES in namespaces annotated as priority are added with a
-	// higher priority and thus processed first to ensure faster enforcement of the
-	// Network Policy in critical areas.
+	// Updates from CEP and CES in namespaces annotated as priority get most of the
+	// processing to ensure faster enforcement of the Network Policy in critical
+	// areas, while other namespaces still get a share. See queueState.enqueue.
 	queue priorityqueue.PriorityQueue[CESKey]
 
 	rateLimit   rateLimitConfig
 	rateLimiter workqueue.TypedRateLimiter[CESKey]
 
-	enqueuedAt     map[CESKey]time.Time
-	enqueuedAtLock lock.Mutex
+	queueState queueState
 
 	metrics                  *Metrics
 	workqueueMetricsProvider workqueue.MetricsProvider
@@ -162,7 +161,6 @@ func registerController(p params) error {
 		maxCEPsInCES:               p.Cfg.CESMaxCEPsInCES,
 		emptyBeforeDeleteThreshold: p.Cfg.CESEmptyBeforeDeleteThreshold,
 		rateLimit:                  rateLimitConfig,
-		enqueuedAt:                 make(map[CESKey]time.Time),
 		metrics:                    p.Metrics,
 		workqueueMetricsProvider:   p.WorkqueueMetricsProvider,
 		syncDelay:                  DefaultCESSyncTime,
