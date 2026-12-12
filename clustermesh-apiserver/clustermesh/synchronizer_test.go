@@ -7,81 +7,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/util/sets"
-	"k8s.io/client-go/tools/cache"
 
 	"github.com/cilium/cilium/pkg/identity"
 	cilium_api_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/k8s/resource"
-	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/k8s/types"
-	"github.com/cilium/cilium/pkg/kvstore/store"
 )
-
-// fakeCEPStore is a minimal resource.Store backed by a map, implementing
-// only the methods leveraged by the synchronizer.
-type fakeCEPStore struct {
-	resource.Store[*types.CiliumEndpoint]
-	objects map[resource.Key]*types.CiliumEndpoint
-}
-
-func newFakeCEPStore() *fakeCEPStore {
-	return &fakeCEPStore{objects: make(map[resource.Key]*types.CiliumEndpoint)}
-}
-
-func (f *fakeCEPStore) add(cep *types.CiliumEndpoint) { f.objects[resource.NewKey(cep)] = cep }
-
-func (f *fakeCEPStore) remove(cep *types.CiliumEndpoint) { delete(f.objects, resource.NewKey(cep)) }
-
-func (f *fakeCEPStore) GetByKey(key resource.Key) (*types.CiliumEndpoint, bool, error) {
-	obj, ok := f.objects[key]
-	return obj, ok, nil
-}
-
-func (f *fakeCEPStore) ByIndex(indexName, indexedValue string) ([]*types.CiliumEndpoint, error) {
-	if indexName != cache.NamespaceIndex {
-		return nil, fmt.Errorf("index %q not found", indexName)
-	}
-
-	var out []*types.CiliumEndpoint
-	for key, obj := range f.objects {
-		if key.Namespace == indexedValue {
-			out = append(out, obj)
-		}
-	}
-	return out, nil
-}
-
-// fakeSyncStore records the current content of the kvstore, as resulting from
-// the upsert and delete operations issued by the synchronizer.
-type fakeSyncStore struct {
-	store.SyncStore
-	kvs map[string]string
-}
-
-func newFakeSyncStore() *fakeSyncStore {
-	return &fakeSyncStore{kvs: make(map[string]string)}
-}
-
-func (f *fakeSyncStore) UpsertKey(_ context.Context, key store.Key) error {
-	value, err := key.Marshal()
-	if err != nil {
-		return err
-	}
-	f.kvs[key.GetKeyName()] = string(value)
-	return nil
-}
-
-func (f *fakeSyncStore) DeleteKey(_ context.Context, key store.NamedKey) error {
-	delete(f.kvs, key.GetKeyName())
-	return nil
-}
 
 // owner returns the namespace/name of the CiliumEndpoint currently associated
 // with the given IP in the kvstore, if any.
@@ -96,23 +33,6 @@ func (f *fakeSyncStore) owner(t *testing.T, ip string) (string, bool) {
 	var pair identity.IPIdentityPair
 	require.NoError(t, json.Unmarshal([]byte(value), &pair))
 	return pair.K8sNamespace + "/" + pair.K8sPodName, true
-}
-
-// fakeNamespaceManager treats all namespaces as global. Namespace transitions
-// are covered by the globalnamespace*.txtar script tests.
-type fakeNamespaceManager struct {
-	err error
-}
-
-func (f *fakeNamespaceManager) IsGlobalNamespaceByName(string) (bool, error) {
-	if f.err != nil {
-		return false, f.err
-	}
-	return true, nil
-}
-
-func (f *fakeNamespaceManager) IsGlobalNamespaceByObject(*slim_corev1.Namespace) bool {
-	return true
 }
 
 func newTestCEP(namespace, name, ip string, id int64) *types.CiliumEndpoint {
@@ -132,23 +52,16 @@ func cepEvent(kind resource.EventKind, cep *types.CiliumEndpoint) resource.Event
 	}
 }
 
-func nsEvent(kind resource.EventKind, name string) resource.Event[*slim_corev1.Namespace] {
-	ns := &slim_corev1.Namespace{ObjectMeta: slim_metav1.ObjectMeta{Name: name}}
-	return resource.Event[*slim_corev1.Namespace]{
-		Kind: kind, Key: resource.NewKey(ns), Object: ns, Done: func(error) {},
-	}
-}
-
 type syncLoopFixture struct {
 	loop      *syncLoop[*types.CiliumEndpoint]
-	resources *fakeCEPStore
+	resources *fakeStore[*types.CiliumEndpoint]
 	kvstore   *fakeSyncStore
 	nsmgr     *fakeNamespaceManager
 }
 
 func newSyncLoopFixture(t *testing.T) *syncLoopFixture {
 	f := &syncLoopFixture{
-		resources: newFakeCEPStore(),
+		resources: newFakeStore[*types.CiliumEndpoint](nil),
 		kvstore:   newFakeSyncStore(),
 		nsmgr:     &fakeNamespaceManager{},
 	}
