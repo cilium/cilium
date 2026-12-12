@@ -10,6 +10,7 @@ import (
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/tools/cache"
 
 	operatorK8s "github.com/cilium/cilium/operator/k8s"
@@ -117,8 +118,44 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 	endpointSliceEvents := s.EndpointSlices.Events(ctx)
 	namespaceEvents := s.Namespaces.Events(ctx)
 
+	// seenEndpointSlices and seenServices track the keys of the objects that
+	// have been emitted as upsert events by the respective subscribers, and not
+	// yet emitted as delete events.
+	seenEndpointSlices := sets.New[resource.Key]()
+	seenServices := sets.New[resource.Key]()
+	track := func(seen sets.Set[resource.Key], kind resource.EventKind, key resource.Key) {
+		switch kind {
+		case resource.Upsert:
+			seen.Insert(key)
+		case resource.Delete:
+			seen.Delete(key)
+		}
+	}
+
+	// Given that endpoint slices are only propagated once both the endpoint
+	// slice and the corresponding service have been emitted, the store can be
+	// marked as synchronized only after both subscribers are synchronized.
+	endpointSlicesSynced, servicesSynced := false, false
+	markSynced := func() {
+		if !endpointSlicesSynced || !servicesSynced {
+			return
+		}
+		if s.Config.Synced != nil {
+			s.store.Synced(ctx, s.Config.Synced)
+		} else {
+			s.store.Synced(ctx)
+		}
+	}
+
 	getService := func(namespace, name string) (*slim_corev1.Service, bool, error) {
-		return services.GetByKey(resource.Key{Namespace: namespace, Name: name})
+		key := resource.Key{Namespace: namespace, Name: name}
+		if !seenServices.Has(key) {
+			// The service has not been emitted by the subscriber yet. The endpoint
+			// slice will be propagated when the corresponding upsert event is
+			// received, if it still exists at that point.
+			return nil, false, nil
+		}
+		return services.GetByKey(key)
 	}
 	upsert := func(eps *clusterEndpointSlice.ClusterEndpointSlice) {
 		if err := s.store.UpsertKey(ctx, eps); err != nil {
@@ -143,15 +180,13 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 
 			if ev.Kind == resource.Sync {
 				s.Log.Info("Initial list of endpoint slices successfully received from Kubernetes")
-				if s.Config.Synced != nil {
-					s.store.Synced(ctx, s.Config.Synced)
-				} else {
-					s.store.Synced(ctx)
-				}
+				endpointSlicesSynced = true
+				markSynced()
 				ev.Done(nil)
 				continue
 			}
 
+			track(seenEndpointSlices, ev.Kind, ev.Key)
 			toUpsert, toDelete, err := converter.Convert(ev, getService)
 			if err != nil {
 				s.Log.Warn(
@@ -177,9 +212,13 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 				continue
 			}
 			if ev.Kind == resource.Sync {
+				servicesSynced = true
+				markSynced()
 				ev.Done(nil)
 				continue
 			}
+
+			track(seenServices, ev.Kind, ev.Key)
 
 			var errs []error
 			epsList, err := endpointSlices.ByIndex(operatorK8s.ServiceIndex, ev.Key.String())
@@ -194,6 +233,12 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 			}
 
 			for _, eps := range epsList {
+				if !seenEndpointSlices.Has(resource.NewKey(eps)) {
+					// The endpoint slice has not been emitted by the subscriber yet.
+					// It will be processed when the corresponding upsert event is
+					// received, if it still exists at that point.
+					continue
+				}
 				toUpsert, toDelete, err := converter.Convert(
 					resource.Event[*slim_discovery_v1.EndpointSlice]{
 						Kind: ev.Kind, Key: resource.NewKey(eps), Object: eps,
@@ -244,6 +289,10 @@ func (s *endpointSliceSync) loop(ctx context.Context, health cell.Health) error 
 
 			var errs []error
 			for _, eps := range epsList {
+				if !seenEndpointSlices.Has(resource.NewKey(eps)) {
+					// The endpoint slice has not been emitted by the subscriber yet.
+					continue
+				}
 				toUpsert, toDelete, err := converter.Convert(
 					resource.Event[*slim_discovery_v1.EndpointSlice]{
 						Kind: ev.Kind, Key: resource.NewKey(eps), Object: eps,
