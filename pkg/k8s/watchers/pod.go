@@ -5,7 +5,6 @@ package watchers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,7 +18,6 @@ import (
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/statedb"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
-	meta_v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 
@@ -489,11 +487,6 @@ func (k *K8sPodWatcher) reconcilePodEndpoints(oldK8sPod, newK8sPod *slim_corev1.
 				)
 				return err
 			}
-
-			// Synchronize Pod labels with CiliumEndpoint labels if there is a change.
-			if !option.Config.DisableCiliumEndpointCRD {
-				updateCiliumEndpointLabels(k.logger, k.clientset, podEP, newK8sPod.Labels)
-			}
 		}
 
 		if annotationsChanged {
@@ -591,73 +584,6 @@ func (k *K8sPodWatcher) getNamespaceAnnotations(namespace string) map[string]str
 		return nil
 	}
 	return ns.Annotations
-}
-
-// updateCiliumEndpointLabels runs a controller associated with the endpoint that updates
-// the Labels in CiliumEndpoint object by mirroring those of the associated Pod.
-func updateCiliumEndpointLabels(logger *slog.Logger, clientset k8sClient.Clientset, ep *endpoint.Endpoint, labels map[string]string) {
-	var (
-		controllerName = fmt.Sprintf("sync-pod-labels-with-cilium-endpoint (%v)", ep.GetID())
-		scopedLog      = logger.With(logfields.Controller, controllerName)
-	)
-
-	// The controller is executed only once and is associated with the underlying endpoint object.
-	// This is to make sure that the controller is also deleted once the endpoint is gone.
-	ep.UpdateController(controllerName,
-		controller.ControllerParams{
-			Group: ciliumEndpointSyncPodLabelsControllerGroup,
-			DoFunc: func(ctx context.Context) (err error) {
-				cepOwner := ep.GetCEPOwner()
-				if cepOwner.IsNil() {
-					err := errors.New("Skipping CiliumEndpoint update because it has no k8s pod")
-					scopedLog.Debug(
-						"",
-						logfields.Error, err,
-						logfields.EndpointID, ep.GetID(),
-						logfields.Labels, labels,
-					)
-					return err
-				}
-				ciliumClient := clientset.CiliumV2()
-
-				replaceLabels := []k8s.JSONPatch{
-					{
-						OP:    "replace",
-						Path:  "/metadata/labels",
-						Value: labels,
-					},
-				}
-
-				labelsPatch, err := json.Marshal(replaceLabels)
-				if err != nil {
-					scopedLog.Debug(
-						"Error marshalling Pod labels",
-						logfields.Error, err,
-					)
-					return err
-				}
-
-				_, err = ciliumClient.CiliumEndpoints(cepOwner.GetNamespace()).Patch(
-					ctx, ep.GetK8sCEPName(),
-					types.JSONPatchType,
-					labelsPatch,
-					meta_v1.PatchOptions{})
-				if err != nil {
-					scopedLog.Debug(
-						"Error while updating CiliumEndpoint object with new Pod labels",
-						logfields.Error, err,
-					)
-					return err
-				}
-
-				scopedLog.Debug(
-					"Updated CiliumEndpoint object with new Pod labels",
-					logfields.EndpointID, ep.GetID(),
-					logfields.Labels, labels,
-				)
-				return nil
-			},
-		})
 }
 
 func (k *K8sPodWatcher) deleteK8sPodV1(pod *slim_corev1.Pod) error {

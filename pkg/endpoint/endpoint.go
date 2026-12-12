@@ -1417,9 +1417,6 @@ type CEPOwnerInterface interface {
 	// GetName returns the owners' name.
 	GetName() string
 
-	// GetLabels returns the labels of the owner.
-	GetLabels() map[string]string
-
 	// GetUID returns the owners' UID.
 	GetUID() k8sTypes.UID
 
