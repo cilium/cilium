@@ -907,6 +907,75 @@ func TestIPCacheShadowing(t *testing.T) {
 	require.False(t, exists)
 }
 
+func TestIPCacheDeleteCIDRWithEndpointAtNetworkAddress(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name       string
+		endpointIP string
+		cidr       string
+		wantDelete bool
+	}{
+		{"IPv4 prefix", "10.0.0.0", "10.0.0.0/28", true},
+		{"IPv6 prefix", "fd00::", "fd00::/64", true},
+		{"IPv4 single IP", "10.0.0.0", "10.0.0.0/32", false},
+		{"IPv6 single IP", "fd00::", "fd00::/128", false},
+	} {
+		for _, endpointFirst := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/endpoint-first=%t", tt.name, endpointFirst), func(t *testing.T) {
+				t.Parallel()
+				ipc := setupIPCacheTestSuite(t).IPIdentityCache
+				listener := newDummyListener(ipc)
+				ipc.AddListener(listener)
+
+				hostIP := net.ParseIP("192.0.2.10")
+				endpointIdentity := Identity{ID: 202, Source: source.KVStore}
+				cidrIdentity := Identity{ID: 202, Source: source.Generated}
+				upsertEndpoint := func() {
+					_, err := ipc.Upsert(tt.endpointIP, hostIP, 0, nil, endpointIdentity)
+					require.NoError(t, err)
+				}
+				upsertCIDR := func() {
+					_, err := ipc.Upsert(tt.cidr, hostIP, 0, nil, cidrIdentity)
+					require.NoError(t, err)
+				}
+				if endpointFirst {
+					upsertEndpoint()
+					upsertCIDR()
+				} else {
+					// Matching identities and host IPs suppress the endpoint
+					// upsert callback for a full-length CIDR, without setting
+					// the CIDR's shadowed flag.
+					upsertCIDR()
+					upsertEndpoint()
+				}
+
+				if tt.wantDelete {
+					require.Len(t, listener.events, 2)
+				} else {
+					require.Len(t, listener.events, 1)
+				}
+				listener.events = nil
+				ipc.Delete(tt.cidr, source.Generated)
+
+				require.NotContains(t, ipc.ipToIdentityCache, tt.cidr)
+				endpoint, exists := ipc.LookupByIP(tt.endpointIP)
+				require.True(t, exists)
+				require.Equal(t, endpointIdentity.ID, endpoint.ID)
+				require.Equal(t, endpointIdentity.Source, endpoint.Source)
+				if tt.wantDelete {
+					require.Len(t, listener.events, 1)
+					require.Equal(t, Delete, listener.events[0].modType)
+					require.Equal(t, tt.cidr, listener.events[0].cidrCluster.String())
+					require.True(t, hostIP.Equal(listener.events[0].oldHostIP))
+				} else {
+					require.Empty(t, listener.events)
+				}
+			})
+		}
+	}
+}
+
 func TestIPCacheShadowedCIDRRevivalUsesCurrentAttributes(t *testing.T) {
 	t.Parallel()
 	s := setupIPCacheTestSuite(t)
