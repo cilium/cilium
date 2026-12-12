@@ -209,6 +209,10 @@ type Endpoint struct {
 	// information of the endpoint has changed
 	identityRevision int
 
+	// labelsModifiedSeq is incremented each time identity labels are modified
+	// via ModifyIdentityLabels (such as from the pod watcher).
+	labelsModifiedSeq uint64
+
 	// bps is the egress rate of the endpoint
 	bps uint64
 
@@ -1905,6 +1909,12 @@ func (e *Endpoint) metadataResolver(ctx context.Context,
 
 	ns, podName := e.GetK8sNamespace(), e.GetK8sPodName()
 
+	if err := e.rlockAlive(); err != nil {
+		return false, err
+	}
+	initialLabelsModifiedSeq := e.labelsModifiedSeq
+	e.runlock()
+
 	pod, k8sMetadata, err := resolveMetadata(ns, podName, e.K8sUID, !restoredEndpoint)
 	if err != nil {
 		if restoredEndpoint && k8sErrors.IsNotFound(err) {
@@ -1974,11 +1984,14 @@ func (e *Endpoint) metadataResolver(ctx context.Context,
 	// labels from k8s. Thus, we should only replace the labels that have their
 	// source as 'k8s' otherwise we will risk on replacing other labels that
 	// were added from other sources.
+	//
+	// Skip the label update if ModifyIdentityLabels concurrently updated labels
+	// after metadata resolution started so newer pod watcher updates are preserved.
 	source := labels.LabelSourceK8s
 	if len(baseLabels) != 0 {
 		source = labels.LabelSourceAny
 	}
-	regenTriggered = e.UpdateLabels(ctx, source, controllerBaseLabels, k8sMetadata.InfoLabels, blocking)
+	regenTriggered = e.updateLabelsIfUnchanged(ctx, source, controllerBaseLabels, k8sMetadata.InfoLabels, blocking, initialLabelsModifiedSeq)
 
 	// If SIP setting changed but UpdateLabels did not trigger regeneration (e.g., during
 	// endpoint restore or when identity labels are unchanged), we must explicitly trigger
@@ -2129,6 +2142,7 @@ func (e *Endpoint) ModifyIdentityLabels(source string, addLabels, delLabels labe
 		e.setState(StateWaitingForIdentity, "Triggering identity resolution due to updated identity labels")
 
 		e.identityRevision++
+		e.labelsModifiedSeq++
 	}
 	e.unlock()
 
@@ -2212,6 +2226,14 @@ func (e *Endpoint) InitWithNodeLabels(ctx context.Context, nodeLabels map[string
 // Returns 'true' if endpoint regeneration was triggered.
 // identityLabels must be non-nil; infoLabels may be nil.
 func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool) (regenTriggered bool) {
+	return e.updateLabels(ctx, sourceFilter, identityLabels, infoLabels, blocking, nil)
+}
+
+func (e *Endpoint) updateLabelsIfUnchanged(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool, expectedModifiedSeq uint64) bool {
+	return e.updateLabels(ctx, sourceFilter, identityLabels, infoLabels, blocking, &expectedModifiedSeq)
+}
+
+func (e *Endpoint) updateLabels(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool, expectedModifiedSeq *uint64) bool {
 	e.getLogger().Debug(
 		"Refreshing labels of endpoint",
 		logfields.SourceFilter, sourceFilter,
@@ -2224,6 +2246,27 @@ func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identi
 		return false
 	}
 
+	if expectedModifiedSeq != nil && e.labelsModifiedSeq != *expectedModifiedSeq {
+		e.unlock()
+		e.Logger(resolveLabels).Debug(
+			"Skipping metadata resolver label update because endpoint labels were concurrently modified",
+			logfields.IdentityLabels, map[string]labels.Label(identityLabels),
+		)
+		return false
+	}
+
+	rev := e.updateLabelsLocked(sourceFilter, identityLabels, infoLabels)
+	e.unlock()
+
+	if rev != 0 {
+		return e.runIdentityResolver(ctx, blocking, 0)
+	}
+
+	return false
+}
+
+// updateLabelsLocked must be called with e.mutex held.
+func (e *Endpoint) updateLabelsLocked(sourceFilter string, identityLabels, infoLabels labels.Labels) int {
 	e.replaceInformationLabels(sourceFilter, infoLabels)
 	// replace identity labels and update the identity if labels have changed
 	// UpdateLabels keeps all generated source labels.
@@ -2248,12 +2291,7 @@ func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identi
 		rev = e.replaceIdentityLabels(labels.LabelSourceAny, idLabls)
 	}
 
-	e.unlock()
-	if rev != 0 {
-		return e.runIdentityResolver(ctx, blocking, 0)
-	}
-
-	return false
+	return rev
 }
 
 // UpdateLabelsFrom is a convenience function to update an endpoint's identity
