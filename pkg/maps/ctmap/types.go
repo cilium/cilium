@@ -448,3 +448,64 @@ func (g fakeCTMapGC) Observe4() stream.Observable[GCEvent] {
 func (g fakeCTMapGC) Observe6() stream.Observable[GCEvent] {
 	return stream.FuncObservable[GCEvent](func(ctx context.Context, next func(event GCEvent), complete func(err error)) {})
 }
+
+// statsMapType is the type of a CT stats side map. Each stats map mirrors the
+// CT map of the same mapType (same key and sizing), only the value differs.
+type statsMapType mapType
+
+func (m statsMapType) String() string {
+	switch mapType(m) {
+	case mapTypeIPv4TCPGlobal:
+		return "Global IPv4 TCP CT stats map"
+	case mapTypeIPv6TCPGlobal:
+		return "Global IPv6 TCP CT stats map"
+	case mapTypeIPv4AnyGlobal:
+		return "Global IPv4 non-TCP CT stats map"
+	case mapTypeIPv6AnyGlobal:
+		return "Global IPv6 non-TCP CT stats map"
+	}
+	return fmt.Sprintf("Unknown (%d)", int(m))
+}
+
+func (m statsMapType) key() bpf.MapKey {
+	return mapType(m).key()
+}
+
+func (m statsMapType) value() bpf.MapValue {
+	return &CtStats{}
+}
+
+func (m statsMapType) maxEntries() int {
+	return mapType(m).maxEntries()
+}
+
+const SizeofCtStats = int(unsafe.Sizeof(CtStats{}))
+
+type StatsKey CtKey
+
+type StatsRecord struct {
+	Key   StatsKey
+	Value *CtStats
+}
+
+func (s StatsRecord) Dump(sb *strings.Builder) bool {
+	if !s.Key.ToHost().Dump(sb, true) {
+		return false
+	}
+	fmt.Fprintf(sb, " %s", s.Value.String())
+	return true
+}
+
+// CtStats must be in sync with struct ct_stats in <bpf/lib/conntrack_stats.h>.
+type CtStats struct {
+	RxPackets uint64 `align:"rx_packets"`
+	RxBytes   uint64 `align:"rx_bytes"`
+	TxPackets uint64 `align:"tx_packets"`
+	TxBytes   uint64 `align:"tx_bytes"`
+}
+
+func (v *CtStats) New() bpf.MapValue { return &CtStats{} }
+
+func (v *CtStats) String() string {
+	return fmt.Sprintf("RxPackets:%d RxBytes:%d TxPackets:%d TxBytes:%d", v.RxPackets, v.RxBytes, v.TxPackets, v.TxBytes)
+}

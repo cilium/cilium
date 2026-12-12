@@ -152,6 +152,10 @@
      - Configure the maximum number of entries for the non-TCP connection tracking table.
      - int
      - ``262144``
+   * - :spelling:ignore:`bpf.ctDirAccounting`
+     - Enable CT per-direction accounting for packets and bytes
+     - bool
+     - ``false``
    * - :spelling:ignore:`bpf.ctTcpMax`
      - Configure the maximum number of entries in the TCP connection tracking table.
      - int

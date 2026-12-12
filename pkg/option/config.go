@@ -935,6 +935,9 @@ const (
 	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled
 	BPFConntrackAccounting = "bpf-conntrack-accounting"
 
+	// BPFConntrackDirAccounting controls whether per-direction statistics in the CT stats map are enabled
+	BPFConntrackDirAccounting = "bpf-conntrack-dir-accounting"
+
 	// EnableNonDefaultDenyPolicies allows policies to define whether they are operating in default-deny mode
 	EnableNonDefaultDenyPolicies = "enable-non-default-deny-policies"
 
@@ -1691,6 +1694,10 @@ type DaemonConfig struct {
 	// map.
 	SizeofSockRevElement int
 
+	// SizeofCTStatsElement is the size of an element (key + value) in the CT
+	// stats map.
+	SizeofCTStatsElement int
+
 	// Install ingress/egress routes through uplink on host for Pods when working with
 	// delegated IPAM plugin.
 	InstallUplinkRoutesForDelegatedIPAM bool
@@ -1744,6 +1751,9 @@ type DaemonConfig struct {
 
 	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled.
 	BPFConntrackAccounting bool
+
+	// BPFConntrackDirAccounting controls whether per-direction statistics in the CT stats map are enabled.
+	BPFConntrackDirAccounting bool
 
 	// IPAMCiliumNodeUpdateRate is the maximum rate at which the CiliumNode custom
 	// resource is updated.
@@ -1860,6 +1870,7 @@ var Config = &DaemonConfig{
 	BPFEventsPolicyVerdictEnabled: defaults.BPFEventsPolicyVerdictEnabled,
 	BPFEventsTraceEnabled:         defaults.BPFEventsTraceEnabled,
 	BPFConntrackAccounting:        defaults.BPFConntrackAccounting,
+	BPFConntrackDirAccounting:     defaults.BPFConntrackDirAccounting,
 	EnableEnvoyConfig:             defaults.EnableEnvoyConfig,
 
 	EnableNonDefaultDenyPolicies: defaults.EnableNonDefaultDenyPolicies,
@@ -2456,6 +2467,7 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.BPFEventsPolicyVerdictEnabled = vp.GetBool(BPFEventsPolicyVerdictEnabled)
 	c.BPFEventsTraceEnabled = vp.GetBool(BPFEventsTraceEnabled)
 	c.BPFConntrackAccounting = vp.GetBool(BPFConntrackAccounting)
+	c.BPFConntrackDirAccounting = vp.GetBool(BPFConntrackDirAccounting)
 	c.BootIDFile = vp.GetString(BootIDFilename)
 	c.EnableExtendedIPProtocols = vp.GetBool(EnableExtendedIPProtocols)
 	c.IPTracingOptionType = vp.GetUint(IPTracingOptionType)
@@ -3020,12 +3032,14 @@ func (c *DaemonConfig) SetMapElementSizes(
 	sizeofCTElement,
 	sizeofNATElement,
 	sizeofNeighElement,
-	sizeofSockRevElement int,
+	sizeofSockRevElement,
+	sizeofCTStatsElement int,
 ) {
 	c.SizeofCTElement = sizeofCTElement
 	c.SizeofNATElement = sizeofNATElement
 	c.SizeofNeighElement = sizeofNeighElement
 	c.SizeofSockRevElement = sizeofSockRevElement
+	c.SizeofCTStatsElement = sizeofCTStatsElement
 }
 
 func (c *DaemonConfig) GetDynamicSizeCalculator(logger *slog.Logger) func(def int, min int, max int) int {
@@ -3066,7 +3080,10 @@ func (c *DaemonConfig) getDynamicSizeCalculator(logger *slog.Logger, dynamicSize
 		// Neigh table has the same number of entries as NAT Map has.
 		NATMapEntriesGlobalDefault*c.SizeofNeighElement +
 		SockRevNATMapEntriesDefault*c.SizeofSockRevElement
-	logger.Debug(fmt.Sprintf("Total memory for default map entdries: %d", totalMapMemoryDefault))
+	if c.BPFConntrackDirAccounting {
+		totalMapMemoryDefault += (CTMapEntriesGlobalTCPDefault + CTMapEntriesGlobalAnyDefault) * c.SizeofCTStatsElement
+	}
+	logger.Debug(fmt.Sprintf("Total memory for default map entries: %d", totalMapMemoryDefault))
 
 	// In case of distributed LRU, we need to round up to the number of possible CPUs
 	// since this is also what the kernel does internally, see htab_map_alloc()'s:

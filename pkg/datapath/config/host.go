@@ -63,6 +63,7 @@ func CiliumHost(ep endpoint.Config, lnc *Config) any {
 
 	cfg.EnableTraceNotify = ep.GetOptions().IsEnabled(option.TraceNotify)
 	cfg.EnablePolicyAccounting = lnc.EnablePolicyAccounting
+	cfg.EnableConntrackDirAccounting = option.Config.BPFConntrackDirAccounting
 	cfg.EnableDropNotify = ep.GetOptions().IsEnabled(option.DropNotify)
 	cfg.Debug = ep.GetOptions().IsEnabled(option.Debug)
 	cfg.DebugTagged = ep.GetOptions().IsEnabled(option.DebugTagged)
@@ -124,6 +125,7 @@ func CiliumNet(ep endpoint.Config, lnc *Config, link netlink.Link) any {
 
 	cfg.EnableTraceNotify = ep.GetOptions().IsEnabled(option.TraceNotify)
 	cfg.EnablePolicyAccounting = lnc.EnablePolicyAccounting
+	cfg.EnableConntrackDirAccounting = option.Config.BPFConntrackDirAccounting
 	cfg.EnableDropNotify = ep.GetOptions().IsEnabled(option.DropNotify)
 	cfg.Debug = ep.GetOptions().IsEnabled(option.Debug)
 	cfg.DebugTagged = ep.GetOptions().IsEnabled(option.DebugTagged)
@@ -205,6 +207,7 @@ func Netdev(ep endpoint.Config, lnc *Config, link netlink.Link, masq4, masq6 net
 	cfg.EnableTraceNotify = ep.GetOptions().IsEnabled(option.TraceNotify) &&
 		option.Config.EnableNetdevTracing
 	cfg.EnablePolicyAccounting = lnc.EnablePolicyAccounting
+	cfg.EnableConntrackDirAccounting = option.Config.BPFConntrackDirAccounting
 	cfg.EnableDropNotify = ep.GetOptions().IsEnabled(option.DropNotify)
 	cfg.Debug = ep.GetOptions().IsEnabled(option.Debug)
 	cfg.DebugTagged = ep.GetOptions().IsEnabled(option.DebugTagged)

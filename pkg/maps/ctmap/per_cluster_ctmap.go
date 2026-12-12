@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	perClusterCTOuterMapPrefix = "cilium_per_cluster_ct_"
+	perClusterCTOuterMapPrefix      = "cilium_per_cluster_ct_"
+	perClusterCTStatsOuterMapPrefix = "cilium_per_cluster_ct_stats_"
 )
 
 // ClusterOuterMapName returns the name of the outer per-cluster CT map
@@ -30,9 +31,20 @@ func clusterOuterMapName(typ mapType) string {
 	return perClusterCTOuterMapPrefix + typ.name()
 }
 
+// ClusterOuterStatsMapName returns the name of the outer per-cluster CT stats
+// map for the given type. It can be overwritten for testing purposes.
+var ClusterOuterStatsMapName = clusterOuterStatsMapName
+
+func clusterOuterStatsMapName(typ mapType) string {
+	return perClusterCTStatsOuterMapPrefix + typ.name()
+}
+
 func ClusterOuterMapNameTestOverride(prefix string) {
 	ClusterOuterMapName = func(typ mapType) string {
 		return prefix + "_" + clusterOuterMapName(typ)
+	}
+	ClusterOuterStatsMapName = func(typ mapType) string {
+		return prefix + "_" + clusterOuterStatsMapName(typ)
 	}
 }
 
@@ -40,6 +52,12 @@ func ClusterOuterMapNameTestOverride(prefix string) {
 // for the given IP family and cluster ID.
 func ClusterInnerMapName(typ mapType, clusterID uint32) string {
 	return ClusterOuterMapName(typ) + "_" + strconv.FormatUint(uint64(clusterID), 10)
+}
+
+// ClusterInnerStatsMapName returns the name of the inner per-cluster CT stats
+// map for the given type and cluster ID.
+func ClusterInnerStatsMapName(typ mapType, clusterID uint32) string {
+	return ClusterOuterStatsMapName(typ) + "_" + strconv.FormatUint(uint64(clusterID), 10)
 }
 
 var _ PerClusterCTMapper = (*perClusterCTMaps)(nil)
@@ -66,14 +84,16 @@ type PerClusterCTMapper interface {
 
 // GetClusterCTMaps returns the per-cluster maps for the given cluster ID. The
 // returned maps need to be opened by the caller, and are not guaranteed to exist.
+// The paired stats maps, if pinned, are opened along with them by OpenCTMap.
 func GetClusterCTMaps(clusterID uint32, ipv4, ipv6 bool) ([]*Map, error) {
-	maps := NewPerClusterCTMaps(ipv4, ipv6)
+	maps := NewPerClusterCTMaps(ipv4, ipv6, false)
 	return maps.getClusterCTMaps(clusterID)
 }
 
-// CleanupPerClusterCTMaps deletes the per-cluster CT maps, including the inner ones.
+// CleanupPerClusterCTMaps deletes the per-cluster CT maps, including the inner
+// ones, along with the per-cluster CT stats maps, if any.
 func CleanupPerClusterCTMaps(ipv4, ipv6 bool) error {
-	maps := NewPerClusterCTMaps(ipv4, ipv6)
+	maps := NewPerClusterCTMaps(ipv4, ipv6, true)
 	return maps.cleanup()
 }
 
@@ -106,6 +126,10 @@ type perClusterCTMaps struct {
 type PerClusterCTMap struct {
 	*bpf.Map
 	m mapType
+
+	// stats is the outer per-cluster CT stats map, whose inner maps mirror
+	// the inner CT maps. nil when bpf-conntrack-dir-accounting is disabled.
+	stats *bpf.Map
 }
 
 type PerClusterCTMapKey struct {
@@ -125,17 +149,20 @@ func (v *PerClusterCTMapVal) String() string { return fmt.Sprintf("fd=%d", v.Fd)
 func (v *PerClusterCTMapVal) New() bpf.MapValue { return &PerClusterCTMapVal{} }
 
 // NewPerClusterCTMaps returns a new instance of the per-cluster CT maps manager.
-func NewPerClusterCTMaps(ipv4, ipv6 bool) *perClusterCTMaps {
+// statsEnabled manages the per-cluster CT stats maps as well, and must reflect
+// whether bpf-conntrack-dir-accounting is enabled. The stats maps left over
+// from when it was are removed by the map sweeper, see DisabledStatsMaps.
+func NewPerClusterCTMaps(ipv4, ipv6, statsEnabled bool) *perClusterCTMaps {
 	gm := perClusterCTMaps{clusterIDs: sets.New[uint32]()}
 
 	if ipv4 {
-		gm.tcp4 = newPerClusterCTMap(mapTypeIPv4TCPGlobal)
-		gm.any4 = newPerClusterCTMap(mapTypeIPv4AnyGlobal)
+		gm.tcp4 = newPerClusterCTMap(mapTypeIPv4TCPGlobal, statsEnabled)
+		gm.any4 = newPerClusterCTMap(mapTypeIPv4AnyGlobal, statsEnabled)
 	}
 
 	if ipv6 {
-		gm.tcp6 = newPerClusterCTMap(mapTypeIPv6TCPGlobal)
-		gm.any6 = newPerClusterCTMap(mapTypeIPv6AnyGlobal)
+		gm.tcp6 = newPerClusterCTMap(mapTypeIPv6TCPGlobal, statsEnabled)
+		gm.any6 = newPerClusterCTMap(mapTypeIPv6AnyGlobal, statsEnabled)
 	}
 
 	return &gm
@@ -268,17 +295,28 @@ func (gm *perClusterCTMaps) foreach(fn func(om *PerClusterCTMap) error) error {
 	return errors.Join(errs...)
 }
 
-func newPerClusterCTMap(m mapType) *PerClusterCTMap {
+func newPerClusterCTMap(m mapType, withStats bool) *PerClusterCTMap {
+	om := &PerClusterCTMap{
+		Map: newPerClusterOuterMap(ClusterOuterMapName(m), m, SizeofCtEntry),
+		m:   m,
+	}
+	if withStats {
+		om.stats = newPerClusterOuterMap(ClusterOuterStatsMapName(m), m, SizeofCtStats)
+	}
+	return om
+}
+
+func newPerClusterOuterMap(name string, m mapType, valueSize int) *bpf.Map {
 	keySize := reflect.Indirect(reflect.ValueOf(m.key())).Type().Size()
 	inner := &ebpf.MapSpec{
 		Type:       ebpf.LRUHash,
 		KeySize:    uint32(keySize),
-		ValueSize:  uint32(SizeofCtEntry),
+		ValueSize:  uint32(valueSize),
 		MaxEntries: uint32(m.maxEntries()),
 	}
 
-	om := bpf.NewMapWithInnerSpec(
-		ClusterOuterMapName(m),
+	return bpf.NewMapWithInnerSpec(
+		name,
 		ebpf.ArrayOfMaps,
 		&PerClusterCTMapKey{},
 		&PerClusterCTMapVal{},
@@ -286,21 +324,49 @@ func newPerClusterCTMap(m mapType) *PerClusterCTMap {
 		0,
 		inner,
 	)
+}
 
-	return &PerClusterCTMap{
-		Map: om,
-		m:   m,
+func (om *PerClusterCTMap) OpenOrCreate() error {
+	if err := om.Map.OpenOrCreate(); err != nil {
+		return err
 	}
+	if om.stats == nil {
+		return nil
+	}
+	if err := om.stats.OpenOrCreate(); err != nil {
+		return fmt.Errorf("stats: %w", err)
+	}
+	return nil
+}
+
+func (om *PerClusterCTMap) Close() error {
+	if om.stats != nil {
+		if err := om.stats.Close(); err != nil {
+			return fmt.Errorf("stats: %w", err)
+		}
+	}
+	return om.Map.Close()
 }
 
 func (om *PerClusterCTMap) newInnerMap(clusterID uint32) *Map {
 	name := ClusterInnerMapName(om.m, clusterID)
 	im := newMap(name, om.m, WithClusterID(clusterID))
+	im.stats = om.newInnerStatsMap(clusterID)
 	return im
+}
+
+func (om *PerClusterCTMap) newInnerStatsMap(clusterID uint32) *statsMap {
+	return newStatsMap(ClusterInnerStatsMapName(om.m, clusterID), statsMapType(om.m))
 }
 
 func (om *PerClusterCTMap) createClusterCTMap(clusterID uint32) error {
 	im := om.newInnerMap(clusterID)
+
+	// Set up the stats map before the CT one so we don't miss counters update.
+	if err := om.createClusterCTStatsMap(clusterID, im.stats); err != nil {
+		return err
+	}
+
 	if err := im.OpenOrCreate(); err != nil {
 		return fmt.Errorf("create inner map: %w", err)
 	}
@@ -320,10 +386,36 @@ func (om *PerClusterCTMap) createClusterCTMap(clusterID uint32) error {
 	return nil
 }
 
+func (om *PerClusterCTMap) createClusterCTStatsMap(clusterID uint32, sm *statsMap) error {
+	if om.stats == nil {
+		return nil
+	}
+
+	if err := sm.OpenOrCreate(); err != nil {
+		return fmt.Errorf("create inner stats map: %w", err)
+	}
+	defer sm.Close()
+
+	if err := om.stats.Update(
+		&PerClusterCTMapKey{clusterID},
+		&PerClusterCTMapVal{uint32(sm.FD())},
+	); err != nil {
+		return fmt.Errorf("update outer CT stats map: %w", err)
+	}
+
+	return nil
+}
+
 func (om *PerClusterCTMap) deleteClusterCTMap(clusterID uint32) error {
 	im := om.newInnerMap(clusterID)
 	if err := im.Unpin(); err != nil {
 		return fmt.Errorf("delete inner map: %w", err)
+	}
+
+	if om.stats != nil {
+		if err := im.stats.Unpin(); err != nil {
+			return fmt.Errorf("delete inner stats map: %w", err)
+		}
 	}
 
 	// Detach inner map from outer map. At this point, no
@@ -331,6 +423,12 @@ func (om *PerClusterCTMap) deleteClusterCTMap(clusterID uint32) error {
 	// this call.
 	if _, err := om.SilentDelete(&PerClusterCTMapKey{clusterID}); err != nil {
 		return fmt.Errorf("update outer map: %w", err)
+	}
+
+	if om.stats != nil {
+		if _, err := om.stats.SilentDelete(&PerClusterCTMapKey{clusterID}); err != nil {
+			return fmt.Errorf("update outer stats map: %w", err)
+		}
 	}
 
 	return nil
@@ -344,10 +442,19 @@ func (om *PerClusterCTMap) cleanup() error {
 		if err := im.Unpin(); err != nil {
 			errs = append(errs, fmt.Errorf("delete inner map for cluster ID %v: %w", id, err))
 		}
+		if err := im.stats.Unpin(); err != nil {
+			errs = append(errs, fmt.Errorf("delete inner stats map for cluster ID %v: %w", id, err))
+		}
 	}
 
 	if err := om.Unpin(); err != nil {
 		errs = append(errs, fmt.Errorf("delete outer map: %w", err))
+	}
+
+	if om.stats != nil {
+		if err := om.stats.Unpin(); err != nil {
+			errs = append(errs, fmt.Errorf("delete outer stats map: %w", err))
+		}
 	}
 
 	return errors.Join(errs...)
