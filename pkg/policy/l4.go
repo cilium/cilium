@@ -986,14 +986,6 @@ func createL4Filter(policyCtx PolicyContext, entry *types.PolicyEntry, portRule 
 		peerEndpoints = types.WildcardSelectors
 	}
 
-	css, _ := selectorCache.AddSelectorsTxn(l4, peerEndpoints...)
-	for _, cs := range css {
-		if cs.IsWildcard() {
-			l4.wildcard = cs
-		}
-		l4.PerSelectorPolicies[cs] = nil // no per-selector policy (yet)
-	}
-
 	var l7Parser L7ParserType
 	var terminatingTLS *TLSContext
 	var originatingTLS *TLSContext
@@ -1071,6 +1063,16 @@ func createL4Filter(policyCtx PolicyContext, entry *types.PolicyEntry, portRule 
 				listenerPriority = ListenerPriority(pr.Listener.Priority)
 			}
 		}
+	}
+
+	// Add the selectors only after the fallible steps above. An error return
+	// would otherwise leave users in the selector cache that nothing releases.
+	css, _ := selectorCache.AddSelectorsTxn(l4, peerEndpoints...)
+	for _, cs := range css {
+		if cs.IsWildcard() {
+			l4.wildcard = cs
+		}
+		l4.PerSelectorPolicies[cs] = nil // no per-selector policy (yet)
 	}
 
 	if l7Parser != ParserTypeNone || !entry.IsAllow() || priority != 0 {
