@@ -75,10 +75,11 @@ struct {
 } tunnel_key_map __section_maps_btf;
 
 #define skb_set_tunnel_key mock_skb_set_tunnel_key
-int mock_skb_set_tunnel_key(__maybe_unused struct __sk_buff *skb,
-			    __maybe_unused const struct bpf_tunnel_key *key,
-			    __maybe_unused __u32 size,
-			    __maybe_unused __u32 flags)
+static __always_inline int
+mock_skb_set_tunnel_key(__maybe_unused struct __sk_buff *skb,
+			__maybe_unused const struct bpf_tunnel_key *key,
+			__maybe_unused __u32 size,
+			__maybe_unused __u32 flags)
 {
 	__u32 map_key = 0;
 	struct bpf_tunnel_key *mock_key = map_lookup_elem(&tunnel_key_map, &map_key);

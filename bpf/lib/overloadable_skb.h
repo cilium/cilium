@@ -4,8 +4,11 @@
 #pragma once
 
 #include <linux/ip.h>
+#include "auxvars.h"
 #include "identity.h"
 #include "vtep.h"
+
+DEFINE_AUX(struct bpf_tunnel_key, encap_tunnel_key);
 
 static __always_inline __maybe_unused void
 bpf_clear_meta(struct __sk_buff *ctx)
@@ -196,21 +199,21 @@ ctx_set_encap_info4(struct __sk_buff *ctx, __u32 src_ip,
 		    __u32 seclabel, __u32 vni __maybe_unused,
 		    void *opt, __u32 opt_len)
 {
-	struct bpf_tunnel_key key = {};
+	struct bpf_tunnel_key *key = AUX(encap_tunnel_key);
 	__u32 key_size = TUNNEL_KEY_WITHOUT_SRC_IP;
 
 	if (CONFIG(enable_vtep) && vni != NOT_VTEP_DST)
-		key.tunnel_id = get_tunnel_id(vni);
+		key->tunnel_id = get_tunnel_id(vni);
 	else
-		key.tunnel_id = get_tunnel_id(seclabel);
+		key->tunnel_id = get_tunnel_id(seclabel);
 
 	if (src_ip != 0) {
-		key.local_ipv4 = bpf_ntohl(src_ip);
-		key_size = sizeof(key);
+		key->local_ipv4 = bpf_ntohl(src_ip);
+		key_size = sizeof(*key);
 	}
-	key.remote_ipv4 = bpf_ntohl(tunnel_endpoint);
+	key->remote_ipv4 = bpf_ntohl(tunnel_endpoint);
 
-	return ctx_set_encap_info(ctx, &key, key_size, opt, opt_len,
+	return ctx_set_encap_info(ctx, key, key_size, opt, opt_len,
 				  BPF_F_ZERO_CSUM_TX);
 }
 
@@ -218,15 +221,15 @@ static __always_inline __maybe_unused int
 ctx_set_encap_info6(struct __sk_buff *ctx, const union v6addr *tunnel_endpoint,
 		    __u32 seclabel, void *opt, __u32 opt_len)
 {
-	struct bpf_tunnel_key key = {};
+	struct bpf_tunnel_key *key = AUX(encap_tunnel_key);
 	__u32 key_size = TUNNEL_KEY_WITHOUT_SRC_IP;
 
-	key.tunnel_id = get_tunnel_id(seclabel);
-	key.remote_ipv6[0] = tunnel_endpoint->p1;
-	key.remote_ipv6[1] = tunnel_endpoint->p2;
-	key.remote_ipv6[2] = tunnel_endpoint->p3;
-	key.remote_ipv6[3] = tunnel_endpoint->p4;
+	key->tunnel_id = get_tunnel_id(seclabel);
+	key->remote_ipv6[0] = tunnel_endpoint->p1;
+	key->remote_ipv6[1] = tunnel_endpoint->p2;
+	key->remote_ipv6[2] = tunnel_endpoint->p3;
+	key->remote_ipv6[3] = tunnel_endpoint->p4;
 
-	return ctx_set_encap_info(ctx, &key, key_size, opt, opt_len,
+	return ctx_set_encap_info(ctx, key, key_size, opt, opt_len,
 				  BPF_F_TUNINFO_IPV6);
 }
