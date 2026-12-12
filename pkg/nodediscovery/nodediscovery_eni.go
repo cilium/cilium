@@ -25,6 +25,7 @@ type ENIMutateInputs struct {
 	DeleteOnTermination     bool
 	ENAExpress              string
 	ENAExpressUDP           bool
+	ENAQueueCount           string
 	SubnetIDs               []string
 	SubnetTags              map[string]string
 	SecurityGroups          []string
@@ -61,6 +62,7 @@ func (n *NodeDiscovery) mutateENINodeResource(ctx context.Context, nodeResource 
 		DeleteOnTermination:     n.config.ENIDeleteOnTermination,
 		ENAExpress:              n.config.ENIENAExpress,
 		ENAExpressUDP:           n.config.ENIENAExpressUDP,
+		ENAQueueCount:           n.config.ENIENAQueueCount,
 		SubnetIDs:               n.config.ENISubnetIDs,
 		SubnetTags:              n.config.ENISubnetTags,
 		SecurityGroups:          n.config.ENISecurityGroups,

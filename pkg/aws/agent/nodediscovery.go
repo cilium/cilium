@@ -69,6 +69,7 @@ func applyAgentConfiguration(in nodediscovery.ENIMutateInputs, spec *ciliumv2.No
 		DeleteOnTermination:     aws.Bool(in.DeleteOnTermination),
 		ENAExpress:              awsTypes.ENAExpressMode(in.ENAExpress),
 		ENAExpressUDP:           aws.Bool(in.ENAExpressUDP),
+		ENAQueueCount:           in.ENAQueueCount,
 
 		SubnetIDs:            in.SubnetIDs,
 		SubnetTags:           in.SubnetTags,
@@ -125,6 +126,9 @@ func overrideFromNetConf(logger *slog.Logger, spec *ciliumv2.NodeSpec, c *cnityp
 	}
 	if c.ENI.ENAExpressUDP != nil {
 		spec.ENI.ENAExpressUDP = c.ENI.ENAExpressUDP
+	}
+	if c.ENI.ENAQueueCount != "" {
+		spec.ENI.ENAQueueCount = c.ENI.ENAQueueCount
 	}
 
 	warnIgnoredInstanceFact(logger, "vpc-id", c.ENI.VpcID, info.VPCID)
