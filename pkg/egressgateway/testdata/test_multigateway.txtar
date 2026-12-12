@@ -1,0 +1,384 @@
+hive start
+
+db/initialized
+
+db/insert devices device-eth0.yaml
+
+# Add initial k8s resources.
+k8s/add node1.yaml node2.yaml ciliumnode1.yaml ciliumnode2.yaml
+
+db/cmp --timeout=10s devices devices.expected
+db/cmp --timeout=10s node-addresses nodeaddrs.expected
+
+k8s/add policy1.yaml
+k8s/add ciliumendpoint1.yaml ciliumendpoint2.yaml ciliumendpoint3.yaml ciliumendpoint4.yaml
+
+# Check that manager realizes expected bpf map state.
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.1
+}
+db/show sysctl --columns Name,Value
+db/cmp --timeout=10s sysctl sysctl.expected.1
+
+# Remove one endpoint and check that the remaining endpoints have not changed gateways.
+ k8s/delete ciliumendpoint1.yaml
+
+# Check map state
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.ep-delete
+}
+
+# Add one endpoint and check the configuration went back to the previous state.
+ k8s/add ciliumendpoint1.yaml
+
+# Check map state
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.1
+}
+
+# Add a new gateway and check that the endpoints get redistributed.
+ k8s/add node3.yaml ciliumnode3.yaml
+ k8s/update policy1-node3.yaml
+
+# Check map state
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.node3
+}
+
+# Update one gateway so it no longer matches the policy and check that the endpoints get
+# redistributed across the remaining gateways.
+ cp ciliumnode2.yaml ciliumnode2_2.yaml
+ sed '    egw: group2' '    egw: group-none' ciliumnode2_2.yaml
+ k8s/update ciliumnode2_2.yaml
+
+# Check map state
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.change-node2
+}
+
+# Remove two gateway selectors from policy to ensure the endpoints are migrated to the single gateway left.
+ k8s/update policy1-node1-only.yaml
+
+# Check map state
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.node1-only
+}
+
+-- devices.expected --
+Name             Index Selected Type VRFTable MTU HWAddr Flags Addresses                                            OperStatus
+eth0             1     true     veth 0        0          up    10.10.0.1, fd00::10:10:0:1, fe80::42:bdff:ec52:ab11  up
+-- nodeaddrs.expected --
+Address                   NodePort Primary DeviceName
+10.10.0.1                 false    true    *
+10.10.0.1                 true     true    eth0
+fd00::10:10:0:1           false    true    *
+fd00::10:10:0:1           true     true    eth0
+-- policymap.expected.1 --
+source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::1 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+-- policymap.expected.ep-delete --
+source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+-- policymap.expected.node3 --
+source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::1 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::4 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+-- policymap.expected.change-node2 --
+source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::1 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+-- policymap.expected.node1-only --
+source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::1 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+-- sysctl.expected.1 --
+Name                               Value
+net.ipv4.conf.eth0.rp_filter       2
+-- node1.yaml --
+apiVersion: v1
+kind: Node
+metadata:
+  name: localnode1
+  uid: c57b0909-b567-48a3-865a-c1d1a17b5451
+status:
+  addresses:
+  - address: 172.18.0.3
+    type: InternalIP
+-- node2.yaml --
+apiVersion: v1
+kind: Node
+metadata:
+  name: localnode2
+  uid: c57b0909-b567-48a3-865a-c1d1a17b5452
+status:
+  addresses:
+  - address: 172.18.0.4
+    type: InternalIP
+-- node3.yaml --
+apiVersion: v1
+kind: Node
+metadata:
+  name: localnode3
+  uid: c57b0909-b567-48a3-865a-c1d1a17b5453
+status:
+  addresses:
+  - address: 172.18.0.5
+    type: InternalIP
+-- ciliumnode1.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumNode
+metadata:
+  generation: 1
+  labels:
+    kubernetes.io/hostname: kind-worker
+    egw: group1
+  name: localnode1
+  uid: 00000000-0000-0000-0000-000000000000
+spec:
+  addresses:
+  - ip: 172.18.0.3
+    type: InternalIP
+-- ciliumnode2.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumNode
+metadata:
+  generation: 1
+  labels:
+    kubernetes.io/hostname: kind-worker2
+    egw: group2
+  name: localnode2
+  uid: 00000000-0000-0000-0000-000000000000
+spec:
+  addresses:
+  - ip: 172.18.0.4
+    type: InternalIP
+-- ciliumnode3.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumNode
+metadata:
+  generation: 1
+  labels:
+    kubernetes.io/hostname: kind-worker3
+    egw: group3
+  name: localnode3
+  uid: 00000000-0000-0000-0000-000000000000
+spec:
+  addresses:
+  - ip: 172.18.0.5
+    type: InternalIP
+-- policy1.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEgressGatewayPolicy
+metadata:
+  generation: 1
+  name: policy1
+  uid: 00000000-0000-0000-0000-000000000000
+spec:
+  destinationCIDRs:
+  - 0.0.0.0/0
+  - ::/0
+  egressGateway:
+    nodeSelector: {}
+  egressGateways:
+  - nodeSelector:
+      matchLabels:
+        egw: group1
+    interface: eth0
+  - nodeSelector:
+      matchLabels:
+        egw: group2
+    interface: eth0
+  excludedCIDRs: []
+  selectors:
+  - podSelector:
+      matchLabels:
+        foo: bar
+-- policy1-node3.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEgressGatewayPolicy
+metadata:
+  generation: 1
+  name: policy1
+  uid: 00000000-0000-0000-0000-000000000000
+spec:
+  destinationCIDRs:
+  - 0.0.0.0/0
+  - ::/0
+  egressGateway:
+    nodeSelector: {}
+  egressGateways:
+  - nodeSelector:
+      matchLabels:
+        egw: group1
+    interface: eth0
+  - nodeSelector:
+      matchLabels:
+        egw: group2
+    interface: eth0
+  - nodeSelector:
+      matchLabels:
+        egw: group3
+    interface: eth0
+  excludedCIDRs: []
+  selectors:
+  - podSelector:
+      matchLabels:
+        foo: bar
+-- policy1-node1-only.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEgressGatewayPolicy
+metadata:
+  generation: 1
+  name: policy1
+  uid: 00000000-0000-0000-0000-000000000000
+spec:
+  destinationCIDRs:
+  - 0.0.0.0/0
+  - ::/0
+  egressGateway:
+    nodeSelector: {}
+  egressGateways:
+  - nodeSelector:
+      matchLabels:
+        egw: group1
+    interface: eth0
+  excludedCIDRs: []
+  selectors:
+  - podSelector:
+      matchLabels:
+        foo: bar
+-- ciliumendpoint1.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEndpoint
+metadata:
+  generation: 1
+  labels:
+    name: client1
+    foo: bar
+  name: client1-795488bf5-2tplm
+  namespace: test1
+  uid: 7c22952d-25a0-409d-952c-60895b5c2a90
+status:
+  id: 2000
+  identity:
+    id: 1000
+    labels:
+    - k8s:foo=bar
+  networking:
+    addressing:
+    - ipv4: 10.0.0.1
+      ipv6: fd00::1
+    node: 172.18.0.5
+  state: ready
+-- ciliumendpoint2.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEndpoint
+metadata:
+  generation: 1
+  labels:
+    name: client2
+    foo: bar
+  name: client2-795488bf5-2tplm
+  namespace: test1
+  uid: 7c22952d-25a0-409d-952c-60895b5c2a91
+status:
+  id: 2000
+  identity:
+    id: 1000
+    labels:
+    - k8s:foo=bar
+  networking:
+    addressing:
+    - ipv4: 10.0.0.2
+      ipv6: fd00::2
+    node: 172.18.0.5
+  state: ready
+-- ciliumendpoint3.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEndpoint
+metadata:
+  generation: 1
+  labels:
+    name: client3
+    foo: bar
+  name: client3-795488bf5-2tplm
+  namespace: test1
+  uid: 7c22952d-25a0-409d-952c-60895b5c2a92
+status:
+  id: 2000
+  identity:
+    id: 1000
+    labels:
+    - k8s:foo=bar
+  networking:
+    addressing:
+    - ipv4: 10.0.0.3
+      ipv6: fd00::3
+    node: 172.18.0.5
+  state: ready
+-- ciliumendpoint4.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEndpoint
+metadata:
+  generation: 1
+  labels:
+    name: client4
+    foo: bar
+  name: client4-795488bf5-2tplm
+  namespace: test1
+  uid: 7c22952d-25a0-409d-952c-60895b5c2a93
+status:
+  id: 2000
+  identity:
+    id: 1000
+    labels:
+    - k8s:foo=bar
+  networking:
+    addressing:
+    - ipv4: 10.0.0.4
+      ipv6: fd00::4
+    node: 172.18.0.5
+  state: ready
+-- device-eth0.yaml --
+index: 1
+name: eth0
+addrs:
+  - addr: 10.10.0.1
+  - addr: fd00::10:10:0:1
+  - addr: fe80::42:bdff:ec52:ab11
+    scope: 0xfd
+type: veth
+flags: 1 # admin-up
+operstatus: up
+selected: true
