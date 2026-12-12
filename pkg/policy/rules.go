@@ -113,6 +113,8 @@ func (rules ruleSlice) computeTierPriorities() ([]types.Priority, []int, error) 
 	return tierBasePriorities, tierPriorityLevels, nil
 }
 
+// resolveL4Policy returns the partial result on error. The caller must Detach it
+// to release the selectors.
 func (rules ruleSlice) resolveL4Policy(policyCtx PolicyContext) (L4DirectionPolicy, error) {
 	state := traceState{}
 	result := L4DirectionPolicy{
