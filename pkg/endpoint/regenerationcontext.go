@@ -13,6 +13,7 @@ import (
 	identityPkg "github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/policy"
+	policytypes "github.com/cilium/cilium/pkg/policy/types"
 	"github.com/cilium/cilium/pkg/revert"
 )
 
@@ -137,6 +138,15 @@ func ParseExternalRegenerationMetadata(ctx context.Context, logger *slog.Logger,
 	}
 }
 
+// policyMapSyncAction records the full policy map sync attempted by regeneration.
+type policyMapSyncAction uint8
+
+const (
+	policyMapSyncNotStarted policyMapSyncAction = iota // The full sync has yet to run.
+	policyMapSyncUnchanged                             // The full sync ran without writing to the map.
+	policyMapSyncWrite                                 // The full sync may have changed the map, even if it failed.
+)
+
 // datapathRegenerationContext contains information related to regenerating the
 // datapath (BPF, proxy, etc.).
 type datapathRegenerationContext struct {
@@ -154,14 +164,17 @@ type datapathRegenerationContext struct {
 	// be current at.
 	policyRevision uint64
 
-	policyMapSyncDone bool
-	policyMapDump     policy.MapStateMap
+	policyMapSyncAction policyMapSyncAction
+	policyMapDump       policy.MapStateMap
 
 	// proxyPolicyRevision is the desired policy revision recorded while the
 	// endpoint is locked, zero for none.
 	// After successful Wait this is the revision realized by the Envoy proxy
 	// for this endpoint.
 	proxyPolicyRevision uint64
+
+	// The selector revision covered by the map state and the submitted proxy policy.
+	fullSyncSelectorRevision policytypes.SelectorRevision
 
 	revertibles revert.Revertibles
 }

@@ -695,6 +695,7 @@ func BenchmarkEvaluateL4PolicyMapState(b *testing.B) {
 					filter.PerSelectorPolicies = psp
 				}
 			}
+			snapshot := types.MockSelectorSnapshot()
 			b.StartTimer()
 
 			for _, filter := range testL4Filters {
@@ -705,7 +706,8 @@ func BenchmarkEvaluateL4PolicyMapState(b *testing.B) {
 					}
 
 					l4Policy.AccumulateMapChanges(logger, filter, cs, testSel.selections, nil)
-					l4Policy.SyncMapChanges(filter, types.MockSelectorSnapshot())
+					l4Policy.SyncMapChanges(filter, snapshot)
+					snapshot.Revision++
 
 					closer, _ := epPolicy.ConsumeMapChanges()
 					closer()

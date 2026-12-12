@@ -3,7 +3,10 @@
 
 package revert
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 // Revertible represents a successful operation whose final outcome depends on
 // a larger transaction. The caller must eventually either finalize or revert
@@ -71,13 +74,13 @@ func (revertibles *Revertibles) Finalize() {
 	}
 }
 
-// Revert reverts all revertibles in reverse order. It returns the first error
-// and skips any remaining revertibles, matching RevertStack's behavior.
+// Revert reverts all revertibles in reverse order and joins their errors.
 func (revertibles *Revertibles) Revert() error {
+	var errs []error
 	for _, revertible := range slices.Backward(revertibles.items) {
 		if err := revertible.Revert(); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }

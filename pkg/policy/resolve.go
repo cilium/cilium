@@ -238,6 +238,12 @@ type EndpointPolicy struct {
 	// This is updated when incremental changes are applied and closed as soon as possible.
 	selectors SelectorSnapshot
 
+	// mapStateSelectorRevision is the last selector revision incorporated into
+	// policyMapState by distillation or by consuming committed map changes.
+	// Reopening selectors for proxy policy can advance selectors.Revision before
+	// the corresponding map changes are consumed.
+	mapStateSelectorRevision types.SelectorRevision
+
 	// policyMapState contains the state of this policy as it relates to the
 	// datapath. In the future, this will be factored out of this object to
 	// decouple the policy as it relates to the datapath vs. its userspace
@@ -262,6 +268,20 @@ type EndpointPolicy struct {
 
 func (p *EndpointPolicy) GetPolicySelectors() SelectorSnapshot {
 	return p.selectors
+}
+
+// MapStateSelectorRevision returns the selector revision reflected in the
+// in-memory policy map state. The caller must hold the endpoint lock.
+func (p *EndpointPolicy) MapStateSelectorRevision() types.SelectorRevision {
+	return p.mapStateSelectorRevision
+}
+
+// LastSelectorRevision returns the latest selector revision delivered to this policy.
+func (p *EndpointPolicy) LastSelectorRevision() types.SelectorRevision {
+	mc := &p.policyMapChanges
+	mc.mutex.Lock()
+	defer mc.mutex.Unlock()
+	return mc.lastRev
 }
 
 // LookupRedirectPort returns the redirect L4 proxy port for the given input parameters.
@@ -398,12 +418,13 @@ func (p *selectorPolicy) DistillPolicy(logger *slog.Logger, policyOwner PolicyOw
 		selectors := sc.GetSelectorSnapshot()
 		features := p.L4Policy.Ingress.features | p.L4Policy.Egress.features
 		calculatedPolicy = &EndpointPolicy{
-			SelectorPolicy: p,
-			selectors:      selectors,
-			policyMapState: newMapState(logger, sizes, features, p.clusterInfo),
+			SelectorPolicy:           p,
+			selectors:                selectors,
+			mapStateSelectorRevision: selectors.Revision,
+			policyMapState:           newMapState(logger, sizes, features, p.clusterInfo),
 			policyMapChanges: MapChanges{
-				logger:   logger,
-				firstRev: selectors.Revision,
+				logger:  logger,
+				lastRev: selectors.Revision,
 			},
 			PolicyOwner: policyOwner,
 			Redirects:   redirects,

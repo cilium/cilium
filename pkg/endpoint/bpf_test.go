@@ -8,14 +8,18 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/netip"
 	"os"
+	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/completion"
 	linuxConfig "github.com/cilium/cilium/pkg/datapath/linux/config"
 	"github.com/cilium/cilium/pkg/datapath/loader/metrics"
@@ -30,9 +34,14 @@ import (
 	fakepolicymap "github.com/cilium/cilium/pkg/maps/policymap/fake"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
+	"github.com/cilium/cilium/pkg/policy/api"
 	"github.com/cilium/cilium/pkg/policy/compute"
 	"github.com/cilium/cilium/pkg/policy/types"
+	proxyendpoint "github.com/cilium/cilium/pkg/proxy/endpoint"
+	"github.com/cilium/cilium/pkg/revert"
 	"github.com/cilium/cilium/pkg/testutils"
+	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
+	"github.com/cilium/cilium/pkg/time"
 	"github.com/cilium/cilium/pkg/u8proto"
 )
 
@@ -118,6 +127,16 @@ func TestFirstRegenerationComputesPolicyOnce(t *testing.T) {
 			ep.policyFetcher = f.polComputer
 			ep.SecurityIdentity = f.podID
 			ep.Options = option.NewIntOptions(&EndpointMutableOptionLibrary)
+			oldPolicy, oldRevision := ep.desiredPolicy, ep.desiredPolicyRevision
+			var cachedPolicy *policy.EndpointPolicy
+			ep.proxy = &recordingAckRedirectProxy{onPolicy: func(p *policy.EndpointPolicy, _ *completion.WaitGroup) revert.Revertible {
+				previous := cachedPolicy
+				cachedPolicy = p
+				return revert.RevertFunc(func() error {
+					cachedPolicy = previous
+					return nil
+				})
+			}}
 			computePolicyForEPAndWait(t, ep, f.polComputer, f.repo.GetRevision())
 
 			regenCtx := &regenerationContext{
@@ -127,7 +146,13 @@ func TestFirstRegenerationComputesPolicyOnce(t *testing.T) {
 			err, release := ep.ComputeInitialPolicy(regenCtx)
 			require.NoError(t, err)
 			defer release()
-			require.NotNil(t, regenCtx.datapathRegenerationContext.policyResult, "initial policy was not computed")
+			result := regenCtx.datapathRegenerationContext.policyResult
+			require.NotNil(t, result, "initial policy was not computed")
+			initialPolicy := result.endpointPolicy
+			require.NotNil(t, initialPolicy)
+			require.Same(t, initialPolicy, cachedPolicy)
+			require.Same(t, oldPolicy, ep.desiredPolicy)
+			require.Equal(t, oldRevision, ep.desiredPolicyRevision)
 
 			tc.change(t, ep)
 
@@ -145,6 +170,9 @@ func TestFirstRegenerationComputesPolicyOnce(t *testing.T) {
 			// needs a policy map.
 			require.ErrorContains(t, err, "endpoint has nil policyMapFactory")
 			require.Equal(t, tc.recomputed, regenCtx.Stats.policyCalculation.Total() > 0)
+			require.Same(t, oldPolicy, ep.desiredPolicy)
+			require.Equal(t, oldRevision, ep.desiredPolicyRevision)
+			require.Same(t, initialPolicy, cachedPolicy, "failed regeneration must preserve the startup policy")
 		})
 	}
 }
@@ -153,7 +181,15 @@ type recordingAckRedirectProxy struct {
 	FakeEndpointProxy
 	redirects map[string]uint16
 	onAck     func()
+	onPolicy  func(*policy.EndpointPolicy, *completion.WaitGroup) revert.Revertible
 	err       error
+}
+
+func (p *recordingAckRedirectProxy) UpdateNetworkPolicy(_ context.Context, _ proxyendpoint.EndpointUpdater, endpointPolicy *policy.EndpointPolicy, wg *completion.WaitGroup) (error, revert.Revertible) {
+	if p.onPolicy != nil {
+		return nil, p.onPolicy(endpointPolicy, wg)
+	}
+	return nil, nil
 }
 
 func (p *recordingAckRedirectProxy) AckRedirects(_ context.Context, redirects map[string]uint16) error {
@@ -167,7 +203,8 @@ func (p *recordingAckRedirectProxy) AckRedirects(_ context.Context, redirects ma
 type regenerationDatapath struct {
 	fakeendpoint.FakeOrchestrator
 	lxcmap.Map
-	events []string
+	events   []string
+	pressure float64
 }
 
 func (d *regenerationDatapath) ReloadDatapath(context.Context, endpointtypes.Endpoint, *metrics.SpanStat) (string, error) {
@@ -180,8 +217,11 @@ func (d *regenerationDatapath) WriteEndpoint(lxcmap.EndpointFrontend) error {
 	return nil
 }
 
-func (*regenerationDatapath) Update(PolicyMapPressureEvent) {}
-func (*regenerationDatapath) Remove(uint16)                 {}
+func (d *regenerationDatapath) Update(ev PolicyMapPressureEvent) {
+	d.pressure = ev.Value
+}
+
+func (*regenerationDatapath) Remove(uint16) {}
 
 func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 	f := newPolicyTestFixture(t)
@@ -235,7 +275,12 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 						logger := hivetest.Logger(t)
 						ctx, cancel := context.WithCancel(t.Context())
 						dp := &regenerationDatapath{}
+						var policySubmitted bool
 						proxy := &recordingAckRedirectProxy{
+							onPolicy: func(*policy.EndpointPolicy, *completion.WaitGroup) revert.Revertible {
+								policySubmitted = true
+								return nil
+							},
 							err: tt.rulesError,
 							onAck: func() {
 								dp.events = append(dp.events, "redirect-rules")
@@ -260,6 +305,7 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 						ep.PolicyMapPressureUpdater = dp
 						ep.Options = option.NewIntOptions(&EndpointMutableOptionLibrary)
 						if mode.skipBPF {
+							ep.isIngress = true
 							ep.properties = map[string]any{endpointtypes.PropertySkipBPFPolicy: true, endpointtypes.PropertyAtHostNS: true}
 						}
 						pm := fakepolicymap.NewFakePolicyMap()
@@ -309,6 +355,7 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 
 						// Leave proxy updates pending until regeneration blocks on them.
 						synctest.Wait()
+						require.True(t, policySubmitted)
 						require.NotNil(t, pending)
 						require.Zero(t, ep.proxyPolicyRevision)
 						require.Equal(t, mode.beforeAck, dp.events)
@@ -355,11 +402,468 @@ func TestRegenerateBPFWaitsForProxy(t *testing.T) {
 						} else {
 							require.Equal(t, entries, current)
 						}
+						if tt.err != nil && !mode.skipBPF {
+							require.Equal(t, float64(len(entries))/float64(pm.MaxEntries()), dp.pressure)
+						}
 					})
 				})
 			}
 		})
 	}
+}
+
+type syncErrorPolicyMap struct {
+	policymap.PolicyMap
+	syncErr error
+}
+
+func (m *syncErrorPolicyMap) Update(key *policymap.PolicyKey, entry *policymap.PolicyEntry) error {
+	if err := m.PolicyMap.Update(key, entry); err != nil {
+		return err
+	}
+	if entry.GetProxyPort() != 0 {
+		return m.syncErr
+	}
+	return nil
+}
+
+type blockingSelectorCacheUser struct {
+	testpolicy.DummySelectorCacheUser
+	identity identity.NumericIdentity
+	resume   <-chan struct{}
+}
+
+func (u *blockingSelectorCacheUser) IdentitySelectionUpdated(_ *slog.Logger, _ types.CachedSelector, added, _ []identity.NumericIdentity) {
+	if slices.Contains(added, u.identity) {
+		<-u.resume
+	}
+}
+
+func newDeferredIdentityEndpoint(t *testing.T, f *policyTestFixture, selectors policy.SelectorPolicy, failSync bool) (*Endpoint, policy.MapStateMap) {
+	t.Helper()
+	logger := hivetest.Logger(t)
+	ep := newRegenTestEndpoint(t, f.repo, policy.NewEndpointPolicy(logger, f.repo))
+	ep.SecurityIdentity = f.podID
+	ep.IPv4 = netip.MustParseAddr("10.0.0.1")
+	ep.Options = option.NewIntOptions(&EndpointMutableOptionLibrary)
+	ep.status = NewEndpointStatus()
+	dp := &regenerationDatapath{}
+	ep.lxcMap, ep.PolicyMapPressureUpdater = dp, dp
+
+	oldKey := policy.EgressKey().WithPortProto(u8proto.UDP, 53)
+	original := selectors.DistillPolicy(logger, ep, nil)
+	require.NoError(t, original.Ready())
+	original.CopyMapStateFrom(policy.MapStateMap{oldKey: types.DenyEntry()})
+	ep.desiredPolicy, ep.realizedPolicy = original, original
+	ep.desiredPolicyRevision = f.repo.GetRevision() - 1
+
+	pm := &syncErrorPolicyMap{PolicyMap: fakepolicymap.NewFakePolicyMap()}
+	if failSync {
+		pm.syncErr = errors.New("test map write failed")
+	}
+	ep.policyMap = pm
+	for key, entry := range original.Entries() {
+		mapKey := policymap.NewKeyFromPolicyKey(key)
+		mapEntry := policymap.NewEntryFromPolicyEntry(mapKey, entry)
+		require.NoError(t, pm.Update(&mapKey, &mapEntry))
+	}
+	before, err := pm.DumpToMapStateMap()
+	require.NoError(t, err)
+	return ep, before
+}
+
+type deferredIdentityProxyUpdate struct {
+	*completion.Completion
+	deadline         time.Time
+	mapRevision      types.SelectorRevision
+	selectorRevision types.SelectorRevision
+}
+
+type deferredIdentityBuild struct {
+	proxyUpdates <-chan deferredIdentityProxyUpdate
+	done         <-chan error
+	cancel       context.CancelFunc
+	proxyReverts int
+}
+
+// startDeferredIdentityBuild lets the test acknowledge each proxy submission explicitly.
+func startDeferredIdentityBuild(t *testing.T, ep *Endpoint, candidate *policy.EndpointPolicy, failProxyRevert bool, beforeHandoff func(context.Context)) *deferredIdentityBuild {
+	t.Helper()
+	dir := t.TempDir()
+	revision := ep.policyRepo.GetRevision()
+	regen := &datapathRegenerationContext{
+		policyRevision: revision,
+		policyResult: &policyGenerateResult{
+			endpointPolicy: candidate,
+			identity:       ep.SecurityIdentity.ID,
+			policyRevision: revision,
+		},
+		ctCleaned:  make(chan struct{}),
+		currentDir: dir,
+		nextDir:    dir,
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	aliveCtx, stop := context.WithCancel(t.Context())
+	ep.aliveCtx = aliveCtx
+	proxyUpdates := make(chan deferredIdentityProxyUpdate, 2)
+	done := make(chan error, 1)
+	build := &deferredIdentityBuild{proxyUpdates: proxyUpdates, done: done, cancel: cancel}
+	ep.proxy = &recordingAckRedirectProxy{onPolicy: func(p *policy.EndpointPolicy, wg *completion.WaitGroup) revert.Revertible {
+		if beforeHandoff != nil && wg == regen.proxyWaitGroup {
+			// Regeneration cancels the proxy context after dropping the endpoint lock,
+			// before it finalizes the policy and takes the deferred group.
+			cancelProxy := regen.completionCancel
+			regen.completionCancel = func() {
+				cancelProxy()
+				beforeHandoff(ctx)
+			}
+		}
+		deadline, _ := wg.Deadline()
+		proxyUpdates <- deferredIdentityProxyUpdate{
+			Completion:       wg.AddCompletion(nil),
+			deadline:         deadline,
+			mapRevision:      p.MapStateSelectorRevision(),
+			selectorRevision: p.GetPolicySelectors().Revision,
+		}
+		if failProxyRevert && wg == regen.proxyWaitGroup {
+			return revert.RevertFunc(func() error {
+				build.proxyReverts++
+				return errors.New("test proxy rollback failed")
+			})
+		}
+		return nil
+	}}
+	t.Cleanup(func() {
+		cancel()
+		stop()
+		for range done {
+		}
+		if trigger := ep.dnsHistoryTrigger.Load(); trigger != nil {
+			ep.state = StateDisconnected
+			trigger.Shutdown()
+		}
+	})
+	go func() {
+		defer close(done)
+		ep.buildMutex.Lock()
+		defer ep.buildMutex.Unlock()
+		_, err := ep.regenerateBPF(&regenerationContext{parentContext: ctx, datapathRegenerationContext: regen})
+		done <- err
+	}()
+	return build
+}
+
+func (b *deferredIdentityBuild) nextProxyUpdate(t *testing.T) deferredIdentityProxyUpdate {
+	t.Helper()
+	select {
+	case update := <-b.proxyUpdates:
+		return update
+	case err := <-b.done:
+		t.Fatalf("regeneration finished before submitting a proxy update: %v", err)
+		return deferredIdentityProxyUpdate{}
+	}
+}
+
+func TestRegenerateBPFAppliesDeferredIdentityUpdates(t *testing.T) {
+	f := newPolicyTestFixture(t)
+	selectors := computeSelectorPolicy(t, f, "deferred identity updates")
+	enableEnvoyConfig := option.Config.EnableEnvoyConfig
+	option.Config.EnableEnvoyConfig = true
+	t.Cleanup(func() { option.Config.EnableEnvoyConfig = enableEnvoyConfig })
+
+	sc := f.repo.GetSelectorCache()
+	const blockingIdentity, unrelatedIdentity identity.NumericIdentity = 46000, 46001
+	resume := make(chan struct{})
+	resumeNotifications := sync.OnceFunc(func() { close(resume) })
+	defer resumeNotifications()
+	sc.AddIdentitySelectorForTest(&blockingSelectorCacheUser{identity: blockingIdentity, resume: resume},
+		api.NewESFromLabels(labels.ParseSelectLabel("unrelated")))
+
+	// Publish updates outside the synctest bubbles, where the cache worker runs.
+	updates, updated := make(chan identity.IdentityMap), make(chan *sync.WaitGroup)
+	defer close(updates)
+	go func() {
+		for identities := range updates {
+			notifications := &sync.WaitGroup{}
+			sc.UpdateIdentities(identities, nil, notifications)
+			updated <- notifications
+		}
+	}()
+	addIdentity := func(id identity.NumericIdentity, label string) *sync.WaitGroup {
+		updates <- identity.IdentityMap{id: labels.ParseLabels(label)}
+		return <-updated
+	}
+
+	const (
+		duringProxyWait = iota
+		beforeRegeneration
+		afterDeferral
+		unrelatedAfterDeferral
+		beforeSnapshotRefresh
+		duringHandoff
+	)
+	nackErr := errors.New("proxy rejected policy")
+	for i, tc := range []struct {
+		name              string
+		updateTiming      int
+		regenErr          error
+		failSync          bool
+		failProxyRevert   bool
+		allWaitersCovered bool
+		bpfOnlyUpdate     bool
+		waitErr           error
+	}{
+		{name: "sync succeeds"},
+		{name: "BPF-only update skips Envoy after full sync", bpfOnlyUpdate: true},
+		{name: "caller joins deferred group during handoff", updateTiming: duringHandoff},
+		{name: "regeneration covers the deferred update", updateTiming: beforeRegeneration, allWaitersCovered: true},
+		{name: "newer waiter waits for deferred apply", updateTiming: afterDeferral},
+		{name: "unrelated identity arrives after deferral", updateTiming: unrelatedAfterDeferral, allWaitersCovered: true},
+		{name: "proxy snapshot advances beyond the map", updateTiming: beforeSnapshotRefresh},
+		{name: "proxy rejects policy", regenErr: nackErr},
+		{name: "proxy rejects policy that covered the update", updateTiming: beforeRegeneration, regenErr: nackErr},
+		{name: "regeneration canceled", regenErr: context.Canceled},
+		{name: "full sync fails", failSync: true},
+		{name: "full sync and proxy revert fail", failSync: true, failProxyRevert: true},
+		{name: "incremental wait canceled", waitErr: context.Canceled},
+		{name: "incremental deadline already expired", waitErr: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.bpfOnlyUpdate {
+				option.Config.EnableEnvoyConfig = false
+				t.Cleanup(func() { option.Config.EnableEnvoyConfig = true })
+			}
+			synctest.Test(t, func(t *testing.T) {
+				ep, before := newDeferredIdentityEndpoint(t, f, selectors, tc.failSync)
+				oldRevision := ep.desiredPolicyRevision
+				peer := identity.NumericIdentity(45001 + i)
+				addPeer := func() {
+					addIdentity(peer, "k8s:peer").Wait()
+				}
+
+				newKey := policy.EgressKey().WithPortProto(u8proto.TCP, 443)
+				candidate := selectors.DistillPolicy(ep.getLogger(), ep, map[string]uint16{"redirect": 12345})
+				candidate.CopyMapStateFrom(policy.MapStateMap{newKey: (policy.MapStateEntry{}).WithProxyPort(12345)})
+				var pending *sync.WaitGroup
+				if tc.updateTiming == beforeSnapshotRefresh {
+					// Publish a matching identity while its notifications are queued.
+					// Envoy reopens the newer snapshot before BPF can consume the change.
+					require.NoError(t, candidate.Ready())
+					addIdentity(blockingIdentity, "k8s:unrelated")
+					pending = addIdentity(peer, "k8s:peer")
+				}
+				if tc.updateTiming == beforeRegeneration || tc.updateTiming == unrelatedAfterDeferral {
+					addPeer()
+				}
+
+				var handoffStarted, resumeHandoff chan struct{}
+				var beforeHandoff func(context.Context)
+				if tc.updateTiming == duringHandoff {
+					handoffStarted, resumeHandoff = make(chan struct{}), make(chan struct{})
+					beforeHandoff = func(ctx context.Context) {
+						close(handoffStarted)
+						select {
+						case <-resumeHandoff:
+						case <-ctx.Done():
+						}
+					}
+				}
+
+				// Wait until regeneration is blocked on the proxy ACK before registering updates.
+				build := startDeferredIdentityBuild(t, ep, candidate, tc.failProxyRevert, beforeHandoff)
+				initial := build.nextProxyUpdate(t)
+				if pending != nil {
+					resumeNotifications()
+					pending.Wait()
+				}
+				synctest.Wait()
+
+				if tc.updateTiming == duringProxyWait || tc.updateTiming == duringHandoff {
+					addPeer()
+				}
+
+				waitTimeout := time.Minute
+				if errors.Is(tc.waitErr, context.DeadlineExceeded) {
+					waitTimeout = 0
+				}
+				waitCtx, cancelWait := context.WithTimeout(t.Context(), waitTimeout)
+				defer cancelWait()
+				registerUpdate := func() *completion.WaitGroup {
+					t.Helper()
+					wg := completion.NewWaitGroup(waitCtx)
+					err, revertible, revision := ep.ApplyPolicyMapChanges(wg)
+					require.NoError(t, err)
+					require.Nil(t, revertible)
+					require.Zero(t, revision)
+					return wg
+				}
+				var covered <-chan error
+				if tc.updateTiming == afterDeferral {
+					// The first waiter is covered by the build. The next needs the new identity.
+					older := registerUpdate()
+					defer older.Cancel()
+					done := make(chan error, 1)
+					go func() { done <- older.Wait() }()
+					covered = done
+					addPeer()
+				}
+				wg := registerUpdate()
+				defer wg.Cancel()
+				if tc.updateTiming == unrelatedAfterDeferral {
+					addIdentity(unrelatedIdentity, "k8s:unrelated").Wait()
+				}
+				applied := make(chan error, 2)
+				if tc.waitErr == nil {
+					go func() { applied <- wg.Wait() }()
+				} else {
+					if errors.Is(tc.waitErr, context.Canceled) {
+						cancelWait()
+					}
+					require.ErrorIs(t, wg.Wait(), tc.waitErr)
+				}
+				synctest.Wait()
+				require.Empty(t, applied, "identity update finished before map sync")
+				if covered != nil {
+					require.Empty(t, covered, "covered waiter finished before map sync")
+				}
+				current, err := ep.policyMap.DumpToMapStateMap()
+				require.NoError(t, err)
+				require.Equal(t, before, current)
+
+				deferredTimeout := waitTimeout
+				if errors.Is(tc.waitErr, context.DeadlineExceeded) {
+					deferredTimeout = EndpointGenerationTimeout
+				} else if errors.Is(tc.waitErr, context.Canceled) {
+					// advance simulated synctest clock
+					time.Sleep(time.Second)
+				}
+				// Releasing the proxy wait lets regeneration sync the map or roll back.
+				if errors.Is(tc.regenErr, context.Canceled) {
+					build.cancel()
+				} else {
+					initial.Complete(tc.regenErr)
+				}
+				if handoffStarted != nil {
+					select {
+					case <-handoffStarted:
+					case err := <-build.done:
+						t.Fatalf("regeneration finished before the handoff: %v", err)
+					}
+					require.Equal(t, mapSyncIdle, ep.policyMapSyncState)
+					late := registerUpdate()
+					defer late.Cancel()
+					go func() { applied <- late.Wait() }()
+					require.Empty(t, build.proxyUpdates, "late caller submitted its own proxy update")
+					close(resumeHandoff)
+				}
+				if tc.allWaitersCovered || tc.bpfOnlyUpdate {
+					synctest.Wait()
+					require.Empty(t, build.proxyUpdates, "deferred apply submitted an unexpected proxy update")
+				} else {
+					// Waiters beyond the build's coverage need the deferred apply's own ACK.
+					deferredUpdate := build.nextProxyUpdate(t)
+					synctest.Wait()
+					require.Empty(t, build.done, "regeneration finished before the deferred policy update was acknowledged")
+					require.Empty(t, applied, "identity update finished before the deferred policy update was acknowledged")
+					if covered != nil {
+						require.Len(t, covered, 1, "covered waiter should finish before the deferred ACK")
+						require.NoError(t, <-covered)
+					}
+					require.Equal(t, time.Now().Add(deferredTimeout), deferredUpdate.deadline)
+					require.NoError(t, deferredUpdate.Complete(nil))
+				}
+
+				err = <-build.done
+				if tc.waitErr == nil {
+					require.NoError(t, <-applied)
+					if handoffStarted != nil {
+						require.NoError(t, <-applied)
+					}
+				}
+				if tc.failProxyRevert {
+					require.Equal(t, 1, build.proxyReverts)
+				}
+				if tc.failSync {
+					require.ErrorContains(t, err, "policymap synchronization failed")
+				} else {
+					require.ErrorIs(t, err, tc.regenErr)
+				}
+
+				peerKey := policy.EgressKey().WithIdentity(peer).WithPortProto(u8proto.TCP, 80)
+				entries, dumpErr := ep.policyMap.DumpToMapStateMap()
+				require.NoError(t, dumpErr)
+				require.Contains(t, entries, peerKey)
+				require.True(t, entries[peerKey].IsDeny())
+				if err == nil {
+					require.Contains(t, entries, newKey)
+					require.Equal(t, f.repo.GetRevision(), ep.desiredPolicyRevision)
+				} else {
+					// Rollback restores the original map before applying the deferred identity update.
+					delete(entries, peerKey)
+					require.Equal(t, before, entries)
+					require.Equal(t, oldRevision, ep.desiredPolicyRevision)
+				}
+			})
+		})
+	}
+
+	t.Run("map revision advances beyond the proxy snapshot", func(t *testing.T) {
+		repo := policy.NewPolicyRepository(hivetest.Logger(t), cmtypes.DefaultClusterInfo, nil, nil, nil, nil, testpolicy.NewPolicyMetricsNoop())
+		repo.UpdateIdentities(identity.IdentityMap{f.podID.ID: f.podID.Labels}, nil)
+		// Matching peers of an unresolved named port advance the revision without map changes.
+		repo.MustAddList(api.Rules{{
+			EndpointSelector: api.NewESFromLabels(labels.ParseSelectLabel("pod")),
+			Egress: []api.EgressRule{{
+				EgressCommonRule: api.EgressCommonRule{
+					ToEndpoints: []api.EndpointSelector{api.NewESFromLabels(labels.ParseSelectLabel("peer"))},
+				},
+				ToPorts: []api.PortRule{{Ports: []api.PortProtocol{{Port: "unbound", Protocol: api.ProtoTCP}}}},
+			}},
+		}})
+		selectors, _, err := repo.ComputeSelectorPolicy(f.podID)
+		require.NoError(t, err)
+		t.Cleanup(selectors.Detach)
+		sc := repo.GetSelectorCache()
+		sc.Commit()
+
+		ep, _ := newDeferredIdentityEndpoint(t, &policyTestFixture{repo: repo, podID: f.podID}, selectors, false)
+		candidate := selectors.DistillPolicy(ep.getLogger(), ep, nil)
+
+		// Publish after distilling so the candidate's proxy snapshot stays older.
+		var notifications sync.WaitGroup
+		sc.UpdateIdentities(identity.IdentityMap{
+			45001: labels.ParseLabels("k8s:peer"),
+		}, nil, &notifications)
+		notifications.Wait()
+
+		synctest.Test(t, func(t *testing.T) {
+			build := startDeferredIdentityBuild(t, ep, candidate, false, nil)
+			initial := build.nextProxyUpdate(t)
+			require.Greater(t, initial.mapRevision, initial.selectorRevision)
+
+			wg := completion.NewWaitGroup(t.Context())
+			defer wg.Cancel()
+			err, revertible, revision := ep.ApplyPolicyMapChanges(wg)
+			require.NoError(t, err)
+			require.Nil(t, revertible)
+			require.Zero(t, revision)
+			applied := make(chan error, 1)
+			go func() { applied <- wg.Wait() }()
+
+			require.NoError(t, initial.Complete(nil))
+			deferredUpdate := build.nextProxyUpdate(t)
+			require.Equal(t, initial.mapRevision, deferredUpdate.selectorRevision)
+			synctest.Wait()
+			require.Empty(t, applied, "identity update finished before the deferred ACK")
+			require.NoError(t, deferredUpdate.Complete(nil))
+			require.NoError(t, <-applied)
+			require.NoError(t, <-build.done)
+
+			entries, err := ep.policyMap.DumpToMapStateMap()
+			require.NoError(t, err)
+			require.Empty(t, entries)
+		})
+	})
 }
 
 func TestWaitForProxyCompletionsDrainsRejectedUpdates(t *testing.T) {
