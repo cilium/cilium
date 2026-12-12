@@ -16,6 +16,10 @@ and CiliumClusterwideEnvoyConfig).
 To redirect policy-selected traffic to a listener defined in a CiliumEnvoyConfig
 or CiliumClusterwideEnvoyConfig, see :ref:`envoy_listener_redirect`.
 
+For Kubernetes Service redirects configured through CEC/CCEC ``spec.services``,
+Envoy redirection takes precedence over ``ClientIP`` session affinity per
+frontend. See :ref:`session-affinity`.
+
 Prerequisites
 #############
 
