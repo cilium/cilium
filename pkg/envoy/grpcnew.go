@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 
+	envoy_config_core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_service_discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/envoyproxy/go-control-plane/pkg/server/sotw/v3"
 	envoy_server "github.com/envoyproxy/go-control-plane/pkg/server/v3"
@@ -20,6 +21,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	callbacks "github.com/cilium/cilium/pkg/envoy/xdsnew/callbacks"
+	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
@@ -96,20 +98,64 @@ func (s *adsServer) startAdsGRPCServer(ctx context.Context) error {
 }
 
 func (s *adsServer) newCallbacks() callbacks.ChainedCallbacks {
+	// streamNodes pins each stream to the node of its first request. SotW and
+	// Delta number streams independently, so the transport is part of the key.
+	type streamNodeKey struct {
+		streamID int64
+		mode     callbacks.StreamMode
+	}
+	var streamNodesMutex lock.Mutex
+	streamNodes := make(map[streamNodeKey]*envoy_config_core.Node)
+	// validateStreamNode returns the node to use for the request. Completion
+	// state is keyed by the node first associated with a stream, so reject a
+	// request naming a different node. go-control-plane would otherwise adopt
+	// the new node for SotW. Delta invokes callbacks before restoring an
+	// omitted node, so restore it here. Validate before any callback creates
+	// completion state or starts the NPHDS IPCache dump.
+	validateStreamNode := func(key streamNodeKey, node *envoy_config_core.Node) (*envoy_config_core.Node, error) {
+		streamNodesMutex.Lock()
+		defer streamNodesMutex.Unlock()
+		if previous := streamNodes[key]; previous != nil {
+			if node == nil {
+				node = previous
+			} else if node.GetId() != previous.GetId() {
+				return nil, status.Error(codes.InvalidArgument, "xDS node ID cannot change within a stream")
+			}
+		}
+		nodeID := node.GetId()
+		if nodeID == "" {
+			return nil, status.Error(codes.InvalidArgument, "xDS node ID is required")
+		}
+		if !s.cache.HasNode(nodeID) {
+			return nil, status.Errorf(codes.NotFound, "unknown xDS node %q", nodeID)
+		}
+		streamNodes[key] = node
+		return node, nil
+	}
+	closeStream := func(key streamNodeKey) {
+		streamNodesMutex.Lock()
+		delete(streamNodes, key)
+		streamNodesMutex.Unlock()
+	}
 	return callbacks.ChainedCallbacks{
 		envoy_server.CallbackFuncs{
-			StreamRequestFunc: func(_ int64, req *envoy_service_discovery.DiscoveryRequest) error {
-				// go-control-plane restores the first request's node on subsequent
-				// requests before invoking callbacks. Validate before any callback
-				// creates completion state or starts the NPHDS IPCache dump.
-				nodeID := req.GetNode().GetId()
-				if nodeID == "" {
-					return status.Error(codes.InvalidArgument, "xDS node ID is required")
+			StreamRequestFunc: func(streamID int64, req *envoy_service_discovery.DiscoveryRequest) error {
+				_, err := validateStreamNode(streamNodeKey{streamID: streamID, mode: callbacks.StreamModeSotW}, req.GetNode())
+				return err
+			},
+			StreamDeltaRequestFunc: func(streamID int64, req *envoy_service_discovery.DeltaDiscoveryRequest) error {
+				node, err := validateStreamNode(streamNodeKey{streamID: streamID, mode: callbacks.StreamModeDelta}, req.GetNode())
+				if err != nil {
+					return err
 				}
-				if !s.cache.HasNode(nodeID) {
-					return status.Errorf(codes.NotFound, "unknown xDS node %q", nodeID)
-				}
+				req.Node = node
 				return nil
+			},
+			StreamClosedFunc: func(streamID int64, _ *envoy_config_core.Node) {
+				closeStream(streamNodeKey{streamID: streamID, mode: callbacks.StreamModeSotW})
+			},
+			DeltaStreamClosedFunc: func(streamID int64, _ *envoy_config_core.Node) {
+				closeStream(streamNodeKey{streamID: streamID, mode: callbacks.StreamModeDelta})
 			},
 		},
 		callbacks.LoggingCallbacks{Log: s.logger},
