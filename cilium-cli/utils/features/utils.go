@@ -6,6 +6,7 @@ package features
 import (
 	"net/netip"
 
+	"github.com/cilium/cilium/pkg/container/bitlpm"
 	"github.com/cilium/cilium/pkg/subnet/topology"
 )
 
@@ -135,18 +136,12 @@ func SameSubnet(ip1, ip2, topologyStr string) bool {
 		return false
 	}
 
-	var group1, group2 uint32
+	trie := bitlpm.NewCIDRTrie[uint32]()
 	for _, entry := range entries {
-		if entry.Key.Contains(parsedIP1) {
-			group1 = entry.Value
-		}
-		if entry.Key.Contains(parsedIP2) {
-			group2 = entry.Value
-		}
-		if group1 != 0 && group1 == group2 {
-			return true
-		}
+		trie.Upsert(entry.Key, entry.Value)
 	}
 
-	return false
+	_, group1, ok1 := trie.LongestPrefixMatch(parsedIP1)
+	_, group2, ok2 := trie.LongestPrefixMatch(parsedIP2)
+	return ok1 && ok2 && group1 == group2
 }
