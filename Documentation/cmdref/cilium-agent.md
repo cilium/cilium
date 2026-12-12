@@ -86,6 +86,7 @@ cilium-agent [flags]
       --cni-exclusive[=true|false]                                           Whether to remove other CNI configurations
       --cni-external-routing[=true|false]                                    Whether the chained CNI plugin handles routing on the node
       --cni-log-file string                                                  Path where the CNI plugin should write logs (default "/var/run/cilium/cilium-cni.log")
+      --cni-uninstall[=true|false]                                           Remove the Cilium CNI configuration files from the host when the agent shuts down
       --config string                                                        Configuration file (default "$HOME/ciliumd.yaml")
       --config-dir string                                                    Configuration directory that contains a file for each option
       --connectivity-probe-frequency-ratio float                             Ratio of the connectivity probe frequency vs resource usage, a float in [0, 1]. 0 will give more frequent probing, 1 will give less frequent probing. Probing frequency is dynamically adjusted based on the cluster size. (default 0.5)

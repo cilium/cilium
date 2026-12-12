@@ -60,6 +60,7 @@ cilium-agent hive dot-graph [flags]
       --cni-exclusive[=true|false]                                Whether to remove other CNI configurations
       --cni-external-routing[=true|false]                         Whether the chained CNI plugin handles routing on the node
       --cni-log-file string                                       Path where the CNI plugin should write logs (default "/var/run/cilium/cilium-cni.log")
+      --cni-uninstall[=true|false]                                Remove the Cilium CNI configuration files from the host when the agent shuts down
       --conntrack-gc-interval duration                            Overwrite the connection-tracking garbage collection interval
       --conntrack-gc-max-interval duration                        Set the maximum interval for the connection-tracking garbage collection
       --controller-group-metrics strings                          List of controller group names for which to enable metrics. Accepts 'all' and 'none'. The set of controller group names available is not guaranteed to be stable between Cilium versions.
