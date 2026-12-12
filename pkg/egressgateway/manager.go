@@ -103,7 +103,7 @@ type Manager struct {
 	nodes []nodeTypes.Node
 	// nodesAddresses2Labels store the labels of each node so that the endpoint can match the node labels
 	// key is the IP address of the node, and value is the labels of the node.
-	nodesAddresses2Labels map[string]map[string]string
+	nodesAddresses2Labels map[netip.Addr]map[string]string
 	// policies allows reading policy CRD from k8s.
 	policies resource.Resource[*Policy]
 
@@ -231,7 +231,7 @@ func newEgressGatewayManager(p Params) (*Manager, error) {
 		db:                            p.DB,
 		deviceTable:                   p.DeviceTable,
 		nodeAddrTable:                 p.NodeAddrTable,
-		nodesAddresses2Labels:         make(map[string]map[string]string),
+		nodesAddresses2Labels:         make(map[netip.Addr]map[string]string),
 	}
 
 	t, err := trigger.NewTrigger(trigger.Parameters{
@@ -562,8 +562,7 @@ func (manager *Manager) handleNodeEvent(event resource.Event[*cilium_api_v2.Cili
 	if event.Kind == resource.Delete {
 		// Delete the node if we're aware of it.
 		if found {
-			delete(manager.nodesAddresses2Labels, node.GetNodeIP(false).String()) // for ipv4
-			delete(manager.nodesAddresses2Labels, node.GetNodeIP(true).String())  // for ipv6
+			manager.deleteNodeLabels(node)
 			manager.nodes = slices.Delete(manager.nodes, nidx, nidx+1)
 		}
 
@@ -580,10 +579,27 @@ func (manager *Manager) handleNodeEvent(event resource.Event[*cilium_api_v2.Cili
 		manager.nodes = slices.Insert(manager.nodes, nidx, node)
 	}
 	// We need to store the labels of each node so that the endpoint can match the node labels
-	manager.nodesAddresses2Labels[node.GetNodeIP(false).String()] = node.Labels // for ipv4
-	manager.nodesAddresses2Labels[node.GetNodeIP(true).String()] = node.Labels  // for ipv6
+	manager.upsertNodeLabels(node)
 	manager.setEventBitmap(eventUpdateNode)
 	manager.reconciliationTrigger.TriggerWithReason("node updated")
+}
+
+// upsertNodeLabels indexes the node's labels by its IPv4 and IPv6 addresses.
+func (manager *Manager) upsertNodeLabels(node nodeTypes.Node) {
+	for _, ipv6 := range []bool{false, true} {
+		if ip := node.GetNodeIP(ipv6); ip.IsValid() {
+			manager.nodesAddresses2Labels[ip] = node.Labels
+		}
+	}
+}
+
+// deleteNodeLabels removes the entries added by upsertNodeLabels.
+func (manager *Manager) deleteNodeLabels(node nodeTypes.Node) {
+	for _, ipv6 := range []bool{false, true} {
+		if ip := node.GetNodeIP(ipv6); ip.IsValid() {
+			delete(manager.nodesAddresses2Labels, ip)
+		}
+	}
 }
 
 func (manager *Manager) updatePoliciesMatchedEndpointIDs() {
