@@ -228,6 +228,10 @@ func (ct *ConnectivityTest) extractFeaturesFromUname(ctx context.Context, cilium
 		return fmt.Errorf("failed to parse kernel version: %w", err)
 	}
 
+	result[features.RHEL8] = features.Status{
+		Enabled: versioncheck.MustCompile("<=4.18.0")(kernelVersion),
+	}
+
 	result[features.RHEL] = features.Status{
 		Enabled: versioncheck.MustCompile("<=4.18.0 || 5.14.0")(kernelVersion),
 	}

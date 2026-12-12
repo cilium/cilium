@@ -24,7 +24,7 @@ func (t hostFirewallEgressToFqdns) build(ct *check.ConnectivityTest, templates m
 		WithCondition(differentExternalTargets).
 		WithFeatureRequirements(
 			features.RequireDisabled(features.EndpointRoutes), // currently broken when proxying to in-cluster endpoints, see #45957
-			features.RequireDisabled(features.RHEL),           // currently broken, see #47921
+			features.RequireDisabled(features.RHEL8),          // currently broken, see #47975
 			features.RequireEnabled(features.L7Proxy),
 			features.RequireEnabled(features.HostFirewall)).
 		WithCiliumClusterwidePolicy(templates["hostFirewallEgressToFQDNsPolicyYAML"]).
