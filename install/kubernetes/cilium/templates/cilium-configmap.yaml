@@ -1610,6 +1610,7 @@ data:
 
   enable-datapath-plugins: {{ .Values.datapathPlugins.enabled | quote }}
   datapath-plugins-state-dir: {{ .Values.datapathPlugins.stateDir | quote }}
+  datapath-plugin-events: {{ .Values.datapathPlugins.emitEvents | quote }}
   enable-network-driver: {{ .Values.networkDriver.enabled | quote }}
   enable-qos: {{ .Values.qos.enabled | quote }}
 

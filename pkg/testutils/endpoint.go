@@ -130,3 +130,7 @@ func (e *TestEndpoint) GetK8sNamespace() string {
 func (e *TestEndpoint) GetK8sPodName() string {
 	return ""
 }
+
+func (e *TestEndpoint) GetK8sPodUID() string {
+	return ""
+}
