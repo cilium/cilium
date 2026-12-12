@@ -43,10 +43,8 @@ func TestScript(t *testing.T) {
 	nodeTypes.SetName("testnode")
 
 	log := hivetest.Logger(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
 	scripttest.Test(t,
-		ctx,
+		t.Context(),
 		func(t testing.TB, args []string) *script.Engine {
 			h := hive.New(
 				k8sClient.FakeClientCell(),
@@ -73,5 +71,5 @@ func TestScript(t *testing.T) {
 			return &script.Engine{
 				Cmds: cmds,
 			}
-		}, []string{}, "testdata/*.txtar")
+		}, []string{}, "testdata/*.txtar", scripttest.WithScriptTimeout(10*time.Second))
 }

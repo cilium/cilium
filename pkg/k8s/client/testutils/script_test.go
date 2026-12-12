@@ -32,10 +32,8 @@ import (
 // files you can run 'go test . -scripttest.update' to update the files.
 func TestScript(t *testing.T) {
 	log := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
 	scripttest.Test(t,
-		ctx,
+		t.Context(),
 		func(t testing.TB, args []string) *script.Engine {
 			h := hive.New(
 				FakeClientCell(),
@@ -44,7 +42,7 @@ func TestScript(t *testing.T) {
 				// using the k8s commands.
 				cell.Invoke(func(cs *FakeClientset) error {
 					_, err := cs.CiliumFakeClientset.CiliumV2().CiliumNodes().Create(
-						ctx,
+						t.Context(),
 						&v2.CiliumNode{
 							ObjectMeta: metav1.ObjectMeta{Name: "test"},
 						},
@@ -92,5 +90,5 @@ func TestScript(t *testing.T) {
 			return &script.Engine{
 				Cmds: cmds,
 			}
-		}, []string{}, "testdata/*.txtar")
+		}, []string{}, "testdata/*.txtar", scripttest.WithScriptTimeout(10*time.Second))
 }
