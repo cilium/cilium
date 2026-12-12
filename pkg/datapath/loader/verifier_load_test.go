@@ -65,10 +65,11 @@ func setBasePermutations(t *config.Node) {
 		EnableSRHEncap: true,
 	}
 	t.DSRCfg = types.DSRConfig{
-		Enable:           true,
-		EnableICMPErrors: true,
-		EnableByUser:     true,
-		DispatchMode:     types.DSRDispatchModeDSRDispatchOpt,
+		Enable:                   true,
+		EnableICMPErrors:         true,
+		EnablePMTUDiscoveryRelay: true,
+		EnableByUser:             true,
+		DispatchMode:             types.DSRDispatchModeDSRDispatchOpt,
 	}
 	t.EnableIPSec = true
 	t.EnableWireguard = true
