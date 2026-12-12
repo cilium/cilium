@@ -107,6 +107,13 @@ type networkDriverClaim struct {
 // ResourceClaimTemplate, per entry in claims. The pod claims are named c0,
 // c1, ... It returns the pod name.
 func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDriverClaim) string {
+	return e.createPodOnNode(ctx, "", claims...)
+}
+
+// createPodOnNode is like createPod but, when node is non-empty, constrains the
+// pod to that node via node affinity. Affinity (not spec.nodeName) is used so
+// the DRA scheduler still allocates the ResourceClaim on the chosen node.
+func (e *networkDriverEnv) createPodOnNode(ctx context.Context, node string, claims ...networkDriverClaim) string {
 	client := e.k8sClient().Clientset
 
 	var podClaims []corev1.PodResourceClaim
@@ -166,6 +173,23 @@ func (e *networkDriverEnv) createPod(ctx context.Context, claims ...networkDrive
 			ResourceClaims: podClaims,
 		},
 	}
+
+	if node != "" {
+		pod.Spec.Affinity = &corev1.Affinity{
+			NodeAffinity: &corev1.NodeAffinity{
+				RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{
+					NodeSelectorTerms: []corev1.NodeSelectorTerm{{
+						MatchFields: []corev1.NodeSelectorRequirement{{
+							Key:      "metadata.name",
+							Operator: corev1.NodeSelectorOpIn,
+							Values:   []string{node},
+						}},
+					}},
+				},
+			},
+		}
+	}
+
 	pod, err := client.CoreV1().Pods(e.ns).Create(ctx, pod, metav1.CreateOptions{})
 	if err != nil {
 		e.t.Fatalf("Creating pod: %s", err)
@@ -392,6 +416,73 @@ func (e *networkDriverEnv) deletePodCheckHost(ctx context.Context, pod string, d
 	if node != "" {
 		e.expectDevicesNotOnHost(ctx, node, devices)
 	}
+}
+
+// podReady reports whether p is Running with a true Ready condition.
+func podReady(p *corev1.Pod) bool {
+	if p.Status.Phase != corev1.PodRunning {
+		return false
+	}
+	for _, c := range p.Status.Conditions {
+		if c.Type == corev1.PodReady {
+			return c.Status == corev1.ConditionTrue
+		}
+	}
+	return false
+}
+
+// restartAgent deletes the Cilium agent pod on node, waits for the DaemonSet to
+// bring up a new Ready agent there, and refreshes e.agents[node] so later host
+// inspections run through the restarted agent.
+func (e *networkDriverEnv) restartAgent(ctx context.Context, node string) {
+	ct := e.t.Context()
+	ns := ct.Params().CiliumNamespace
+	selector := ct.Params().AgentPodSelector
+	client := e.k8sClient()
+
+	old, ok := e.agents[node]
+	if !ok {
+		e.t.Fatalf("No Cilium agent on node %s", node)
+	}
+	oldName := old.Pod.Name
+
+	err := client.Clientset.CoreV1().Pods(ns).Delete(ctx, oldName,
+		metav1.DeleteOptions{GracePeriodSeconds: ptr.To[int64](0)})
+	if err != nil && !k8serrors.IsNotFound(err) {
+		e.t.Fatalf("Deleting Cilium agent %s on node %s: %s", oldName, node, err)
+	}
+
+	var fresh *corev1.Pod
+
+	if err := wait.PollUntilContextTimeout(ctx, networkDriverPollInterval, networkDriverTimeout, true,
+		func(ctx context.Context) (bool, error) {
+			pods, err := client.Clientset.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: selector})
+			if err != nil {
+				return false, nil
+			}
+			fresh = nil
+			for i := range pods.Items {
+				p := &pods.Items[i]
+				if p.Spec.NodeName != node || p.Name == oldName || p.DeletionTimestamp != nil {
+					continue
+				}
+				if !podReady(p) {
+					return false, nil
+				}
+				fresh = p
+			}
+			return fresh != nil, nil
+		}); err != nil {
+		e.t.Fatalf("Cilium agent on node %s did not restart: %s", node, err)
+	}
+
+	refreshed := check.Pod{K8sClient: client, Pod: fresh}
+	e.agents[node] = refreshed
+	// Keep the shared Cilium agent cache coherent: later scenarios build their
+	// env from ct.CiliumPods(), which still lists the deleted agent otherwise.
+	cache := ct.CiliumPods()
+	delete(cache, oldName)
+	cache[fresh.Name] = refreshed
 }
 
 func (e *networkDriverEnv) networkDriverAddrs() (v4, v6 string) {
