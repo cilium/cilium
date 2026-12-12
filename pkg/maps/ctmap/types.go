@@ -4,7 +4,6 @@
 package ctmap
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"unsafe"
@@ -442,9 +441,9 @@ func (g fakeCTMapGC) Run(filter GCFilter) (int, error) {
 }
 
 func (g fakeCTMapGC) Observe4() stream.Observable[GCEvent] {
-	return stream.FuncObservable[GCEvent](func(ctx context.Context, next func(event GCEvent), complete func(err error)) {})
+	return stream.Empty[GCEvent]()
 }
 
 func (g fakeCTMapGC) Observe6() stream.Observable[GCEvent] {
-	return stream.FuncObservable[GCEvent](func(ctx context.Context, next func(event GCEvent), complete func(err error)) {})
+	return stream.Empty[GCEvent]()
 }
