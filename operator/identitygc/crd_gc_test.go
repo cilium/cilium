@@ -5,16 +5,20 @@ package identitygc
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
 	"github.com/google/go-cmp/cmp"
+	prometheustestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	meta_v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8sTesting "k8s.io/client-go/testing"
 
 	"github.com/cilium/cilium/operator/k8s"
 	tu "github.com/cilium/cilium/operator/pkg/ciliumendpointslice/testutils"
@@ -232,4 +236,159 @@ func (r *identityEvents) feed(t *testing.T, kind resource.EventKind, obj *cilium
 		Done:   func(err error) { done <- err },
 	}
 	require.NoError(t, <-done)
+}
+
+// TestCRDGCMetrics verifies that GC.gc records run count and latency metrics
+// with the expected outcome on successful sweeps, early error returns, and
+// context cancellation.
+func TestCRDGCMetrics(t *testing.T) {
+	errStore := errors.New("cep store unavailable")
+	errUpdate := errors.New("update failed")
+	errDelete := errors.New("delete failed")
+
+	tests := []struct {
+		name              string
+		cepStoreErr       error
+		updateIdentityErr error
+		deleteIdentityErr error
+		cancelCtxMidSweep bool
+		wantErr           error
+		wantOutcome       string
+	}{
+		{
+			name:        "successful sweep records success outcome",
+			wantOutcome: LabelValueOutcomeSuccess,
+		},
+		{
+			name:        "CEP store error records fail outcome",
+			cepStoreErr: errStore,
+			wantErr:     errStore,
+			wantOutcome: LabelValueOutcomeFail,
+		},
+		{
+			name:              "update identity error records fail outcome",
+			updateIdentityErr: errUpdate,
+			wantErr:           errUpdate,
+			wantOutcome:       LabelValueOutcomeFail,
+		},
+		{
+			name:              "delete identity error records fail outcome",
+			deleteIdentityErr: errDelete,
+			wantErr:           errDelete,
+			wantOutcome:       LabelValueOutcomeFail,
+		},
+		{
+			name:              "canceled context records fail outcome",
+			cancelCtxMidSweep: true,
+			wantOutcome:       LabelValueOutcomeFail,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var (
+				fakeClient  *k8sClient.FakeClientset
+				identityRes resource.Resource[*cilium_v2.CiliumIdentity]
+				cepRes      resource.Resource[*cilium_v2.CiliumEndpoint]
+			)
+			h := hive.New(
+				k8sClient.FakeClientCell(),
+				k8s.ResourcesCell,
+				cell.Invoke(func(c *k8sClient.FakeClientset, id resource.Resource[*cilium_v2.CiliumIdentity], cep resource.Resource[*cilium_v2.CiliumEndpoint]) error {
+					fakeClient, identityRes, cepRes = c, id, cep
+					identities := []*cilium_v2.CiliumIdentity{
+						// Unmarked identity exercises the updateIdentity path.
+						{ObjectMeta: meta_v1.ObjectMeta{Name: "88888"}},
+						// Pre-marked identity exercises the deleteIdentity path.
+						{ObjectMeta: meta_v1.ObjectMeta{
+							Name:        "77777",
+							Annotations: map[string]string{identitybackend.HeartBeatAnnotation: time.Now().Add(-time.Hour).Format(time.RFC3339Nano)},
+						}},
+					}
+					for _, obj := range identities {
+						if _, err := c.CiliumV2().CiliumIdentities().Create(t.Context(), obj, meta_v1.CreateOptions{}); err != nil {
+							return err
+						}
+					}
+					return nil
+				}),
+			)
+
+			tlog := hivetest.Logger(t)
+			require.NoError(t, h.Start(tlog, t.Context()))
+			t.Cleanup(func() {
+				// t.Context() is cancelled before cleanup runs, so use a fresh
+				// context to stop the hive.
+				require.NoError(t, h.Stop(tlog, context.Background()))
+			})
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			if tc.updateIdentityErr != nil {
+				fakeClient.CiliumFakeClientset.PrependReactor("update", "ciliumidentities", func(k8sTesting.Action) (bool, runtime.Object, error) {
+					return true, nil, tc.updateIdentityErr
+				})
+			}
+			if tc.deleteIdentityErr != nil {
+				fakeClient.CiliumFakeClientset.PrependReactor("delete", "ciliumidentities", func(k8sTesting.Action) (bool, runtime.Object, error) {
+					return true, nil, tc.deleteIdentityErr
+				})
+			}
+			if tc.cancelCtxMidSweep {
+				fakeClient.CiliumFakeClientset.PrependReactor("delete", "ciliumidentities", func(k8sTesting.Action) (bool, runtime.Object, error) {
+					cancel()
+					return false, nil, nil
+				})
+			}
+
+			cep := cepRes
+			if tc.cepStoreErr != nil {
+				cep = &failingCEPResource{err: tc.cepStoreErr}
+			}
+			m := NewMetrics()
+			igc := &GC{
+				logger:         tlog,
+				clientset:      fakeClient.CiliumV2().CiliumIdentities(),
+				identity:       identityRes,
+				ciliumEndpoint: cep,
+				heartbeatStore: newHeartbeatStore(time.Hour, tlog),
+				rateLimiter:    rate.NewLimiter(time.Minute, 100),
+				metrics:        m,
+			}
+			t.Cleanup(igc.rateLimiter.Stop)
+			// Pretend the operator has been running longer than the heartbeat timeout
+			// so the startup grace period does not keep identities alive.
+			igc.heartbeatStore.firstRun = time.Now().Add(-2 * time.Hour)
+
+			before := time.Now()
+			err := igc.gc(ctx)
+			elapsed := time.Since(before).Seconds()
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			assert.Equal(t, 1, prometheustestutil.CollectAndCount(m.IdentityGCRuns), "IdentityGCRuns series count")
+			assert.Equalf(t, float64(1), m.IdentityGCRuns.WithLabelValues(tc.wantOutcome, LabelIdentityTypeCRD).Get(), "IdentityGCRuns for outcome %q", tc.wantOutcome)
+
+			// WithLabelValues lazily creates a zero-valued series if absent, so check
+			// the series count before and after to verify only wantOutcome was recorded.
+			require.Equal(t, 1, prometheustestutil.CollectAndCount(m.IdentityGCLatency), "IdentityGCLatency series count")
+			latency := m.IdentityGCLatency.WithLabelValues(tc.wantOutcome, LabelIdentityTypeCRD).Get()
+			assert.GreaterOrEqualf(t, latency, float64(0), "IdentityGCLatency for outcome %q", tc.wantOutcome)
+			assert.LessOrEqualf(t, latency, elapsed, "IdentityGCLatency for outcome %q", tc.wantOutcome)
+			assert.Equalf(t, 1, prometheustestutil.CollectAndCount(m.IdentityGCLatency), "expected latency only for outcome %q", tc.wantOutcome)
+		})
+	}
+}
+
+type failingCEPResource struct {
+	resource.Resource[*cilium_v2.CiliumEndpoint]
+	err error
+}
+
+func (r *failingCEPResource) Store(context.Context) (resource.Store[*cilium_v2.CiliumEndpoint], error) {
+	return nil, r.err
 }

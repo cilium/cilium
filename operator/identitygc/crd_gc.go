@@ -82,6 +82,17 @@ func (igc *GC) runHeartbeatUpdater(ctx context.Context) error {
 // since HeartbeatTimeout.
 func (igc *GC) gc(ctx context.Context) error {
 	igc.logger.DebugContext(ctx, "Running CRD identity garbage collector")
+	startTime := time.Now()
+	succeeded := false
+	defer func() {
+		outcome := LabelValueOutcomeFail
+		if succeeded {
+			outcome = LabelValueOutcomeSuccess
+		}
+		igc.metrics.IdentityGCRuns.WithLabelValues(outcome, LabelIdentityTypeCRD).Inc()
+		igc.metrics.IdentityGCLatency.WithLabelValues(outcome, LabelIdentityTypeCRD).Set(time.Since(startTime).Seconds())
+	}()
+
 	cepStore, err := igc.ciliumEndpoint.Store(ctx)
 	if err != nil {
 		igc.logger.ErrorContext(ctx, "unable to get CEP store", logfields.Error, err)
@@ -183,18 +194,14 @@ func (igc *GC) gc(ctx context.Context) error {
 		}
 	}
 
-	if ctx.Err() == nil {
-		igc.metrics.IdentityGCRuns.WithLabelValues(LabelValueOutcomeSuccess, LabelIdentityTypeCRD).Inc()
-		igc.metrics.IdentityGCLatency.WithLabelValues(LabelValueOutcomeSuccess, LabelIdentityTypeCRD).Set(float64(time.Since(timeNow).Seconds()))
-	} else {
-		igc.metrics.IdentityGCRuns.WithLabelValues(LabelValueOutcomeFail, LabelIdentityTypeCRD).Inc()
-		igc.metrics.IdentityGCLatency.WithLabelValues(LabelValueOutcomeFail, LabelIdentityTypeCRD).Set(float64(time.Since(timeNow).Seconds()))
-	}
 	aliveEntries := totalEntries - deletedEntries
 	igc.metrics.IdentityGCSize.WithLabelValues(LabelValueOutcomeAlive, LabelIdentityTypeCRD).Set(float64(aliveEntries))
 	igc.metrics.IdentityGCSize.WithLabelValues(LabelValueOutcomeDeleted, LabelIdentityTypeCRD).Set(float64(deletedEntries))
 
 	igc.heartbeatStore.gc()
+
+	// If Context was not canceled and no panic happened, the gc sweep succeeded.
+	succeeded = ctx.Err() == nil
 
 	return nil
 }
