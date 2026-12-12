@@ -993,6 +993,10 @@ const (
 	// binary to use for logging.
 	CNILogFile = "cni-log-file"
 
+	// CNIUninstall removes the Cilium CNI configuration files from the host
+	// when the agent shuts down.
+	CNIUninstall = "cni-uninstall"
+
 	// EnableCiliumEndpointSlice enables the cilium endpoint slicing feature.
 	EnableCiliumEndpointSlice = "enable-cilium-endpoint-slice"
 
