@@ -1,7 +1,7 @@
 # Copyright Authors of Cilium
 # SPDX-License-Identifier: Apache-2.0
 
-ARG CILIUM_BUILDER_IMAGE=quay.io/cilium/cilium-builder:a847d1e6a027e809288d02527bbb809d194c7bdd@sha256:08ddbfcfc3d4a717e3a8d290640efc0fe32ae82a1f884eab00185931e06bd701
+ARG CILIUM_BUILDER_IMAGE=quay.io/cilium/cilium-builder:00e8e2b62ff359869aa8baee34456c52763a18b4@sha256:154a878e99170fd3b5561fc4db60c8015ef87235ed37387a3c26ce529d883112
 ARG CILIUM_RUNTIME_IMAGE=quay.io/cilium/cilium-runtime:5b1ae00eaf81d6da1716d8ce439af48b6d5e54f6@sha256:8a2a989549a88b09d015939893a5edbbd4211a4ee43bb00b1c54a27b2d1c0fd3
 #
 # cilium-envoy from github.com/cilium/proxy
