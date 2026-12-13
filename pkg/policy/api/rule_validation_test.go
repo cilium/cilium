@@ -1556,3 +1556,31 @@ func TestSanitizeServiceSelector(t *testing.T) {
 		})
 	}
 }
+
+func TestRuleValidateMultipleErrors(t *testing.T) {
+	r := Rule{
+		EndpointSelector: WildcardEndpointSelector,
+		NodeSelector:     NewESFromLabels(),
+		Labels: []Label{
+			{Key: "", Value: "v"},
+		},
+	}
+
+	err := r.Validate()
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "rule must have at least one of Ingress, IngressDeny, Egress, EgressDeny")
+	assert.ErrorContains(t, err, "rule cannot have both EndpointSelector and NodeSelector")
+	assert.ErrorContains(t, err, "label key is required")
+}
+
+func TestRuleValidateErrorCap(t *testing.T) {
+	lbls := make([]Label, maxRuleValidationErrors+2)
+	r := Rule{
+		EndpointSelector: WildcardEndpointSelector,
+		Labels:           lbls,
+	}
+
+	err := r.Validate()
+	require.Error(t, err)
+	assert.ErrorContains(t, err, fmt.Sprintf("additional validation errors omitted (limit %d)", maxRuleValidationErrors))
+}

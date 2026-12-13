@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	maxPorts      = 40
-	maxICMPFields = 40
+	maxPorts                = 40
+	maxICMPFields           = 40
+	maxRuleValidationErrors = 10
 )
 
 var (
@@ -37,62 +38,80 @@ var (
 // NOTE: This method is immutable and MUST not modify the Rule itself. Any edits
 // to the rule object should be done within Sanitize()
 func (r *Rule) Validate() error {
+	var errs []error
+	truncated := false
+	addErr := func(err error) bool {
+		if err == nil {
+			return true
+		}
+		if len(errs) >= maxRuleValidationErrors {
+			if !truncated {
+				errs = append(errs, fmt.Errorf("additional validation errors omitted (limit %d)", maxRuleValidationErrors))
+				truncated = true
+			}
+			return false
+		}
+		errs = append(errs, err)
+		return true
+	}
+
 	if len(r.Ingress) == 0 && len(r.IngressDeny) == 0 && len(r.Egress) == 0 && len(r.EgressDeny) == 0 {
-		return fmt.Errorf("rule must have at least one of Ingress, IngressDeny, Egress, EgressDeny")
+		addErr(fmt.Errorf("rule must have at least one of Ingress, IngressDeny, Egress, EgressDeny"))
 	}
 
 	if r.EndpointSelector.LabelSelector == nil && r.NodeSelector.LabelSelector == nil {
-		return errors.New("rule must have one of EndpointSelector or NodeSelector")
+		addErr(errors.New("rule must have one of EndpointSelector or NodeSelector"))
 	}
 	if r.EndpointSelector.LabelSelector != nil && r.NodeSelector.LabelSelector != nil {
-		return errors.New("rule cannot have both EndpointSelector and NodeSelector")
+		addErr(errors.New("rule cannot have both EndpointSelector and NodeSelector"))
 	}
 
 	for _, lbl := range r.Labels {
 		if lbl.Key == "" {
-			return errors.New("label key is required")
+			if !addErr(errors.New("label key is required")) {
+				return errors.Join(errs...)
+			}
 		}
 	}
 
 	if r.EndpointSelector.LabelSelector != nil {
-		if err := r.EndpointSelector.Validate(); err != nil {
-			return err
+		if !addErr(r.EndpointSelector.Validate()) {
+			return errors.Join(errs...)
 		}
 	}
 
-	var hostPolicy bool
-	if r.NodeSelector.LabelSelector != nil {
-		if err := r.NodeSelector.Validate(); err != nil {
-			return err
+	hostPolicy := r.NodeSelector.LabelSelector != nil
+	if hostPolicy {
+		if !addErr(r.NodeSelector.Validate()) {
+			return errors.Join(errs...)
 		}
-		hostPolicy = true
 	}
 
 	for i := range r.Ingress {
-		if err := r.Ingress[i].Validate(hostPolicy); err != nil {
-			return err
+		if !addErr(r.Ingress[i].Validate(hostPolicy)) {
+			return errors.Join(errs...)
 		}
 	}
 
 	for i := range r.IngressDeny {
-		if err := r.IngressDeny[i].Validate(); err != nil {
-			return err
+		if !addErr(r.IngressDeny[i].Validate()) {
+			return errors.Join(errs...)
 		}
 	}
 
 	for i := range r.Egress {
-		if err := r.Egress[i].Validate(hostPolicy); err != nil {
-			return err
+		if !addErr(r.Egress[i].Validate(hostPolicy)) {
+			return errors.Join(errs...)
 		}
 	}
 
 	for i := range r.EgressDeny {
-		if err := r.EgressDeny[i].Validate(); err != nil {
-			return err
+		if !addErr(r.EgressDeny[i].Validate()) {
+			return errors.Join(errs...)
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 // Sanitize sanitizes a policy rule. Minor edits such as capitalization of the protocol name
