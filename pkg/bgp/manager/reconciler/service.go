@@ -28,6 +28,7 @@ import (
 	"github.com/cilium/cilium/pkg/loadbalancer"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/rate"
+	"github.com/cilium/cilium/pkg/source"
 	"github.com/cilium/cilium/pkg/svcrouteconfig"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -538,6 +539,14 @@ func (r *ServiceReconciler) getServicePrefixes(p ReconcileParams, svc *loadbalan
 	}
 	if advert.Selector == nil || advert.Service == nil {
 		// advertisement has no selector or no service options, default behavior is not to match any service.
+		return nil, nil
+	}
+
+	// Ignore the services of the health server. Their frontends reuse the
+	// LoadBalancer addresses of the service they belong to and always have
+	// the local node as backend, so they would get these addresses advertised
+	// from every node, regardless of the externalTrafficPolicy of the service.
+	if svc.Source == source.Local && svc.Name.IsHealthServer() {
 		return nil, nil
 	}
 
