@@ -26,7 +26,7 @@ concurrency:
 
 env:
   # renovate: datasource=docker depName=google/cloud-sdk
-  gcloud_version: 594.0.1
+  gcloud_version: 595.0.0
 
 jobs:
   cleanup-kops-clusters:

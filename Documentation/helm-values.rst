@@ -303,7 +303,7 @@
    * - :spelling:ignore:`certgen`
      - Configure certificate generation for Hubble integration. If hubble.tls.auto.method=cronJob, these values are used for the Kubernetes CronJob which will be scheduled regularly to (re)generate any certificates not provided manually.
      - object
-     - ``{"affinity":{},"annotations":{"cronJob":{},"job":{}},"cronJob":{"failedJobsHistoryLimit":1,"successfulJobsHistoryLimit":3},"enforceCAValidityThroughoutLeavesDuration":true,"extraVolumeMounts":[],"extraVolumes":[],"generateCA":true,"image":{"digest":"sha256:2f89929b7474b739d5225d69f44bd70d9e28067ff6dc7fdbe0f6407828fb8395","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/certgen","tag":"v0.4.14","useDigest":true},"nodeSelector":{},"podLabels":{},"priorityClassName":"","resources":{},"tolerations":[],"ttlSecondsAfterFinished":null}``
+     - ``{"affinity":{},"annotations":{"cronJob":{},"job":{}},"cronJob":{"failedJobsHistoryLimit":1,"successfulJobsHistoryLimit":3},"enforceCAValidityThroughoutLeavesDuration":true,"extraVolumeMounts":[],"extraVolumes":[],"generateCA":true,"image":{"digest":"sha256:2f3b4dc1b2e16e57622a600922bb21d04f17448b68bae494c0c427f6b38fabf4","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/certgen","tag":"v0.4.15","useDigest":true},"nodeSelector":{},"podLabels":{},"priorityClassName":"","resources":{},"tolerations":[],"ttlSecondsAfterFinished":null}``
    * - :spelling:ignore:`certgen.affinity`
      - Affinity for certgen
      - object
@@ -1691,7 +1691,7 @@
    * - :spelling:ignore:`envoy.image`
      - Envoy container image.
      - object
-     - ``{"digest":"sha256:618393c3220fdd8279ff8b35a1eb1bc52b00f81fbdad99f0f9cd16bf0c6a28d4","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1795609771-5e051cda96b19825796c95997bea02dbb51b9fc6","useDigest":true}``
+     - ``{"digest":"sha256:e96edd1fc85b9a94c97776b5379d1356584c16be9a31718907eb8bef5177123d","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1796867808-38ff25f51e3e6a1e152284e1a3af52471d391613","useDigest":true}``
    * - :spelling:ignore:`envoy.initContainers`
      - Init containers added to the cilium Envoy DaemonSet.
      - list
@@ -3435,7 +3435,7 @@
    * - :spelling:ignore:`nodeinit.image`
      - node-init image.
      - object
-     - ``{"digest":"sha256:aa4404a9d5ac68785e3f1ad79edd660e63f769c7b604be078d842549c3234a26","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/startup-script","tag":"1794852150-c40af43","useDigest":true}``
+     - ``{"digest":"sha256:0fcf9cd4cfa81366dd2c967c8482bf0a80d4fdc05a2a94b19c7ab2e94a437ef0","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/startup-script","tag":"1796919893-ba3b633","useDigest":true}``
    * - :spelling:ignore:`nodeinit.minReadySeconds`
      - Minimum number of seconds for which a newly created node-init pod should be ready before it is considered available.
      - int
@@ -3803,7 +3803,7 @@
    * - :spelling:ignore:`preflight.envoy.image`
      - Envoy pre-flight image.
      - object
-     - ``{"digest":"sha256:618393c3220fdd8279ff8b35a1eb1bc52b00f81fbdad99f0f9cd16bf0c6a28d4","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1795609771-5e051cda96b19825796c95997bea02dbb51b9fc6","useDigest":true}``
+     - ``{"digest":"sha256:e96edd1fc85b9a94c97776b5379d1356584c16be9a31718907eb8bef5177123d","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1796867808-38ff25f51e3e6a1e152284e1a3af52471d391613","useDigest":true}``
    * - :spelling:ignore:`preflight.extraEnv`
      - Additional preflight environment variables.
      - list

@@ -158,7 +158,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           # renovate: datasource=golang-version depName=go
-          go-version: 1.27.4
+          go-version: 1.27.5
       - name: Install Scapy (trace_diff_pkts.py)
         run: |
           sudo apt-get update
