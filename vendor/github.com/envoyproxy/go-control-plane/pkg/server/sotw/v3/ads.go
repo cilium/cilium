@@ -10,7 +10,7 @@ import (
 	"github.com/envoyproxy/go-control-plane/pkg/server/stream/v3"
 )
 
-// process handles a bi-di stream request
+// process handles a bi-di stream request.
 func (s *server) processADS(sw *streamWrapper, reqCh chan *discovery.DiscoveryRequest) error {
 	// Create a buffered multiplexed channel the size of the known resource types.
 	respChan := make(chan cache.Response, types.UnknownType)
@@ -49,7 +49,7 @@ func (s *server) processADS(sw *streamWrapper, reqCh chan *discovery.DiscoveryRe
 		// We only watch the multiplexed channel since we don't use per watch channels.
 		case res := <-respChan:
 			if err := sw.send(res); err != nil {
-				return status.Errorf(codes.Unavailable, err.Error())
+				return status.Errorf(codes.Unavailable, "%s", err.Error())
 			}
 		case req, ok := <-reqCh:
 			// Input stream ended or failed.
@@ -76,7 +76,7 @@ func (s *server) processADS(sw *streamWrapper, reqCh chan *discovery.DiscoveryRe
 			}
 
 			if s.callbacks != nil {
-				if err := s.callbacks.OnStreamRequest(sw.ID, req); err != nil {
+				if err := s.callbacks.OnStreamRequest(sw.stream.Context(), sw.ID, req); err != nil {
 					return err
 				}
 			}

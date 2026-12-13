@@ -1,5 +1,11 @@
 # Release History
 
+## 9.0.1 (2026-12-02)
+### Other Changes
+
+- Updated documentation for zone placement, regional disk alignment, VM agent platform updates, and capacity reservation sharing; added an automatic-zone-placement example.
+
+
 ## 9.0.0 (2026-10-15)
 ### Breaking Changes
 

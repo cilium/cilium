@@ -18,6 +18,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 
 	"google.golang.org/protobuf/proto"
 
@@ -45,6 +46,8 @@ func GetResponseType(typeURL resource.Type) types.ResponseType {
 		return types.VirtualHost
 	case resource.ListenerType:
 		return types.Listener
+	case resource.FilterChainType:
+		return types.FilterChain
 	case resource.SecretType:
 		return types.Secret
 	case resource.RuntimeType:
@@ -53,6 +56,8 @@ func GetResponseType(typeURL resource.Type) types.ResponseType {
 		return types.ExtensionConfig
 	case resource.RateLimitConfigType:
 		return types.RateLimitConfig
+	case resource.LbEndpointType:
+		return types.LbEndpoint
 	}
 	return types.UnknownType
 }
@@ -72,6 +77,8 @@ func GetResponseTypeURL(responseType types.ResponseType) (string, error) {
 		return resource.VirtualHostType, nil
 	case types.Listener:
 		return resource.ListenerType, nil
+	case types.FilterChain:
+		return resource.FilterChainType, nil
 	case types.Secret:
 		return resource.SecretType, nil
 	case types.Runtime:
@@ -80,6 +87,8 @@ func GetResponseTypeURL(responseType types.ResponseType) (string, error) {
 		return resource.ExtensionConfigType, nil
 	case types.RateLimitConfig:
 		return resource.RateLimitConfigType, nil
+	case types.LbEndpoint:
+		return resource.LbEndpointType, nil
 	default:
 		return "", fmt.Errorf("couldn't map response type %v to known resource type", responseType)
 	}
@@ -98,7 +107,7 @@ func GetResourceName(res types.Resource) string {
 }
 
 // ResourceRequiresFullStateInSotw indicates whether when building the reply in Sotw,
-// the response must include all existing resources or can return only the modified ones
+// the response must include all existing resources or can return only the modified ones.
 func ResourceRequiresFullStateInSotw(typeURL resource.Type) bool {
 	// From https://www.envoyproxy.io/docs/envoy/v1.28.0/api-docs/xds_protocol#grouping-resources-into-responses,
 	// when using sotw the control-plane MUST return all requested resources (or simply all if wildcard)
@@ -156,6 +165,7 @@ func GetAllResourceReferences(resourceGroups [types.UnknownType]Resources) map[r
 		types.Cluster:     {},
 		types.Listener:    {},
 		types.ScopedRoute: {},
+		types.FilterChain: {},
 	}
 
 	for responseType, resourceGroup := range resourceGroups {
@@ -187,15 +197,11 @@ func getResourceReferences(resources map[string]types.ResourceWithTTL, out map[r
 			getScopedRouteReferences(v, out)
 		case *listener.Listener:
 			getListenerReferences(v, out)
+		case *listener.FilterChain:
+			getFilterChainReferences(v, out)
 		case *runtime.Runtime:
 			// no dependencies
 		}
-	}
-}
-
-func mapMerge(dst, src map[string]bool) {
-	for k, v := range src {
-		dst[k] = v
 	}
 }
 
@@ -203,14 +209,11 @@ func mapMerge(dst, src map[string]bool) {
 func getClusterReferences(src *cluster.Cluster, out map[resource.Type]map[string]bool) {
 	endpoints := map[string]bool{}
 
-	switch typ := src.GetClusterDiscoveryType().(type) {
-	case *cluster.Cluster_Type:
-		if typ.Type == cluster.Cluster_EDS {
-			if src.GetEdsClusterConfig() != nil && src.GetEdsClusterConfig().GetServiceName() != "" {
-				endpoints[src.GetEdsClusterConfig().GetServiceName()] = true
-			} else {
-				endpoints[src.GetName()] = true
-			}
+	if typ, ok := src.GetClusterDiscoveryType().(*cluster.Cluster_Type); ok && typ.Type == cluster.Cluster_EDS {
+		if src.GetEdsClusterConfig() != nil && src.GetEdsClusterConfig().GetServiceName() != "" {
+			endpoints[src.GetEdsClusterConfig().GetServiceName()] = true
+		} else {
+			endpoints[src.GetName()] = true
 		}
 	}
 
@@ -219,7 +222,7 @@ func getClusterReferences(src *cluster.Cluster, out map[resource.Type]map[string
 			out[resource.EndpointType] = map[string]bool{}
 		}
 
-		mapMerge(out[resource.EndpointType], endpoints)
+		maps.Copy(out[resource.EndpointType], endpoints)
 	}
 }
 
@@ -241,7 +244,22 @@ func getListenerReferences(src *listener.Listener, out map[resource.Type]map[str
 			out[resource.RouteType] = map[string]bool{}
 		}
 
-		mapMerge(out[resource.RouteType], routes)
+		maps.Copy(out[resource.RouteType], routes)
+	}
+}
+
+// Standalone filter chains distributed via FCDS reference routes the same way a
+// listener's chains do (RDS route names and scoped-route names).
+func getFilterChainReferences(src *listener.FilterChain, out map[resource.Type]map[string]bool) {
+	routes := map[string]bool{}
+	getListenerReferencesFromChain(src, routes)
+
+	if len(routes) > 0 {
+		if _, ok := out[resource.RouteType]; !ok {
+			out[resource.RouteType] = map[string]bool{}
+		}
+
+		maps.Copy(out[resource.RouteType], routes)
 	}
 }
 
@@ -275,11 +293,11 @@ func getScopedRouteReferences(src *route.ScopedRouteConfiguration, out map[resou
 			out[resource.RouteType] = map[string]bool{}
 		}
 
-		mapMerge(out[resource.RouteType], routes)
+		maps.Copy(out[resource.RouteType], routes)
 	}
 }
 
-// HashResource will take a resource and create a SHA256 hash sum out of the marshaled bytes
+// HashResource will take a resource and create a SHA256 hash sum out of the marshaled bytes.
 func HashResource(resource []byte) string {
 	hasher := sha256.New()
 	hasher.Write(resource)

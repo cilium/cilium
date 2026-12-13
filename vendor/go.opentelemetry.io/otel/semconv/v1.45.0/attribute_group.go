@@ -28,7 +28,7 @@ const (
 	// AndroidOSAPILevelKey is the attribute Key conforming to the
 	// "android.os.api_level" semantic conventions. It represents the uniquely
 	// identifies the framework API revision offered by a version (`os.version`) of
-	// the android operating system. More information can be found in the
+	// the Android operating system. More information can be found in the
 	// [Android API levels documentation].
 	//
 	// Type: string
@@ -44,7 +44,7 @@ const (
 // AndroidOSAPILevel returns an attribute KeyValue conforming to the
 // "android.os.api_level" semantic conventions. It represents the uniquely
 // identifies the framework API revision offered by a version (`os.version`) of
-// the android operating system. More information can be found in the
+// the Android operating system. More information can be found in the
 // [Android API levels documentation].
 //
 // [Android API levels documentation]: https://developer.android.com/guide/topics/manifest/uses-sdk-element#ApiLevels
@@ -89,7 +89,7 @@ const (
 
 	// AppCrashIDKey is the attribute Key conforming to the "app.crash.id" semantic
 	// conventions. It represents a unique identifier representing an instance of an
-	// end-user facing app crash.
+	// end user facing app crash.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -272,7 +272,7 @@ func AppBuildID(val string) attribute.KeyValue {
 
 // AppCrashID returns an attribute KeyValue conforming to the "app.crash.id"
 // semantic conventions. It represents a unique identifier representing an
-// instance of an end-user facing app crash.
+// instance of an end user facing app crash.
 func AppCrashID(val string) attribute.KeyValue {
 	return AppCrashIDKey.String(val)
 }
@@ -382,7 +382,7 @@ const (
 	ArtifactAttestationHashKey = attribute.Key("artifact.attestation.hash")
 
 	// ArtifactAttestationIDKey is the attribute Key conforming to the
-	// "artifact.attestation.id" semantic conventions. It represents the id of the
+	// "artifact.attestation.id" semantic conventions. It represents the ID of the
 	// build [software attestation].
 	//
 	// Type: string
@@ -396,8 +396,8 @@ const (
 
 	// ArtifactFilenameKey is the attribute Key conforming to the
 	// "artifact.filename" semantic conventions. It represents the human readable
-	// file name of the artifact, typically generated during build and release
-	// processes. Often includes the package name and version in the file name.
+	// filename of the artifact, typically generated during build and release
+	// processes. Often includes the package name and version in the filename.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -405,7 +405,7 @@ const (
 	//
 	// Examples: "golang-binary-amd64-v0.1.0", "docker-image-amd64-v0.1.0",
 	// "release-1.tar.gz", "file-name-package.tar.gz"
-	// Note: This file name can also act as the [Package Name]
+	// Note: This filename can also act as the [Package Name]
 	// in cases where the package ecosystem maps accordingly.
 	// Additionally, the artifact [can be published]
 	// for others, but that is not a guarantee.
@@ -486,7 +486,7 @@ func ArtifactAttestationHash(val string) attribute.KeyValue {
 }
 
 // ArtifactAttestationID returns an attribute KeyValue conforming to the
-// "artifact.attestation.id" semantic conventions. It represents the id of the
+// "artifact.attestation.id" semantic conventions. It represents the ID of the
 // build [software attestation].
 //
 // [software attestation]: https://slsa.dev/attestation-model
@@ -496,8 +496,8 @@ func ArtifactAttestationID(val string) attribute.KeyValue {
 
 // ArtifactFilename returns an attribute KeyValue conforming to the
 // "artifact.filename" semantic conventions. It represents the human readable
-// file name of the artifact, typically generated during build and release
-// processes. Often includes the package name and version in the file name.
+// filename of the artifact, typically generated during build and release
+// processes. Often includes the package name and version in the filename.
 func ArtifactFilename(val string) attribute.KeyValue {
 	return ArtifactFilenameKey.String(val)
 }
@@ -843,7 +843,7 @@ const (
 
 	// AWSECSContainerARNKey is the attribute Key conforming to the
 	// "aws.ecs.container.arn" semantic conventions. It represents the Amazon
-	// Resource Name (ARN) of an [ECS container instance].
+	// Resource Name (ARN) of an [ECS container].
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -852,7 +852,7 @@ const (
 	// Examples:
 	// "arn:aws:ecs:us-west-1:123456789123:container/32624152-9086-4f0e-acae-1a75b14fe4d9"
 	//
-	// [ECS container instance]: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_instances.html
+	// [ECS container]: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html
 	AWSECSContainerARNKey = attribute.Key("aws.ecs.container.arn")
 
 	// AWSECSLaunchtypeKey is the attribute Key conforming to the
@@ -1462,9 +1462,9 @@ func AWSECSClusterARN(val string) attribute.KeyValue {
 
 // AWSECSContainerARN returns an attribute KeyValue conforming to the
 // "aws.ecs.container.arn" semantic conventions. It represents the Amazon
-// Resource Name (ARN) of an [ECS container instance].
+// Resource Name (ARN) of an [ECS container].
 //
-// [ECS container instance]: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_instances.html
+// [ECS container]: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html
 func AWSECSContainerARN(val string) attribute.KeyValue {
 	return AWSECSContainerARNKey.String(val)
 }
@@ -1518,9 +1518,11 @@ func AWSExtendedRequestID(val string) attribute.KeyValue {
 // AWSKinesisStreamName returns an attribute KeyValue conforming to the
 // "aws.kinesis.stream_name" semantic conventions. It represents the name of the
 // AWS Kinesis [stream] the request refers to. Corresponds to the `--stream-name`
-//  parameter of the Kinesis [describe-stream] operation.
+//
+//	parameter of the Kinesis [describe-stream] operation.
 //
 // [stream]: https://docs.aws.amazon.com/streams/latest/dev/introduction.html
+//
 // [describe-stream]: https://docs.aws.amazon.com/cli/latest/reference/kinesis/describe-stream.html
 func AWSKinesisStreamName(val string) attribute.KeyValue {
 	return AWSKinesisStreamNameKey.String(val)
@@ -1530,7 +1532,8 @@ func AWSKinesisStreamName(val string) attribute.KeyValue {
 // "aws.lambda.invoked_arn" semantic conventions. It represents the full invoked
 // ARN as provided on the `Context` passed to the function (
 // `Lambda-Runtime-Invoked-Function-Arn` header on the `/runtime/invocation/next`
-//  applicable).
+//
+//	applicable).
 func AWSLambdaInvokedARN(val string) attribute.KeyValue {
 	return AWSLambdaInvokedARNKey.String(val)
 }
@@ -1769,6 +1772,16 @@ const (
 	// Examples: 1000, 1002
 	AzureCosmosDBResponseSubStatusCodeKey = attribute.Key("azure.cosmosdb.response.sub_status_code")
 
+	// AzureEventHubsMessageEnqueuedTimeKey is the attribute Key conforming to the
+	// "azure.eventhubs.message.enqueued_time" semantic conventions. It represents
+	// the UTC epoch seconds at which the message has been accepted and stored in
+	// the entity.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	AzureEventHubsMessageEnqueuedTimeKey = attribute.Key("azure.eventhubs.message.enqueued_time")
+
 	// AzureResourceGroupNameKey is the attribute Key conforming to the
 	// "azure.resource_group.name" semantic conventions. It represents the name of
 	// the Azure [resource group] the resource belongs to.
@@ -1806,6 +1819,38 @@ const (
 	//
 	// Examples: "00000000-0000-0000-0000-000000000000"
 	AzureServiceRequestIDKey = attribute.Key("azure.service.request.id")
+
+	// AzureServiceBusDispositionStatusKey is the attribute Key conforming to the
+	// "azure.servicebus.disposition_status" semantic conventions. It represents the
+	// describes the [settlement type].
+	//
+	// Type: Enum
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples:
+	//
+	// [settlement type]: https://learn.microsoft.com/azure/service-bus-messaging/message-transfers-locks-settlement#peeklock
+	AzureServiceBusDispositionStatusKey = attribute.Key("azure.servicebus.disposition_status")
+
+	// AzureServiceBusMessageDeliveryCountKey is the attribute Key conforming to the
+	// "azure.servicebus.message.delivery_count" semantic conventions. It represents
+	// the number of deliveries that have been attempted for this message.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	AzureServiceBusMessageDeliveryCountKey = attribute.Key("azure.servicebus.message.delivery_count")
+
+	// AzureServiceBusMessageEnqueuedTimeKey is the attribute Key conforming to the
+	// "azure.servicebus.message.enqueued_time" semantic conventions. It represents
+	// the UTC epoch seconds at which the message has been accepted and stored in
+	// the entity.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	AzureServiceBusMessageEnqueuedTimeKey = attribute.Key("azure.servicebus.message.enqueued_time")
 )
 
 // AzureClientID returns an attribute KeyValue conforming to the
@@ -1846,6 +1891,14 @@ func AzureCosmosDBResponseSubStatusCode(val int) attribute.KeyValue {
 	return AzureCosmosDBResponseSubStatusCodeKey.Int(val)
 }
 
+// AzureEventHubsMessageEnqueuedTime returns an attribute KeyValue conforming to
+// the "azure.eventhubs.message.enqueued_time" semantic conventions. It
+// represents the UTC epoch seconds at which the message has been accepted and
+// stored in the entity.
+func AzureEventHubsMessageEnqueuedTime(val int) attribute.KeyValue {
+	return AzureEventHubsMessageEnqueuedTimeKey.Int(val)
+}
+
 // AzureResourceGroupName returns an attribute KeyValue conforming to the
 // "azure.resource_group.name" semantic conventions. It represents the name of
 // the Azure [resource group] the resource belongs to.
@@ -1870,6 +1923,21 @@ func AzureResourceProviderNamespace(val string) attribute.KeyValue {
 // returned with the response.
 func AzureServiceRequestID(val string) attribute.KeyValue {
 	return AzureServiceRequestIDKey.String(val)
+}
+
+// AzureServiceBusMessageDeliveryCount returns an attribute KeyValue conforming
+// to the "azure.servicebus.message.delivery_count" semantic conventions. It
+// represents the number of deliveries that have been attempted for this message.
+func AzureServiceBusMessageDeliveryCount(val int) attribute.KeyValue {
+	return AzureServiceBusMessageDeliveryCountKey.Int(val)
+}
+
+// AzureServiceBusMessageEnqueuedTime returns an attribute KeyValue conforming to
+// the "azure.servicebus.message.enqueued_time" semantic conventions. It
+// represents the UTC epoch seconds at which the message has been accepted and
+// stored in the entity.
+func AzureServiceBusMessageEnqueuedTime(val int) attribute.KeyValue {
+	return AzureServiceBusMessageEnqueuedTimeKey.Int(val)
 }
 
 // Enum values for azure.cosmosdb.connection.mode
@@ -1899,6 +1967,22 @@ var (
 	// Consistent Prefix
 	// Stability: development
 	AzureCosmosDBConsistencyLevelConsistentPrefix = AzureCosmosDBConsistencyLevelKey.String("ConsistentPrefix")
+)
+
+// Enum values for azure.servicebus.disposition_status
+var (
+	// Message is completed
+	// Stability: development
+	AzureServiceBusDispositionStatusComplete = AzureServiceBusDispositionStatusKey.String("complete")
+	// Message is abandoned
+	// Stability: development
+	AzureServiceBusDispositionStatusAbandon = AzureServiceBusDispositionStatusKey.String("abandon")
+	// Message is sent to dead letter queue
+	// Stability: development
+	AzureServiceBusDispositionStatusDeadLetter = AzureServiceBusDispositionStatusKey.String("dead_letter")
+	// Message is deferred
+	// Stability: development
+	AzureServiceBusDispositionStatusDefer = AzureServiceBusDispositionStatusKey.String("defer")
 )
 
 // Namespace: browser
@@ -1984,6 +2068,78 @@ const (
 	// [W3C User-Agent Client Hints specification]: https://wicg.github.io/ua-client-hints/#sec-ch-ua-platform
 	// [`os.type` and `os.name` attributes]: ./os.md
 	BrowserPlatformKey = attribute.Key("browser.platform")
+
+	// BrowserWebVitalDeltaKey is the attribute Key conforming to the
+	// "browser.web_vital.delta" semantic conventions. It represents the delta
+	// between the current value and the last-reported value. See [delta].
+	//
+	// Type: double
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 0.2
+	//
+	// [delta]: https://github.com/GoogleChrome/web-vitals?tab=readme-ov-file#report-only-the-delta-of-changes
+	BrowserWebVitalDeltaKey = attribute.Key("browser.web_vital.delta")
+
+	// BrowserWebVitalIDKey is the attribute Key conforming to the
+	// "browser.web_vital.id" semantic conventions. It represents a unique ID
+	// representing this particular metric instance.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "v3-1677874579383-6381583661209"
+	BrowserWebVitalIDKey = attribute.Key("browser.web_vital.id")
+
+	// BrowserWebVitalNameKey is the attribute Key conforming to the
+	// "browser.web_vital.name" semantic conventions. It represents the name of the
+	// web vital.
+	//
+	// Type: Enum
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "cls"
+	BrowserWebVitalNameKey = attribute.Key("browser.web_vital.name")
+
+	// BrowserWebVitalNavigationTypeKey is the attribute Key conforming to the
+	// "browser.web_vital.navigation_type" semantic conventions. It represents the
+	// type of navigation, as reported by the [Navigation Timing API], with
+	// additional values reported by the web-vitals library.
+	//
+	// Type: Enum
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "navigate"
+	//
+	// [Navigation Timing API]: https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/type
+	BrowserWebVitalNavigationTypeKey = attribute.Key("browser.web_vital.navigation_type")
+
+	// BrowserWebVitalRatingKey is the attribute Key conforming to the
+	// "browser.web_vital.rating" semantic conventions. It represents the rating of
+	// the web vital value against the "good", "needs improvement", and "poor"
+	// thresholds defined for the metric.
+	//
+	// Type: Enum
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "good"
+	BrowserWebVitalRatingKey = attribute.Key("browser.web_vital.rating")
+
+	// BrowserWebVitalValueKey is the attribute Key conforming to the
+	// "browser.web_vital.value" semantic conventions. It represents the value of
+	// the web vital.
+	//
+	// Type: double
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 1.0
+	BrowserWebVitalValueKey = attribute.Key("browser.web_vital.value")
 )
 
 // BrowserBrands returns an attribute KeyValue conforming to the "browser.brands"
@@ -2022,6 +2178,95 @@ func BrowserMobile(val bool) attribute.KeyValue {
 func BrowserPlatform(val string) attribute.KeyValue {
 	return BrowserPlatformKey.String(val)
 }
+
+// BrowserWebVitalDelta returns an attribute KeyValue conforming to the
+// "browser.web_vital.delta" semantic conventions. It represents the delta
+// between the current value and the last-reported value. See [delta].
+//
+// [delta]: https://github.com/GoogleChrome/web-vitals?tab=readme-ov-file#report-only-the-delta-of-changes
+func BrowserWebVitalDelta(val float64) attribute.KeyValue {
+	return BrowserWebVitalDeltaKey.Float64(val)
+}
+
+// BrowserWebVitalID returns an attribute KeyValue conforming to the
+// "browser.web_vital.id" semantic conventions. It represents a unique ID
+// representing this particular metric instance.
+func BrowserWebVitalID(val string) attribute.KeyValue {
+	return BrowserWebVitalIDKey.String(val)
+}
+
+// BrowserWebVitalValue returns an attribute KeyValue conforming to the
+// "browser.web_vital.value" semantic conventions. It represents the value of the
+// web vital.
+func BrowserWebVitalValue(val float64) attribute.KeyValue {
+	return BrowserWebVitalValueKey.Float64(val)
+}
+
+// Enum values for browser.web_vital.name
+var (
+	// Cumulative Layout Shift. See [cls].
+	// Stability: development
+	//
+	// [cls]: https://web.dev/articles/cls
+	BrowserWebVitalNameCls = BrowserWebVitalNameKey.String("cls")
+	// Largest Contentful Paint. See [lcp].
+	// Stability: development
+	//
+	// [lcp]: https://web.dev/articles/lcp
+	BrowserWebVitalNameLcp = BrowserWebVitalNameKey.String("lcp")
+	// First Contentful Paint. See [fcp].
+	// Stability: development
+	//
+	// [fcp]: https://web.dev/articles/fcp
+	BrowserWebVitalNameFcp = BrowserWebVitalNameKey.String("fcp")
+	// Interaction to Next Paint. See [inp].
+	// Stability: development
+	//
+	// [inp]: https://web.dev/articles/inp
+	BrowserWebVitalNameInp = BrowserWebVitalNameKey.String("inp")
+	// Time to First Byte. See [ttfb].
+	// Stability: development
+	//
+	// [ttfb]: https://web.dev/articles/ttfb
+	BrowserWebVitalNameTtfb = BrowserWebVitalNameKey.String("ttfb")
+)
+
+// Enum values for browser.web_vital.navigation_type
+var (
+	// Navigation started by clicking a link, entering a URL, form submission, or a
+	// script operation.
+	// Stability: development
+	BrowserWebVitalNavigationTypeNavigate = BrowserWebVitalNavigationTypeKey.String("navigate")
+	// Navigation through a reload operation or a `Location.reload()` call.
+	// Stability: development
+	BrowserWebVitalNavigationTypeReload = BrowserWebVitalNavigationTypeKey.String("reload")
+	// Navigation through the browser's history traversal (e.g. back/forward
+	// buttons).
+	// Stability: development
+	BrowserWebVitalNavigationTypeBackForward = BrowserWebVitalNavigationTypeKey.String("back-forward")
+	// Navigation restoring a page from the back/forward cache (bfcache).
+	// Stability: development
+	BrowserWebVitalNavigationTypeBackForwardCache = BrowserWebVitalNavigationTypeKey.String("back-forward-cache")
+	// Navigation to a page that was prerendered.
+	// Stability: development
+	BrowserWebVitalNavigationTypePrerender = BrowserWebVitalNavigationTypeKey.String("prerender")
+	// Navigation restoring a page that was previously discarded by the browser.
+	// Stability: development
+	BrowserWebVitalNavigationTypeRestore = BrowserWebVitalNavigationTypeKey.String("restore")
+)
+
+// Enum values for browser.web_vital.rating
+var (
+	// The metric value is within the "good" threshold.
+	// Stability: development
+	BrowserWebVitalRatingGood = BrowserWebVitalRatingKey.String("good")
+	// The metric value is within the "needs improvement" threshold.
+	// Stability: development
+	BrowserWebVitalRatingNeedsImprovement = BrowserWebVitalRatingKey.String("needs-improvement")
+	// The metric value is within the "poor" threshold.
+	// Stability: development
+	BrowserWebVitalRatingPoor = BrowserWebVitalRatingKey.String("poor")
+)
 
 // Namespace: cassandra
 const (
@@ -2562,7 +2807,7 @@ var (
 const (
 	// ClientAddressKey is the attribute Key conforming to the "client.address"
 	// semantic conventions. It represents the client address - domain name if
-	// available without reverse DNS lookup; otherwise, IP address or Unix domain
+	// available without reverse DNS lookup; otherwise, IP address or UNIX domain
 	// socket name.
 	//
 	// Type: string
@@ -2574,6 +2819,62 @@ const (
 	// intermediary, `client.address` SHOULD represent the client address behind any
 	// intermediaries, for example proxies, if it's available.
 	ClientAddressKey = attribute.Key("client.address")
+
+	// ClientAsNumberKey is the attribute Key conforming to the "client.as.number"
+	// semantic conventions. It represents the [Autonomous System Number (ASN)]
+	// associated with the client IP address.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 64496, 15169
+	// Note: This attribute SHOULD only be set when the client address is an IP
+	// address and the ASN is available from routing, enrichment, or lookup data.
+	// The value SHOULD be represented as an integer without the `AS` prefix.
+	//
+	// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+	ClientAsNumberKey = attribute.Key("client.as.number")
+
+	// ClientAsOrganizationKey is the attribute Key conforming to the
+	// "client.as.organization" semantic conventions. It represents the name of the
+	// organization associated with the autonomous system of the client IP address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Example Networks Inc.", "Google LLC"
+	// Note: This attribute SHOULD only be set when `client.as.number` is set and
+	// the organization name is available. The value SHOULD be the organization name
+	// as provided by the lookup or enrichment source, not the AS name or short
+	// code.
+	ClientAsOrganizationKey = attribute.Key("client.as.organization")
+
+	// ClientMacAddressKey is the attribute Key conforming to the
+	// "client.mac.address" semantic conventions. It represents the client Media
+	// Access Control (MAC) address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "00-00-5E-00-53-23"
+	// Note: This attribute MUST identify a MAC address associated with the logical
+	// client
+	// endpoint, including when that endpoint is behind intermediaries. If the
+	// client's
+	// MAC address is unknown, this attribute MUST NOT be set. The MAC address of a
+	// proxy, gateway, or next-hop router MUST NOT be used as a substitute.
+	//
+	// MAC addresses MUST be represented in [IEEE RA hexadecimal form]:
+	// as hyphen-separated octets in uppercase hexadecimal form from most to least
+	// significant.
+	//
+	// > [!WARNING]> This attribute may contain sensitive (PII) information.
+	//
+	// [IEEE RA hexadecimal form]: https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf
+	ClientMacAddressKey = attribute.Key("client.mac.address")
 
 	// ClientPortKey is the attribute Key conforming to the "client.port" semantic
 	// conventions. It represents the client port number.
@@ -2587,20 +2888,140 @@ const (
 	// intermediary, `client.port` SHOULD represent the client port behind any
 	// intermediaries, for example proxies, if it's available.
 	ClientPortKey = attribute.Key("client.port")
+
+	// ClientPrefixKey is the attribute Key conforming to the "client.prefix"
+	// semantic conventions. It represents the IP prefix associated with the client
+	// IP address, in CIDR notation.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "192.0.2.0/24", "2001:db8::/32"
+	// Note: > [!WARNING]
+	//
+	// > This attribute may contain sensitive (PII) information. A `/32`>  IPv4
+	// > prefix
+	// > or `/128`>  IPv6 prefix preserves the complete endpoint IP address.
+	// > Using CIDR notation does not guarantee that the data is anonymous.
+	//
+	// The value MUST be an IPv4 or IPv6 network prefix in CIDR notation, as defined
+	// in
+	// [RFC 4632] for IPv4 and
+	// [RFC 4291] for IPv6.
+	// IPv4 prefixes MUST use a dotted-decimal address followed by `/` and a decimal
+	// prefix length from 0 to 32. IPv6 prefixes MUST use the canonical address text
+	// representation defined in [RFC 5952],
+	// followed by `/` and a decimal prefix length from 0 to 128. All host bits in
+	// the address MUST be set to zero. The value MUST NOT contain a domain name,
+	// UNIX domain socket name, or IPv6 zone identifier.
+	//
+	// Instrumentation or Collector receivers that populate this attribute MUST
+	// convert native representations, such as an address and subnet mask or an
+	// address and prefix length, to equivalent CIDR notation before emitting it.
+	//
+	// This attribute MUST NOT be set unless `client.address` is set to an IPv4 or
+	// IPv6 address. The address MUST use the same IP version as this prefix and
+	// be contained in it.
+	//
+	// [RFC 4632]: https://www.rfc-editor.org/rfc/rfc4632.html
+	// [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291.html#section-2.3
+	// [RFC 5952]: https://www.rfc-editor.org/rfc/rfc5952.html
+	ClientPrefixKey = attribute.Key("client.prefix")
+
+	// ClientServiceNameKey is the attribute Key conforming to the
+	// "client.service.name" semantic conventions. It represents the logical name of
+	// the service acting as the client in a connection-based network interaction.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "shoppingcart"
+	// Note: SHOULD be equal to the actual [`service.name`] resource attribute of
+	// the logical client, if any. This identifies the client service whether the
+	// telemetry is recorded by the client, the server, or another observer.
+	//
+	// [`service.name`]: /docs/resource/README.md#service
+	ClientServiceNameKey = attribute.Key("client.service.name")
+
+	// ClientServiceNamespaceKey is the attribute Key conforming to the
+	// "client.service.namespace" semantic conventions. It represents the logical
+	// namespace of the service acting as the client in a connection-based network
+	// interaction.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Shop"
+	// Note: SHOULD be equal to the actual [`service.namespace`] resource attribute
+	// of the logical client, if any. This identifies the client service's namespace
+	// whether the telemetry is recorded by the client, the server, or another
+	// observer. Together with `client.service.name`, this identifies the client
+	// service. An empty namespace is equivalent to an unspecified namespace.
+	//
+	// [`service.namespace`]: /docs/resource/README.md#service
+	ClientServiceNamespaceKey = attribute.Key("client.service.namespace")
 )
 
 // ClientAddress returns an attribute KeyValue conforming to the "client.address"
 // semantic conventions. It represents the client address - domain name if
-// available without reverse DNS lookup; otherwise, IP address or Unix domain
+// available without reverse DNS lookup; otherwise, IP address or UNIX domain
 // socket name.
 func ClientAddress(val string) attribute.KeyValue {
 	return ClientAddressKey.String(val)
+}
+
+// ClientAsNumber returns an attribute KeyValue conforming to the
+// "client.as.number" semantic conventions. It represents the
+// [Autonomous System Number (ASN)] associated with the client IP address.
+//
+// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+func ClientAsNumber(val int) attribute.KeyValue {
+	return ClientAsNumberKey.Int(val)
+}
+
+// ClientAsOrganization returns an attribute KeyValue conforming to the
+// "client.as.organization" semantic conventions. It represents the name of the
+// organization associated with the autonomous system of the client IP address.
+func ClientAsOrganization(val string) attribute.KeyValue {
+	return ClientAsOrganizationKey.String(val)
+}
+
+// ClientMacAddress returns an attribute KeyValue conforming to the
+// "client.mac.address" semantic conventions. It represents the client Media
+// Access Control (MAC) address.
+func ClientMacAddress(val string) attribute.KeyValue {
+	return ClientMacAddressKey.String(val)
 }
 
 // ClientPort returns an attribute KeyValue conforming to the "client.port"
 // semantic conventions. It represents the client port number.
 func ClientPort(val int) attribute.KeyValue {
 	return ClientPortKey.Int(val)
+}
+
+// ClientPrefix returns an attribute KeyValue conforming to the "client.prefix"
+// semantic conventions. It represents the IP prefix associated with the client
+// IP address, in CIDR notation.
+func ClientPrefix(val string) attribute.KeyValue {
+	return ClientPrefixKey.String(val)
+}
+
+// ClientServiceName returns an attribute KeyValue conforming to the
+// "client.service.name" semantic conventions. It represents the logical name of
+// the service acting as the client in a connection-based network interaction.
+func ClientServiceName(val string) attribute.KeyValue {
+	return ClientServiceNameKey.String(val)
+}
+
+// ClientServiceNamespace returns an attribute KeyValue conforming to the
+// "client.service.namespace" semantic conventions. It represents the logical
+// namespace of the service acting as the client in a connection-based network
+// interaction.
+func ClientServiceNamespace(val string) attribute.KeyValue {
+	return ClientServiceNamespaceKey.String(val)
 }
 
 // Namespace: cloud
@@ -2757,7 +3178,8 @@ func CloudRegion(val string) attribute.KeyValue {
 // "cloud.resource_id" semantic conventions. It represents the cloud
 // provider-specific native identifier of the monitored cloud resource (e.g. an
 // [ARN] on AWS, a [fully qualified resource ID] on Azure, a [full resource name]
-//  on GCP).
+//
+//	on GCP).
 //
 // [ARN]: https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html
 // [fully qualified resource ID]: https://learn.microsoft.com/rest/api/resources/resources/get-by-id
@@ -2858,6 +3280,9 @@ var (
 	// Kubernetes Engine (OKE) on Oracle Cloud Infrastructure (OCI)
 	// Stability: development
 	CloudPlatformOracleCloudOKE = CloudPlatformKey.String("oracle_cloud_oke")
+	// Compute on Scaleway Cloud
+	// Stability: development
+	CloudPlatformScalewayCloudCompute = CloudPlatformKey.String("scaleway_cloud_compute")
 	// Tencent Cloud Cloud Virtual Machine (CVM)
 	// Stability: development
 	CloudPlatformTencentCloudCVM = CloudPlatformKey.String("tencent_cloud_cvm")
@@ -2901,6 +3326,9 @@ var (
 	// Oracle Cloud Infrastructure (OCI)
 	// Stability: development
 	CloudProviderOracleCloud = CloudProviderKey.String("oracle_cloud")
+	// Scaleway Cloud
+	// Stability: development
+	CloudProviderScalewayCloud = CloudProviderKey.String("scaleway_cloud")
 	// Tencent Cloud
 	// Stability: development
 	CloudProviderTencentCloud = CloudProviderKey.String("tencent_cloud")
@@ -3196,7 +3624,7 @@ const (
 	// Note: CloudFoundry defines the `instance_id` in the [Loggregator v2 envelope]
 	// .
 	// It is used for logs and metrics emitted by CloudFoundry. It is
-	// supposed to contain the vm id for CloudFoundry components.
+	// supposed to contain the vm ID for CloudFoundry components.
 	//
 	// When system components are instrumented, values from the
 	// [Bosh spec]
@@ -3299,7 +3727,7 @@ const (
 	CodeColumnNumberKey = attribute.Key("code.column.number")
 
 	// CodeFilePathKey is the attribute Key conforming to the "code.file.path"
-	// semantic conventions. It represents the source code file name that identifies
+	// semantic conventions. It represents the source code filename that identifies
 	// the code unit as uniquely as possible (preferably an absolute file path).
 	// This attribute MUST NOT be used on the Profile signal since the data is
 	// already captured in 'message Function'. This constraint is imposed to prevent
@@ -3389,7 +3817,7 @@ func CodeColumnNumber(val int) attribute.KeyValue {
 }
 
 // CodeFilePath returns an attribute KeyValue conforming to the "code.file.path"
-// semantic conventions. It represents the source code file name that identifies
+// semantic conventions. It represents the source code filename that identifies
 // the code unit as uniquely as possible (preferably an absolute file path). This
 // attribute MUST NOT be used on the Profile signal since the data is already
 // captured in 'message Function'. This constraint is imposed to prevent
@@ -3524,7 +3952,7 @@ const (
 	//
 	// Examples:
 	// "sha256:19c92d0a00d1b66d897bceaa7319bee0dd38a10a851c60bcec9474aa3f01e50f"
-	// Note: Docker defines a sha256 of the image id; `container.image.id`
+	// Note: Docker defines a sha256 of the image ID; `container.image.id`
 	// corresponds to the `Image` field from the Docker container inspect [API]
 	// endpoint.
 	// K8s defines a link to the container registry repository with digest
@@ -3549,8 +3977,9 @@ const (
 	ContainerImageNameKey = attribute.Key("container.image.name")
 
 	// ContainerImageRepoDigestsKey is the attribute Key conforming to the
-	// "container.image.repo_digests" semantic conventions. It represents the repo
-	// digests of the container image as provided by the container runtime.
+	// "container.image.repo_digests" semantic conventions. It represents the
+	// repository digests of the container image as provided by the container
+	// runtime.
 	//
 	// Type: string[]
 	// RequirementLevel: Recommended
@@ -3691,8 +4120,9 @@ func ContainerImageName(val string) attribute.KeyValue {
 }
 
 // ContainerImageRepoDigests returns an attribute KeyValue conforming to the
-// "container.image.repo_digests" semantic conventions. It represents the repo
-// digests of the container image as provided by the container runtime.
+// "container.image.repo_digests" semantic conventions. It represents the
+// repository digests of the container image as provided by the container
+// runtime.
 func ContainerImageRepoDigests(val ...string) attribute.KeyValue {
 	return ContainerImageRepoDigestsKey.StringSlice(val)
 }
@@ -3747,14 +4177,19 @@ func ContainerRuntimeVersion(val string) attribute.KeyValue {
 // Namespace: cpu
 const (
 	// CPULogicalNumberKey is the attribute Key conforming to the
-	// "cpu.logical_number" semantic conventions. It represents the logical CPU
-	// number [0..n-1].
+	// "cpu.logical_number" semantic conventions. It represents the identifier of a
+	// logical execution target (CPU) as seen by the operating system, in the range
+	// [0..n-1].
 	//
 	// Type: int
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: 1
+	// Note: On systems with simultaneous multithreading (SMT) enabled — such as
+	// Intel Hyper-Threading or AMD SMT — this value will usually differ from the
+	// physical core number, because each core presents multiple logical CPUs for
+	// the system to use.
 	CPULogicalNumberKey = attribute.Key("cpu.logical_number")
 
 	// CPUModeKey is the attribute Key conforming to the "cpu.mode" semantic
@@ -3769,8 +4204,9 @@ const (
 )
 
 // CPULogicalNumber returns an attribute KeyValue conforming to the
-// "cpu.logical_number" semantic conventions. It represents the logical CPU
-// number [0..n-1].
+// "cpu.logical_number" semantic conventions. It represents the identifier of a
+// logical execution target (CPU) as seen by the operating system, in the range
+// [0..n-1].
 func CPULogicalNumber(val int) attribute.KeyValue {
 	return CPULogicalNumberKey.Int(val)
 }
@@ -3804,13 +4240,12 @@ var (
 const (
 	// DBClientConnectionPoolNameKey is the attribute Key conforming to the
 	// "db.client.connection.pool.name" semantic conventions. It represents the name
-	// of the connection pool; unique within the instrumented application. In case
-	// the connection pool implementation doesn't provide a name, instrumentation
-	// SHOULD use a combination of parameters that would make the name unique, for
-	// example, combining attributes `server.address`, `server.port`, and
-	// `db.namespace`, formatted as `server.address:server.port/db.namespace`.
-	// Instrumentations that generate connection pool name following different
-	// patterns SHOULD document it.
+	// of the connection pool. If the connection pool does not have a name,
+	// instrumentation SHOULD use `db.namespace`; otherwise `server.address`, with
+	// `server.port` appended using `:` if set. When appending a port to an IPv6
+	// address, instrumentation MUST enclose the address in square brackets. If
+	// `server.address` is not available, instrumentation SHOULD use
+	// `db.system.name`; otherwise the connection pool library name.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -3846,8 +4281,9 @@ const (
 	// when the database system supports query text with multiple collections
 	// in non-batch operations.
 	//
-	// For batch operations, if the individual operations are known to have the same
-	// collection name then that collection name SHOULD be used.
+	// For batch operations, if the individual operations would all have the same
+	// `db.collection.name` when executed as non-batch operations,
+	// then that collection name SHOULD be used.
 	DBCollectionNameKey = attribute.Key("db.collection.name")
 
 	// DBNamespaceKey is the attribute Key conforming to the "db.namespace" semantic
@@ -3932,10 +4368,10 @@ const (
 	// If spaces can occur in the operation name, multiple consecutive spaces
 	// SHOULD be normalized to a single space.
 	//
-	// For batch operations, if the individual operations are known to have the same
-	// operation name
-	// then that operation name SHOULD be used prepended by `BATCH `,
-	// otherwise `db.operation.name` SHOULD be `BATCH` or some other database
+	// For batch operations, if the individual operations would all have the same
+	// `db.operation.name` when executed as non-batch operations,
+	// then that operation name SHOULD be used prepended by `BATCH `.
+	// Otherwise, `db.operation.name` SHOULD be `BATCH` or some other database
 	// system specific term if more applicable.
 	DBOperationNameKey = attribute.Key("db.operation.name")
 
@@ -3960,10 +4396,10 @@ const (
 	// [Generating query summary]
 	// section.
 	//
-	// For batch operations, if the individual operations are known to have the same
-	// query summary
-	// then that query summary SHOULD be used prepended by `BATCH `,
-	// otherwise `db.query.summary` SHOULD be `BATCH` or some other database
+	// For batch operations, if the individual operations would all have the same
+	// `db.query.summary` when executed as non-batch operations,
+	// then that query summary SHOULD be used prepended by `BATCH `.
+	// Otherwise, `db.query.summary` SHOULD be `BATCH` or some other database
 	// system specific term if more applicable.
 	//
 	// [Generating query summary]: /docs/db/database-spans.md#generating-a-summary-of-the-query
@@ -3978,10 +4414,11 @@ const (
 	//
 	// Examples: "SELECT * FROM wuser_table where username = ?", "SET mykey ?"
 	// Note: For sanitization see [Sanitization of `db.query.text`].
-	// For batch operations, if the individual operations are known to have the same
-	// query text then that query text SHOULD be used, otherwise all of the
-	// individual query texts SHOULD be concatenated with separator `; ` or some
-	// other database system specific separator if more applicable.
+	// For batch operations, if the individual operations would all have the same
+	// `db.query.text` when executed as non-batch operations, then that query text
+	// SHOULD be used. Otherwise, all of the individual query texts SHOULD be
+	// concatenated with separator `; ` or some other database system specific
+	// separator if more applicable.
 	// Parameterized query text SHOULD NOT be sanitized. Even though parameterized
 	// query text can potentially have sensitive data, by using a parameterized
 	// query the user is giving a strong signal that any sensitive data will be
@@ -4014,6 +4451,10 @@ const (
 	// Note: The status code returned by the database. Usually it represents an
 	// error code, but may also represent partial success, warning, or differentiate
 	// between various types of successful outcomes.
+	// The value MAY use a standardized string representation of a numeric status
+	// code, if one exists, instead of the numeric code. The value MAY be a
+	// synthetic status provided by the client library rather than returned by the
+	// remote service.
 	// Semantic conventions for individual database systems SHOULD document what
 	// `db.response.status_code` means in the context of that system.
 	DBResponseStatusCodeKey = attribute.Key("db.response.status_code")
@@ -4030,8 +4471,9 @@ const (
 	// Note: It is RECOMMENDED to capture the value as provided by the application
 	// without attempting to do any case normalization.
 	//
-	// For batch operations, if the individual operations are known to have the same
-	// stored procedure name then that stored procedure name SHOULD be used.
+	// For batch operations, if the individual operations would all have the same
+	// `db.stored_procedure.name` when executed as non-batch operations,
+	// then that stored procedure name SHOULD be used.
 	DBStoredProcedureNameKey = attribute.Key("db.stored_procedure.name")
 
 	// DBSystemNameKey is the attribute Key conforming to the "db.system.name"
@@ -4052,13 +4494,12 @@ const (
 
 // DBClientConnectionPoolName returns an attribute KeyValue conforming to the
 // "db.client.connection.pool.name" semantic conventions. It represents the name
-// of the connection pool; unique within the instrumented application. In case
-// the connection pool implementation doesn't provide a name, instrumentation
-// SHOULD use a combination of parameters that would make the name unique, for
-// example, combining attributes `server.address`, `server.port`, and
-// `db.namespace`, formatted as `server.address:server.port/db.namespace`.
-// Instrumentations that generate connection pool name following different
-// patterns SHOULD document it.
+// of the connection pool. If the connection pool does not have a name,
+// instrumentation SHOULD use `db.namespace`; otherwise `server.address`, with
+// `server.port` appended using `:` if set. When appending a port to an IPv6
+// address, instrumentation MUST enclose the address in square brackets. If
+// `server.address` is not available, instrumentation SHOULD use `db.system.name`
+// ; otherwise the connection pool library name.
 func DBClientConnectionPoolName(val string) attribute.KeyValue {
 	return DBClientConnectionPoolNameKey.String(val)
 }
@@ -4259,7 +4700,7 @@ var (
 	// [IBM Db2]
 	// Stability: development
 	//
-	// [IBM Db2]: https://www.ibm.com/db2
+	// [IBM Db2]: https://www.ibm.com/products/db2
 	DBSystemNameIBMDB2 = DBSystemNameKey.String("ibm.db2")
 	// [IBM Informix]
 	// Stability: development
@@ -4385,7 +4826,7 @@ const (
 	DeploymentEnvironmentNameKey = attribute.Key("deployment.environment.name")
 
 	// DeploymentIDKey is the attribute Key conforming to the "deployment.id"
-	// semantic conventions. It represents the id of the deployment.
+	// semantic conventions. It represents the ID of the deployment.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -4417,7 +4858,7 @@ const (
 )
 
 // DeploymentID returns an attribute KeyValue conforming to the "deployment.id"
-// semantic conventions. It represents the id of the deployment.
+// semantic conventions. It represents the ID of the deployment.
 func DeploymentID(val string) attribute.KeyValue {
 	return DeploymentIDKey.String(val)
 }
@@ -4459,18 +4900,73 @@ var (
 const (
 	// DestinationAddressKey is the attribute Key conforming to the
 	// "destination.address" semantic conventions. It represents the destination
-	// address - domain name if available without reverse DNS lookup; otherwise, IP
-	// address or Unix domain socket name.
+	// address as observed at the point of instrumentation - typically an IP
+	// address, or a UNIX domain socket name; a domain name only when the receiver
+	// was addressed by name (for example a peer-to-peer node dialed by hostname),
+	// never obtained via reverse DNS lookup.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
-	// Examples: "destination.example.com", "10.1.2.80", "/tmp/my.sock"
-	// Note: When observed from the source side, and when communicating through an
-	// intermediary, `destination.address` SHOULD represent the destination address
-	// behind any intermediaries, for example proxies, if it's available.
+	// Examples: "10.1.2.80", "destination.example.com", "/tmp/my.sock"
+	// Note: `destination.address` SHOULD be the receiver address as observed at the
+	// point of instrumentation, for example the destination of the packet, flow, or
+	// exchange seen on the wire or socket. Instrumentation SHOULD capture the
+	// available address and SHOULD NOT try to resolve the address behind
+	// intermediaries such as proxies or load balancers, or perform a reverse DNS
+	// lookup to obtain a domain name.
 	DestinationAddressKey = attribute.Key("destination.address")
+
+	// DestinationAsNumberKey is the attribute Key conforming to the
+	// "destination.as.number" semantic conventions. It represents the
+	// [Autonomous System Number (ASN)] associated with the destination IP address.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 64496, 15169
+	// Note: This attribute SHOULD only be set when the destination address is an IP
+	// address and the ASN is available from routing, enrichment, or lookup data.
+	// The value SHOULD be represented as an integer without the `AS` prefix.
+	//
+	// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+	DestinationAsNumberKey = attribute.Key("destination.as.number")
+
+	// DestinationAsOrganizationKey is the attribute Key conforming to the
+	// "destination.as.organization" semantic conventions. It represents the name of
+	// the organization associated with the autonomous system of the destination IP
+	// address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Example Networks Inc.", "Google LLC"
+	// Note: This attribute SHOULD only be set when `destination.as.number` is set
+	// and the organization name is available. The value SHOULD be the organization
+	// name as provided by the lookup or enrichment source, not the AS name or short
+	// code.
+	DestinationAsOrganizationKey = attribute.Key("destination.as.organization")
+
+	// DestinationMacAddressKey is the attribute Key conforming to the
+	// "destination.mac.address" semantic conventions. It represents the destination
+	// Media Access Control (MAC) address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "00-00-5E-00-53-23"
+	// Note: MAC addresses MUST be represented in [IEEE RA hexadecimal form]:
+	// as hyphen-separated octets in uppercase hexadecimal form from most to least
+	// significant.
+	//
+	// > [!WARNING]> This attribute may contain sensitive (PII) information.
+	//
+	// [IEEE RA hexadecimal form]: https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf
+	DestinationMacAddressKey = attribute.Key("destination.mac.address")
 
 	// DestinationPortKey is the attribute Key conforming to the "destination.port"
 	// semantic conventions. It represents the destination port number.
@@ -4481,14 +4977,81 @@ const (
 	//
 	// Examples: 3389, 2888
 	DestinationPortKey = attribute.Key("destination.port")
+
+	// DestinationPrefixKey is the attribute Key conforming to the
+	// "destination.prefix" semantic conventions. It represents the IP prefix
+	// associated with the destination IP address, in CIDR notation.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "192.0.2.0/24", "2001:db8::/32"
+	// Note: > [!WARNING]
+	//
+	// > This attribute may contain sensitive (PII) information. A `/32`>  IPv4
+	// > prefix
+	// > or `/128`>  IPv6 prefix preserves the complete endpoint IP address.
+	// > Using CIDR notation does not guarantee that the data is anonymous.
+	//
+	// The value MUST be an IPv4 or IPv6 network prefix in CIDR notation, as defined
+	// in
+	// [RFC 4632] for IPv4 and
+	// [RFC 4291] for IPv6.
+	// IPv4 prefixes MUST use a dotted-decimal address followed by `/` and a decimal
+	// prefix length from 0 to 32. IPv6 prefixes MUST use the canonical address text
+	// representation defined in [RFC 5952],
+	// followed by `/` and a decimal prefix length from 0 to 128. All host bits in
+	// the address MUST be set to zero. The value MUST NOT contain a domain name,
+	// UNIX domain socket name, or IPv6 zone identifier.
+	//
+	// Instrumentation or Collector receivers that populate this attribute MUST
+	// convert native representations, such as an address and subnet mask or an
+	// address and prefix length, to equivalent CIDR notation before emitting it.
+	//
+	// This attribute MAY be set whether or not `destination.address` is set. If
+	// `destination.address` is also set to an IP address, it MUST use the same IP
+	// version
+	// and be contained in this prefix.
+	//
+	// [RFC 4632]: https://www.rfc-editor.org/rfc/rfc4632.html
+	// [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291.html#section-2.3
+	// [RFC 5952]: https://www.rfc-editor.org/rfc/rfc5952.html
+	DestinationPrefixKey = attribute.Key("destination.prefix")
 )
 
 // DestinationAddress returns an attribute KeyValue conforming to the
 // "destination.address" semantic conventions. It represents the destination
-// address - domain name if available without reverse DNS lookup; otherwise, IP
-// address or Unix domain socket name.
+// address as observed at the point of instrumentation - typically an IP address,
+// or a UNIX domain socket name; a domain name only when the receiver was
+// addressed by name (for example a peer-to-peer node dialed by hostname), never
+// obtained via reverse DNS lookup.
 func DestinationAddress(val string) attribute.KeyValue {
 	return DestinationAddressKey.String(val)
+}
+
+// DestinationAsNumber returns an attribute KeyValue conforming to the
+// "destination.as.number" semantic conventions. It represents the
+// [Autonomous System Number (ASN)] associated with the destination IP address.
+//
+// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+func DestinationAsNumber(val int) attribute.KeyValue {
+	return DestinationAsNumberKey.Int(val)
+}
+
+// DestinationAsOrganization returns an attribute KeyValue conforming to the
+// "destination.as.organization" semantic conventions. It represents the name of
+// the organization associated with the autonomous system of the destination IP
+// address.
+func DestinationAsOrganization(val string) attribute.KeyValue {
+	return DestinationAsOrganizationKey.String(val)
+}
+
+// DestinationMacAddress returns an attribute KeyValue conforming to the
+// "destination.mac.address" semantic conventions. It represents the destination
+// Media Access Control (MAC) address.
+func DestinationMacAddress(val string) attribute.KeyValue {
+	return DestinationMacAddressKey.String(val)
 }
 
 // DestinationPort returns an attribute KeyValue conforming to the
@@ -4496,6 +5059,13 @@ func DestinationAddress(val string) attribute.KeyValue {
 // number.
 func DestinationPort(val int) attribute.KeyValue {
 	return DestinationPortKey.Int(val)
+}
+
+// DestinationPrefix returns an attribute KeyValue conforming to the
+// "destination.prefix" semantic conventions. It represents the IP prefix
+// associated with the destination IP address, in CIDR notation.
+func DestinationPrefix(val string) attribute.KeyValue {
+	return DestinationPrefixKey.String(val)
 }
 
 // Namespace: device
@@ -4687,55 +5257,6 @@ const (
 // routed.
 func ElasticsearchNodeName(val string) attribute.KeyValue {
 	return ElasticsearchNodeNameKey.String(val)
-}
-
-// Namespace: enduser
-const (
-	// EnduserIDKey is the attribute Key conforming to the "enduser.id" semantic
-	// conventions. It represents the unique identifier of an end user in the
-	// system. It maybe a username, email address, or other identifier.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: "username"
-	// Note: Unique identifier of an end user in the system.
-	//
-	// > [!Warning]
-	// > This field contains sensitive (PII) information.
-	EnduserIDKey = attribute.Key("enduser.id")
-
-	// EnduserPseudoIDKey is the attribute Key conforming to the "enduser.pseudo.id"
-	// semantic conventions. It represents the pseudonymous identifier of an end
-	// user. This identifier should be a random value that is not directly linked or
-	// associated with the end user's actual identity.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: "QdH5CAWJgqVT4rOr0qtumf"
-	// Note: Pseudonymous identifier of an end user.
-	//
-	// > [!Warning]
-	// > This field contains sensitive (linkable PII) information.
-	EnduserPseudoIDKey = attribute.Key("enduser.pseudo.id")
-)
-
-// EnduserID returns an attribute KeyValue conforming to the "enduser.id"
-// semantic conventions. It represents the unique identifier of an end user in
-// the system. It maybe a username, email address, or other identifier.
-func EnduserID(val string) attribute.KeyValue {
-	return EnduserIDKey.String(val)
-}
-
-// EnduserPseudoID returns an attribute KeyValue conforming to the
-// "enduser.pseudo.id" semantic conventions. It represents the pseudonymous
-// identifier of an end user. This identifier should be a random value that is
-// not directly linked or associated with the end user's actual identity.
-func EnduserPseudoID(val string) attribute.KeyValue {
-	return EnduserPseudoIDKey.String(val)
 }
 
 // Namespace: error
@@ -4956,7 +5477,7 @@ const (
 	FaaSInstanceKey = attribute.Key("faas.instance")
 
 	// FaaSInvocationIDKey is the attribute Key conforming to the
-	// "faas.invocation_id" semantic conventions. It represents the invocation ID of
+	// "faas.invocation.id" semantic conventions. It represents the invocation ID of
 	// the current function invocation.
 	//
 	// Type: string
@@ -4964,7 +5485,22 @@ const (
 	// Stability: Development
 	//
 	// Examples: af9d5aa4-a685-4c5f-a22b-444f80b3cc28
-	FaaSInvocationIDKey = attribute.Key("faas.invocation_id")
+	FaaSInvocationIDKey = attribute.Key("faas.invocation.id")
+
+	// FaaSInvocationStartTimeKey is the attribute Key conforming to the
+	// "faas.invocation.start_time" semantic conventions. It represents a string
+	// containing the function invocation time in the [ISO 8601] format expressed in
+	// [UTC].
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 2020-01-23T13:47:06Z
+	//
+	// [ISO 8601]: https://www.iso.org/iso-8601-date-and-time-format.html
+	// [UTC]: https://www.w3.org/TR/NOTE-datetime
+	FaaSInvocationStartTimeKey = attribute.Key("faas.invocation.start_time")
 
 	// FaaSInvokedNameKey is the attribute Key conforming to the "faas.invoked_name"
 	// semantic conventions. It represents the name of the invoked function.
@@ -5047,20 +5583,6 @@ const (
 	//
 	// [`code.namespace`/`code.function.name`]: /docs/general/attributes.md#source-code-attributes
 	FaaSNameKey = attribute.Key("faas.name")
-
-	// FaaSTimeKey is the attribute Key conforming to the "faas.time" semantic
-	// conventions. It represents a string containing the function invocation time
-	// in the [ISO 8601] format expressed in [UTC].
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: 2020-01-23T13:47:06Z
-	//
-	// [ISO 8601]: https://www.iso.org/iso-8601-date-and-time-format.html
-	// [UTC]: https://www.w3.org/TR/NOTE-datetime
-	FaaSTimeKey = attribute.Key("faas.time")
 
 	// FaaSTriggerKey is the attribute Key conforming to the "faas.trigger" semantic
 	// conventions. It represents the type of the trigger which caused this function
@@ -5152,10 +5674,21 @@ func FaaSInstance(val string) attribute.KeyValue {
 }
 
 // FaaSInvocationID returns an attribute KeyValue conforming to the
-// "faas.invocation_id" semantic conventions. It represents the invocation ID of
+// "faas.invocation.id" semantic conventions. It represents the invocation ID of
 // the current function invocation.
 func FaaSInvocationID(val string) attribute.KeyValue {
 	return FaaSInvocationIDKey.String(val)
+}
+
+// FaaSInvocationStartTime returns an attribute KeyValue conforming to the
+// "faas.invocation.start_time" semantic conventions. It represents a string
+// containing the function invocation time in the [ISO 8601] format expressed in
+// [UTC].
+//
+// [ISO 8601]: https://www.iso.org/iso-8601-date-and-time-format.html
+// [UTC]: https://www.w3.org/TR/NOTE-datetime
+func FaaSInvocationStartTime(val string) attribute.KeyValue {
+	return FaaSInvocationStartTimeKey.String(val)
 }
 
 // FaaSInvokedName returns an attribute KeyValue conforming to the
@@ -5184,16 +5717,6 @@ func FaaSMaxMemory(val int) attribute.KeyValue {
 // instance executes.
 func FaaSName(val string) attribute.KeyValue {
 	return FaaSNameKey.String(val)
-}
-
-// FaaSTime returns an attribute KeyValue conforming to the "faas.time" semantic
-// conventions. It represents a string containing the function invocation time in
-// the [ISO 8601] format expressed in [UTC].
-//
-// [ISO 8601]: https://www.iso.org/iso-8601-date-and-time-format.html
-// [UTC]: https://www.w3.org/TR/NOTE-datetime
-func FaaSTime(val string) attribute.KeyValue {
-	return FaaSTimeKey.String(val)
 }
 
 // FaaSVersion returns an attribute KeyValue conforming to the "faas.version"
@@ -5539,7 +6062,7 @@ const (
 	// Stability: Development
 	//
 	// Examples: "png", "gz"
-	// Note: When the file name has multiple extensions (example.tar.gz), only the
+	// Note: When the filename has multiple extensions (example.tar.gz), only the
 	// last one should be captured ("gz", not "tar.gz").
 	FileExtensionKey = attribute.Key("file.extension")
 
@@ -5557,7 +6080,7 @@ const (
 	// and additional forks may exist.
 	// On NTFS, this is analogous to an Alternate Data Stream (ADS), and the default
 	// data stream for a file is just called $DATA. Zone.Identifier is commonly used
-	// by Windows to track contents downloaded from the Internet. An ADS is
+	// by Windows to track contents downloaded from the internet. An ADS is
 	// typically of the form: C:\path\to\filename.extension:some_fork_name, and
 	// some_fork_name is the value that should populate `fork_name`.
 	// `filename.extension` should populate `file.name`, and `extension` should
@@ -5688,8 +6211,8 @@ const (
 	FileOwnerNameKey = attribute.Key("file.owner.name")
 
 	// FilePathKey is the attribute Key conforming to the "file.path" semantic
-	// conventions. It represents the full path to the file, including the file
-	// name. It should include the drive letter, when appropriate.
+	// conventions. It represents the full path to the file, including the filename.
+	// It should include the drive letter, when appropriate.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -5843,7 +6366,7 @@ func FileOwnerName(val string) attribute.KeyValue {
 }
 
 // FilePath returns an attribute KeyValue conforming to the "file.path" semantic
-// conventions. It represents the full path to the file, including the file name.
+// conventions. It represents the full path to the file, including the filename.
 // It should include the drive letter, when appropriate.
 func FilePath(val string) attribute.KeyValue {
 	return FilePathKey.String(val)
@@ -6206,6 +6729,47 @@ const (
 	//
 	// Examples: "us-central1-a", "europe-west1-b"
 	GCPGCEInstanceGroupManagerZoneKey = attribute.Key("gcp.gce.instance_group_manager.zone")
+
+	// GCPPubSubMessageAckDeadlineKey is the attribute Key conforming to the
+	// "gcp.pubsub.message.ack_deadline" semantic conventions. It represents the ack
+	// deadline in seconds set for the modify ack deadline request.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	GCPPubSubMessageAckDeadlineKey = attribute.Key("gcp.pubsub.message.ack_deadline")
+
+	// GCPPubSubMessageAckIDKey is the attribute Key conforming to the
+	// "gcp.pubsub.message.ack_id" semantic conventions. It represents the ack ID
+	// for a given message.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: ack_id
+	GCPPubSubMessageAckIDKey = attribute.Key("gcp.pubsub.message.ack_id")
+
+	// GCPPubSubMessageDeliveryAttemptKey is the attribute Key conforming to the
+	// "gcp.pubsub.message.delivery_attempt" semantic conventions. It represents the
+	// delivery attempt for a given message.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	GCPPubSubMessageDeliveryAttemptKey = attribute.Key("gcp.pubsub.message.delivery_attempt")
+
+	// GCPPubSubMessageOrderingKeyKey is the attribute Key conforming to the
+	// "gcp.pubsub.message.ordering_key" semantic conventions. It represents the
+	// ordering key for a given message. If the attribute is not present, the
+	// message does not have an ordering key.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: ordering_key
+	GCPPubSubMessageOrderingKeyKey = attribute.Key("gcp.pubsub.message.ordering_key")
 )
 
 // GCPAppHubApplicationContainer returns an attribute KeyValue conforming to the
@@ -6357,6 +6921,35 @@ func GCPGCEInstanceGroupManagerRegion(val string) attribute.KeyValue {
 // **only** when the IGM is zonal.
 func GCPGCEInstanceGroupManagerZone(val string) attribute.KeyValue {
 	return GCPGCEInstanceGroupManagerZoneKey.String(val)
+}
+
+// GCPPubSubMessageAckDeadline returns an attribute KeyValue conforming to the
+// "gcp.pubsub.message.ack_deadline" semantic conventions. It represents the ack
+// deadline in seconds set for the modify ack deadline request.
+func GCPPubSubMessageAckDeadline(val int) attribute.KeyValue {
+	return GCPPubSubMessageAckDeadlineKey.Int(val)
+}
+
+// GCPPubSubMessageAckID returns an attribute KeyValue conforming to the
+// "gcp.pubsub.message.ack_id" semantic conventions. It represents the ack ID for
+// a given message.
+func GCPPubSubMessageAckID(val string) attribute.KeyValue {
+	return GCPPubSubMessageAckIDKey.String(val)
+}
+
+// GCPPubSubMessageDeliveryAttempt returns an attribute KeyValue conforming to
+// the "gcp.pubsub.message.delivery_attempt" semantic conventions. It represents
+// the delivery attempt for a given message.
+func GCPPubSubMessageDeliveryAttempt(val int) attribute.KeyValue {
+	return GCPPubSubMessageDeliveryAttemptKey.Int(val)
+}
+
+// GCPPubSubMessageOrderingKey returns an attribute KeyValue conforming to the
+// "gcp.pubsub.message.ordering_key" semantic conventions. It represents the
+// ordering key for a given message. If the attribute is not present, the message
+// does not have an ordering key.
+func GCPPubSubMessageOrderingKey(val string) attribute.KeyValue {
+	return GCPPubSubMessageOrderingKeyKey.String(val)
 }
 
 // Enum values for gcp.apphub.service.criticality_type
@@ -6949,16 +7542,91 @@ const (
 	HostCPUVendorIDKey = attribute.Key("host.cpu.vendor.id")
 
 	// HostIDKey is the attribute Key conforming to the "host.id" semantic
-	// conventions. It represents the unique host ID. For Cloud, this must be the
-	// instance_id assigned by the cloud provider. For non-containerized systems,
-	// this should be the `machine-id`. See the table below for the sources to use
-	// to determine the `machine-id` based on operating system.
+	// conventions. It represents the unique host ID, determined by the first
+	// matching source in the priority order.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
 	// Examples: "fdbf79e8af94cb7f9e8df36789187052"
+	// Note: SHOULD be determined using the first available source from the
+	// following priority tiers:
+	//
+	//   1. Known cloud vendors - cloud instance ID
+	//   2. Known VM vendors - provider VM ID
+	//   3. OS-dependent machine ID
+	//   4. User-provided value
+	//
+	// The value SHOULD conform to the following properties:
+	//
+	//   - **Unique** within a given context;
+	//   - **[Repeatable]** - multiple observers on the same host come up with the
+	//     same value;
+	//   - **Persistent** - survives host restarts and software updates.
+	//
+	// **Collecting `host.id` From Known Environments:** When `host.id` is derived
+	// from a
+	// cloud vendor instance ID, the resource SHOULD also carry the corresponding
+	// `cloud.provider` and `cloud.platform` attributes so that the source of the
+	// `host.id`
+	// value can be unambiguously determined.
+	//
+	// The following cloud environments are currently recognized:
+	//
+	// | Environment | `host.id` source | `cloud.provider` | `cloud.platform` |
+	// | --- | --- | --- | --- |
+	// | AWS EC2 | EC2 instance ID | `aws` | `aws_ec2` |
+	// | AWS EKS (node) | EC2 instance ID | `aws` | `aws_eks` |
+	// | Azure VM | `vmId` | `azure` | `azure.vm` |
+	// | GCP Compute Engine | GCE instance ID | `gcp` | `gcp_compute_engine` |
+	// | GCP GKE (node) | GCE instance ID | `gcp` | `gcp_kubernetes_engine` |
+	//
+	// The listed `cloud.provider`/`cloud.platform` values are for example only.
+	// Refer to the
+	// [`cloud`] attribute definitions for the relevant set of values.
+	//
+	// **Non-privileged Machine ID Lookup:** When collecting `host.id` for
+	// non-containerized
+	// systems, non-privileged lookups of the machine ID are preferred. SDK detector
+	// implementations MUST use the sources listed below to obtain the machine ID.
+	//
+	// | OS | Primary | Fallback |
+	// | --- | --- | --- |
+	// | Linux | contents of `/etc/machine-id` | contents of
+	// `/var/lib/dbus/machine-id` |
+	// | BSD | contents of `/etc/hostid` | output of
+	// `/bin/kenv -q smbios.system.uuid` |
+	// | macOS | `IOPlatformUUID` line from the output of
+	// `/usr/sbin/ioreg -rd1 -c "IOPlatformExpertDevice"` | - |
+	// | Windows | `MachineGuid` from registry
+	// `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography` | - |
+	//
+	// **Privileged Machine ID Lookup:** The `host.id` can be looked up using
+	// privileged
+	// sources. For example, Linux systems can use the output of
+	// `dmidecode -t system`,
+	// `dmidecode -t baseboard`,
+	// `dmidecode -t chassis`, or read the corresponding data from the filesystem
+	// (e.g. `cat /sys/devices/virtual/dmi/id/product_id`,
+	// `cat /sys/devices/virtual/dmi/id/product_uuid`, etc), however, SDK resource
+	// detector implementations MUST NOT collect `host.id` from privileged sources.
+	// If
+	// privileged lookup of `host.id` is required, the value SHOULD be injected via
+	// the
+	// `OTEL_RESOURCE_ATTRIBUTES` environment variable.
+	//
+	// **Collecting `host.id` From User Configuration:** If none of the above
+	// sources yields
+	// a non-empty value, the implementation MAY be unable to determine `host.id`
+	// automatically and SHOULD omit the attribute.
+	// In that case, the `host.id` can only be provided through user configuration
+	// or other available manual options. Users SHOULD ensure that the `host.id`
+	// value
+	// conforms to the properties stated above.
+	//
+	// [Repeatable]: https://opentelemetry.io/docs/specs/otel/entities/data-model/#repeatable-identity
+	// [`cloud`]: /docs/registry/attributes/cloud.md
 	HostIDKey = attribute.Key("host.id")
 
 	// HostImageIDKey is the attribute Key conforming to the "host.image.id"
@@ -7028,7 +7696,7 @@ const (
 	HostMacKey = attribute.Key("host.mac")
 
 	// HostNameKey is the attribute Key conforming to the "host.name" semantic
-	// conventions. It represents the name of the host. On Unix systems, it may
+	// conventions. It represents the name of the host. On UNIX systems, it may
 	// contain what the hostname command returns, or the fully qualified hostname,
 	// or another name specified by the user.
 	//
@@ -7095,10 +7763,8 @@ func HostCPUVendorID(val string) attribute.KeyValue {
 }
 
 // HostID returns an attribute KeyValue conforming to the "host.id" semantic
-// conventions. It represents the unique host ID. For Cloud, this must be the
-// instance_id assigned by the cloud provider. For non-containerized systems,
-// this should be the `machine-id`. See the table below for the sources to use to
-// determine the `machine-id` based on operating system.
+// conventions. It represents the unique host ID, determined by the first
+// matching source in the priority order.
 func HostID(val string) attribute.KeyValue {
 	return HostIDKey.String(val)
 }
@@ -7141,7 +7807,7 @@ func HostMac(val ...string) attribute.KeyValue {
 }
 
 // HostName returns an attribute KeyValue conforming to the "host.name" semantic
-// conventions. It represents the name of the host. On Unix systems, it may
+// conventions. It represents the name of the host. On UNIX systems, it may
 // contain what the hostname command returns, or the fully qualified hostname, or
 // another name specified by the user.
 func HostName(val string) attribute.KeyValue {
@@ -7195,6 +7861,56 @@ const (
 	//
 	// Examples: "active", "idle"
 	HTTPConnectionStateKey = attribute.Key("http.connection.state")
+
+	// HTTPRequestBodyContentKey is the attribute Key conforming to the
+	// "http.request.body.content" semantic conventions. It represents the content
+	// of the HTTP request body, with any content coding indicated by
+	// [Content-Encoding] removed, captured as a string when the request content is
+	// textual or as byte array otherwise.
+	//
+	// Type: any
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Hello world!", "{"foo": "bar"}"
+	// Note: Captured value MAY be limited in size and thus value is expected to be
+	// truncated in many cases.
+	// When an instrumentation applies a byte-based limit while capturing the body
+	// as a string, it SHOULD truncate on a character
+	// boundary so that the recorded value remains valid text.
+	//
+	// Instrumentations MUST NOT capture this attribute by default and MAY provide
+	// an option to enable it.
+	//
+	// > [!WARNING]
+	// > This attribute may contain sensitive information.
+	//
+	// When instrumentations record body, they SHOULD capture the body as string
+	// whenever possible as it makes it easier to use in human-readable form,
+	// also it allows to implement sanitization if needed.
+	//
+	// Textual content is typically detected based on the [Content-Type] header
+	// using heuristics
+	// such as checking if the type/subtype (compared case-insensitively, ignoring
+	// any parameters) starts with `text/`, ends with `/json`, `+json`, `/xml`,
+	// `+xml`, `/yaml` or `+yaml`,
+	// is `application/x-www-form-urlencoded`, or if the header declares a `charset`
+	//  parameter.
+	//
+	// Instrumentations that implement request body recording MUST NOT intentionally
+	// introduce side effects such as changing stream position or closing body
+	// stream independently from the
+	// application.
+	//
+	// When body is recorded, the instrumentation SHOULD record part of the body
+	// that was sent or received at the time HTTP call has ended.
+	// The value MUST be either a string or a byte array. Instrumentations MUST NOT
+	// record a parsed or otherwise structured representation of the body,
+	// and MUST NOT base64-encode binary content into a string value.
+	//
+	// [Content-Encoding]: https://www.rfc-editor.org/rfc/rfc9110.html#field.content-encoding
+	// [Content-Type]: https://www.rfc-editor.org/rfc/rfc9110.html#field.content-type
+	HTTPRequestBodyContentKey = attribute.Key("http.request.body.content")
 
 	// HTTPRequestBodySizeKey is the attribute Key conforming to the
 	// "http.request.body.size" semantic conventions. It represents the size of the
@@ -7293,6 +8009,62 @@ const (
 	// RequirementLevel: Recommended
 	// Stability: Development
 	HTTPRequestSizeKey = attribute.Key("http.request.size")
+
+	// HTTPResponseBodyContentKey is the attribute Key conforming to the
+	// "http.response.body.content" semantic conventions. It represents the content
+	// of the HTTP response body, with any content coding indicated by
+	// [Content-Encoding] removed, captured as a string when the response content is
+	// textual or as byte array otherwise.
+	//
+	// Type: any
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Hello world!", "{"foo": "bar"}"
+	// Note: Captured value MAY be limited in size and thus value is expected to be
+	// truncated in many cases.
+	// When an instrumentation applies a byte-based limit while capturing the body
+	// as a string, it SHOULD truncate on a character
+	// boundary so that the recorded value remains valid text.
+	//
+	// Instrumentations MUST NOT capture this attribute by default and MAY provide
+	// an option to enable it.
+	//
+	// > [!WARNING]
+	// > This attribute may contain sensitive information.
+	//
+	// When instrumentations record body, they SHOULD capture the body as string
+	// whenever possible as it makes it easier to use in human-readable form,
+	// also it allows to implement sanitization if needed.
+	//
+	// Textual content is typically detected based on the [Content-Type] header
+	// using heuristics
+	// such as checking if the type/subtype (compared case-insensitively, ignoring
+	// any parameters) starts with `text/`, ends with `/json`, `+json`, `/xml`,
+	// `+xml`, `/yaml` or `+yaml`,
+	// is `application/x-www-form-urlencoded`, or if the header declares a `charset`
+	//  parameter.
+	//
+	// Instrumentations that implement response body recording MUST NOT
+	// intentionally introduce side effects such as changing stream position or
+	// closing body stream independently from the
+	// application.
+	//
+	// When body is recorded, the instrumentation SHOULD record part of the body
+	// that was sent or received at the time HTTP call has ended.
+	// Note that HTTP client spans
+	// [SHOULD end sometime after the response headers are fully read],
+	// which may or may not include reading the response body, so on client spans
+	// this attribute is often absent or holds only part of the body.
+	//
+	// The value MUST be either a string or a byte array. Instrumentations MUST NOT
+	// record a parsed or otherwise structured representation of the body,
+	// and MUST NOT base64-encode binary content into a string value.
+	//
+	// [Content-Encoding]: https://www.rfc-editor.org/rfc/rfc9110.html#field.content-encoding
+	// [Content-Type]: https://www.rfc-editor.org/rfc/rfc9110.html#field.content-type
+	// [SHOULD end sometime after the response headers are fully read]: /docs/http/http-spans.md#http-client-span-duration
+	HTTPResponseBodyContentKey = attribute.Key("http.response.body.content")
 
 	// HTTPResponseBodySizeKey is the attribute Key conforming to the
 	// "http.response.body.size" semantic conventions. It represents the size of the
@@ -9858,10 +10630,96 @@ var (
 	K8SVolumeTypeLocal = K8SVolumeTypeKey.String("local")
 )
 
+// Namespace: kafka
+const (
+	// KafkaClusterIDKey is the attribute Key conforming to the "kafka.cluster.id"
+	// semantic conventions. It represents the Kafka cluster ID, obtained from the
+	// broker metadata exposed through the Kafka client (or AdminClient) API.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "MkU3OEVBNTcwNTJENDM2Qk"
+	// Note: The cluster ID is a unique identifier reported by the Kafka broker. It
+	// identifies the cluster independently of the individual brokers the client is
+	// configured to connect to, and remains stable even if broker hostnames, IP
+	// addresses, or ports change.
+	KafkaClusterIDKey = attribute.Key("kafka.cluster.id")
+
+	// KafkaMessageKeyKey is the attribute Key conforming to the "kafka.message.key"
+	// semantic conventions. It represents the message keys in Kafka are used for
+	// grouping alike messages to ensure they're processed on the same partition.
+	// They differ from `messaging.message.id` in that they're not unique. If the
+	// key is `null`, the attribute MUST NOT be set.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: myKey
+	// Note: If the key type is not string, its string representation has to be
+	// supplied for the attribute. If the key has no unambiguous, canonical string
+	// form, don't include its value.
+	KafkaMessageKeyKey = attribute.Key("kafka.message.key")
+
+	// KafkaMessageTombstoneKey is the attribute Key conforming to the
+	// "kafka.message.tombstone" semantic conventions. It represents a boolean that
+	// is true if the message is a tombstone.
+	//
+	// Type: boolean
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples:
+	KafkaMessageTombstoneKey = attribute.Key("kafka.message.tombstone")
+
+	// KafkaOffsetKey is the attribute Key conforming to the "kafka.offset" semantic
+	// conventions. It represents the offset of a record in the corresponding Kafka
+	// partition.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	KafkaOffsetKey = attribute.Key("kafka.offset")
+)
+
+// KafkaClusterID returns an attribute KeyValue conforming to the
+// "kafka.cluster.id" semantic conventions. It represents the Kafka cluster ID,
+// obtained from the broker metadata exposed through the Kafka client (or
+// AdminClient) API.
+func KafkaClusterID(val string) attribute.KeyValue {
+	return KafkaClusterIDKey.String(val)
+}
+
+// KafkaMessageKey returns an attribute KeyValue conforming to the
+// "kafka.message.key" semantic conventions. It represents the message keys in
+// Kafka are used for grouping alike messages to ensure they're processed on the
+// same partition. They differ from `messaging.message.id` in that they're not
+// unique. If the key is `null`, the attribute MUST NOT be set.
+func KafkaMessageKey(val string) attribute.KeyValue {
+	return KafkaMessageKeyKey.String(val)
+}
+
+// KafkaMessageTombstone returns an attribute KeyValue conforming to the
+// "kafka.message.tombstone" semantic conventions. It represents a boolean that
+// is true if the message is a tombstone.
+func KafkaMessageTombstone(val bool) attribute.KeyValue {
+	return KafkaMessageTombstoneKey.Bool(val)
+}
+
+// KafkaOffset returns an attribute KeyValue conforming to the "kafka.offset"
+// semantic conventions. It represents the offset of a record in the
+// corresponding Kafka partition.
+func KafkaOffset(val int) attribute.KeyValue {
+	return KafkaOffsetKey.Int(val)
+}
+
 // Namespace: log
 const (
 	// LogFileNameKey is the attribute Key conforming to the "log.file.name"
-	// semantic conventions. It represents the basename of the file.
+	// semantic conventions. It represents the basename of the file to which the log
+	// record was emitted.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -9872,7 +10730,7 @@ const (
 
 	// LogFileNameResolvedKey is the attribute Key conforming to the
 	// "log.file.name_resolved" semantic conventions. It represents the basename of
-	// the file, with symlinks resolved.
+	// the file to which the log record was emitted, with symlinks resolved.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -9882,7 +10740,8 @@ const (
 	LogFileNameResolvedKey = attribute.Key("log.file.name_resolved")
 
 	// LogFilePathKey is the attribute Key conforming to the "log.file.path"
-	// semantic conventions. It represents the full path to the file.
+	// semantic conventions. It represents the full path to the file to which the
+	// log record was emitted.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -9893,7 +10752,7 @@ const (
 
 	// LogFilePathResolvedKey is the attribute Key conforming to the
 	// "log.file.path_resolved" semantic conventions. It represents the full path to
-	// the file, with symlinks resolved.
+	// the file to which the log record was emitted, with symlinks resolved.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -9903,8 +10762,7 @@ const (
 	LogFilePathResolvedKey = attribute.Key("log.file.path_resolved")
 
 	// LogIostreamKey is the attribute Key conforming to the "log.iostream" semantic
-	// conventions. It represents the stream associated with the log. See below for
-	// a list of well-known values.
+	// conventions. It represents the stream the log record was emitted to.
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
@@ -9937,10 +10795,10 @@ const (
 	// Stability: Development
 	//
 	// Examples: "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-	// Note: If an id is provided, other log records with the same id will be
+	// Note: If an ID is provided, other log records with the same ID will be
 	// considered duplicates and can be removed safely. This means, that two
 	// distinguishable log records MUST have different values.
-	// The id MAY be an
+	// The ID MAY be an
 	// [Universally Unique Lexicographically Sortable Identifier (ULID)], but other
 	// identifiers (e.g. UUID) may be used as needed.
 	//
@@ -9949,27 +10807,29 @@ const (
 )
 
 // LogFileName returns an attribute KeyValue conforming to the "log.file.name"
-// semantic conventions. It represents the basename of the file.
+// semantic conventions. It represents the basename of the file to which the log
+// record was emitted.
 func LogFileName(val string) attribute.KeyValue {
 	return LogFileNameKey.String(val)
 }
 
 // LogFileNameResolved returns an attribute KeyValue conforming to the
 // "log.file.name_resolved" semantic conventions. It represents the basename of
-// the file, with symlinks resolved.
+// the file to which the log record was emitted, with symlinks resolved.
 func LogFileNameResolved(val string) attribute.KeyValue {
 	return LogFileNameResolvedKey.String(val)
 }
 
 // LogFilePath returns an attribute KeyValue conforming to the "log.file.path"
-// semantic conventions. It represents the full path to the file.
+// semantic conventions. It represents the full path to the file to which the log
+// record was emitted.
 func LogFilePath(val string) attribute.KeyValue {
 	return LogFilePathKey.String(val)
 }
 
 // LogFilePathResolved returns an attribute KeyValue conforming to the
 // "log.file.path_resolved" semantic conventions. It represents the full path to
-// the file, with symlinks resolved.
+// the file to which the log record was emitted, with symlinks resolved.
 func LogFilePathResolved(val string) attribute.KeyValue {
 	return LogFilePathResolvedKey.String(val)
 }
@@ -10083,10 +10943,9 @@ const (
 	// Stability: Development
 	//
 	// Examples: "MyQueue", "MyTopic"
-	// Note: Destination name SHOULD uniquely identify a specific queue, topic or
-	// other entity within the broker. If
-	// the broker doesn't have such notion, the destination name SHOULD uniquely
-	// identify the broker.
+	// Note: SHOULD uniquely identify a specific queue, topic or other entity within
+	// the broker. If
+	// the broker doesn't have such notion, it SHOULD uniquely identify the broker.
 	MessagingDestinationNameKey = attribute.Key("messaging.destination.name")
 
 	// MessagingDestinationPartitionIDKey is the attribute Key conforming to the
@@ -10126,7 +10985,7 @@ const (
 	//
 	// Examples: "/customers/{customerId}"
 	// Note: Destination names could be constructed from templates. An example would
-	// be a destination name involving a user name or product id. Although the
+	// be a destination name involving a username or product ID. Although the
 	// destination name in this case is of high cardinality, the underlying template
 	// is of low cardinality and can be effectively used for grouping and
 	// aggregation.
@@ -10143,94 +11002,6 @@ const (
 	//
 	// Examples:
 	MessagingDestinationTemporaryKey = attribute.Key("messaging.destination.temporary")
-
-	// MessagingEventHubsMessageEnqueuedTimeKey is the attribute Key conforming to
-	// the "messaging.eventhubs.message.enqueued_time" semantic conventions. It
-	// represents the UTC epoch seconds at which the message has been accepted and
-	// stored in the entity.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingEventHubsMessageEnqueuedTimeKey = attribute.Key("messaging.eventhubs.message.enqueued_time")
-
-	// MessagingGCPPubSubMessageAckDeadlineKey is the attribute Key conforming to
-	// the "messaging.gcp_pubsub.message.ack_deadline" semantic conventions. It
-	// represents the ack deadline in seconds set for the modify ack deadline
-	// request.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingGCPPubSubMessageAckDeadlineKey = attribute.Key("messaging.gcp_pubsub.message.ack_deadline")
-
-	// MessagingGCPPubSubMessageAckIDKey is the attribute Key conforming to the
-	// "messaging.gcp_pubsub.message.ack_id" semantic conventions. It represents the
-	// ack id for a given message.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: ack_id
-	MessagingGCPPubSubMessageAckIDKey = attribute.Key("messaging.gcp_pubsub.message.ack_id")
-
-	// MessagingGCPPubSubMessageDeliveryAttemptKey is the attribute Key conforming
-	// to the "messaging.gcp_pubsub.message.delivery_attempt" semantic conventions.
-	// It represents the delivery attempt for a given message.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingGCPPubSubMessageDeliveryAttemptKey = attribute.Key("messaging.gcp_pubsub.message.delivery_attempt")
-
-	// MessagingGCPPubSubMessageOrderingKeyKey is the attribute Key conforming to
-	// the "messaging.gcp_pubsub.message.ordering_key" semantic conventions. It
-	// represents the ordering key for a given message. If the attribute is not
-	// present, the message does not have an ordering key.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: ordering_key
-	MessagingGCPPubSubMessageOrderingKeyKey = attribute.Key("messaging.gcp_pubsub.message.ordering_key")
-
-	// MessagingKafkaMessageKeyKey is the attribute Key conforming to the
-	// "messaging.kafka.message.key" semantic conventions. It represents the message
-	// keys in Kafka are used for grouping alike messages to ensure they're
-	// processed on the same partition. They differ from `messaging.message.id` in
-	// that they're not unique. If the key is `null`, the attribute MUST NOT be set.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: myKey
-	// Note: If the key type is not string, it's string representation has to be
-	// supplied for the attribute. If the key has no unambiguous, canonical string
-	// form, don't include its value.
-	MessagingKafkaMessageKeyKey = attribute.Key("messaging.kafka.message.key")
-
-	// MessagingKafkaMessageTombstoneKey is the attribute Key conforming to the
-	// "messaging.kafka.message.tombstone" semantic conventions. It represents a
-	// boolean that is true if the message is a tombstone.
-	//
-	// Type: boolean
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples:
-	MessagingKafkaMessageTombstoneKey = attribute.Key("messaging.kafka.message.tombstone")
-
-	// MessagingKafkaOffsetKey is the attribute Key conforming to the
-	// "messaging.kafka.offset" semantic conventions. It represents the offset of a
-	// record in the corresponding Kafka partition.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingKafkaOffsetKey = attribute.Key("messaging.kafka.offset")
 
 	// MessagingMessageBodySizeKey is the attribute Key conforming to the
 	// "messaging.message.body.size" semantic conventions. It represents the size of
@@ -10305,150 +11076,9 @@ const (
 	// Note: If a custom value is used, it MUST be of low cardinality.
 	MessagingOperationTypeKey = attribute.Key("messaging.operation.type")
 
-	// MessagingRabbitMQDestinationRoutingKeyKey is the attribute Key conforming to
-	// the "messaging.rabbitmq.destination.routing_key" semantic conventions. It
-	// represents the rabbitMQ message routing key.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: myKey
-	MessagingRabbitMQDestinationRoutingKeyKey = attribute.Key("messaging.rabbitmq.destination.routing_key")
-
-	// MessagingRabbitMQMessageDeliveryTagKey is the attribute Key conforming to the
-	// "messaging.rabbitmq.message.delivery_tag" semantic conventions. It represents
-	// the rabbitMQ message delivery tag.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingRabbitMQMessageDeliveryTagKey = attribute.Key("messaging.rabbitmq.message.delivery_tag")
-
-	// MessagingRocketMQConsumptionModelKey is the attribute Key conforming to the
-	// "messaging.rocketmq.consumption_model" semantic conventions. It represents
-	// the model of message consumption. This only applies to consumer spans.
-	//
-	// Type: Enum
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples:
-	MessagingRocketMQConsumptionModelKey = attribute.Key("messaging.rocketmq.consumption_model")
-
-	// MessagingRocketMQMessageDelayTimeLevelKey is the attribute Key conforming to
-	// the "messaging.rocketmq.message.delay_time_level" semantic conventions. It
-	// represents the delay time level for delay message, which determines the
-	// message delay time.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingRocketMQMessageDelayTimeLevelKey = attribute.Key("messaging.rocketmq.message.delay_time_level")
-
-	// MessagingRocketMQMessageDeliveryTimestampKey is the attribute Key conforming
-	// to the "messaging.rocketmq.message.delivery_timestamp" semantic conventions.
-	// It represents the timestamp in milliseconds that the delay message is
-	// expected to be delivered to consumer.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingRocketMQMessageDeliveryTimestampKey = attribute.Key("messaging.rocketmq.message.delivery_timestamp")
-
-	// MessagingRocketMQMessageGroupKey is the attribute Key conforming to the
-	// "messaging.rocketmq.message.group" semantic conventions. It represents the it
-	// is essential for FIFO message. Messages that belong to the same message group
-	// are always processed one by one within the same consumer group.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: myMessageGroup
-	MessagingRocketMQMessageGroupKey = attribute.Key("messaging.rocketmq.message.group")
-
-	// MessagingRocketMQMessageKeysKey is the attribute Key conforming to the
-	// "messaging.rocketmq.message.keys" semantic conventions. It represents the
-	// key(s) of message, another way to mark message besides message id.
-	//
-	// Type: string[]
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: "keyA", "keyB"
-	MessagingRocketMQMessageKeysKey = attribute.Key("messaging.rocketmq.message.keys")
-
-	// MessagingRocketMQMessageTagKey is the attribute Key conforming to the
-	// "messaging.rocketmq.message.tag" semantic conventions. It represents the
-	// secondary classifier of message besides topic.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: tagA
-	MessagingRocketMQMessageTagKey = attribute.Key("messaging.rocketmq.message.tag")
-
-	// MessagingRocketMQMessageTypeKey is the attribute Key conforming to the
-	// "messaging.rocketmq.message.type" semantic conventions. It represents the
-	// type of message.
-	//
-	// Type: Enum
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples:
-	MessagingRocketMQMessageTypeKey = attribute.Key("messaging.rocketmq.message.type")
-
-	// MessagingRocketMQNamespaceKey is the attribute Key conforming to the
-	// "messaging.rocketmq.namespace" semantic conventions. It represents the
-	// namespace of RocketMQ resources, resources in different namespaces are
-	// individual.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: myNamespace
-	MessagingRocketMQNamespaceKey = attribute.Key("messaging.rocketmq.namespace")
-
-	// MessagingServiceBusDispositionStatusKey is the attribute Key conforming to
-	// the "messaging.servicebus.disposition_status" semantic conventions. It
-	// represents the describes the [settlement type].
-	//
-	// Type: Enum
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples:
-	//
-	// [settlement type]: https://learn.microsoft.com/azure/service-bus-messaging/message-transfers-locks-settlement#peeklock
-	MessagingServiceBusDispositionStatusKey = attribute.Key("messaging.servicebus.disposition_status")
-
-	// MessagingServiceBusMessageDeliveryCountKey is the attribute Key conforming to
-	// the "messaging.servicebus.message.delivery_count" semantic conventions. It
-	// represents the number of deliveries that have been attempted for this
-	// message.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingServiceBusMessageDeliveryCountKey = attribute.Key("messaging.servicebus.message.delivery_count")
-
-	// MessagingServiceBusMessageEnqueuedTimeKey is the attribute Key conforming to
-	// the "messaging.servicebus.message.enqueued_time" semantic conventions. It
-	// represents the UTC epoch seconds at which the message has been accepted and
-	// stored in the entity.
-	//
-	// Type: int
-	// RequirementLevel: Recommended
-	// Stability: Development
-	MessagingServiceBusMessageEnqueuedTimeKey = attribute.Key("messaging.servicebus.message.enqueued_time")
-
-	// MessagingSystemKey is the attribute Key conforming to the "messaging.system"
-	// semantic conventions. It represents the messaging system as identified by the
-	// client instrumentation.
+	// MessagingSystemNameKey is the attribute Key conforming to the
+	// "messaging.system.name" semantic conventions. It represents the messaging
+	// system as identified by the client instrumentation.
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
@@ -10457,9 +11087,9 @@ const (
 	// Examples:
 	// Note: The actual messaging system may differ from the one known by the
 	// client. For example, when using Kafka client libraries to communicate with
-	// Azure Event Hubs, the `messaging.system` is set to `kafka` based on the
+	// Azure Event Hubs, the `messaging.system.name` is set to `kafka` based on the
 	// instrumentation's best knowledge.
-	MessagingSystemKey = attribute.Key("messaging.system")
+	MessagingSystemNameKey = attribute.Key("messaging.system.name")
 )
 
 // MessagingBatchMessageCount returns an attribute KeyValue conforming to the
@@ -10530,67 +11160,6 @@ func MessagingDestinationTemporary(val bool) attribute.KeyValue {
 	return MessagingDestinationTemporaryKey.Bool(val)
 }
 
-// MessagingEventHubsMessageEnqueuedTime returns an attribute KeyValue conforming
-// to the "messaging.eventhubs.message.enqueued_time" semantic conventions. It
-// represents the UTC epoch seconds at which the message has been accepted and
-// stored in the entity.
-func MessagingEventHubsMessageEnqueuedTime(val int) attribute.KeyValue {
-	return MessagingEventHubsMessageEnqueuedTimeKey.Int(val)
-}
-
-// MessagingGCPPubSubMessageAckDeadline returns an attribute KeyValue conforming
-// to the "messaging.gcp_pubsub.message.ack_deadline" semantic conventions. It
-// represents the ack deadline in seconds set for the modify ack deadline
-// request.
-func MessagingGCPPubSubMessageAckDeadline(val int) attribute.KeyValue {
-	return MessagingGCPPubSubMessageAckDeadlineKey.Int(val)
-}
-
-// MessagingGCPPubSubMessageAckID returns an attribute KeyValue conforming to the
-// "messaging.gcp_pubsub.message.ack_id" semantic conventions. It represents the
-// ack id for a given message.
-func MessagingGCPPubSubMessageAckID(val string) attribute.KeyValue {
-	return MessagingGCPPubSubMessageAckIDKey.String(val)
-}
-
-// MessagingGCPPubSubMessageDeliveryAttempt returns an attribute KeyValue
-// conforming to the "messaging.gcp_pubsub.message.delivery_attempt" semantic
-// conventions. It represents the delivery attempt for a given message.
-func MessagingGCPPubSubMessageDeliveryAttempt(val int) attribute.KeyValue {
-	return MessagingGCPPubSubMessageDeliveryAttemptKey.Int(val)
-}
-
-// MessagingGCPPubSubMessageOrderingKey returns an attribute KeyValue conforming
-// to the "messaging.gcp_pubsub.message.ordering_key" semantic conventions. It
-// represents the ordering key for a given message. If the attribute is not
-// present, the message does not have an ordering key.
-func MessagingGCPPubSubMessageOrderingKey(val string) attribute.KeyValue {
-	return MessagingGCPPubSubMessageOrderingKeyKey.String(val)
-}
-
-// MessagingKafkaMessageKey returns an attribute KeyValue conforming to the
-// "messaging.kafka.message.key" semantic conventions. It represents the message
-// keys in Kafka are used for grouping alike messages to ensure they're processed
-// on the same partition. They differ from `messaging.message.id` in that they're
-// not unique. If the key is `null`, the attribute MUST NOT be set.
-func MessagingKafkaMessageKey(val string) attribute.KeyValue {
-	return MessagingKafkaMessageKeyKey.String(val)
-}
-
-// MessagingKafkaMessageTombstone returns an attribute KeyValue conforming to the
-// "messaging.kafka.message.tombstone" semantic conventions. It represents a
-// boolean that is true if the message is a tombstone.
-func MessagingKafkaMessageTombstone(val bool) attribute.KeyValue {
-	return MessagingKafkaMessageTombstoneKey.Bool(val)
-}
-
-// MessagingKafkaOffset returns an attribute KeyValue conforming to the
-// "messaging.kafka.offset" semantic conventions. It represents the offset of a
-// record in the corresponding Kafka partition.
-func MessagingKafkaOffset(val int) attribute.KeyValue {
-	return MessagingKafkaOffsetKey.Int(val)
-}
-
 // MessagingMessageBodySize returns an attribute KeyValue conforming to the
 // "messaging.message.body.size" semantic conventions. It represents the size of
 // the message body in bytes.
@@ -10627,82 +11196,6 @@ func MessagingOperationName(val string) attribute.KeyValue {
 	return MessagingOperationNameKey.String(val)
 }
 
-// MessagingRabbitMQDestinationRoutingKey returns an attribute KeyValue
-// conforming to the "messaging.rabbitmq.destination.routing_key" semantic
-// conventions. It represents the rabbitMQ message routing key.
-func MessagingRabbitMQDestinationRoutingKey(val string) attribute.KeyValue {
-	return MessagingRabbitMQDestinationRoutingKeyKey.String(val)
-}
-
-// MessagingRabbitMQMessageDeliveryTag returns an attribute KeyValue conforming
-// to the "messaging.rabbitmq.message.delivery_tag" semantic conventions. It
-// represents the rabbitMQ message delivery tag.
-func MessagingRabbitMQMessageDeliveryTag(val int) attribute.KeyValue {
-	return MessagingRabbitMQMessageDeliveryTagKey.Int(val)
-}
-
-// MessagingRocketMQMessageDelayTimeLevel returns an attribute KeyValue
-// conforming to the "messaging.rocketmq.message.delay_time_level" semantic
-// conventions. It represents the delay time level for delay message, which
-// determines the message delay time.
-func MessagingRocketMQMessageDelayTimeLevel(val int) attribute.KeyValue {
-	return MessagingRocketMQMessageDelayTimeLevelKey.Int(val)
-}
-
-// MessagingRocketMQMessageDeliveryTimestamp returns an attribute KeyValue
-// conforming to the "messaging.rocketmq.message.delivery_timestamp" semantic
-// conventions. It represents the timestamp in milliseconds that the delay
-// message is expected to be delivered to consumer.
-func MessagingRocketMQMessageDeliveryTimestamp(val int) attribute.KeyValue {
-	return MessagingRocketMQMessageDeliveryTimestampKey.Int(val)
-}
-
-// MessagingRocketMQMessageGroup returns an attribute KeyValue conforming to the
-// "messaging.rocketmq.message.group" semantic conventions. It represents the it
-// is essential for FIFO message. Messages that belong to the same message group
-// are always processed one by one within the same consumer group.
-func MessagingRocketMQMessageGroup(val string) attribute.KeyValue {
-	return MessagingRocketMQMessageGroupKey.String(val)
-}
-
-// MessagingRocketMQMessageKeys returns an attribute KeyValue conforming to the
-// "messaging.rocketmq.message.keys" semantic conventions. It represents the
-// key(s) of message, another way to mark message besides message id.
-func MessagingRocketMQMessageKeys(val ...string) attribute.KeyValue {
-	return MessagingRocketMQMessageKeysKey.StringSlice(val)
-}
-
-// MessagingRocketMQMessageTag returns an attribute KeyValue conforming to the
-// "messaging.rocketmq.message.tag" semantic conventions. It represents the
-// secondary classifier of message besides topic.
-func MessagingRocketMQMessageTag(val string) attribute.KeyValue {
-	return MessagingRocketMQMessageTagKey.String(val)
-}
-
-// MessagingRocketMQNamespace returns an attribute KeyValue conforming to the
-// "messaging.rocketmq.namespace" semantic conventions. It represents the
-// namespace of RocketMQ resources, resources in different namespaces are
-// individual.
-func MessagingRocketMQNamespace(val string) attribute.KeyValue {
-	return MessagingRocketMQNamespaceKey.String(val)
-}
-
-// MessagingServiceBusMessageDeliveryCount returns an attribute KeyValue
-// conforming to the "messaging.servicebus.message.delivery_count" semantic
-// conventions. It represents the number of deliveries that have been attempted
-// for this message.
-func MessagingServiceBusMessageDeliveryCount(val int) attribute.KeyValue {
-	return MessagingServiceBusMessageDeliveryCountKey.Int(val)
-}
-
-// MessagingServiceBusMessageEnqueuedTime returns an attribute KeyValue
-// conforming to the "messaging.servicebus.message.enqueued_time" semantic
-// conventions. It represents the UTC epoch seconds at which the message has been
-// accepted and stored in the entity.
-func MessagingServiceBusMessageEnqueuedTime(val int) attribute.KeyValue {
-	return MessagingServiceBusMessageEnqueuedTimeKey.Int(val)
-}
-
 // Enum values for messaging.operation.type
 var (
 	// A message is created. "Create" spans always refer to a single message and are
@@ -10733,86 +11226,44 @@ var (
 	MessagingOperationTypeSettle = MessagingOperationTypeKey.String("settle")
 )
 
-// Enum values for messaging.rocketmq.consumption_model
-var (
-	// Clustering consumption model
-	// Stability: development
-	MessagingRocketMQConsumptionModelClustering = MessagingRocketMQConsumptionModelKey.String("clustering")
-	// Broadcasting consumption model
-	// Stability: development
-	MessagingRocketMQConsumptionModelBroadcasting = MessagingRocketMQConsumptionModelKey.String("broadcasting")
-)
-
-// Enum values for messaging.rocketmq.message.type
-var (
-	// Normal message
-	// Stability: development
-	MessagingRocketMQMessageTypeNormal = MessagingRocketMQMessageTypeKey.String("normal")
-	// FIFO message
-	// Stability: development
-	MessagingRocketMQMessageTypeFifo = MessagingRocketMQMessageTypeKey.String("fifo")
-	// Delay message
-	// Stability: development
-	MessagingRocketMQMessageTypeDelay = MessagingRocketMQMessageTypeKey.String("delay")
-	// Transaction message
-	// Stability: development
-	MessagingRocketMQMessageTypeTransaction = MessagingRocketMQMessageTypeKey.String("transaction")
-)
-
-// Enum values for messaging.servicebus.disposition_status
-var (
-	// Message is completed
-	// Stability: development
-	MessagingServiceBusDispositionStatusComplete = MessagingServiceBusDispositionStatusKey.String("complete")
-	// Message is abandoned
-	// Stability: development
-	MessagingServiceBusDispositionStatusAbandon = MessagingServiceBusDispositionStatusKey.String("abandon")
-	// Message is sent to dead letter queue
-	// Stability: development
-	MessagingServiceBusDispositionStatusDeadLetter = MessagingServiceBusDispositionStatusKey.String("dead_letter")
-	// Message is deferred
-	// Stability: development
-	MessagingServiceBusDispositionStatusDefer = MessagingServiceBusDispositionStatusKey.String("defer")
-)
-
-// Enum values for messaging.system
+// Enum values for messaging.system.name
 var (
 	// Apache ActiveMQ
 	// Stability: development
-	MessagingSystemActiveMQ = MessagingSystemKey.String("activemq")
+	MessagingSystemNameActiveMQ = MessagingSystemNameKey.String("activemq")
 	// Amazon Simple Notification Service (SNS)
 	// Stability: development
-	MessagingSystemAWSSNS = MessagingSystemKey.String("aws.sns")
+	MessagingSystemNameAWSSNS = MessagingSystemNameKey.String("aws.sns")
 	// Amazon Simple Queue Service (SQS)
 	// Stability: development
-	MessagingSystemAWSSQS = MessagingSystemKey.String("aws_sqs")
+	MessagingSystemNameAWSSQS = MessagingSystemNameKey.String("aws.sqs")
 	// Azure Event Grid
 	// Stability: development
-	MessagingSystemEventGrid = MessagingSystemKey.String("eventgrid")
+	MessagingSystemNameAzureEventGrid = MessagingSystemNameKey.String("azure.eventgrid")
 	// Azure Event Hubs
 	// Stability: development
-	MessagingSystemEventHubs = MessagingSystemKey.String("eventhubs")
+	MessagingSystemNameAzureEventHubs = MessagingSystemNameKey.String("azure.eventhubs")
 	// Azure Service Bus
 	// Stability: development
-	MessagingSystemServiceBus = MessagingSystemKey.String("servicebus")
+	MessagingSystemNameAzureServiceBus = MessagingSystemNameKey.String("azure.servicebus")
 	// Google Cloud Pub/Sub
 	// Stability: development
-	MessagingSystemGCPPubSub = MessagingSystemKey.String("gcp_pubsub")
+	MessagingSystemNameGCPPubSub = MessagingSystemNameKey.String("gcp.pubsub")
 	// Java Message Service
 	// Stability: development
-	MessagingSystemJMS = MessagingSystemKey.String("jms")
+	MessagingSystemNameJMS = MessagingSystemNameKey.String("jms")
 	// Apache Kafka
 	// Stability: development
-	MessagingSystemKafka = MessagingSystemKey.String("kafka")
+	MessagingSystemNameKafka = MessagingSystemNameKey.String("kafka")
 	// RabbitMQ
 	// Stability: development
-	MessagingSystemRabbitMQ = MessagingSystemKey.String("rabbitmq")
+	MessagingSystemNameRabbitMQ = MessagingSystemNameKey.String("rabbitmq")
 	// Apache RocketMQ
 	// Stability: development
-	MessagingSystemRocketMQ = MessagingSystemKey.String("rocketmq")
+	MessagingSystemNameRocketMQ = MessagingSystemNameKey.String("rocketmq")
 	// Apache Pulsar
 	// Stability: development
-	MessagingSystemPulsar = MessagingSystemKey.String("pulsar")
+	MessagingSystemNamePulsar = MessagingSystemNameKey.String("pulsar")
 )
 
 // Namespace: network
@@ -10867,7 +11318,7 @@ const (
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "close_wait"
 	// Note: Connection states are defined as part of the [rfc9293]
@@ -10879,7 +11330,7 @@ const (
 	// "network.connection.subtype" semantic conventions. It represents the this
 	// describes more details regarding the connection.type. It may be the type of
 	// cell technology connection, but it could be used for describing details about
-	// a wifi connection.
+	// a Wi-Fi connection.
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
@@ -10905,7 +11356,7 @@ const (
 	//
 	// Type: string
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "lo", "eth0"
 	NetworkInterfaceNameKey = attribute.Key("network.interface.name")
@@ -10925,7 +11376,7 @@ const (
 
 	// NetworkLocalAddressKey is the attribute Key conforming to the
 	// "network.local.address" semantic conventions. It represents the local address
-	// of the network connection - IP address or Unix domain socket name.
+	// of the network connection - IP address or UNIX domain socket name.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -10933,6 +11384,56 @@ const (
 	//
 	// Examples: "10.1.2.80", "/tmp/my.sock"
 	NetworkLocalAddressKey = attribute.Key("network.local.address")
+
+	// NetworkLocalAsNumberKey is the attribute Key conforming to the
+	// "network.local.as.number" semantic conventions. It represents the
+	// [Autonomous System Number (ASN)] associated with the local IP address.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 64496, 15169
+	// Note: This attribute SHOULD only be set when the local address is an IP
+	// address and the ASN is available from routing, enrichment, or lookup data.
+	// The value SHOULD be represented as an integer without the `AS` prefix.
+	//
+	// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+	NetworkLocalAsNumberKey = attribute.Key("network.local.as.number")
+
+	// NetworkLocalAsOrganizationKey is the attribute Key conforming to the
+	// "network.local.as.organization" semantic conventions. It represents the name
+	// of the organization associated with the autonomous system of the local IP
+	// address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Example Networks Inc.", "Google LLC"
+	// Note: This attribute SHOULD only be set when `network.local.as.number` is set
+	// and the organization name is available. The value SHOULD be the organization
+	// name as provided by the lookup or enrichment source, not the AS name or short
+	// code.
+	NetworkLocalAsOrganizationKey = attribute.Key("network.local.as.organization")
+
+	// NetworkLocalMacAddressKey is the attribute Key conforming to the
+	// "network.local.mac.address" semantic conventions. It represents the local
+	// Media Access Control (MAC) address of the network connection.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "00-00-5E-00-53-23"
+	// Note: MAC addresses MUST be represented in [IEEE RA hexadecimal form]:
+	// as hyphen-separated octets in uppercase hexadecimal form from most to least
+	// significant.
+	//
+	// > [!WARNING]> This attribute may contain sensitive (PII) information.
+	//
+	// [IEEE RA hexadecimal form]: https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf
+	NetworkLocalMacAddressKey = attribute.Key("network.local.mac.address")
 
 	// NetworkLocalPortKey is the attribute Key conforming to the
 	// "network.local.port" semantic conventions. It represents the local port
@@ -10945,9 +11446,50 @@ const (
 	// Examples: 65123
 	NetworkLocalPortKey = attribute.Key("network.local.port")
 
+	// NetworkLocalPrefixKey is the attribute Key conforming to the
+	// "network.local.prefix" semantic conventions. It represents the IP prefix
+	// associated with the local IP address, in CIDR notation.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "192.0.2.0/24", "2001:db8::/32"
+	// Note: > [!WARNING]
+	//
+	// > This attribute may contain sensitive (PII) information. A `/32`>  IPv4
+	// > prefix
+	// > or `/128`>  IPv6 prefix preserves the complete endpoint IP address.
+	// > Using CIDR notation does not guarantee that the data is anonymous.
+	//
+	// The value MUST be an IPv4 or IPv6 network prefix in CIDR notation, as defined
+	// in
+	// [RFC 4632] for IPv4 and
+	// [RFC 4291] for IPv6.
+	// IPv4 prefixes MUST use a dotted-decimal address followed by `/` and a decimal
+	// prefix length from 0 to 32. IPv6 prefixes MUST use the canonical address text
+	// representation defined in [RFC 5952],
+	// followed by `/` and a decimal prefix length from 0 to 128. All host bits in
+	// the address MUST be set to zero. The value MUST NOT contain a domain name,
+	// UNIX domain socket name, or IPv6 zone identifier.
+	//
+	// Instrumentation or Collector receivers that populate this attribute MUST
+	// convert native representations, such as an address and subnet mask or an
+	// address and prefix length, to equivalent CIDR notation before emitting it.
+	//
+	// This attribute MAY be set whether or not `network.local.address` is set. If
+	// `network.local.address` is also set to an IP address, it MUST use the same IP
+	// version
+	// and be contained in this prefix.
+	//
+	// [RFC 4632]: https://www.rfc-editor.org/rfc/rfc4632.html
+	// [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291.html#section-2.3
+	// [RFC 5952]: https://www.rfc-editor.org/rfc/rfc5952.html
+	NetworkLocalPrefixKey = attribute.Key("network.local.prefix")
+
 	// NetworkPeerAddressKey is the attribute Key conforming to the
 	// "network.peer.address" semantic conventions. It represents the peer address
-	// of the network connection - IP address or Unix domain socket name.
+	// of the network connection - IP address or UNIX domain socket name.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -10955,6 +11497,56 @@ const (
 	//
 	// Examples: "10.1.2.80", "/tmp/my.sock"
 	NetworkPeerAddressKey = attribute.Key("network.peer.address")
+
+	// NetworkPeerAsNumberKey is the attribute Key conforming to the
+	// "network.peer.as.number" semantic conventions. It represents the
+	// [Autonomous System Number (ASN)] associated with the peer IP address.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 64496, 15169
+	// Note: This attribute SHOULD only be set when the peer address is an IP
+	// address and the ASN is available from routing, enrichment, or lookup data.
+	// The value SHOULD be represented as an integer without the `AS` prefix.
+	//
+	// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+	NetworkPeerAsNumberKey = attribute.Key("network.peer.as.number")
+
+	// NetworkPeerAsOrganizationKey is the attribute Key conforming to the
+	// "network.peer.as.organization" semantic conventions. It represents the name
+	// of the organization associated with the autonomous system of the peer IP
+	// address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Example Networks Inc.", "Google LLC"
+	// Note: This attribute SHOULD only be set when `network.peer.as.number` is set
+	// and the organization name is available. The value SHOULD be the organization
+	// name as provided by the lookup or enrichment source, not the AS name or short
+	// code.
+	NetworkPeerAsOrganizationKey = attribute.Key("network.peer.as.organization")
+
+	// NetworkPeerMacAddressKey is the attribute Key conforming to the
+	// "network.peer.mac.address" semantic conventions. It represents the peer Media
+	// Access Control (MAC) address of the network connection.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "00-00-5E-00-53-23"
+	// Note: MAC addresses MUST be represented in [IEEE RA hexadecimal form]:
+	// as hyphen-separated octets in uppercase hexadecimal form from most to least
+	// significant.
+	//
+	// > [!WARNING]> This attribute may contain sensitive (PII) information.
+	//
+	// [IEEE RA hexadecimal form]: https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf
+	NetworkPeerMacAddressKey = attribute.Key("network.peer.mac.address")
 
 	// NetworkPeerPortKey is the attribute Key conforming to the "network.peer.port"
 	// semantic conventions. It represents the peer port number of the network
@@ -10966,6 +11558,47 @@ const (
 	//
 	// Examples: 65123
 	NetworkPeerPortKey = attribute.Key("network.peer.port")
+
+	// NetworkPeerPrefixKey is the attribute Key conforming to the
+	// "network.peer.prefix" semantic conventions. It represents the IP prefix
+	// associated with the peer IP address, in CIDR notation.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "192.0.2.0/24", "2001:db8::/32"
+	// Note: > [!WARNING]
+	//
+	// > This attribute may contain sensitive (PII) information. A `/32`>  IPv4
+	// > prefix
+	// > or `/128`>  IPv6 prefix preserves the complete endpoint IP address.
+	// > Using CIDR notation does not guarantee that the data is anonymous.
+	//
+	// The value MUST be an IPv4 or IPv6 network prefix in CIDR notation, as defined
+	// in
+	// [RFC 4632] for IPv4 and
+	// [RFC 4291] for IPv6.
+	// IPv4 prefixes MUST use a dotted-decimal address followed by `/` and a decimal
+	// prefix length from 0 to 32. IPv6 prefixes MUST use the canonical address text
+	// representation defined in [RFC 5952],
+	// followed by `/` and a decimal prefix length from 0 to 128. All host bits in
+	// the address MUST be set to zero. The value MUST NOT contain a domain name,
+	// UNIX domain socket name, or IPv6 zone identifier.
+	//
+	// Instrumentation or Collector receivers that populate this attribute MUST
+	// convert native representations, such as an address and subnet mask or an
+	// address and prefix length, to equivalent CIDR notation before emitting it.
+	//
+	// This attribute MAY be set whether or not `network.peer.address` is set. If
+	// `network.peer.address` is also set to an IP address, it MUST use the same IP
+	// version
+	// and be contained in this prefix.
+	//
+	// [RFC 4632]: https://www.rfc-editor.org/rfc/rfc4632.html
+	// [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291.html#section-2.3
+	// [RFC 5952]: https://www.rfc-editor.org/rfc/rfc5952.html
+	NetworkPeerPrefixKey = attribute.Key("network.peer.prefix")
 
 	// NetworkProtocolNameKey is the attribute Key conforming to the
 	// "network.protocol.name" semantic conventions. It represents the
@@ -11067,9 +11700,33 @@ func NetworkInterfaceName(val string) attribute.KeyValue {
 
 // NetworkLocalAddress returns an attribute KeyValue conforming to the
 // "network.local.address" semantic conventions. It represents the local address
-// of the network connection - IP address or Unix domain socket name.
+// of the network connection - IP address or UNIX domain socket name.
 func NetworkLocalAddress(val string) attribute.KeyValue {
 	return NetworkLocalAddressKey.String(val)
+}
+
+// NetworkLocalAsNumber returns an attribute KeyValue conforming to the
+// "network.local.as.number" semantic conventions. It represents the
+// [Autonomous System Number (ASN)] associated with the local IP address.
+//
+// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+func NetworkLocalAsNumber(val int) attribute.KeyValue {
+	return NetworkLocalAsNumberKey.Int(val)
+}
+
+// NetworkLocalAsOrganization returns an attribute KeyValue conforming to the
+// "network.local.as.organization" semantic conventions. It represents the name
+// of the organization associated with the autonomous system of the local IP
+// address.
+func NetworkLocalAsOrganization(val string) attribute.KeyValue {
+	return NetworkLocalAsOrganizationKey.String(val)
+}
+
+// NetworkLocalMacAddress returns an attribute KeyValue conforming to the
+// "network.local.mac.address" semantic conventions. It represents the local
+// Media Access Control (MAC) address of the network connection.
+func NetworkLocalMacAddress(val string) attribute.KeyValue {
+	return NetworkLocalMacAddressKey.String(val)
 }
 
 // NetworkLocalPort returns an attribute KeyValue conforming to the
@@ -11079,11 +11736,41 @@ func NetworkLocalPort(val int) attribute.KeyValue {
 	return NetworkLocalPortKey.Int(val)
 }
 
+// NetworkLocalPrefix returns an attribute KeyValue conforming to the
+// "network.local.prefix" semantic conventions. It represents the IP prefix
+// associated with the local IP address, in CIDR notation.
+func NetworkLocalPrefix(val string) attribute.KeyValue {
+	return NetworkLocalPrefixKey.String(val)
+}
+
 // NetworkPeerAddress returns an attribute KeyValue conforming to the
 // "network.peer.address" semantic conventions. It represents the peer address of
-// the network connection - IP address or Unix domain socket name.
+// the network connection - IP address or UNIX domain socket name.
 func NetworkPeerAddress(val string) attribute.KeyValue {
 	return NetworkPeerAddressKey.String(val)
+}
+
+// NetworkPeerAsNumber returns an attribute KeyValue conforming to the
+// "network.peer.as.number" semantic conventions. It represents the
+// [Autonomous System Number (ASN)] associated with the peer IP address.
+//
+// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+func NetworkPeerAsNumber(val int) attribute.KeyValue {
+	return NetworkPeerAsNumberKey.Int(val)
+}
+
+// NetworkPeerAsOrganization returns an attribute KeyValue conforming to the
+// "network.peer.as.organization" semantic conventions. It represents the name of
+// the organization associated with the autonomous system of the peer IP address.
+func NetworkPeerAsOrganization(val string) attribute.KeyValue {
+	return NetworkPeerAsOrganizationKey.String(val)
+}
+
+// NetworkPeerMacAddress returns an attribute KeyValue conforming to the
+// "network.peer.mac.address" semantic conventions. It represents the peer Media
+// Access Control (MAC) address of the network connection.
+func NetworkPeerMacAddress(val string) attribute.KeyValue {
+	return NetworkPeerMacAddressKey.String(val)
 }
 
 // NetworkPeerPort returns an attribute KeyValue conforming to the
@@ -11091,6 +11778,13 @@ func NetworkPeerAddress(val string) attribute.KeyValue {
 // of the network connection.
 func NetworkPeerPort(val int) attribute.KeyValue {
 	return NetworkPeerPortKey.Int(val)
+}
+
+// NetworkPeerPrefix returns an attribute KeyValue conforming to the
+// "network.peer.prefix" semantic conventions. It represents the IP prefix
+// associated with the peer IP address, in CIDR notation.
+func NetworkPeerPrefix(val string) attribute.KeyValue {
+	return NetworkPeerPrefixKey.String(val)
 }
 
 // NetworkProtocolName returns an attribute KeyValue conforming to the
@@ -11112,37 +11806,37 @@ func NetworkProtocolVersion(val string) attribute.KeyValue {
 // Enum values for network.connection.state
 var (
 	// closed
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateClosed = NetworkConnectionStateKey.String("closed")
 	// close_wait
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateCloseWait = NetworkConnectionStateKey.String("close_wait")
 	// closing
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateClosing = NetworkConnectionStateKey.String("closing")
 	// established
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateEstablished = NetworkConnectionStateKey.String("established")
 	// fin_wait_1
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateFinWait1 = NetworkConnectionStateKey.String("fin_wait_1")
 	// fin_wait_2
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateFinWait2 = NetworkConnectionStateKey.String("fin_wait_2")
 	// last_ack
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateLastAck = NetworkConnectionStateKey.String("last_ack")
 	// listen
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateListen = NetworkConnectionStateKey.String("listen")
 	// syn_received
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateSynReceived = NetworkConnectionStateKey.String("syn_received")
 	// syn_sent
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateSynSent = NetworkConnectionStateKey.String("syn_sent")
 	// time_wait
-	// Stability: development
+	// Stability: release_candidate
 	NetworkConnectionStateTimeWait = NetworkConnectionStateKey.String("time_wait")
 )
 
@@ -11215,7 +11909,7 @@ var (
 
 // Enum values for network.connection.type
 var (
-	// wifi
+	// Wi-Fi
 	// Stability: development
 	NetworkConnectionTypeWifi = NetworkConnectionTypeKey.String("wifi")
 	// wired
@@ -11253,7 +11947,7 @@ var (
 	// Named or anonymous pipe.
 	// Stability: stable
 	NetworkTransportPipe = NetworkTransportKey.String("pipe")
-	// Unix domain socket
+	// UNIX domain socket
 	// Stability: stable
 	NetworkTransportUnix = NetworkTransportKey.String("unix")
 	// QUIC
@@ -11456,31 +12150,6 @@ func OpenShiftClusterquotaUID(val string) attribute.KeyValue {
 	return OpenShiftClusterquotaUIDKey.String(val)
 }
 
-// Namespace: opentracing
-const (
-	// OpenTracingRefTypeKey is the attribute Key conforming to the
-	// "opentracing.ref_type" semantic conventions. It represents the parent-child
-	// Reference type.
-	//
-	// Type: Enum
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples:
-	// Note: The causal relationship between a child Span and a parent Span.
-	OpenTracingRefTypeKey = attribute.Key("opentracing.ref_type")
-)
-
-// Enum values for opentracing.ref_type
-var (
-	// The parent Span depends on the child Span in some capacity
-	// Stability: development
-	OpenTracingRefTypeChildOf = OpenTracingRefTypeKey.String("child_of")
-	// The parent Span doesn't depend in any way on the result of the child Span
-	// Stability: development
-	OpenTracingRefTypeFollowsFrom = OpenTracingRefTypeKey.String("follows_from")
-)
-
 // Namespace: oracle
 const (
 	// OracleDBDomainKey is the attribute Key conforming to the "oracle.db.domain"
@@ -11562,7 +12231,7 @@ const (
 	// "db_high.adb.oraclecloud.com"
 	// Note: The effective service name for a connection can change during its
 	// lifetime,
-	// for example after executing sql, `ALTER SESSION`. If an instrumentation
+	// for example after executing SQL, `ALTER SESSION`. If an instrumentation
 	// cannot reliably
 	// obtain the current service name for each operation without issuing an
 	// additional
@@ -11745,7 +12414,7 @@ var (
 	// DragonFly BSD
 	// Stability: development
 	OSTypeDragonflyBSD = OSTypeKey.String("dragonflybsd")
-	// HP-UX (Hewlett Packard Unix)
+	// HP-UX (Hewlett Packard UNIX)
 	// Stability: development
 	OSTypeHPUX = OSTypeKey.String("hpux")
 	// AIX (Advanced Interactive eXecutive)
@@ -11949,19 +12618,19 @@ func OTelStatusDescription(val string) attribute.KeyValue {
 
 // Enum values for otel.component.type
 var (
-	// The builtin SDK batching span processor
+	// The built-in SDK batching span processor
 	//
 	// Stability: development
 	OTelComponentTypeBatchingSpanProcessor = OTelComponentTypeKey.String("batching_span_processor")
-	// The builtin SDK simple span processor
+	// The built-in SDK simple span processor
 	//
 	// Stability: development
 	OTelComponentTypeSimpleSpanProcessor = OTelComponentTypeKey.String("simple_span_processor")
-	// The builtin SDK batching log record processor
+	// The built-in SDK batching log record processor
 	//
 	// Stability: development
 	OTelComponentTypeBatchingLogProcessor = OTelComponentTypeKey.String("batching_log_processor")
-	// The builtin SDK simple log record processor
+	// The built-in SDK simple log record processor
 	//
 	// Stability: development
 	OTelComponentTypeSimpleLogProcessor = OTelComponentTypeKey.String("simple_log_processor")
@@ -11993,7 +12662,7 @@ var (
 	//
 	// Stability: development
 	OTelComponentTypeOtlpHTTPJSONLogExporter = OTelComponentTypeKey.String("otlp_http_json_log_exporter")
-	// The builtin SDK periodically exporting metric reader
+	// The built-in SDK periodically exporting metric reader
 	//
 	// Stability: development
 	OTelComponentTypePeriodicMetricReader = OTelComponentTypeKey.String("periodic_metric_reader")
@@ -12143,8 +12812,8 @@ const (
 
 	// PprofProfileDropFramesKey is the attribute Key conforming to the
 	// "pprof.profile.drop_frames" semantic conventions. It represents the frames
-	// with Function.function_name fully matching the regexp will be dropped from
-	// the samples, along with their successors.
+	// with Function.function_name fully matching the regular expression will be
+	// dropped from the samples, along with their successors.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -12155,8 +12824,8 @@ const (
 
 	// PprofProfileKeepFramesKey is the attribute Key conforming to the
 	// "pprof.profile.keep_frames" semantic conventions. It represents the frames
-	// with Function.function_name fully matching the regexp will be kept, even if
-	// it matches drop_frames.
+	// with Function.function_name fully matching the regular expression will be
+	// kept, even if it matches drop_frames.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -12248,16 +12917,16 @@ func PprofProfileDocURL(val string) attribute.KeyValue {
 
 // PprofProfileDropFrames returns an attribute KeyValue conforming to the
 // "pprof.profile.drop_frames" semantic conventions. It represents the frames
-// with Function.function_name fully matching the regexp will be dropped from the
-// samples, along with their successors.
+// with Function.function_name fully matching the regular expression will be
+// dropped from the samples, along with their successors.
 func PprofProfileDropFrames(val string) attribute.KeyValue {
 	return PprofProfileDropFramesKey.String(val)
 }
 
 // PprofProfileKeepFrames returns an attribute KeyValue conforming to the
 // "pprof.profile.keep_frames" semantic conventions. It represents the frames
-// with Function.function_name fully matching the regexp will be kept, even if it
-// matches drop_frames.
+// with Function.function_name fully matching the regular expression will be
+// kept, even if it matches drop_frames.
 func PprofProfileKeepFrames(val string) attribute.KeyValue {
 	return PprofProfileKeepFramesKey.String(val)
 }
@@ -13055,6 +13724,208 @@ var (
 	//
 	// [LuaJIT]: https://en.wikipedia.org/wiki/LuaJIT
 	ProfileFrameTypeLuajit = ProfileFrameTypeKey.String("luajit")
+	// [CUDA]
+	//
+	// Stability: development
+	//
+	// [CUDA]: https://wikipedia.org/wiki/CUDA
+	ProfileFrameTypeCuda = ProfileFrameTypeKey.String("cuda")
+)
+
+// Namespace: rabbitmq
+const (
+	// RabbitMQDestinationRoutingKeyKey is the attribute Key conforming to the
+	// "rabbitmq.destination.routing_key" semantic conventions. It represents the
+	// rabbitMQ message routing key.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: myKey
+	RabbitMQDestinationRoutingKeyKey = attribute.Key("rabbitmq.destination.routing_key")
+
+	// RabbitMQMessageDeliveryTagKey is the attribute Key conforming to the
+	// "rabbitmq.message.delivery_tag" semantic conventions. It represents the
+	// rabbitMQ message delivery tag.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	RabbitMQMessageDeliveryTagKey = attribute.Key("rabbitmq.message.delivery_tag")
+)
+
+// RabbitMQDestinationRoutingKey returns an attribute KeyValue conforming to the
+// "rabbitmq.destination.routing_key" semantic conventions. It represents the
+// rabbitMQ message routing key.
+func RabbitMQDestinationRoutingKey(val string) attribute.KeyValue {
+	return RabbitMQDestinationRoutingKeyKey.String(val)
+}
+
+// RabbitMQMessageDeliveryTag returns an attribute KeyValue conforming to the
+// "rabbitmq.message.delivery_tag" semantic conventions. It represents the
+// rabbitMQ message delivery tag.
+func RabbitMQMessageDeliveryTag(val int) attribute.KeyValue {
+	return RabbitMQMessageDeliveryTagKey.Int(val)
+}
+
+// Namespace: rocketmq
+const (
+	// RocketMQConsumptionModelKey is the attribute Key conforming to the
+	// "rocketmq.consumption_model" semantic conventions. It represents the model of
+	// message consumption. This only applies to consumer spans.
+	//
+	// Type: Enum
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples:
+	RocketMQConsumptionModelKey = attribute.Key("rocketmq.consumption_model")
+
+	// RocketMQMessageDelayTimeLevelKey is the attribute Key conforming to the
+	// "rocketmq.message.delay_time_level" semantic conventions. It represents the
+	// delay time level for delay message, which determines the message delay time.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	RocketMQMessageDelayTimeLevelKey = attribute.Key("rocketmq.message.delay_time_level")
+
+	// RocketMQMessageDeliveryTimestampKey is the attribute Key conforming to the
+	// "rocketmq.message.delivery_timestamp" semantic conventions. It represents the
+	// timestamp in milliseconds that the delay message is expected to be delivered
+	// to consumer.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	RocketMQMessageDeliveryTimestampKey = attribute.Key("rocketmq.message.delivery_timestamp")
+
+	// RocketMQMessageGroupKey is the attribute Key conforming to the
+	// "rocketmq.message.group" semantic conventions. It represents the it is
+	// essential for FIFO message. Messages that belong to the same message group
+	// are always processed one by one within the same consumer group.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: myMessageGroup
+	RocketMQMessageGroupKey = attribute.Key("rocketmq.message.group")
+
+	// RocketMQMessageKeysKey is the attribute Key conforming to the
+	// "rocketmq.message.keys" semantic conventions. It represents the key(s) of
+	// message, another way to mark message besides message ID.
+	//
+	// Type: string[]
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "keyA", "keyB"
+	RocketMQMessageKeysKey = attribute.Key("rocketmq.message.keys")
+
+	// RocketMQMessageTagKey is the attribute Key conforming to the
+	// "rocketmq.message.tag" semantic conventions. It represents the secondary
+	// classifier of message besides topic.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: tagA
+	RocketMQMessageTagKey = attribute.Key("rocketmq.message.tag")
+
+	// RocketMQMessageTypeKey is the attribute Key conforming to the
+	// "rocketmq.message.type" semantic conventions. It represents the type of
+	// message.
+	//
+	// Type: Enum
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples:
+	RocketMQMessageTypeKey = attribute.Key("rocketmq.message.type")
+
+	// RocketMQNamespaceKey is the attribute Key conforming to the
+	// "rocketmq.namespace" semantic conventions. It represents the namespace of
+	// RocketMQ resources, resources in different namespaces are individual.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: myNamespace
+	RocketMQNamespaceKey = attribute.Key("rocketmq.namespace")
+)
+
+// RocketMQMessageDelayTimeLevel returns an attribute KeyValue conforming to the
+// "rocketmq.message.delay_time_level" semantic conventions. It represents the
+// delay time level for delay message, which determines the message delay time.
+func RocketMQMessageDelayTimeLevel(val int) attribute.KeyValue {
+	return RocketMQMessageDelayTimeLevelKey.Int(val)
+}
+
+// RocketMQMessageDeliveryTimestamp returns an attribute KeyValue conforming to
+// the "rocketmq.message.delivery_timestamp" semantic conventions. It represents
+// the timestamp in milliseconds that the delay message is expected to be
+// delivered to consumer.
+func RocketMQMessageDeliveryTimestamp(val int) attribute.KeyValue {
+	return RocketMQMessageDeliveryTimestampKey.Int(val)
+}
+
+// RocketMQMessageGroup returns an attribute KeyValue conforming to the
+// "rocketmq.message.group" semantic conventions. It represents the it is
+// essential for FIFO message. Messages that belong to the same message group are
+// always processed one by one within the same consumer group.
+func RocketMQMessageGroup(val string) attribute.KeyValue {
+	return RocketMQMessageGroupKey.String(val)
+}
+
+// RocketMQMessageKeys returns an attribute KeyValue conforming to the
+// "rocketmq.message.keys" semantic conventions. It represents the key(s) of
+// message, another way to mark message besides message ID.
+func RocketMQMessageKeys(val ...string) attribute.KeyValue {
+	return RocketMQMessageKeysKey.StringSlice(val)
+}
+
+// RocketMQMessageTag returns an attribute KeyValue conforming to the
+// "rocketmq.message.tag" semantic conventions. It represents the secondary
+// classifier of message besides topic.
+func RocketMQMessageTag(val string) attribute.KeyValue {
+	return RocketMQMessageTagKey.String(val)
+}
+
+// RocketMQNamespace returns an attribute KeyValue conforming to the
+// "rocketmq.namespace" semantic conventions. It represents the namespace of
+// RocketMQ resources, resources in different namespaces are individual.
+func RocketMQNamespace(val string) attribute.KeyValue {
+	return RocketMQNamespaceKey.String(val)
+}
+
+// Enum values for rocketmq.consumption_model
+var (
+	// Clustering consumption model
+	// Stability: development
+	RocketMQConsumptionModelClustering = RocketMQConsumptionModelKey.String("clustering")
+	// Broadcasting consumption model
+	// Stability: development
+	RocketMQConsumptionModelBroadcasting = RocketMQConsumptionModelKey.String("broadcasting")
+)
+
+// Enum values for rocketmq.message.type
+var (
+	// Normal message
+	// Stability: development
+	RocketMQMessageTypeNormal = RocketMQMessageTypeKey.String("normal")
+	// FIFO message
+	// Stability: development
+	RocketMQMessageTypeFifo = RocketMQMessageTypeKey.String("fifo")
+	// Delay message
+	// Stability: development
+	RocketMQMessageTypeDelay = RocketMQMessageTypeKey.String("delay")
+	// Transaction message
+	// Stability: development
+	RocketMQMessageTypeTransaction = RocketMQMessageTypeKey.String("transaction")
 )
 
 // Namespace: rpc
@@ -13065,7 +13936,7 @@ const (
 	//
 	// Type: string
 	// RequirementLevel: Recommended
-	// Stability: Release_Candidate
+	// Stability: Stable
 	//
 	// Examples: "com.example.ExampleService/exampleMethod", "EchoService/Echo",
 	// "_OTHER"
@@ -13079,9 +13950,7 @@ const (
 	// When the method is not recognized, for example, when the server receives
 	// a request for a method that is not predefined on the server, or when
 	// instrumentation is not able to reliably detect if the method is predefined,
-	// the attribute MUST be set to `_OTHER`. In such cases, tracing
-	// instrumentations MUST also set `rpc.method_original` attribute to
-	// the original method value.
+	// the attribute MUST be set to `_OTHER`.
 	//
 	// If the RPC instrumentation could end up converting valid RPC methods to
 	// `_OTHER`, then it SHOULD provide a way to configure the list of recognized
@@ -13100,35 +13969,39 @@ const (
 	//
 	// Type: string
 	// RequirementLevel: Recommended
-	// Stability: Release_Candidate
+	// Stability: Stable
 	//
 	// Examples: "com.myservice.EchoService/catchAll",
 	// "com.myservice.EchoService/unknownMethod", "InvalidMethod"
 	RPCMethodOriginalKey = attribute.Key("rpc.method_original")
 
-	// RPCResponseStatusCodeKey is the attribute Key conforming to the
-	// "rpc.response.status_code" semantic conventions. It represents the status
-	// code of the RPC returned by the RPC server or generated by the client.
+	// RPCStatusCodeKey is the attribute Key conforming to the "rpc.status_code"
+	// semantic conventions. It represents the status code of the RPC returned by
+	// the RPC server or generated by the client.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
-	// Stability: Release_Candidate
+	// Stability: Stable
 	//
 	// Examples: "OK", "DEADLINE_EXCEEDED", "-32602"
 	// Note: Usually it represents an error code, but may also represent partial
 	// success, warning, or differentiate between various types of successful
 	// outcomes.
+	// The value MAY use a standardized string representation of a numeric status
+	// code, if one exists, instead of the numeric code. The value MAY be a
+	// synthetic status provided by the client library rather than returned by the
+	// remote service.
 	// Semantic conventions for individual RPC frameworks SHOULD document what
-	// `rpc.response.status_code` means in the context of that system and which
-	// values are considered to represent errors.
-	RPCResponseStatusCodeKey = attribute.Key("rpc.response.status_code")
+	// `rpc.status_code` means in the context of that system and which values are
+	// considered to represent errors.
+	RPCStatusCodeKey = attribute.Key("rpc.status_code")
 
 	// RPCSystemNameKey is the attribute Key conforming to the "rpc.system.name"
 	// semantic conventions. It represents the Remote Procedure Call (RPC) system.
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Release_Candidate
+	// Stability: Stable
 	//
 	// Examples:
 	// Note: The client and server RPC systems may differ for the same RPC
@@ -13152,38 +14025,46 @@ func RPCMethodOriginal(val string) attribute.KeyValue {
 	return RPCMethodOriginalKey.String(val)
 }
 
-// RPCRequestMetadata returns an attribute KeyValue conforming to the
-// "rpc.request.metadata" semantic conventions. It represents the RPC request
-// metadata, `<key>` being the normalized RPC metadata key (lowercase), the value
-// being the metadata values.
-func RPCRequestMetadata(key string, val ...string) attribute.KeyValue {
-	return attribute.StringSlice("rpc.request.metadata."+key, val)
+// RPCRequestHeader returns an attribute KeyValue conforming to the
+// "rpc.request.header" semantic conventions. It represents the RPC request
+// headers or metadata, `<key>` being the normalized header name (lowercase), the
+// value being the header values.
+func RPCRequestHeader(key string, val ...string) attribute.KeyValue {
+	return attribute.StringSlice("rpc.request.header."+key, val)
 }
 
-// RPCResponseMetadata returns an attribute KeyValue conforming to the
-// "rpc.response.metadata" semantic conventions. It represents the RPC response
-// metadata, `<key>` being the normalized RPC metadata key (lowercase), the value
-// being the metadata values.
-func RPCResponseMetadata(key string, val ...string) attribute.KeyValue {
-	return attribute.StringSlice("rpc.response.metadata."+key, val)
+// RPCResponseHeader returns an attribute KeyValue conforming to the
+// "rpc.response.header" semantic conventions. It represents the RPC response
+// headers or metadata sent before the response payload, `<key>` being the
+// normalized header name (lowercase), the value being the header values.
+func RPCResponseHeader(key string, val ...string) attribute.KeyValue {
+	return attribute.StringSlice("rpc.response.header."+key, val)
 }
 
-// RPCResponseStatusCode returns an attribute KeyValue conforming to the
-// "rpc.response.status_code" semantic conventions. It represents the status code
-// of the RPC returned by the RPC server or generated by the client.
-func RPCResponseStatusCode(val string) attribute.KeyValue {
-	return RPCResponseStatusCodeKey.String(val)
+// RPCResponseTrailer returns an attribute KeyValue conforming to the
+// "rpc.response.trailer" semantic conventions. It represents the RPC response
+// trailers or metadata sent after the response payload, `<key>` being the
+// normalized trailer name (lowercase), the value being the trailer values.
+func RPCResponseTrailer(key string, val ...string) attribute.KeyValue {
+	return attribute.StringSlice("rpc.response.trailer."+key, val)
+}
+
+// RPCStatusCode returns an attribute KeyValue conforming to the
+// "rpc.status_code" semantic conventions. It represents the status code of the
+// RPC returned by the RPC server or generated by the client.
+func RPCStatusCode(val string) attribute.KeyValue {
+	return RPCStatusCodeKey.String(val)
 }
 
 // Enum values for rpc.system.name
 var (
 	// [gRPC]
-	// Stability: release_candidate
+	// Stability: stable
 	//
 	// [gRPC]: https://grpc.io/
 	RPCSystemNameGRPC = RPCSystemNameKey.String("grpc")
 	// [Apache Dubbo]
-	// Stability: release_candidate
+	// Stability: stable
 	//
 	// [Apache Dubbo]: https://dubbo.apache.org/
 	RPCSystemNameDubbo = RPCSystemNameKey.String("dubbo")
@@ -13357,7 +14238,7 @@ func SecurityRuleVersion(val string) attribute.KeyValue {
 const (
 	// ServerAddressKey is the attribute Key conforming to the "server.address"
 	// semantic conventions. It represents the server domain name if available
-	// without reverse DNS lookup; otherwise, IP address or Unix domain socket name.
+	// without reverse DNS lookup; otherwise, IP address or UNIX domain socket name.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -13368,6 +14249,62 @@ const (
 	// intermediary, `server.address` SHOULD represent the server address behind any
 	// intermediaries, for example proxies, if it's available.
 	ServerAddressKey = attribute.Key("server.address")
+
+	// ServerAsNumberKey is the attribute Key conforming to the "server.as.number"
+	// semantic conventions. It represents the [Autonomous System Number (ASN)]
+	// associated with the server IP address.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 64496, 15169
+	// Note: This attribute SHOULD only be set when the server address is an IP
+	// address and the ASN is available from routing, enrichment, or lookup data.
+	// The value SHOULD be represented as an integer without the `AS` prefix.
+	//
+	// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+	ServerAsNumberKey = attribute.Key("server.as.number")
+
+	// ServerAsOrganizationKey is the attribute Key conforming to the
+	// "server.as.organization" semantic conventions. It represents the name of the
+	// organization associated with the autonomous system of the server IP address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Example Networks Inc.", "Google LLC"
+	// Note: This attribute SHOULD only be set when `server.as.number` is set and
+	// the organization name is available. The value SHOULD be the organization name
+	// as provided by the lookup or enrichment source, not the AS name or short
+	// code.
+	ServerAsOrganizationKey = attribute.Key("server.as.organization")
+
+	// ServerMacAddressKey is the attribute Key conforming to the
+	// "server.mac.address" semantic conventions. It represents the server Media
+	// Access Control (MAC) address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "00-00-5E-00-53-23"
+	// Note: This attribute MUST identify a MAC address associated with the logical
+	// server
+	// endpoint, including when that endpoint is behind intermediaries. If the
+	// server's
+	// MAC address is unknown, this attribute MUST NOT be set. The MAC address of a
+	// proxy, gateway, or next-hop router MUST NOT be used as a substitute.
+	//
+	// MAC addresses MUST be represented in [IEEE RA hexadecimal form]:
+	// as hyphen-separated octets in uppercase hexadecimal form from most to least
+	// significant.
+	//
+	// > [!WARNING]> This attribute may contain sensitive (PII) information.
+	//
+	// [IEEE RA hexadecimal form]: https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf
+	ServerMacAddressKey = attribute.Key("server.mac.address")
 
 	// ServerPortKey is the attribute Key conforming to the "server.port" semantic
 	// conventions. It represents the server port number.
@@ -13381,19 +14318,139 @@ const (
 	// intermediary, `server.port` SHOULD represent the server port behind any
 	// intermediaries, for example proxies, if it's available.
 	ServerPortKey = attribute.Key("server.port")
+
+	// ServerPrefixKey is the attribute Key conforming to the "server.prefix"
+	// semantic conventions. It represents the IP prefix associated with the server
+	// IP address, in CIDR notation.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "192.0.2.0/24", "2001:db8::/32"
+	// Note: > [!WARNING]
+	//
+	// > This attribute may contain sensitive (PII) information. A `/32`>  IPv4
+	// > prefix
+	// > or `/128`>  IPv6 prefix preserves the complete endpoint IP address.
+	// > Using CIDR notation does not guarantee that the data is anonymous.
+	//
+	// The value MUST be an IPv4 or IPv6 network prefix in CIDR notation, as defined
+	// in
+	// [RFC 4632] for IPv4 and
+	// [RFC 4291] for IPv6.
+	// IPv4 prefixes MUST use a dotted-decimal address followed by `/` and a decimal
+	// prefix length from 0 to 32. IPv6 prefixes MUST use the canonical address text
+	// representation defined in [RFC 5952],
+	// followed by `/` and a decimal prefix length from 0 to 128. All host bits in
+	// the address MUST be set to zero. The value MUST NOT contain a domain name,
+	// UNIX domain socket name, or IPv6 zone identifier.
+	//
+	// Instrumentation or Collector receivers that populate this attribute MUST
+	// convert native representations, such as an address and subnet mask or an
+	// address and prefix length, to equivalent CIDR notation before emitting it.
+	//
+	// This attribute MUST NOT be set unless `server.address` is set to an IPv4 or
+	// IPv6 address. The address MUST use the same IP version as this prefix and
+	// be contained in it.
+	//
+	// [RFC 4632]: https://www.rfc-editor.org/rfc/rfc4632.html
+	// [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291.html#section-2.3
+	// [RFC 5952]: https://www.rfc-editor.org/rfc/rfc5952.html
+	ServerPrefixKey = attribute.Key("server.prefix")
+
+	// ServerServiceNameKey is the attribute Key conforming to the
+	// "server.service.name" semantic conventions. It represents the logical name of
+	// the service acting as the server in a connection-based network interaction.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "payments"
+	// Note: SHOULD be equal to the actual [`service.name`] resource attribute of
+	// the logical server, if any. This identifies the server service whether the
+	// telemetry is recorded by the client, the server, or another observer.
+	//
+	// [`service.name`]: /docs/resource/README.md#service
+	ServerServiceNameKey = attribute.Key("server.service.name")
+
+	// ServerServiceNamespaceKey is the attribute Key conforming to the
+	// "server.service.namespace" semantic conventions. It represents the logical
+	// namespace of the service acting as the server in a connection-based network
+	// interaction.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Shop"
+	// Note: SHOULD be equal to the actual [`service.namespace`] resource attribute
+	// of the logical server, if any. This identifies the server service's namespace
+	// whether the telemetry is recorded by the client, the server, or another
+	// observer. Together with `server.service.name`, this identifies the server
+	// service. An empty namespace is equivalent to an unspecified namespace.
+	//
+	// [`service.namespace`]: /docs/resource/README.md#service
+	ServerServiceNamespaceKey = attribute.Key("server.service.namespace")
 )
 
 // ServerAddress returns an attribute KeyValue conforming to the "server.address"
 // semantic conventions. It represents the server domain name if available
-// without reverse DNS lookup; otherwise, IP address or Unix domain socket name.
+// without reverse DNS lookup; otherwise, IP address or UNIX domain socket name.
 func ServerAddress(val string) attribute.KeyValue {
 	return ServerAddressKey.String(val)
+}
+
+// ServerAsNumber returns an attribute KeyValue conforming to the
+// "server.as.number" semantic conventions. It represents the
+// [Autonomous System Number (ASN)] associated with the server IP address.
+//
+// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+func ServerAsNumber(val int) attribute.KeyValue {
+	return ServerAsNumberKey.Int(val)
+}
+
+// ServerAsOrganization returns an attribute KeyValue conforming to the
+// "server.as.organization" semantic conventions. It represents the name of the
+// organization associated with the autonomous system of the server IP address.
+func ServerAsOrganization(val string) attribute.KeyValue {
+	return ServerAsOrganizationKey.String(val)
+}
+
+// ServerMacAddress returns an attribute KeyValue conforming to the
+// "server.mac.address" semantic conventions. It represents the server Media
+// Access Control (MAC) address.
+func ServerMacAddress(val string) attribute.KeyValue {
+	return ServerMacAddressKey.String(val)
 }
 
 // ServerPort returns an attribute KeyValue conforming to the "server.port"
 // semantic conventions. It represents the server port number.
 func ServerPort(val int) attribute.KeyValue {
 	return ServerPortKey.Int(val)
+}
+
+// ServerPrefix returns an attribute KeyValue conforming to the "server.prefix"
+// semantic conventions. It represents the IP prefix associated with the server
+// IP address, in CIDR notation.
+func ServerPrefix(val string) attribute.KeyValue {
+	return ServerPrefixKey.String(val)
+}
+
+// ServerServiceName returns an attribute KeyValue conforming to the
+// "server.service.name" semantic conventions. It represents the logical name of
+// the service acting as the server in a connection-based network interaction.
+func ServerServiceName(val string) attribute.KeyValue {
+	return ServerServiceNameKey.String(val)
+}
+
+// ServerServiceNamespace returns an attribute KeyValue conforming to the
+// "server.service.namespace" semantic conventions. It represents the logical
+// namespace of the service acting as the server in a connection-based network
+// interaction.
+func ServerServiceNamespace(val string) attribute.KeyValue {
+	return ServerServiceNamespaceKey.String(val)
 }
 
 // Namespace: service
@@ -13412,6 +14469,35 @@ const (
 	// use this attribute to optimize telemetry collection or improve user
 	// experience.
 	ServiceCriticalityKey = attribute.Key("service.criticality")
+
+	// ServiceInstanceCostCenterIDKey is the attribute Key conforming to the
+	// "service.instance.cost_center.id" semantic conventions. It represents the
+	// identifier of the cost center associated with the service instance.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "94002", "111111111111", "cc-eng-402", "acc-83921"
+	// Note: The cost center identifier enables tracking and attribution of service
+	// resource costs to organizational units, billing accounts, or teams. It is
+	// typically a string identifier such as a billing account ID, cost allocation
+	// code, or internal accounting ID.
+	ServiceInstanceCostCenterIDKey = attribute.Key("service.instance.cost_center.id")
+
+	// ServiceInstanceCostCenterNameKey is the attribute Key conforming to the
+	// "service.instance.cost_center.name" semantic conventions. It represents the
+	// name of the cost center associated with the service instance.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "engineering-platform", "marketing-campaigns",
+	// "research-and-development"
+	// Note: A human-readable name of the cost center, department, or organizational
+	// unit responsible for the service instance costs.
+	ServiceInstanceCostCenterNameKey = attribute.Key("service.instance.cost_center.name")
 
 	// ServiceInstanceIDKey is the attribute Key conforming to the
 	// "service.instance.id" semantic conventions. It represents the string ID of
@@ -13508,35 +14594,6 @@ const (
 	// namespace.
 	ServiceNamespaceKey = attribute.Key("service.namespace")
 
-	// ServicePeerNameKey is the attribute Key conforming to the "service.peer.name"
-	// semantic conventions. It represents the logical name of the service on the
-	// other side of the connection. SHOULD be equal to the actual [`service.name`]
-	// resource attribute of the remote service if any.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: "shoppingcart"
-	//
-	// [`service.name`]: /docs/resource/README.md#service
-	ServicePeerNameKey = attribute.Key("service.peer.name")
-
-	// ServicePeerNamespaceKey is the attribute Key conforming to the
-	// "service.peer.namespace" semantic conventions. It represents the logical
-	// namespace of the service on the other side of the connection. SHOULD be equal
-	// to the actual [`service.namespace`] resource attribute of the remote service
-	// if any.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: "Shop"
-	//
-	// [`service.namespace`]: /docs/resource/README.md#service
-	ServicePeerNamespaceKey = attribute.Key("service.peer.namespace")
-
 	// ServiceVersionKey is the attribute Key conforming to the "service.version"
 	// semantic conventions. It represents the version string of the service
 	// component. The format is not defined by these conventions.
@@ -13548,6 +14605,20 @@ const (
 	// Examples: "2.0.0", "a01dbef8a"
 	ServiceVersionKey = attribute.Key("service.version")
 )
+
+// ServiceInstanceCostCenterID returns an attribute KeyValue conforming to the
+// "service.instance.cost_center.id" semantic conventions. It represents the
+// identifier of the cost center associated with the service instance.
+func ServiceInstanceCostCenterID(val string) attribute.KeyValue {
+	return ServiceInstanceCostCenterIDKey.String(val)
+}
+
+// ServiceInstanceCostCenterName returns an attribute KeyValue conforming to the
+// "service.instance.cost_center.name" semantic conventions. It represents the
+// name of the cost center associated with the service instance.
+func ServiceInstanceCostCenterName(val string) attribute.KeyValue {
+	return ServiceInstanceCostCenterNameKey.String(val)
+}
 
 // ServiceInstanceID returns an attribute KeyValue conforming to the
 // "service.instance.id" semantic conventions. It represents the string ID of the
@@ -13567,27 +14638,6 @@ func ServiceName(val string) attribute.KeyValue {
 // `service.name`.
 func ServiceNamespace(val string) attribute.KeyValue {
 	return ServiceNamespaceKey.String(val)
-}
-
-// ServicePeerName returns an attribute KeyValue conforming to the
-// "service.peer.name" semantic conventions. It represents the logical name of
-// the service on the other side of the connection. SHOULD be equal to the actual
-// [`service.name`] resource attribute of the remote service if any.
-//
-// [`service.name`]: /docs/resource/README.md#service
-func ServicePeerName(val string) attribute.KeyValue {
-	return ServicePeerNameKey.String(val)
-}
-
-// ServicePeerNamespace returns an attribute KeyValue conforming to the
-// "service.peer.namespace" semantic conventions. It represents the logical
-// namespace of the service on the other side of the connection. SHOULD be equal
-// to the actual [`service.namespace`] resource attribute of the remote service
-// if any.
-//
-// [`service.namespace`]: /docs/resource/README.md#service
-func ServicePeerNamespace(val string) attribute.KeyValue {
-	return ServicePeerNamespaceKey.String(val)
 }
 
 // ServiceVersion returns an attribute KeyValue conforming to the
@@ -13623,13 +14673,13 @@ var (
 // Namespace: session
 const (
 	// SessionIDKey is the attribute Key conforming to the "session.id" semantic
-	// conventions. It represents a unique id to identify a session.
+	// conventions. It represents a unique ID to identify a session.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
-	// Examples: 00112233-4455-6677-8899-aabbccddeeff
+	// Examples: "00112233-4455-6677-8899-aabbccddeeff"
 	SessionIDKey = attribute.Key("session.id")
 
 	// SessionPreviousIDKey is the attribute Key conforming to the
@@ -13640,12 +14690,12 @@ const (
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
-	// Examples: 00112233-4455-6677-8899-aabbccddeeff
+	// Examples: "00112233-4455-6677-8899-aabbccddeeff"
 	SessionPreviousIDKey = attribute.Key("session.previous_id")
 )
 
 // SessionID returns an attribute KeyValue conforming to the "session.id"
-// semantic conventions. It represents a unique id to identify a session.
+// semantic conventions. It represents a unique ID to identify a session.
 func SessionID(val string) attribute.KeyValue {
 	return SessionIDKey.String(val)
 }
@@ -13713,19 +14763,72 @@ var (
 // Namespace: source
 const (
 	// SourceAddressKey is the attribute Key conforming to the "source.address"
-	// semantic conventions. It represents the source address - domain name if
-	// available without reverse DNS lookup; otherwise, IP address or Unix domain
-	// socket name.
+	// semantic conventions. It represents the source address as observed at the
+	// point of instrumentation - typically an IP address, or a UNIX domain socket
+	// name; a domain name only when the sender was addressed by name (for example a
+	// peer-to-peer node dialed by hostname), never obtained via reverse DNS lookup.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
-	// Examples: "source.example.com", "10.1.2.80", "/tmp/my.sock"
-	// Note: When observed from the destination side, and when communicating through
-	// an intermediary, `source.address` SHOULD represent the source address behind
-	// any intermediaries, for example proxies, if it's available.
+	// Examples: "10.1.2.80", "source.example.com", "/tmp/my.sock"
+	// Note: `source.address` SHOULD be the sender address as observed at the point
+	// of instrumentation, for example the source of the packet, flow, or exchange
+	// seen on the wire or socket. Instrumentation SHOULD capture the available
+	// address and SHOULD NOT try to resolve the address behind intermediaries such
+	// as proxies or load balancers, or perform a reverse DNS lookup to obtain a
+	// domain name.
 	SourceAddressKey = attribute.Key("source.address")
+
+	// SourceAsNumberKey is the attribute Key conforming to the "source.as.number"
+	// semantic conventions. It represents the [Autonomous System Number (ASN)]
+	// associated with the source IP address.
+	//
+	// Type: int
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: 64496, 15169
+	// Note: This attribute SHOULD only be set when the source address is an IP
+	// address and the ASN is available from routing, enrichment, or lookup data.
+	// The value SHOULD be represented as an integer without the `AS` prefix.
+	//
+	// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+	SourceAsNumberKey = attribute.Key("source.as.number")
+
+	// SourceAsOrganizationKey is the attribute Key conforming to the
+	// "source.as.organization" semantic conventions. It represents the name of the
+	// organization associated with the autonomous system of the source IP address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "Example Networks Inc.", "Google LLC"
+	// Note: This attribute SHOULD only be set when `source.as.number` is set and
+	// the organization name is available. The value SHOULD be the organization name
+	// as provided by the lookup or enrichment source, not the AS name or short
+	// code.
+	SourceAsOrganizationKey = attribute.Key("source.as.organization")
+
+	// SourceMacAddressKey is the attribute Key conforming to the
+	// "source.mac.address" semantic conventions. It represents the source Media
+	// Access Control (MAC) address.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "00-00-5E-00-53-23"
+	// Note: MAC addresses MUST be represented in [IEEE RA hexadecimal form]:
+	// as hyphen-separated octets in uppercase hexadecimal form from most to least
+	// significant.
+	//
+	// > [!WARNING]> This attribute may contain sensitive (PII) information.
+	//
+	// [IEEE RA hexadecimal form]: https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/eui.pdf
+	SourceMacAddressKey = attribute.Key("source.mac.address")
 
 	// SourcePortKey is the attribute Key conforming to the "source.port" semantic
 	// conventions. It represents the source port number.
@@ -13736,14 +14839,79 @@ const (
 	//
 	// Examples: 3389, 2888
 	SourcePortKey = attribute.Key("source.port")
+
+	// SourcePrefixKey is the attribute Key conforming to the "source.prefix"
+	// semantic conventions. It represents the IP prefix associated with the source
+	// IP address, in CIDR notation.
+	//
+	// Type: string
+	// RequirementLevel: Recommended
+	// Stability: Development
+	//
+	// Examples: "192.0.2.0/24", "2001:db8::/32"
+	// Note: > [!WARNING]
+	//
+	// > This attribute may contain sensitive (PII) information. A `/32`>  IPv4
+	// > prefix
+	// > or `/128`>  IPv6 prefix preserves the complete endpoint IP address.
+	// > Using CIDR notation does not guarantee that the data is anonymous.
+	//
+	// The value MUST be an IPv4 or IPv6 network prefix in CIDR notation, as defined
+	// in
+	// [RFC 4632] for IPv4 and
+	// [RFC 4291] for IPv6.
+	// IPv4 prefixes MUST use a dotted-decimal address followed by `/` and a decimal
+	// prefix length from 0 to 32. IPv6 prefixes MUST use the canonical address text
+	// representation defined in [RFC 5952],
+	// followed by `/` and a decimal prefix length from 0 to 128. All host bits in
+	// the address MUST be set to zero. The value MUST NOT contain a domain name,
+	// UNIX domain socket name, or IPv6 zone identifier.
+	//
+	// Instrumentation or Collector receivers that populate this attribute MUST
+	// convert native representations, such as an address and subnet mask or an
+	// address and prefix length, to equivalent CIDR notation before emitting it.
+	//
+	// This attribute MAY be set whether or not `source.address` is set. If
+	// `source.address` is also set to an IP address, it MUST use the same IP
+	// version
+	// and be contained in this prefix.
+	//
+	// [RFC 4632]: https://www.rfc-editor.org/rfc/rfc4632.html
+	// [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291.html#section-2.3
+	// [RFC 5952]: https://www.rfc-editor.org/rfc/rfc5952.html
+	SourcePrefixKey = attribute.Key("source.prefix")
 )
 
 // SourceAddress returns an attribute KeyValue conforming to the "source.address"
-// semantic conventions. It represents the source address - domain name if
-// available without reverse DNS lookup; otherwise, IP address or Unix domain
-// socket name.
+// semantic conventions. It represents the source address as observed at the
+// point of instrumentation - typically an IP address, or a UNIX domain socket
+// name; a domain name only when the sender was addressed by name (for example a
+// peer-to-peer node dialed by hostname), never obtained via reverse DNS lookup.
 func SourceAddress(val string) attribute.KeyValue {
 	return SourceAddressKey.String(val)
+}
+
+// SourceAsNumber returns an attribute KeyValue conforming to the
+// "source.as.number" semantic conventions. It represents the
+// [Autonomous System Number (ASN)] associated with the source IP address.
+//
+// [Autonomous System Number (ASN)]: https://www.iana.org/assignments/as-numbers/as-numbers.xhtml
+func SourceAsNumber(val int) attribute.KeyValue {
+	return SourceAsNumberKey.Int(val)
+}
+
+// SourceAsOrganization returns an attribute KeyValue conforming to the
+// "source.as.organization" semantic conventions. It represents the name of the
+// organization associated with the autonomous system of the source IP address.
+func SourceAsOrganization(val string) attribute.KeyValue {
+	return SourceAsOrganizationKey.String(val)
+}
+
+// SourceMacAddress returns an attribute KeyValue conforming to the
+// "source.mac.address" semantic conventions. It represents the source Media
+// Access Control (MAC) address.
+func SourceMacAddress(val string) attribute.KeyValue {
+	return SourceMacAddressKey.String(val)
 }
 
 // SourcePort returns an attribute KeyValue conforming to the "source.port"
@@ -13752,17 +14920,25 @@ func SourcePort(val int) attribute.KeyValue {
 	return SourcePortKey.Int(val)
 }
 
+// SourcePrefix returns an attribute KeyValue conforming to the "source.prefix"
+// semantic conventions. It represents the IP prefix associated with the source
+// IP address, in CIDR notation.
+func SourcePrefix(val string) attribute.KeyValue {
+	return SourcePrefixKey.String(val)
+}
+
 // Namespace: system
 const (
-	// SystemDeviceKey is the attribute Key conforming to the "system.device"
-	// semantic conventions. It represents the device identifier.
+	// SystemDeviceNameKey is the attribute Key conforming to the
+	// "system.device.name" semantic conventions. It represents the OS level
+	// identifier for a device, such as disk, partition or network interface.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
-	// Examples: "(identifier)"
-	SystemDeviceKey = attribute.Key("system.device")
+	// Examples: "/dev/sda", "eth0", "\network-drive"
+	SystemDeviceNameKey = attribute.Key("system.device.name")
 
 	// SystemFilesystemModeKey is the attribute Key conforming to the
 	// "system.filesystem.mode" semantic conventions. It represents the filesystem
@@ -13770,7 +14946,7 @@ const (
 	//
 	// Type: string
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "rw, ro"
 	SystemFilesystemModeKey = attribute.Key("system.filesystem.mode")
@@ -13781,7 +14957,7 @@ const (
 	//
 	// Type: string
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "/mnt/data"
 	SystemFilesystemMountpointKey = attribute.Key("system.filesystem.mountpoint")
@@ -13792,7 +14968,7 @@ const (
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "used"
 	SystemFilesystemStateKey = attribute.Key("system.filesystem.state")
@@ -13803,7 +14979,7 @@ const (
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "ext4"
 	SystemFilesystemTypeKey = attribute.Key("system.filesystem.type")
@@ -13814,7 +14990,7 @@ const (
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "free", "used"
 	SystemMemoryLinuxHugepagesStateKey = attribute.Key("system.memory.linux.hugepages.state")
@@ -13825,7 +15001,7 @@ const (
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "reclaimable", "unreclaimable"
 	SystemMemoryLinuxSlabStateKey = attribute.Key("system.memory.linux.slab.state")
@@ -13837,7 +15013,7 @@ const (
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
-	// Examples: "free", "cached"
+	// Examples: "used", "available"
 	SystemMemoryStateKey = attribute.Key("system.memory.state")
 
 	// SystemPagingDirectionKey is the attribute Key conforming to the
@@ -13846,7 +15022,7 @@ const (
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "in"
 	SystemPagingDirectionKey = attribute.Key("system.paging.direction")
@@ -13868,16 +15044,17 @@ const (
 	//
 	// Type: Enum
 	// RequirementLevel: Recommended
-	// Stability: Development
+	// Stability: Release_Candidate
 	//
 	// Examples: "free"
 	SystemPagingStateKey = attribute.Key("system.paging.state")
 )
 
-// SystemDevice returns an attribute KeyValue conforming to the "system.device"
-// semantic conventions. It represents the device identifier.
-func SystemDevice(val string) attribute.KeyValue {
-	return SystemDeviceKey.String(val)
+// SystemDeviceName returns an attribute KeyValue conforming to the
+// "system.device.name" semantic conventions. It represents the OS level
+// identifier for a device, such as disk, partition or network interface.
+func SystemDeviceName(val string) attribute.KeyValue {
+	return SystemDeviceNameKey.String(val)
 }
 
 // SystemFilesystemMode returns an attribute KeyValue conforming to the
@@ -13897,81 +15074,77 @@ func SystemFilesystemMountpoint(val string) attribute.KeyValue {
 // Enum values for system.filesystem.state
 var (
 	// used
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemStateUsed = SystemFilesystemStateKey.String("used")
 	// free
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemStateFree = SystemFilesystemStateKey.String("free")
 	// reserved
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemStateReserved = SystemFilesystemStateKey.String("reserved")
 )
 
 // Enum values for system.filesystem.type
 var (
 	// fat32
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemTypeFat32 = SystemFilesystemTypeKey.String("fat32")
 	// exfat
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemTypeExfat = SystemFilesystemTypeKey.String("exfat")
 	// ntfs
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemTypeNtfs = SystemFilesystemTypeKey.String("ntfs")
 	// refs
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemTypeRefs = SystemFilesystemTypeKey.String("refs")
 	// hfsplus
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemTypeHfsplus = SystemFilesystemTypeKey.String("hfsplus")
 	// ext4
-	// Stability: development
+	// Stability: release_candidate
 	SystemFilesystemTypeExt4 = SystemFilesystemTypeKey.String("ext4")
 )
 
 // Enum values for system.memory.linux.hugepages.state
 var (
 	// free
-	// Stability: development
+	// Stability: release_candidate
 	SystemMemoryLinuxHugepagesStateFree = SystemMemoryLinuxHugepagesStateKey.String("free")
 	// used
-	// Stability: development
+	// Stability: release_candidate
 	SystemMemoryLinuxHugepagesStateUsed = SystemMemoryLinuxHugepagesStateKey.String("used")
 )
 
 // Enum values for system.memory.linux.slab.state
 var (
 	// reclaimable
-	// Stability: development
+	// Stability: release_candidate
 	SystemMemoryLinuxSlabStateReclaimable = SystemMemoryLinuxSlabStateKey.String("reclaimable")
 	// unreclaimable
-	// Stability: development
+	// Stability: release_candidate
 	SystemMemoryLinuxSlabStateUnreclaimable = SystemMemoryLinuxSlabStateKey.String("unreclaimable")
 )
 
 // Enum values for system.memory.state
 var (
 	// Actual used virtual memory in bytes.
-	// Stability: development
+	// Stability: release_candidate
 	SystemMemoryStateUsed = SystemMemoryStateKey.String("used")
-	// free
+	// An estimate of how much memory is available for starting new applications,
+	// without causing swapping.
+	//
 	// Stability: development
-	SystemMemoryStateFree = SystemMemoryStateKey.String("free")
-	// buffers
-	// Stability: development
-	SystemMemoryStateBuffers = SystemMemoryStateKey.String("buffers")
-	// cached
-	// Stability: development
-	SystemMemoryStateCached = SystemMemoryStateKey.String("cached")
+	SystemMemoryStateAvailable = SystemMemoryStateKey.String("available")
 )
 
 // Enum values for system.paging.direction
 var (
 	// in
-	// Stability: development
+	// Stability: release_candidate
 	SystemPagingDirectionIn = SystemPagingDirectionKey.String("in")
 	// out
-	// Stability: development
+	// Stability: release_candidate
 	SystemPagingDirectionOut = SystemPagingDirectionKey.String("out")
 )
 
@@ -13988,10 +15161,10 @@ var (
 // Enum values for system.paging.state
 var (
 	// used
-	// Stability: development
+	// Stability: release_candidate
 	SystemPagingStateUsed = SystemPagingStateKey.String("used")
 	// free
-	// Stability: development
+	// Stability: release_candidate
 	SystemPagingStateFree = SystemPagingStateKey.String("free")
 )
 
@@ -14097,44 +15270,70 @@ func TelemetrySDKVersion(val string) attribute.KeyValue {
 
 // Enum values for telemetry.sdk.language
 var (
-	// cpp
+	// [C++]
 	// Stability: stable
+	//
+	// [C++]: https://opentelemetry.io/docs/languages/cpp/
 	TelemetrySDKLanguageCPP = TelemetrySDKLanguageKey.String("cpp")
-	// dotnet
+	// [.NET]
 	// Stability: stable
+	//
+	// [.NET]: https://opentelemetry.io/docs/languages/dotnet/
 	TelemetrySDKLanguageDotnet = TelemetrySDKLanguageKey.String("dotnet")
-	// erlang
+	// [Erlang/Elixir]
 	// Stability: stable
+	//
+	// [Erlang/Elixir]: https://opentelemetry.io/docs/languages/erlang/
 	TelemetrySDKLanguageErlang = TelemetrySDKLanguageKey.String("erlang")
-	// go
+	// [Go]
 	// Stability: stable
+	//
+	// [Go]: https://opentelemetry.io/docs/languages/go/
 	TelemetrySDKLanguageGo = TelemetrySDKLanguageKey.String("go")
-	// java
+	// [Java]
 	// Stability: stable
+	//
+	// [Java]: https://opentelemetry.io/docs/languages/java/
 	TelemetrySDKLanguageJava = TelemetrySDKLanguageKey.String("java")
-	// kotlin
+	// [Kotlin]
 	// Stability: stable
+	//
+	// [Kotlin]: https://opentelemetry.io/docs/languages/kotlin/
 	TelemetrySDKLanguageKotlin = TelemetrySDKLanguageKey.String("kotlin")
-	// nodejs
+	// [Node.js]
 	// Stability: stable
+	//
+	// [Node.js]: https://opentelemetry.io/docs/languages/js/
 	TelemetrySDKLanguageNodejs = TelemetrySDKLanguageKey.String("nodejs")
-	// php
+	// [PHP]
 	// Stability: stable
+	//
+	// [PHP]: https://opentelemetry.io/docs/languages/php/
 	TelemetrySDKLanguagePHP = TelemetrySDKLanguageKey.String("php")
-	// python
+	// [Python]
 	// Stability: stable
+	//
+	// [Python]: https://opentelemetry.io/docs/languages/python/
 	TelemetrySDKLanguagePython = TelemetrySDKLanguageKey.String("python")
-	// ruby
+	// [Ruby]
 	// Stability: stable
+	//
+	// [Ruby]: https://opentelemetry.io/docs/languages/ruby/
 	TelemetrySDKLanguageRuby = TelemetrySDKLanguageKey.String("ruby")
-	// rust
+	// [Rust]
 	// Stability: stable
+	//
+	// [Rust]: https://opentelemetry.io/docs/languages/rust/
 	TelemetrySDKLanguageRust = TelemetrySDKLanguageKey.String("rust")
-	// swift
+	// [Swift]
 	// Stability: stable
+	//
+	// [Swift]: https://opentelemetry.io/docs/languages/swift/
 	TelemetrySDKLanguageSwift = TelemetrySDKLanguageKey.String("swift")
-	// webjs
+	// [Browser]
 	// Stability: stable
+	//
+	// [Browser]: https://opentelemetry.io/docs/languages/js/
 	TelemetrySDKLanguageWebJS = TelemetrySDKLanguageKey.String("webjs")
 )
 
@@ -14251,6 +15450,7 @@ const (
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
+	// Examples: 42
 	// Note:
 	// Examples of where the value can be extracted from:
 	//
@@ -14271,7 +15471,7 @@ const (
 	// RequirementLevel: Recommended
 	// Stability: Development
 	//
-	// Examples: main
+	// Examples: "main"
 	// Note:
 	// Examples of where the value can be extracted from:
 	//
@@ -14872,10 +16072,10 @@ func TLSServerSubject(val string) attribute.KeyValue {
 
 // Enum values for tls.protocol.name
 var (
-	// ssl
+	// SSL
 	// Stability: development
 	TLSProtocolNameSsl = TLSProtocolNameKey.String("ssl")
-	// tls
+	// TLS
 	// Stability: development
 	TLSProtocolNameTLS = TLSProtocolNameKey.String("tls")
 )
@@ -14909,8 +16109,8 @@ const (
 	// Stability: Development
 	//
 	// Examples: "png", "gz"
-	// Note: The file extension is only set if it exists, as not every url has a
-	// file extension. When the file name has multiple extensions `example.tar.gz`,
+	// Note: The file extension is only set if it exists, as not every URL has a
+	// file extension. When the filename has multiple extensions `example.tar.gz`,
 	// only the last one should be captured `gz`, not `tar.gz`.
 	URLExtensionKey = attribute.Key("url.extension")
 
@@ -14959,8 +16159,16 @@ const (
 	//   - [`X-Amz-Signature`]
 	//   - [`X-Amz-Credential`]
 	//   - [`X-Amz-Security-Token`]
+	//   - [`AWSAccessKeyId`]
+	//   - [`Signature`]
 	//   - [`sig`]
 	//   - [`X-Goog-Signature`]
+	//
+	// Several of these keys are used by more than one service or signing scheme.
+	// Each link
+	// points to one representative usage rather than an exhaustive list, and does
+	// not narrow
+	// the scope of the key to the linked service or signing scheme.
 	//
 	// This list is subject to change over time.
 	//
@@ -14984,6 +16192,8 @@ const (
 	// [`X-Amz-Signature`]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html
 	// [`X-Amz-Credential`]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html
 	// [`X-Amz-Security-Token`]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html
+	// [`AWSAccessKeyId`]: https://docs.aws.amazon.com/AmazonS3/latest/developerguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth
+	// [`Signature`]: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-creating-signed-url-canned-policy.html
 	// [`sig`]: https://learn.microsoft.com/azure/storage/common/storage-sas-overview#sas-token
 	// [`X-Goog-Signature`]: https://cloud.google.com/storage/docs/access-control/signed-urls
 	URLFullKey = attribute.Key("url.full")
@@ -15048,8 +16258,16 @@ const (
 	//   - [`X-Amz-Signature`]
 	//   - [`X-Amz-Credential`]
 	//   - [`X-Amz-Security-Token`]
+	//   - [`AWSAccessKeyId`]
+	//   - [`Signature`]
 	//   - [`sig`]
 	//   - [`X-Goog-Signature`]
+	//
+	// Several of these keys are used by more than one service or signing scheme.
+	// Each link
+	// points to one representative usage rather than an exhaustive list, and does
+	// not narrow
+	// the scope of the key to the linked service or signing scheme.
 	//
 	// This list is subject to change over time.
 	//
@@ -15072,13 +16290,15 @@ const (
 	// [`X-Amz-Signature`]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html
 	// [`X-Amz-Credential`]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html
 	// [`X-Amz-Security-Token`]: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html
+	// [`AWSAccessKeyId`]: https://docs.aws.amazon.com/AmazonS3/latest/developerguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth
+	// [`Signature`]: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-creating-signed-url-canned-policy.html
 	// [`sig`]: https://learn.microsoft.com/azure/storage/common/storage-sas-overview#sas-token
 	// [`X-Goog-Signature`]: https://cloud.google.com/storage/docs/access-control/signed-urls
 	URLQueryKey = attribute.Key("url.query")
 
 	// URLRegisteredDomainKey is the attribute Key conforming to the
 	// "url.registered_domain" semantic conventions. It represents the highest
-	// registered url domain, stripped of the subdomain.
+	// registered URL domain, stripped of the subdomain.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -15108,10 +16328,10 @@ const (
 
 	// URLSubdomainKey is the attribute Key conforming to the "url.subdomain"
 	// semantic conventions. It represents the subdomain portion of a fully
-	// qualified domain name includes all of the names except the host name under
-	// the registered_domain. In a partially qualified domain, or if the
-	// qualification level of the full name cannot be determined, subdomain contains
-	// all of the names below the registered domain.
+	// qualified domain name includes all of the names except the hostname under the
+	// registered_domain. In a partially qualified domain, or if the qualification
+	// level of the full name cannot be determined, subdomain contains all of the
+	// names below the registered domain.
 	//
 	// Type: string
 	// RequirementLevel: Recommended
@@ -15214,7 +16434,7 @@ func URLQuery(val string) attribute.KeyValue {
 
 // URLRegisteredDomain returns an attribute KeyValue conforming to the
 // "url.registered_domain" semantic conventions. It represents the highest
-// registered url domain, stripped of the subdomain.
+// registered URL domain, stripped of the subdomain.
 func URLRegisteredDomain(val string) attribute.KeyValue {
 	return URLRegisteredDomainKey.String(val)
 }
@@ -15230,7 +16450,7 @@ func URLScheme(val string) attribute.KeyValue {
 
 // URLSubdomain returns an attribute KeyValue conforming to the "url.subdomain"
 // semantic conventions. It represents the subdomain portion of a fully qualified
-// domain name includes all of the names except the host name under the
+// domain name includes all of the names except the hostname under the
 // registered_domain. In a partially qualified domain, or if the qualification
 // level of the full name cannot be determined, subdomain contains all of the
 // names below the registered domain.
@@ -16010,45 +17230,4 @@ func WebEngineName(val string) attribute.KeyValue {
 // engine.
 func WebEngineVersion(val string) attribute.KeyValue {
 	return WebEngineVersionKey.String(val)
-}
-
-// Namespace: zos
-const (
-	// ZOSSmfIDKey is the attribute Key conforming to the "zos.smf.id" semantic
-	// conventions. It represents the System Management Facility (SMF) Identifier
-	// uniquely identified a z/OS system within a SYSPLEX or mainframe environment
-	// and is used for system and performance analysis.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: "SYS1"
-	ZOSSmfIDKey = attribute.Key("zos.smf.id")
-
-	// ZOSSysplexNameKey is the attribute Key conforming to the "zos.sysplex.name"
-	// semantic conventions. It represents the name of the SYSPLEX to which the z/OS
-	// system belongs too.
-	//
-	// Type: string
-	// RequirementLevel: Recommended
-	// Stability: Development
-	//
-	// Examples: "SYSPLEX1"
-	ZOSSysplexNameKey = attribute.Key("zos.sysplex.name")
-)
-
-// ZOSSmfID returns an attribute KeyValue conforming to the "zos.smf.id" semantic
-// conventions. It represents the System Management Facility (SMF) Identifier
-// uniquely identified a z/OS system within a SYSPLEX or mainframe environment
-// and is used for system and performance analysis.
-func ZOSSmfID(val string) attribute.KeyValue {
-	return ZOSSmfIDKey.String(val)
-}
-
-// ZOSSysplexName returns an attribute KeyValue conforming to the
-// "zos.sysplex.name" semantic conventions. It represents the name of the SYSPLEX
-// to which the z/OS system belongs too.
-func ZOSSysplexName(val string) attribute.KeyValue {
-	return ZOSSysplexNameKey.String(val)
 }

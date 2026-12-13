@@ -32,7 +32,7 @@ type NodeHash interface {
 // IDHash uses ID field as the node hash.
 type IDHash struct{}
 
-// ID uses the node ID field
+// ID uses the node ID field.
 func (IDHash) ID(node *core.Node) string {
 	if node == nil {
 		return ""
@@ -216,6 +216,13 @@ func (info *statusInfo) GetLastDeltaWatchRequestTime() time.Time {
 	info.mu.RLock()
 	defer info.mu.RUnlock()
 	return info.lastDeltaWatchRequestTime
+}
+
+// setLastWatchRequestTime will set the current time of the last sotw discovery watch request.
+func (info *statusInfo) setLastWatchRequestTime(t time.Time) {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	info.lastWatchRequestTime = t
 }
 
 // setLastDeltaWatchRequestTime will set the current time of the last delta discovery watch request.

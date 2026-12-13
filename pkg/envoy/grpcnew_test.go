@@ -122,12 +122,16 @@ func TestADSNamedSubscriptionsShareWatch(t *testing.T) {
 
 			var names []string
 			for i := range resourceCount {
-				names = append(names, fmt.Sprintf("endpoint-%d", i))
-				subscribed := names
-				expected := len(names)
+				name := fmt.Sprintf("endpoint-%d", i)
+				names = append(names, name)
 
-				require.NoError(t, send(subscribed))
-				require.Len(t, receive(), expected)
+				require.NoError(t, send(names))
+				// At an unchanged version, go-control-plane sends only the newly subscribed name.
+				resources := receive()
+				require.Len(t, resources, 1)
+				var assignment endpoint.ClusterLoadAssignment
+				require.NoError(t, resources[0].UnmarshalTo(&assignment))
+				require.Equal(t, name, assignment.GetClusterName())
 			}
 			require.NoError(t, send(names))
 			// Send returning does not prove the server has processed the ACK.

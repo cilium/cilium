@@ -246,7 +246,7 @@ func TestFirstUntrackedSnapshotNACKRevertsColdStartResources(t *testing.T) {
 		TypeUrl:     typeurl.NetworkPolicyURL,
 		Nonce:       nonce,
 	})
-	require.NoError(t, c.completionCbs.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          request.Node,
 		TypeUrl:       typeurl.NetworkPolicyURL,
 		ResponseNonce: nonce,
@@ -385,7 +385,7 @@ func TestApplyResourcesRevertOnlyRestoresOwnedResourceVersions(t *testing.T) {
 			applyPlain(t, c, routes(map[string]uint64{"newer": 3}))
 
 			if mode == "NACK-driven" {
-				require.NoError(t, c.completionCbs.OnStreamRequest(1, &discovery.DiscoveryRequest{
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 					Node:          node,
 					TypeUrl:       envoy_resource.RouteType,
 					VersionInfo:   baseline.GetResponseVersion(),
@@ -665,7 +665,7 @@ func TestAcceptedRemovalsReleaseTombstones(t *testing.T) {
 			state := c.getNodeState(nodeID)
 			require.Empty(t, state.resources[typeurl.NetworkPolicy], "the accepted removals release their tombstones")
 			state.requireNoRollbackOwners(t)
-			c.completionCbs.OnStreamClosed(1, &envoy_config_core.Node{Id: nodeID})
+			c.completionCbs.OnStreamClosed(t.Context(), 1, &envoy_config_core.Node{Id: nodeID})
 			require.Same(t, state, c.getNodeState(nodeID), "known nodes remain after all resources and streams are gone")
 			require.Empty(t, state.resources[typeurl.NetworkPolicy])
 			state.requireNoRollbackOwners(t)
@@ -775,7 +775,7 @@ func TestRollbackSurvivesCallerAndResponseResolution(t *testing.T) {
 				}
 				s.reply(t, response, rejection)
 				if test.closeStream {
-					c.completionCbs.OnStreamClosed(s.id, &envoy_config_core.Node{Id: nodeID})
+					c.completionCbs.OnStreamClosed(t.Context(), s.id, &envoy_config_core.Node{Id: nodeID})
 				}
 				if caller != nil {
 					if test.revert {

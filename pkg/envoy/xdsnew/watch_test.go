@@ -196,7 +196,7 @@ func TestCanceledWatchResponseReleasesRelay(t *testing.T) {
 			for _, typeURL := range []typeurl.Index{typeurl.Listener, typeurl.Cluster} {
 				var cancel func()
 				request := &cache.Request{Node: node, TypeUrl: typeURL.URL()}
-				require.NoError(t, c.completionCbs.OnStreamRequest(1, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, request))
 				subscription := stream.NewSotwSubscription(nil, true)
 				initialResponses := make(chan cache.Response, 1)
 				initialCancel, err := c.CreateWatch(request, subscription, initialResponses)
@@ -209,7 +209,7 @@ func TestCanceledWatchResponseReleasesRelay(t *testing.T) {
 				wire.Nonce = request.TypeUrl
 				c.completionCbs.OnStreamResponse(initial.GetContext(), 1, request, wire)
 				request = &cache.Request{Node: node, TypeUrl: request.TypeUrl, ResponseNonce: wire.Nonce, VersionInfo: wire.VersionInfo}
-				require.NoError(t, c.completionCbs.OnStreamRequest(1, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, request))
 				cancel, err = c.CreateWatch(request, subscription, responses)
 				require.NoError(t, err)
 				t.Cleanup(func() {
@@ -233,7 +233,7 @@ func TestCanceledWatchResponseReleasesRelay(t *testing.T) {
 			release()
 			<-canceled
 			cancels[1]()
-			c.completionCbs.OnStreamClosed(1, node)
+			c.completionCbs.OnStreamClosed(t.Context(), 1, node)
 			require.Zero(t, c.GetStatusInfo(nodeID).GetNumWatches())
 			require.Empty(t, c.watchRelays, "draining the canceled response must release the empty relay")
 		})
@@ -282,7 +282,7 @@ func TestSotWWatchCancellationSynchronizesResponseDelivery(t *testing.T) {
 			watch := func(typeURL typeurl.Index, name string) func() {
 				t.Helper()
 				request := &cache.Request{Node: node, TypeUrl: typeURL.URL(), ResourceNames: []string{name}}
-				require.NoError(t, c.completionCbs.OnStreamRequest(1, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, request))
 				subscription := stream.NewSotwSubscription(request.ResourceNames, false)
 				initialResponses := make(chan cache.Response, 1)
 				initialCancel, err := c.CreateWatch(request, subscription, initialResponses)
@@ -302,7 +302,7 @@ func TestSotWWatchCancellationSynchronizesResponseDelivery(t *testing.T) {
 					Node: node, TypeUrl: request.TypeUrl, ResourceNames: request.ResourceNames,
 					VersionInfo: wire.VersionInfo, ResponseNonce: wire.Nonce,
 				}
-				require.NoError(t, c.completionCbs.OnStreamRequest(1, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, request))
 				cancel, err := c.CreateWatch(request, subscription, responses)
 				require.NoError(t, err)
 				t.Cleanup(func() {
@@ -400,12 +400,12 @@ func TestSotWWatchCancellationSynchronizesResponseDelivery(t *testing.T) {
 			}
 			if tt.replace {
 				request := &cache.Request{Node: node, TypeUrl: typeurl.Secret.URL(), ResourceNames: []string{"a"}}
-				require.NoError(t, c.completionCbs.OnStreamRequest(2, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, request))
 				replacementResponses := make(chan cache.Response, 1)
 				cancel, err := c.CreateWatch(request, stream.NewSotwSubscription(request.ResourceNames, false), replacementResponses)
 				require.NoError(t, err)
 				t.Cleanup(cancel)
-				t.Cleanup(func() { c.completionCbs.OnStreamClosed(2, node) })
+				t.Cleanup(func() { c.completionCbs.OnStreamClosed(context.Background(), 2, node) })
 				cancels[0]()
 				wire, err := (<-replacementResponses).GetDiscoveryResponse()
 				require.NoError(t, err)
@@ -414,7 +414,7 @@ func TestSotWWatchCancellationSynchronizesResponseDelivery(t *testing.T) {
 				require.NoError(t, wire.Resources[0].UnmarshalTo(&secret))
 				require.True(t, xds.ResourceEqual(testSecret("a", "new"), &secret))
 			}
-			c.completionCbs.OnStreamClosed(1, node)
+			c.completionCbs.OnStreamClosed(t.Context(), 1, node)
 			require.Empty(t, c.watchRelays)
 		})
 	}
@@ -480,7 +480,7 @@ func TestDelayedImmediateResponseDoesNotACKLaterSameTypeUpdates(t *testing.T) {
 				require.NoError(t, err)
 				response.Nonce = "old-response"
 				c.completionCbs.OnStreamResponse(oldResponse.GetContext(), 1, request, response)
-				require.NoError(t, c.completionCbs.OnStreamRequest(1, &discovery.DiscoveryRequest{
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 					Node: node, TypeUrl: typeurl.Listener.URL(), VersionInfo: response.GetVersionInfo(), ResponseNonce: response.GetNonce(),
 				}))
 				if initialWG != nil {
@@ -491,7 +491,7 @@ func TestDelayedImmediateResponseDoesNotACKLaterSameTypeUpdates(t *testing.T) {
 
 				// A fresh stream consumes the current snapshot, even when its
 				// contents happen to have returned to the old content version.
-				require.NoError(t, c.completionCbs.OnStreamRequest(2, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, request))
 				cancel, err = c.CreateWatch(request, stream.NewSotwSubscription(nil, true), responses)
 				require.NoError(t, err)
 				t.Cleanup(cancel)
@@ -500,7 +500,7 @@ func TestDelayedImmediateResponseDoesNotACKLaterSameTypeUpdates(t *testing.T) {
 				require.NoError(t, err)
 				response.Nonce = "current-response"
 				c.completionCbs.OnStreamResponse(currentResponse.GetContext(), 2, request, response)
-				require.NoError(t, c.completionCbs.OnStreamRequest(2, &discovery.DiscoveryRequest{
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, &discovery.DiscoveryRequest{
 					Node: node, TypeUrl: typeurl.Listener.URL(), VersionInfo: response.GetVersionInfo(), ResponseNonce: response.GetNonce(),
 				}))
 				require.NoError(t, firstWG.Wait())

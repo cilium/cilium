@@ -134,7 +134,7 @@ func TestNoOpUpdateAfterFailedNACKCompletesWithRejection(t *testing.T) {
 	}, stream.NewSotwSubscription(nil, true), make(chan cache.Response, 1))
 	require.NoError(t, err)
 	t.Cleanup(cancelWatch)
-	require.ErrorIs(t, c.completionCbs.OnStreamRequest(s.id, &discovery.DiscoveryRequest{
+	require.ErrorIs(t, c.completionCbs.OnStreamRequest(t.Context(), s.id, &discovery.DiscoveryRequest{
 		TypeUrl: s.typeURL, VersionInfo: s.version, ResponseNonce: response.Nonce,
 		ErrorDetail: &status.Status{Message: "invalid policy"},
 	}), publicationErr)
@@ -807,8 +807,8 @@ func TestPartialResponseVersionOnlyReconnectDoesNotAcceptUnsentName(t *testing.T
 	response := s.receive(t, "a")
 	s.reply(t, response, "", "a")
 	require.NoError(t, <-aDone)
-	c.completionCbs.OnStreamClosed(1, nil)
-	require.NoError(t, c.completionCbs.OnStreamRequest(2, &discovery.DiscoveryRequest{
+	c.completionCbs.OnStreamClosed(t.Context(), 1, nil)
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, &discovery.DiscoveryRequest{
 		Node: &core.Node{Id: "coverage-node"}, TypeUrl: typeurl.Endpoint.URL(),
 		VersionInfo: response.VersionInfo, ResourceNames: []string{"b"},
 	}))
@@ -841,10 +841,10 @@ func TestPartialLDSReconnectWithWildcardDoesNotAcceptUnsentName(t *testing.T) {
 	response := s.receive(t, "a")
 	s.reply(t, response, "", "a")
 	require.NoError(t, <-aDone)
-	c.completionCbs.OnStreamClosed(1, nil)
+	c.completionCbs.OnStreamClosed(t.Context(), 1, nil)
 	// Even wildcard LDS cannot infer full acceptance from an echoed version:
 	// that version may have been learned from an earlier named subscription.
-	require.NoError(t, c.completionCbs.OnStreamRequest(2, &discovery.DiscoveryRequest{
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, &discovery.DiscoveryRequest{
 		Node: &core.Node{Id: "coverage-node"}, TypeUrl: typeurl.Listener.URL(), VersionInfo: response.VersionInfo,
 	}))
 	requireCoveragePending(t, bDone)
@@ -1075,7 +1075,7 @@ func TestNoOpAfterCallerRevertWaitsForCorrectiveACK(t *testing.T) {
 				var held cache.Response
 				if delivery.name == "delayed-response" {
 					request := &discovery.DiscoveryRequest{Node: &core.Node{Id: "coverage-node"}, TypeUrl: typeurl.Listener.URL(), ResourceNames: []string{name}}
-					require.NoError(t, c.completionCbs.OnStreamRequest(rejected.id, request))
+					require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), rejected.id, request))
 					rejected.sub = stream.NewSotwSubscription(request.ResourceNames, true)
 					responses := make(chan cache.Response, 1)
 					cancel, err := c.CreateWatch(request, rejected.sub, responses)

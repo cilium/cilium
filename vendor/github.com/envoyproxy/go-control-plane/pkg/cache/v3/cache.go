@@ -54,6 +54,12 @@ type Subscription interface {
 	// The returned map must not be altered by the Cache.
 	SubscribedResources() map[string]struct{}
 
+	// SubscribedPrefixes returns the set of prefix glob subscriptions, keyed by the
+	// prefix with the trailing glob removed but the separator kept (e.g. "collection/").
+	// Exact-name subscriptions are NOT included here; see SubscribedResources.
+	// The returned map must not be altered by the Cache.
+	SubscribedPrefixes() map[string]struct{}
+
 	// IsWildcard returns whether the client has a wildcard watch.
 	// This considers subtleties related to the current migration of wildcard definitions within the protocol.
 	// More details on the behavior of wildcard are present at https://www.envoyproxy.io/docs/envoy/latest/api-docs/xds_protocol#how-the-client-specifies-what-resources-to-return
@@ -92,7 +98,7 @@ type ConfigWatcher interface {
 	CreateDeltaWatch(*DeltaRequest, Subscription, chan DeltaResponse) (cancel func(), err error)
 }
 
-// ConfigFetcher fetches configuration resources from cache
+// ConfigFetcher fetches configuration resources from cache.
 type ConfigFetcher interface {
 	// Fetch implements the polling method of the config cache using a non-empty request.
 	Fetch(context.Context, *Request) (Response, error)
@@ -118,6 +124,7 @@ type Response interface {
 	// The version can be a property of the resources, allowing for optimizations in subsequent calls,
 	// or simply an internal property of the cache which can be used for debugging.
 	// The cache implementation should be able to determine if it can provide such optimization.
+	//
 	// Deprecated: use GetResponseVersion instead
 	GetVersion() (string, error)
 
@@ -149,6 +156,7 @@ type DeltaResponse interface {
 	// GetSystemVersion returns the version in the DeltaResponse.
 	// The version in delta response is not indicative of the resources included,
 	// but an internal property of the cache which can be used for debugging.
+	//
 	// Deprecated: use GetResponseVersion instead
 	GetSystemVersion() (string, error)
 
@@ -159,6 +167,7 @@ type DeltaResponse interface {
 
 	// GetNextVersionMap provides the version map of the internal cache.
 	// The version map consists of updated version mappings after this response is applied.
+	//
 	// Deprecated: use GetReturnedResources instead
 	GetNextVersionMap() map[string]string
 
@@ -330,7 +339,7 @@ func (r *RawResponse) GetDiscoveryResponse() (*discovery.DiscoveryResponse, erro
 	return marshaledResponse, nil
 }
 
-// GetRawResources is used internally within go-control-plane. Its interface and content may change
+// GetRawResources is used internally within go-control-plane. Its interface and content may change.
 func (r *RawResponse) GetRawResources() []types.ResourceWithTTL {
 	resources := make([]types.ResourceWithTTL, 0, len(r.resources))
 	for _, res := range r.resources {
@@ -383,7 +392,7 @@ func (r *RawDeltaResponse) GetDeltaDiscoveryResponse() (*discovery.DeltaDiscover
 	return marshaledResponse, nil
 }
 
-// GetRawResources is used internally within go-control-plane. Its interface and content may change
+// GetRawResources is used internally within go-control-plane. Its interface and content may change.
 func (r *RawDeltaResponse) GetRawResources() []types.ResourceWithTTL {
 	resources := make([]types.ResourceWithTTL, 0, len(r.resources))
 	for _, res := range r.resources {
@@ -407,7 +416,8 @@ func (r *RawDeltaResponse) GetDeltaRequest() *discovery.DeltaDiscoveryRequest {
 }
 
 // GetVersion returns the response version.
-// Deprecated: use GetResponseVersion instead
+//
+// Deprecated: use GetResponseVersion instead.
 func (r *RawResponse) GetVersion() (string, error) {
 	return r.GetResponseVersion(), nil
 }
@@ -418,7 +428,8 @@ func (r *RawResponse) GetResponseVersion() string {
 }
 
 // GetSystemVersion returns the raw SystemVersion.
-// Deprecated: use GetResponseVersion instead
+//
+// Deprecated: use GetResponseVersion instead.
 func (r *RawDeltaResponse) GetSystemVersion() (string, error) {
 	return r.GetResponseVersion(), nil
 }
@@ -429,7 +440,8 @@ func (r *RawDeltaResponse) GetResponseVersion() string {
 }
 
 // GetNextVersionMap returns the version map which consists of updated version mappings after this response is applied.
-// Deprecated: use GetReturnedResources instead
+//
+// Deprecated: use GetReturnedResources instead.
 func (r *RawDeltaResponse) GetNextVersionMap() map[string]string {
 	return r.GetReturnedResources()
 }
@@ -510,7 +522,8 @@ func (r *DeltaPassthroughResponse) GetDeltaRequest() *discovery.DeltaDiscoveryRe
 }
 
 // GetVersion returns the response version.
-// Deprecated: use GetResponseVersion instead
+//
+// Deprecated: use GetResponseVersion instead.
 func (r *PassthroughResponse) GetVersion() (string, error) {
 	discoveryResponse, _ := r.GetDiscoveryResponse()
 	if discoveryResponse != nil {
@@ -533,7 +546,8 @@ func (r *PassthroughResponse) GetContext() context.Context {
 }
 
 // GetSystemVersion returns the response version.
-// Deprecated: use GetResponseVersion instead
+//
+// Deprecated: use GetResponseVersion instead.
 func (r *DeltaPassthroughResponse) GetSystemVersion() (string, error) {
 	deltaDiscoveryResponse, _ := r.GetDeltaDiscoveryResponse()
 	if deltaDiscoveryResponse != nil {
@@ -552,7 +566,8 @@ func (r *DeltaPassthroughResponse) GetResponseVersion() string {
 }
 
 // GetNextVersionMap returns the version map from a DeltaPassthroughResponse.
-// Deprecated: use GetReturnedResources instead
+//
+// Deprecated: use GetReturnedResources instead.
 func (r *DeltaPassthroughResponse) GetNextVersionMap() map[string]string {
 	return r.NextVersionMap
 }

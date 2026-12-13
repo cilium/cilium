@@ -28,12 +28,12 @@ func (cb LoggingCallbacks) OnFetchResponse(*discovery.DiscoveryRequest, *discove
 }
 
 // OnStreamDeltaRequest implements server.Callbacks.
-func (cb LoggingCallbacks) OnStreamDeltaRequest(int64, *discovery.DeltaDiscoveryRequest) error {
+func (cb LoggingCallbacks) OnStreamDeltaRequest(context.Context, int64, *discovery.DeltaDiscoveryRequest) error {
 	return nil
 }
 
 // OnStreamDeltaResponse implements server.Callbacks.
-func (cb LoggingCallbacks) OnStreamDeltaResponse(int64, *discovery.DeltaDiscoveryRequest, *discovery.DeltaDiscoveryResponse) {
+func (cb LoggingCallbacks) OnStreamDeltaResponse(context.Context, int64, *discovery.DeltaDiscoveryRequest, *discovery.DeltaDiscoveryResponse) {
 }
 
 var _ sotw.Callbacks = LoggingCallbacks{}
@@ -48,14 +48,14 @@ func (cb LoggingCallbacks) OnStreamOpen(ctx context.Context, streamID int64, typ
 }
 
 // OnStreamClosed is called immediately prior to closing an xDS stream with a stream ID.
-func (cb LoggingCallbacks) OnStreamClosed(streamID int64, node *core.Node) {
+func (cb LoggingCallbacks) OnStreamClosed(ctx context.Context, streamID int64, node *core.Node) {
 	cb.Log.Info("OnStreamClosed",
 		logfields.XDSStreamID, streamID)
 }
 
 // OnStreamRequest is called once a request is received on a stream.
 // Returning an error will end processing and close the stream. OnStreamClosed will still be called.
-func (cb LoggingCallbacks) OnStreamRequest(streamID int64, req *discovery.DiscoveryRequest) error {
+func (cb LoggingCallbacks) OnStreamRequest(ctx context.Context, streamID int64, req *discovery.DiscoveryRequest) error {
 	cb.Log.Info("OnStreamRequest",
 		logfields.XDSStreamID, streamID,
 		logfields.XDSVersion, req.GetVersionInfo(),
@@ -79,5 +79,5 @@ func (cb LoggingCallbacks) OnDeltaStreamOpen(ctx context.Context, streamID int64
 }
 
 // OnDeltaStreamClosed invokes DeltaStreamClosedFunc.
-func (cb LoggingCallbacks) OnDeltaStreamClosed(streamID int64, node *core.Node) {
+func (cb LoggingCallbacks) OnDeltaStreamClosed(ctx context.Context, streamID int64, node *core.Node) {
 }

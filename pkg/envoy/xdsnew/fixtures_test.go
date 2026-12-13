@@ -223,15 +223,31 @@ func publishedResponseForTest(t *testing.T, c *cacheImpl, node *envoy_config_cor
 		responder = cache.NewSnapshotCache(false, cache.IDHash{}, nil)
 		require.NoError(t, responder.SetSnapshot(t.Context(), node.Id, snapshot))
 	}
-	response, err := responder.Fetch(t.Context(), &cache.Request{Node: node, TypeUrl: index.URL()})
-	require.NoError(t, err)
+	response := immediateSnapshotResponse(t, responder, &cache.Request{Node: node, TypeUrl: index.URL()})
 	response = callbacks.WithResponseCoverage(response, c.getNodeState(node.Id).snapshotGeneration, snapshot)
 	state := c.getNodeState(node.Id)
-	// Fetch bypasses CreateWatch. This fixture delivers the current snapshot,
-	// so a later version echo belongs to this agent's negotiated namespace.
+	// The inner cache bypasses cacheImpl.CreateWatch. This fixture delivers the
+	// current snapshot, so a later version echo belongs to this agent's
+	// negotiated namespace.
 	state.commitEpochNegotiation(index)
 	state.rollbacks.claimResponseLocked(c, state, index, response)
 	return response
+}
+
+// immediateSnapshotResponse uses CreateWatch because SnapshotCache.Fetch omits GetReturnedResources.
+func immediateSnapshotResponse(t *testing.T, responder cache.ConfigWatcher, request *cache.Request) cache.Response {
+	t.Helper()
+	responses := make(chan cache.Response, 1)
+	cancel, err := responder.CreateWatch(request, stream.NewSotwSubscription(request.GetResourceNames(), true), responses)
+	require.NoError(t, err)
+	defer cancel()
+	select {
+	case response := <-responses:
+		return response
+	default:
+		require.FailNow(t, "snapshot cache did not respond immediately")
+		return nil
+	}
 }
 
 func ackNetworkPolicyVersion(t *testing.T, c *cacheImpl, nodeID, version string) {
@@ -250,7 +266,7 @@ func acknowledgeResponse(t *testing.T, c *cacheImpl, streamID int64, response ca
 		TypeUrl:     request.GetTypeUrl(),
 		Nonce:       nonce,
 	})
-	require.NoError(t, c.completionCbs.OnStreamRequest(streamID, &discovery.DiscoveryRequest{
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), streamID, &discovery.DiscoveryRequest{
 		Node:          request.GetNode(),
 		TypeUrl:       request.GetTypeUrl(),
 		VersionInfo:   response.GetResponseVersion(),
@@ -352,7 +368,7 @@ func (s *coverageStream) reply(t *testing.T, response *discovery.DiscoveryRespon
 		request.VersionInfo = s.version
 		request.ErrorDetail = &status.Status{Message: rejection}
 	}
-	require.NoError(t, s.cache.completionCbs.OnStreamRequest(s.id, request))
+	require.NoError(t, s.cache.completionCbs.OnStreamRequest(t.Context(), s.id, request))
 	if rejection == "" {
 		s.version = response.GetVersionInfo()
 	}
@@ -362,7 +378,10 @@ func (s *coverageStream) reply(t *testing.T, response *discovery.DiscoveryRespon
 func newCoverageCache(t *testing.T) *cacheImpl {
 	t.Helper()
 	c := newTestCache(t, "coverage-node")
-	t.Cleanup(func() { c.completionCbs.OnStreamClosed(1, nil); c.completionCbs.OnStreamClosed(2, nil) })
+	t.Cleanup(func() {
+		c.completionCbs.OnStreamClosed(context.Background(), 1, nil)
+		c.completionCbs.OnStreamClosed(context.Background(), 2, nil)
+	})
 	return c
 }
 
@@ -399,7 +418,7 @@ func (s *coverageStream) watch(t *testing.T, names ...string) chan cache.Respons
 	request := &discovery.DiscoveryRequest{
 		Node: &envoy_config_core.Node{Id: "coverage-node"}, TypeUrl: s.resourceType(), ResourceNames: names, VersionInfo: s.version,
 	}
-	require.NoError(t, s.cache.completionCbs.OnStreamRequest(s.id, request))
+	require.NoError(t, s.cache.completionCbs.OnStreamRequest(t.Context(), s.id, request))
 	if s.nonce == 0 {
 		s.sub = stream.NewSotwSubscription(names, s.resourceType() != typeurl.Secret.URL())
 	} else {

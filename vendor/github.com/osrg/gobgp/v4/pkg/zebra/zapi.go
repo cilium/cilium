@@ -30,6 +30,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/pkg/packet/bgp"
 )
 
@@ -1420,7 +1421,7 @@ func ReceiveSingleMsg(logger *slog.Logger, conn net.Conn, version uint8, softwar
 		)
 		return nil, nil
 	}
-	logger.Debug("read message from zebra",
+	debuglog.Log(logger, "read message from zebra",
 		slog.String("Topic", topic),
 		slog.Any("Header", m.Header),
 		slog.Any("Body", m.Body))
@@ -1477,7 +1478,7 @@ func NewClient(logger *slog.Logger, network, address string, typ RouteType, vers
 					return
 				}
 			} else {
-				logger.Debug("finish outgoing loop",
+				debuglog.Log(logger, "finish outgoing loop",
 					slog.String("Topic", "Zebra"))
 				return
 			}
@@ -1543,13 +1544,13 @@ func (c *Client) Receive() chan *Message {
 func (c *Client) send(m *Message) {
 	defer func() {
 		if err := recover(); err != nil {
-			c.logger.Debug("recovered",
+			debuglog.Log(c.logger, "recovered",
 				slog.String("Topic", "Zebra"),
 				slog.Any("Error", err),
 			)
 		}
 	}()
-	c.logger.Debug("send command to zebra",
+	debuglog.Log(c.logger, "send command to zebra",
 		slog.String("Topic", "Zebra"),
 		slog.Any("Header", m.Header),
 		slog.Any("Body", m.Body))
@@ -2645,11 +2646,11 @@ func (b *IPRouteBody) safi(logger *slog.Logger, version uint8, software Software
 	if !ok {
 		safi = safiUnspec // failed to convert
 	}
-	logger.Debug("zebra converts safi",
+	debuglog.Log(logger, "zebra converts safi",
 		slog.String("Topic", "Zebra"),
 		slog.Any("Body", b),
-		slog.String("Old", b.Safi.String()),
-		slog.String("New", safi.String()),
+		slog.Any("Old", debuglog.Lazy(b.Safi)),
+		slog.Any("New", debuglog.Lazy(safi)),
 	)
 	return safi // success to convert
 }
@@ -2678,11 +2679,11 @@ func (b *IPRouteBody) Family(logger *slog.Logger, version uint8, software Softwa
 	if !ok {
 		return bgp.RF_OPAQUE // fail
 	}
-	logger.Debug("zebra converts safi",
+	debuglog.Log(logger, "zebra converts safi",
 		slog.String("Topic", "Zebra"),
 		slog.Any("Body", b),
-		slog.String("Safi", safi.String()),
-		slog.String("Rf", rf.String()))
+		slog.Any("Safi", debuglog.Lazy(safi)),
+		slog.Any("Rf", debuglog.Lazy(rf)))
 
 	return rf // success
 }

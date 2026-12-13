@@ -364,6 +364,19 @@ func UpdatePathAttrs(logger *slog.Logger, global *oc.Global, info *PeerInfo, ori
 		if _, y := bgp.PathAttrFlags[a.GetType()]; !y {
 			if a.GetFlags()&bgp.BGP_ATTR_FLAG_TRANSITIVE == 0 {
 				path.delPathAttr(a.GetType())
+			} else if u, ok := a.(*bgp.PathAttributeUnknown); ok && !path.IsLocal() && u.GetFlags()&bgp.BGP_ATTR_FLAG_PARTIAL == 0 {
+				// RFC 4271 5: "If a path with an unrecognized
+				// transitive optional attribute is accepted and
+				// passed to other BGP peers, then the unrecognized
+				// transitive optional attribute of that path MUST be
+				// passed, along with the path, to other BGP peers
+				// with the Partial bit in the Attribute Flags octet
+				// set to 1."
+				// A local path is skipped because its originator
+				// attached the attribute. The attribute is shared
+				// with the original path, so set a new one instead
+				// of changing its flags.
+				path.setPathAttr(bgp.NewPathAttributeUnknown(u.GetFlags()|bgp.BGP_ATTR_FLAG_PARTIAL, u.GetType(), u.Value))
 			}
 		} else {
 			switch a.GetType() {
@@ -592,6 +605,15 @@ func (path *Path) HasNoLLGR() bool {
 
 func (path *Path) IsLLGRStale() bool {
 	return slices.Contains(path.GetCommunities(), uint32(bgp.COMMUNITY_LLGR_STALE))
+}
+
+// IsStickyMac returns true if the path carries a MAC Mobility extended
+// community with the sticky (static) flag set.
+func (path *Path) IsStickyMac() bool {
+	return slices.ContainsFunc(path.GetExtCommunities(), func(ec bgp.ExtendedCommunityInterface) bool {
+		m, ok := ec.(*bgp.MacMobilityExtended)
+		return ok && m.IsSticky
+	})
 }
 
 func (path *Path) GetSourceAs() uint32 {
@@ -1200,14 +1222,43 @@ func (path *Path) SetIP6ExtCommunities(exts []bgp.ExtendedCommunityInterface, do
 	path.setPathAttr(bgp.NewPathAttributeIP6ExtendedCommunities(exts))
 }
 
+func isRouteTarget(ec bgp.ExtendedCommunityInterface) bool {
+	t, st := ec.GetTypes()
+	return t <= bgp.EC_TYPE_TRANSITIVE_FOUR_OCTET_AS_SPECIFIC && st == bgp.EC_SUBTYPE_ROUTE_TARGET
+}
+
 func (path *Path) GetRouteTargets() []bgp.ExtendedCommunityInterface {
 	rts := make([]bgp.ExtendedCommunityInterface, 0)
 	for _, ec := range path.GetExtCommunities() {
-		if t, st := ec.GetTypes(); t <= bgp.EC_TYPE_TRANSITIVE_FOUR_OCTET_AS_SPECIFIC && st == bgp.EC_SUBTYPE_ROUTE_TARGET {
+		if isRouteTarget(ec) {
 			rts = append(rts, ec)
 		}
 	}
 	return rts
+}
+
+func (path *Path) stripRouteTargets() {
+	exts := path.GetExtCommunities()
+	if len(exts) == 0 {
+		return
+	}
+	var hasRT bool
+	for _, ec := range exts {
+		if isRouteTarget(ec) {
+			hasRT = true
+			break
+		}
+	}
+	if !hasRT {
+		return
+	}
+	kept := make([]bgp.ExtendedCommunityInterface, 0, len(exts))
+	for _, ec := range exts {
+		if !isRouteTarget(ec) {
+			kept = append(kept, ec)
+		}
+	}
+	path.SetExtCommunities(kept, true)
 }
 
 func (path *Path) GetLargeCommunities() []*bgp.LargeCommunity {
@@ -1571,6 +1622,7 @@ func (p *Path) ToGlobal(vrf *Vrf) *Path {
 		return p
 	}
 	path := NewPath(newFamily, p.OriginInfo().source, bgp.PathNLRI{NLRI: nlri}, p.IsWithdraw, p.GetPathAttrs(), p.GetTimestamp(), false)
+	path.stripRouteTargets()
 	path.SetExtCommunities(vrf.ExportRt, false)
 	path.localID = p.localID
 	path.remoteID = p.remoteID

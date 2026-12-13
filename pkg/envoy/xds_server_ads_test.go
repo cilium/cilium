@@ -531,7 +531,7 @@ func TestUpdateEnvoyResourcesRestoresListenerAfterAddressChangeFailure(t *testin
 					// This runs concurrently with UpdateEnvoyResources waiting
 					// under the ADS mutex. Bound the wait to expose a deadlock.
 					nacked := make(chan error, 1)
-					go func() { nacked <- cache.GetCompletionCallbacks().OnStreamRequest(1, request) }()
+					go func() { nacked <- cache.GetCompletionCallbacks().OnStreamRequest(t.Context(), 1, request) }()
 					select {
 					case err := <-nacked:
 						require.NoError(t, err)

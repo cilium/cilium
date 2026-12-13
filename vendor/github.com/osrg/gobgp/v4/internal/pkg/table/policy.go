@@ -33,6 +33,7 @@ import (
 
 	"github.com/gaissmai/bart"
 	"github.com/osrg/gobgp/v4/api"
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/pkg/config/oc"
 	"github.com/osrg/gobgp/v4/pkg/packet/bgp"
 )
@@ -1463,7 +1464,7 @@ func (s *CommunitySet) MarshalJSON() ([]byte, error) {
 	return json.Marshal(s.ToConfig())
 }
 
-var _regexpCommunity = regexp.MustCompile(`(\d+):(\d+)`)
+var _regexpCommunity = regexp.MustCompile(`^(\d+):(\d+)$`)
 
 func ParseCommunity(arg string) (uint32, error) {
 	i, err := strconv.ParseUint(arg, 10, 32)
@@ -1473,8 +1474,14 @@ func ParseCommunity(arg string) (uint32, error) {
 
 	elems := _regexpCommunity.FindStringSubmatch(arg)
 	if len(elems) == 3 {
-		fst, _ := strconv.ParseUint(elems[1], 10, 16)
-		snd, _ := strconv.ParseUint(elems[2], 10, 16)
+		fst, err := strconv.ParseUint(elems[1], 10, 16)
+		if err != nil {
+			return 0, fmt.Errorf("failed to parse %s as community: %w", arg, err)
+		}
+		snd, err := strconv.ParseUint(elems[2], 10, 16)
+		if err != nil {
+			return 0, fmt.Errorf("failed to parse %s as community: %w", arg, err)
+		}
 		return uint32(fst<<16 | snd), nil
 	}
 	for i, v := range bgp.WellKnownCommunityNameMap {
@@ -1520,7 +1527,7 @@ func ParseExtCommunity(arg string) (bgp.ExtendedCommunityInterface, error) {
 	return bgp.ParseExtendedCommunity(subtype, value)
 }
 
-var _regexpCommunity2 = regexp.MustCompile(`^(\d+.)*\d+:\d+$`)
+var _regexpCommunity2 = regexp.MustCompile(`^(\d+\.)*\d+:\d+$`)
 
 func ParseCommunityRegexp(arg string) (*regexp.Regexp, error) {
 	i, err := strconv.ParseUint(arg, 10, 32)
@@ -1529,7 +1536,9 @@ func ParseCommunityRegexp(arg string) (*regexp.Regexp, error) {
 	}
 
 	if _regexpCommunity2.MatchString(arg) {
-		return regexp.Compile(fmt.Sprintf("^%s$", arg))
+		// The dot of an asdot AS number or of an IPv4 address is part
+		// of the value, not a wildcard.
+		return regexp.Compile(fmt.Sprintf("^%s$", strings.ReplaceAll(arg, ".", `\.`)))
 	}
 
 	for i, v := range bgp.WellKnownCommunityNameMap {
@@ -1558,6 +1567,19 @@ func ParseExtCommunityRegexp(arg string) (bgp.ExtendedCommunityAttrSubType, *reg
 		subtype = bgp.EC_SUBTYPE_LINK_BANDWIDTH
 	default:
 		return subtype, nil, fmt.Errorf("unknown ext-community subtype. rt, soo, encap, lb is supported")
+	}
+	if (subtype == bgp.EC_SUBTYPE_ROUTE_TARGET || subtype == bgp.EC_SUBTYPE_ROUTE_ORIGIN) &&
+		_regexpCommunity2.MatchString(elems[1]) {
+		// A route target or a route origin is matched against the
+		// String() form of the community, which shows a four-octet AS
+		// in asdot. Convert a literal value to that form, so that
+		// RT:65536:100 matches the same community as RT:1.0:100.
+		ec, err := bgp.ParseExtendedCommunity(subtype, elems[1])
+		if err != nil {
+			return subtype, nil, fmt.Errorf("invalid ext-community %q: %w", arg, err)
+		}
+		exp, err := regexp.Compile("^" + regexp.QuoteMeta(ec.String()) + "$")
+		return subtype, exp, err
 	}
 	exp, err := ParseCommunityRegexp(elems[1])
 	return subtype, exp, err
@@ -1643,6 +1665,11 @@ type extCommunityMatcher struct {
 }
 
 func compileExtCommunityMatcher(subtype bgp.ExtendedCommunityAttrSubType, re *regexp.Regexp) extCommunityMatcher {
+	// A Link Bandwidth community is a LinkBandwidthExtended, which only
+	// the regexp mode handles.
+	if subtype == bgp.EC_SUBTYPE_LINK_BANDWIDTH {
+		return extCommunityMatcher{subtype: subtype, mode: extCommMatchRegexp, re: re}
+	}
 	s := re.String()
 	body, anchored := anchoredBody(s)
 	if anchored {
@@ -4495,13 +4522,14 @@ func (r *RoutingPolicy) AddDefinedSet(s DefinedSet, replace bool) error {
 	if m, ok := r.definedSetMap[s.Type()]; !ok {
 		return fmt.Errorf("invalid defined-set type: %d", s.Type())
 	} else {
-		if d, ok := m[s.Name()]; ok && !replace {
-			if err := d.Append(s); err != nil {
-				return err
+		if d, ok := m[s.Name()]; ok {
+			// Conditions hold the set pointer, so update it in place.
+			if replace {
+				return d.Replace(s)
 			}
-		} else {
-			m[s.Name()] = s
+			return d.Append(s)
 		}
+		m[s.Name()] = s
 	}
 	return nil
 }
@@ -4678,7 +4706,7 @@ func (r *RoutingPolicy) DeletePolicy(x *Policy, all, preserve bool) (err error) 
 			err = fmt.Errorf("can't delete. policy %s is in use", name)
 			return err
 		}
-		r.logger.Debug("delete policy",
+		debuglog.Log(r.logger, "delete policy",
 			slog.String("Topic", "Policy"),
 			slog.String("Key", name))
 		delete(pMap, name)
@@ -4693,7 +4721,7 @@ func (r *RoutingPolicy) DeletePolicy(x *Policy, all, preserve bool) (err error) 
 
 		for _, st := range statements {
 			if !r.statementInUse(st) {
-				r.logger.Debug("delete unused statement",
+				debuglog.Log(r.logger, "delete unused statement",
 					slog.String("Topic", "Policy"),
 					slog.String("Key", st.Name))
 				delete(sMap, st.Name)

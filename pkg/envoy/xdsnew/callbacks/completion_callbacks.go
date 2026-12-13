@@ -683,19 +683,19 @@ func (cb *CompletionCallbacks) OnFetchResponse(*discovery.DiscoveryRequest, *dis
 }
 
 // OnStreamDeltaRequest implements server.Callbacks.
-func (cb *CompletionCallbacks) OnStreamDeltaRequest(int64, *discovery.DeltaDiscoveryRequest) error {
+func (cb *CompletionCallbacks) OnStreamDeltaRequest(context.Context, int64, *discovery.DeltaDiscoveryRequest) error {
 	return nil
 }
 
 // OnStreamDeltaResponse implements server.Callbacks.
-func (cb *CompletionCallbacks) OnStreamDeltaResponse(int64, *discovery.DeltaDiscoveryRequest, *discovery.DeltaDiscoveryResponse) {
+func (cb *CompletionCallbacks) OnStreamDeltaResponse(context.Context, int64, *discovery.DeltaDiscoveryRequest, *discovery.DeltaDiscoveryResponse) {
 }
 
 var _ sotw.Callbacks = (*CompletionCallbacks)(nil)
 
 // OnStreamRequest is called once a request is received on a stream.
 // Returning an error will end processing and close the stream. OnStreamClosed will still be called.
-func (cb *CompletionCallbacks) OnStreamRequest(streamID int64, req *discovery.DiscoveryRequest) error {
+func (cb *CompletionCallbacks) OnStreamRequest(_ context.Context, streamID int64, req *discovery.DiscoveryRequest) error {
 	if req.GetErrorDetail() != nil {
 		return cb.handleNACK(streamID, req)
 	}
