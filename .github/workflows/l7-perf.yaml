@@ -68,11 +68,11 @@ concurrency:
 
 env:
   # renovate: datasource=github-releases depName=eksctl-io/eksctl
-  eksctl_version: v0.232.0
+  eksctl_version: v0.233.0
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
   kubectl_version: v1.37.3
   # renovate: datasource=docker depName=google/cloud-sdk
-  gcloud_version: 594.0.1
+  gcloud_version: 595.0.0
 
   test_name: l7-perf
   cluster_name: ${{ github.run_id }}-${{ github.run_attempt }}
@@ -256,7 +256,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           # renovate: datasource=golang-version depName=go
-          go-version: 1.27.4
+          go-version: 1.27.5
 
       - name: Setup gcloud credentials
         uses: google-github-actions/auth@12060449e87204eca501a11f2f7f1483024afff0 # v3.0.0 + google-github-actions/auth#532

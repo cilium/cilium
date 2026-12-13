@@ -36,18 +36,18 @@ export BUSYBOX_DIGEST?=sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d
 
 # renovate: datasource=docker
 export CERTGEN_REPO?=quay.io/cilium/certgen
-export CERTGEN_VERSION?=v0.4.14
-export CERTGEN_DIGEST?=sha256:2f89929b7474b739d5225d69f44bd70d9e28067ff6dc7fdbe0f6407828fb8395
+export CERTGEN_VERSION?=v0.4.15
+export CERTGEN_DIGEST?=sha256:2f3b4dc1b2e16e57622a600922bb21d04f17448b68bae494c0c427f6b38fabf4
 
 # renovate: datasource=docker
 export CILIUM_NODEINIT_REPO?=quay.io/cilium/startup-script
-export CILIUM_NODEINIT_VERSION?=1794852150-c40af43
-export CILIUM_NODEINIT_DIGEST?=sha256:aa4404a9d5ac68785e3f1ad79edd660e63f769c7b604be078d842549c3234a26
+export CILIUM_NODEINIT_VERSION?=1796919893-ba3b633
+export CILIUM_NODEINIT_DIGEST?=sha256:0fcf9cd4cfa81366dd2c967c8482bf0a80d4fdc05a2a94b19c7ab2e94a437ef0
 
 # renovate: datasource=docker
 export CILIUM_ENVOY_REPO?=quay.io/cilium/cilium-envoy
-export CILIUM_ENVOY_VERSION?=v1.40.2-1795609771-5e051cda96b19825796c95997bea02dbb51b9fc6
-export CILIUM_ENVOY_DIGEST?=sha256:618393c3220fdd8279ff8b35a1eb1bc52b00f81fbdad99f0f9cd16bf0c6a28d4
+export CILIUM_ENVOY_VERSION?=v1.40.2-1796867808-38ff25f51e3e6a1e152284e1a3af52471d391613
+export CILIUM_ENVOY_DIGEST?=sha256:e96edd1fc85b9a94c97776b5379d1356584c16be9a31718907eb8bef5177123d
 
 # renovate: datasource=docker
 export HUBBLE_UI_BACKEND_REPO?=quay.io/cilium/hubble-ui-backend

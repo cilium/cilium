@@ -49,7 +49,7 @@ jobs:
         with:
           cache-dependency-path: "src/github.com/cilium/cilium/*.sum"
           # renovate: datasource=golang-version depName=go
-          go-version: 1.27.4
+          go-version: 1.27.5
 
       - name: Building Ginkgo Linter Test
         if: ${{ steps.cache.outputs.cache-hit != 'true' }}
@@ -370,7 +370,7 @@ jobs:
         with:
           cache-dependency-path: "src/github.com/cilium/cilium/*.sum"
           # renovate: datasource=golang-version depName=go
-          go-version: 1.27.4
+          go-version: 1.27.5
       - name: Check workflow check-name collisions
         working-directory: src/github.com/cilium/cilium
         run: go run ./contrib/scripts/check-workflow-check-name-collisions.go
