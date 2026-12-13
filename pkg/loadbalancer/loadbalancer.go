@@ -756,6 +756,18 @@ func (n ServiceName) AppendSuffix(suffix string) ServiceName {
 	return n
 }
 
+// HealthServerServiceNameSuffix is appended to the name of a LoadBalancer
+// service to name the service through which the health server exposes the
+// health check node port on the load balancer addresses.
+const HealthServerServiceNameSuffix = ":healthserver"
+
+// IsHealthServer returns true if this is the name of a service created by the
+// health server. Such a service has the node itself as its only backend and
+// says nothing about where the backends of the LoadBalancer service are.
+func (n ServiceName) IsHealthServer() bool {
+	return strings.HasSuffix(n.str, HealthServerServiceNameSuffix)
+}
+
 // BackendID is the backend's ID.
 type BackendID uint32
 

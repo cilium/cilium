@@ -541,6 +541,14 @@ func (r *ServiceReconciler) getServicePrefixes(p ReconcileParams, svc *loadbalan
 		return nil, nil
 	}
 
+	// Ignore the services of the health server. Their frontends reuse the
+	// LoadBalancer addresses of the service they belong to and always have
+	// the local node as backend, so they would get these addresses advertised
+	// from every node, regardless of the externalTrafficPolicy of the service.
+	if svc.Name.IsHealthServer() {
+		return nil, nil
+	}
+
 	// Ignore non-matching services
 	svcSelector, err := slimmetav1.LabelSelectorAsSelector(advert.Selector)
 	if err != nil {
