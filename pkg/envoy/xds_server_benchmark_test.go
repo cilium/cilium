@@ -375,7 +375,7 @@ func (e *benchmarkADSEnvoy) setCancelWatch(cancel func()) {
 }
 
 func (e *benchmarkADSEnvoy) openWatch() error {
-	if err := e.cache.GetCompletionCallbacks().OnStreamRequest(e.streamID, &e.request); err != nil {
+	if err := e.cache.GetCompletionCallbacks().OnStreamRequest(e.ctx, e.streamID, &e.request); err != nil {
 		return err
 	}
 	cancel, err := e.cache.GetSnapshotCache().CreateWatch(&e.request, &e.subscription, e.responses)

@@ -1180,6 +1180,25 @@ func MarshalLsTLVMultiTopoID(mti *bgp.LsTLVMultiTopoID) (*api.LsMultiTopologyIde
 	}, nil
 }
 
+func unmarshalLsMSDs(entries []*api.LsMSDEntry) ([]bgp.LsMSDEntry, error) {
+	var result []bgp.LsMSDEntry
+	for i, entry := range entries {
+		if entry == nil || entry.Type > 255 || entry.Value > 255 {
+			return nil, fmt.Errorf("MSD entry %d must contain an 8-bit type and value", i)
+		}
+		result = append(result, bgp.LsMSDEntry{Type: uint8(entry.Type), Value: uint8(entry.Value)})
+	}
+	return result, nil
+}
+
+func marshalLsMSDs(entries []bgp.LsMSDEntry) []*api.LsMSDEntry {
+	var result []*api.LsMSDEntry
+	for _, entry := range entries {
+		result = append(result, &api.LsMSDEntry{Type: uint32(entry.Type), Value: uint32(entry.Value)})
+	}
+	return result
+}
+
 func UnmarshalLsAttribute(a *api.LsAttribute) (*bgp.LsAttribute, error) {
 	lsAttr := &bgp.LsAttribute{
 		Node:           bgp.LsAttributeNode{},
@@ -1275,7 +1294,19 @@ func UnmarshalLsAttribute(a *api.LsAttribute) (*bgp.LsAttribute, error) {
 			})
 		}
 
+		msds, err := unmarshalLsMSDs(a.Node.Msds)
+		if err != nil {
+			return nil, fmt.Errorf("node: %w", err)
+		}
+		var srv6Capabilities *bgp.LsSrv6Capabilities
+		if a.Node.Srv6Capabilities != nil {
+			if a.Node.Srv6Capabilities.Flags > 0xffff {
+				return nil, fmt.Errorf("SRv6 Capabilities flags exceed 16 bits: %d", a.Node.Srv6Capabilities.Flags)
+			}
+			srv6Capabilities = &bgp.LsSrv6Capabilities{Flags: uint16(a.Node.Srv6Capabilities.Flags)}
+		}
 		lsAttr.Node = bgp.LsAttributeNode{
+			MSDs:            msds,
 			Flags:           flags,
 			Opaque:          nodeOpaque,
 			Name:            nodeName,
@@ -1286,6 +1317,8 @@ func UnmarshalLsAttribute(a *api.LsAttribute) (*bgp.LsAttribute, error) {
 			SrAlgorithms:    nodeSrAlgorithms,
 			SrLocalBlock:    lsSrLocalBlock,
 			FlexAlgoDefs:    nodeFlexAlgoDefs,
+
+			Srv6Capabilities: srv6Capabilities,
 		}
 	}
 
@@ -1384,32 +1417,42 @@ func UnmarshalLsAttribute(a *api.LsAttribute) (*bgp.LsAttribute, error) {
 			})
 		}
 		var srv6EndXSID *bgp.LsSrv6EndXSID
-		if a.Link.Srv6EndXSid != nil {
-			sids := make([]netip.Addr, 0, len(a.Link.Srv6EndXSid.Sids))
-			for _, s := range a.Link.Srv6EndXSid.Sids {
-				addr, _ := netip.ParseAddr(s)
-				sids = append(sids, addr)
+		if endX := a.Link.Srv6EndXSid; endX != nil {
+			if len(endX.Sids) != 1 {
+				return nil, fmt.Errorf("SRv6 End.X SID requires exactly one SID, got %d", len(endX.Sids))
+			}
+			sid, err := lsParseAddr("SRv6 End.X SID", endX.Sids[0])
+			if err != nil {
+				return nil, err
+			}
+			if !sid.Is6() {
+				return nil, fmt.Errorf("SRv6 End.X SID must be an IPv6 address: %q", endX.Sids[0])
 			}
 			var srv6SIDStructure bgp.LsSrv6SIDStructure
-			if a.Link.Srv6EndXSid.Srv6SidStructure != nil {
+			if endX.Srv6SidStructure != nil {
 				srv6SIDStructure = bgp.LsSrv6SIDStructure{
-					LocalBlock: uint8(a.Link.Srv6EndXSid.Srv6SidStructure.LocalBlock),
-					LocalNode:  uint8(a.Link.Srv6EndXSid.Srv6SidStructure.LocalNode),
-					LocalFunc:  uint8(a.Link.Srv6EndXSid.Srv6SidStructure.LocalFunc),
-					LocalArg:   uint8(a.Link.Srv6EndXSid.Srv6SidStructure.LocalArg),
+					LocalBlock: uint8(endX.Srv6SidStructure.LocalBlock),
+					LocalNode:  uint8(endX.Srv6SidStructure.LocalNode),
+					LocalFunc:  uint8(endX.Srv6SidStructure.LocalFunc),
+					LocalArg:   uint8(endX.Srv6SidStructure.LocalArg),
 				}
 			}
 			srv6EndXSID = &bgp.LsSrv6EndXSID{
-				EndpointBehavior: uint16(a.Link.Srv6EndXSid.EndpointBehavior),
-				Flags:            uint8(a.Link.Srv6EndXSid.Flags),
-				Algorithm:        uint8(a.Link.Srv6EndXSid.Algorithm),
-				Weight:           uint8(a.Link.Srv6EndXSid.Weight),
-				Reserved:         uint8(a.Link.Srv6EndXSid.Reserved),
-				SIDs:             sids,
+				EndpointBehavior: uint16(endX.EndpointBehavior),
+				Flags:            uint8(endX.Flags),
+				Algorithm:        uint8(endX.Algorithm),
+				Weight:           uint8(endX.Weight),
+				Reserved:         uint8(endX.Reserved),
+				SIDs:             []netip.Addr{sid},
 				Srv6SIDStructure: srv6SIDStructure,
 			}
 		}
+		msds, err := unmarshalLsMSDs(a.Link.Msds)
+		if err != nil {
+			return nil, fmt.Errorf("link: %w", err)
+		}
 		lsAttr.Link = bgp.LsAttributeLink{
+			MSDs:                          msds,
 			Name:                          linkName,
 			LocalRouterID:                 linkLocalRouterID,
 			LocalRouterIDv6:               linkLocalRouterIDv6,
@@ -1478,6 +1521,25 @@ func UnmarshalLsAttribute(a *api.LsAttribute) (*bgp.LsAttribute, error) {
 				FadPrefixMetrics: fapms,
 				PrefixMetric:     a.Prefix.PrefixMetric,
 			}
+		}
+		if loc := a.Prefix.Srv6Locator; loc != nil {
+			if loc.Flags > 0xff || loc.Algorithm > 0xff {
+				return nil, fmt.Errorf("SRv6 Locator flags and algorithm must be 8-bit values")
+			}
+			lsAttr.Prefix.Srv6Locator = &bgp.LsSrv6Locator{
+				Flags:     uint8(loc.Flags),
+				Algorithm: uint8(loc.Algorithm),
+				Metric:    loc.Metric,
+			}
+		}
+		lsAttr.Prefix.IGPRouteTags = append([]uint32(nil), a.Prefix.IgpRouteTags...)
+		lsAttr.Prefix.ExtendedRouteTags = append([]uint64(nil), a.Prefix.ExtendedRouteTags...)
+		for i, value := range a.Prefix.OspfForwardingAddresses {
+			address, err := netip.ParseAddr(value)
+			if err != nil || address.Zone() != "" {
+				return nil, fmt.Errorf("invalid OSPF forwarding address at index %d: %q", i, value)
+			}
+			lsAttr.Prefix.OSPFForwardingAddresses = append(lsAttr.Prefix.OSPFForwardingAddresses, address)
 		}
 	}
 
@@ -2749,6 +2811,15 @@ func NewExtendedCommunitiesAttributeFromNative(a *bgp.PathAttributeExtendedCommu
 					IsMldProxy:  v.IsMLDProxy,
 				},
 			}
+		case *bgp.ArpNdExtended:
+			community.Extcom = &api.ExtendedCommunity_ArpNd{
+				ArpNd: &api.ArpNdExtended{
+					IsRouter:    v.IsRouter,
+					IsOverride:  v.IsOverride,
+					IsProxy:     v.IsProxy,
+					IsImmutable: v.IsImmutable,
+				},
+			}
 		case *bgp.UnknownExtended:
 			community.Extcom = &api.ExtendedCommunity_Unknown{
 				Unknown: &api.UnknownExtended{
@@ -2900,6 +2971,9 @@ func unmarshalExComm(a *api.ExtendedCommunitiesAttribute) (*bgp.PathAttributeExt
 		case *api.ExtendedCommunity_MulticastFlags:
 			v := comm.MulticastFlags
 			community = bgp.NewMulticastFlagsExtended(v.IsIgmpProxy, v.IsMldProxy)
+		case *api.ExtendedCommunity_ArpNd:
+			v := comm.ArpNd
+			community = bgp.NewArpNdExtended(v.IsRouter, v.IsOverride, v.IsProxy, v.IsImmutable)
 		case *api.ExtendedCommunity_Unknown:
 			v := comm.Unknown
 			community = bgp.NewUnknownExtended(bgp.ExtendedCommunityAttrType(v.Type), v.Value)
@@ -3254,6 +3328,7 @@ func NewLsAttributeFromNative(a *bgp.PathAttributeLs) (*api.LsAttribute, error) 
 
 	apiAttr := &api.LsAttribute{
 		Node: &api.LsAttributeNode{
+			Msds:            marshalLsMSDs(attr.Node.MSDs),
 			Name:            stringOrDefault(attr.Node.Name),
 			Opaque:          bytesOrDefault(attr.Node.Opaque),
 			IsisArea:        bytesOrDefault(attr.Node.IsisArea),
@@ -3263,6 +3338,7 @@ func NewLsAttributeFromNative(a *bgp.PathAttributeLs) (*api.LsAttribute, error) 
 			SrAlgorithms: bytesOrDefault(attr.Node.SrAlgorithms),
 		},
 		Link: &api.LsAttributeLink{
+			Msds:                                   marshalLsMSDs(attr.Link.MSDs),
 			Name:                                   stringOrDefault(attr.Link.Name),
 			Opaque:                                 bytesOrDefault(attr.Link.Opaque),
 			LocalRouterId:                          ipOrDefault(attr.Link.LocalRouterID),
@@ -3286,7 +3362,9 @@ func NewLsAttributeFromNative(a *bgp.PathAttributeLs) (*api.LsAttribute, error) 
 			ExtendedAdminGroup:  append([]uint32(nil), attr.Link.ExtendedAdminGroup...),
 		},
 		Prefix: &api.LsAttributePrefix{
-			Opaque: bytesOrDefault(attr.Prefix.Opaque),
+			IgpRouteTags:      append([]uint32(nil), attr.Prefix.IGPRouteTags...),
+			ExtendedRouteTags: append([]uint64(nil), attr.Prefix.ExtendedRouteTags...),
+			Opaque:            bytesOrDefault(attr.Prefix.Opaque),
 
 			SrPrefixSid:  uint32OrDefault(attr.Prefix.SrPrefixSID),
 			PrefixMetric: attr.Prefix.PrefixMetric,
@@ -3294,6 +3372,13 @@ func NewLsAttributeFromNative(a *bgp.PathAttributeLs) (*api.LsAttribute, error) 
 		BgpPeerSegment: bgpPeerSegment,
 		Srv6Sid:        srv6SID,
 		SrPolicy:       MarshalLsAttributeSrPolicy(&attr.SrPolicy),
+	}
+
+	for i, address := range attr.Prefix.OSPFForwardingAddresses {
+		if !address.IsValid() || address.Zone() != "" {
+			return nil, fmt.Errorf("invalid OSPF forwarding address at index %d: %v", i, address)
+		}
+		apiAttr.Prefix.OspfForwardingAddresses = append(apiAttr.Prefix.OspfForwardingAddresses, address.String())
 	}
 
 	if attr.Node.Flags != nil {
@@ -3321,6 +3406,10 @@ func NewLsAttributeFromNative(a *bgp.PathAttributeLs) (*api.LsAttribute, error) 
 		}
 	}
 
+	if attr.Node.Srv6Capabilities != nil {
+		apiAttr.Node.Srv6Capabilities = &api.LsSrv6Capabilities{Flags: uint32(attr.Node.Srv6Capabilities.Flags)}
+	}
+
 	if attr.Node.SrLocalBlock != nil {
 		apiAttr.Node.SrLocalBlock = &api.LsSrLocalBlock{}
 		for _, r := range attr.Node.SrLocalBlock.Ranges {
@@ -3339,6 +3428,14 @@ func NewLsAttributeFromNative(a *bgp.PathAttributeLs) (*api.LsAttribute, error) 
 
 	if attr.Link.Srlgs != nil {
 		apiAttr.Link.Srlgs = append(apiAttr.Link.Srlgs, *attr.Link.Srlgs...)
+	}
+
+	if attr.Prefix.Srv6Locator != nil {
+		apiAttr.Prefix.Srv6Locator = &api.LsSrv6Locator{
+			Flags:     uint32(attr.Prefix.Srv6Locator.Flags),
+			Algorithm: uint32(attr.Prefix.Srv6Locator.Algorithm),
+			Metric:    attr.Prefix.Srv6Locator.Metric,
+		}
 	}
 
 	if attr.Prefix.IGPFlags != nil {

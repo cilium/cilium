@@ -171,7 +171,7 @@ func TestPublishedUnsentRollbackCoalescesUntilResponse(t *testing.T) {
 		TypeUrl:     typeurl.NetworkPolicyURL,
 		Nonce:       policyNonce,
 	})
-	require.NoError(t, c.completionCbs.OnStreamRequest(2, &discovery.DiscoveryRequest{
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, &discovery.DiscoveryRequest{
 		Node:          node,
 		TypeUrl:       typeurl.NetworkPolicyURL,
 		VersionInfo:   baselineSnapshot.GetVersion(typeurl.NetworkPolicyURL),

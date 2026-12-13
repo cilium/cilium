@@ -38,6 +38,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/osrg/gobgp/v4/api"
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/internal/pkg/gr"
 	"github.com/osrg/gobgp/v4/internal/pkg/netutils"
 	"github.com/osrg/gobgp/v4/internal/pkg/table"
@@ -159,13 +160,40 @@ func (d *sharedData) propagateBucket(path *table.Path) *sync.Mutex {
 	// advertisement it withdraws.
 	if n, ok := path.GetNlri().(*bgp.EVPNNLRI); ok {
 		if r, ok := n.RouteTypeData.(*bgp.EVPNMacIPAdvertisementRoute); ok {
-			return &d.propagateBuckets[farm.Hash64(r.MacAddress)%uint64(len(d.propagateBuckets))]
+			return d.bucketOf(r.MacAddress)
+		}
+	}
+	// A VPN path picks its bucket from its NLRI without the RD and the MPLS
+	// labels. A peer attached to a VRF gets the path converted by ToLocal,
+	// which drops both, and its peer.sentPaths records the path under that
+	// key. So paths of the same prefix with different RDs are different
+	// destinations here, but they share one sentPaths entry of such a peer.
+	// With one bucket for all of them, the entry is accessed under one
+	// bucket only. The bucket still depends only on the destination, so a
+	// peer without a VRF, which records the key with the RD, also gets one
+	// bucket for each of its keys.
+	switch f := path.GetFamily(); f {
+	case bgp.RF_IPv4_VPN, bgp.RF_IPv6_VPN:
+		if n, ok := path.GetNlri().(*bgp.LabeledVPNIPAddrPrefix); ok {
+			return d.bucketOf([]byte(f.String() + n.Prefix.String()))
+		}
+	case bgp.RF_FS_IPv4_VPN, bgp.RF_FS_IPv6_VPN:
+		if n, ok := path.GetNlri().(*bgp.FlowSpecNLRI); ok {
+			var buf bytes.Buffer
+			buf.WriteString(f.String())
+			for _, v := range n.Value {
+				buf.WriteString(v.String())
+			}
+			return d.bucketOf(buf.Bytes())
 		}
 	}
 	// note: we can't use path.GetNlri().Serialize() here as peer.sentPaths is indexed by destLocalKey
 	destLocalKey := path.GetDestLocalKey()
-	idx := farm.Hash64([]byte(destLocalKey.Family.String()+destLocalKey.Prefix)) % uint64(len(d.propagateBuckets))
-	return &d.propagateBuckets[idx]
+	return d.bucketOf([]byte(destLocalKey.Family.String() + destLocalKey.Prefix))
+}
+
+func (d *sharedData) bucketOf(key []byte) *sync.Mutex {
+	return &d.propagateBuckets[farm.Hash64(key)%uint64(len(d.propagateBuckets))]
 }
 
 // BgpServer holds the BGP state. shared.mu covers every field below unless
@@ -426,7 +454,7 @@ func (s *BgpServer) passConnToPeer(conn net.Conn) {
 	if found {
 		adminStateNotUp := peer.AdminState() != adminStateUp
 		if adminStateNotUp {
-			peer.fsm.logger.Debug("New connection for non admin-state-up peer", slog.String("Admin State", peer.AdminState().String()))
+			debuglog.Log(peer.fsm.logger, "New connection for non admin-state-up peer", slog.Any("Admin State", debuglog.Lazy(peer.AdminState())))
 			conn.Close()
 			return
 		}
@@ -473,12 +501,12 @@ func (s *BgpServer) passConnToPeer(conn net.Conn) {
 			}
 		}
 
-		peer.fsm.logger.Debug("Accepted a new passive connection")
+		debuglog.Log(peer.fsm.logger, "Accepted a new passive connection")
 		peer.PassConn(conn)
 	} else if pg := s.matchLongestDynamicNeighborPrefix(addr.WithZone("").String()); pg != nil {
-		s.logger.Debug("Accepted a new dynamic neighbor",
+		debuglog.Log(s.logger, "Accepted a new dynamic neighbor",
 			slog.String("Topic", "Peer"),
-			slog.String("Key", addr.String()),
+			slog.Any("Key", debuglog.Lazy(addr)),
 		)
 		rib := s.globalRib
 		if pg.Conf.RouteServer.Config.RouteServerClient {
@@ -634,7 +662,10 @@ func rejectedByWellKnownCommunities(peer *peer, path *table.Path) bool {
 	return (info == nil || !info.Confederation) && slices.Contains(comms, uint32(bgp.COMMUNITY_NO_EXPORT))
 }
 
-func filterpath(peer *peer, path, old *table.Path) *table.Path {
+// filterpath reports whether path may be advertised to peer. It returns nil
+// when it may not. It does not decide whether a withdrawal has to be sent:
+// the caller does, from what peer.sentPaths records.
+func filterpath(peer *peer, path *table.Path) *table.Path {
 	if path == nil {
 		return nil
 	}
@@ -646,16 +677,8 @@ func filterpath(peer *peer, path, old *table.Path) *table.Path {
 	// RFC4684 Constrained Route Distribution
 	if y := peer.IsFamilyEnabled(bgp.RF_RTC_UC); y && path.GetFamily() != bgp.RF_RTC_UC {
 		if !peer.interestedIn(path) {
-			peer.fsm.logger.Debug("Filtered by Route Target Constraint, ignore", slog.Any("Path", path))
-			if old == nil {
-				return nil
-			}
-			if !peer.interestedIn(old) {
-				peer.fsm.logger.Debug("Old path filtered by Route Target Constraint, ignore", slog.Any("Path", old))
-				return nil
-			}
-			path = old.Clone(true)
-			old = nil
+			debuglog.Log(peer.fsm.logger, "Filtered by Route Target Constraint, ignore", slog.Any("Path", path))
+			return nil
 		}
 	}
 
@@ -680,8 +703,8 @@ func filterpath(peer *peer, path, old *table.Path) *table.Path {
 					conf := peer.fsm.pConf.ReadOnly()
 					rrClusterID := net.ParseIP(conf.RouteReflector.State.RouteReflectorClusterId.String())
 					if slices.Equal(clusterID.AsSlice(), rrClusterID.To4()) {
-						peer.fsm.logger.Debug("cluster list path attribute has local cluster id, ignore",
-							slog.String("ClusterID", clusterID.String()),
+						debuglog.Log(peer.fsm.logger, "cluster list path attribute has local cluster id, ignore",
+							slog.Any("ClusterID", debuglog.Lazy(clusterID)),
 							slog.Any("Path", path))
 						return nil
 					}
@@ -691,27 +714,13 @@ func filterpath(peer *peer, path, old *table.Path) *table.Path {
 		}
 
 		if ignore {
-			if !path.IsWithdraw && old != nil {
-				oldSource := old.GetSource()
-				if old.IsLocal() || oldSource.Address.String() != peer.ID() && oldSource.AS != peer.AS() {
-					// In this case, we suppose this peer has the same prefix
-					// received from another iBGP peer.
-					// So we withdraw the old best which was injected locally
-					// (from CLI or gRPC for example) in order to avoid the
-					// old best left on peers.
-					// Also, we withdraw the eBGP route which is the old best.
-					// When we got the new best from iBGP, we don't advertise
-					// the new best and need to withdraw the old best.
-					return old.Clone(true)
-				}
-			}
 			// this line is in comment because it's on the hot path
 			// peer.fsm.logger.Debug("From same AS, ignore", slog.Any("Path", path))
 			return nil
 		}
 	}
 
-	if path = peer.filterPathFromSourcePeer(path, old); path == nil {
+	if path = peer.filterPathFromSourcePeer(path); path == nil {
 		return nil
 	}
 
@@ -720,23 +729,6 @@ func filterpath(peer *peer, path, old *table.Path) *table.Path {
 		// if configured to bypass these checks in the peer
 		// as-path options config.
 		if !path.IsLocal() || !peer.allowAsPathLoopLocal() {
-			if !path.IsWithdraw && old != nil {
-				// A new best path was selected, but we cannot advertise it to this peer
-				// due to as-loop. In this case, we MUST explicitly withdraw the
-				// old path we previously advertised to prevent a stucked route
-				// on the peer, which would lead to a traffic blackhole.
-				//
-				// Example: routers from AS A: A1 and A2, AS B: B1
-				// A1 <eBGP> B1, A2 <eBGP> B1, no iBGP
-				// All of them announce prefix P
-				// Paths on A1, A2: [local, B1]
-				// Paths on B1: [local, A1, A2]
-				// When B1 receive local prefix withdraw it choose new best
-				// for example from A1. Then it send. explicit withdraw for A1
-				// and try to implicit withdraw for other peers. But we have AS-Loop for
-				// A2 and path stuck. So in this case B1 should send explicit withdraw for old path.
-				return old.Clone(true)
-			}
 			return nil
 		}
 	}
@@ -752,54 +744,65 @@ func filterpath(peer *peer, path, old *table.Path) *table.Path {
 	// So skip the check for route server clients. Locally originated paths
 	// are skipped too: RFC 1997 defines the communities for received routes.
 	if !peer.isRouteServerClient() && !path.IsLocal() && !path.IsWithdraw && rejectedByWellKnownCommunities(peer, path) {
-		if old != nil {
-			// As in the AS-loop case above: the new best cannot be sent, so
-			// the path advertised before has to be withdrawn explicitly.
-			return old.Clone(true)
-		}
 		return nil
 	}
 	return path
 }
 
-func (s *BgpServer) prePolicyFilterpath(peer *peer, path, old *table.Path) (*table.Path, *table.PolicyOptions, bool) {
+// rtcPathForNonClient returns the RT membership path to advertise to peer,
+// which is not a route reflector client, from the known paths of the
+// destination in best path order. It is the best path not received from the
+// peer, because a path is not sent back to its source, and the peer still has
+// to learn that the other speakers are interested in the RT.
+//
+// RFC 4684 3.2 adds a rule for such a peer:
+//
+//	ii.  When advertising an RT membership NLRI to a non-client peer, if
+//	     the best path as selected by the path selection procedure
+//	     described in Section 9.1 of the base BGP specification [4] is a
+//	     route received from a non-client peer, and if there is an
+//	     alternative path to the same destination from a client, the
+//	     attributes of the client path are advertised to the peer.
+//
+// So a client path is preferred only when the chosen path is received from a
+// peer that is not a client. A locally originated path is advertised as is.
+func rtcPathForNonClient(peer *peer, known []*table.Path) *table.Path {
+	var best *table.Path
+	for _, p := range known {
+		if p.GetSource().Address.String() != peer.ID() {
+			best = p
+			break
+		}
+	}
+	if best == nil || best.IsLocal() || best.GetSource().RouteReflectorClient {
+		return best
+	}
+	for _, p := range known {
+		if p.GetSource().RouteReflectorClient && p.GetSource().Address.String() != peer.ID() {
+			return p
+		}
+	}
+	return best
+}
+
+func (s *BgpServer) prePolicyFilterpath(peer *peer, path *table.Path) (*table.Path, *table.PolicyOptions, bool) {
 	// Special handling for RTM NLRI.
 	if path != nil && path.GetFamily() == bgp.RF_RTC_UC && !path.IsWithdraw {
-		// If the given "path" is locally generated and the same with "old", we
-		// assumes "path" was already sent before. This assumption avoids the
-		// infinite UPDATE loop between Route Reflector and its clients.
-		if path.IsLocal() && path.Equal(old) {
-			s.logger.Debug("given rtm nlri is already sent, skipping to advertise", slog.Any("Path", path))
-			return nil, nil, true
-		}
-
-		if old != nil && old.IsLocal() {
-			// If it is vrf or rtc route deleting, it will work via explicitWithdraw
-			// and make old.Clone(true). The only way to get path != nil and old != nil
-			// is to change the path without changing rt. Then we need to update path or
-			// do nothing if path == old.
-		} else if peer.isRouteReflectorClient() {
+		if peer.isRouteReflectorClient() {
 			// We need to send the path even if the peer is originator of the
 			// path in order to signal that the client should distribute route
 			// with the given RT.
 		} else {
 			// We send a path even if it is not the best path. See comments in
 			// (*Destination) GetChanges().
-			dst := peer.localRib.GetDestination(path)
-			path = nil
-			for _, p := range dst.GetKnownPathList(peer.TableID(), peer.AS()) {
-				srcPeer := p.GetSource()
-				if peer.ID() != srcPeer.Address.String() {
-					if srcPeer.RouteReflectorClient {
-						// The path from a RR client is preferred than others
-						// for the case that RR and non RR client peering
-						// (e.g., peering of different RR clusters).
-						path = p
-						break
-					} else if path == nil {
-						path = p
-					}
-				}
+			var known []*table.Path
+			if dst := peer.localRib.GetDestination(path); dst != nil {
+				known = dst.GetKnownPathList(peer.TableID(), peer.AS())
+			}
+			// When only paths received from the peer are left, nothing is
+			// chosen. The caller withdraws the path advertised before.
+			if path = rtcPathForNonClient(peer, known); path == nil {
+				return nil, nil, true
 			}
 		}
 	}
@@ -829,7 +832,7 @@ func (s *BgpServer) prePolicyFilterpath(peer *peer, path, old *table.Path) (*tab
 		path = path.ReplaceAS(conf.Config.LocalAs, conf.Config.PeerAs)
 	}
 
-	if path = filterpath(peer, path, old); path == nil {
+	if path = filterpath(peer, path); path == nil {
 		return nil, nil, true
 	}
 
@@ -859,7 +862,14 @@ func (s *BgpServer) prePolicyFilterpath(peer *peer, path, old *table.Path) (*tab
 	return path, options, false
 }
 
-func (s *BgpServer) postFilterpath(peer *peer, path *table.Path) *table.Path {
+// rejectedByCapabilities reports whether path must not be advertised to peer
+// because peer did not advertise a capability that path needs. A withdrawal
+// is never rejected. Whether to send a withdrawal for a rejected path is
+// decided from peer.sentPaths by the caller.
+func rejectedByCapabilities(peer *peer, path *table.Path) bool {
+	if path.IsWithdraw {
+		return false
+	}
 	// draft-uttaro-idr-bgp-persistence-02
 	// 4.3.  Processing LLGR_STALE Routes
 	//
@@ -868,10 +878,8 @@ func (s *BgpServer) postFilterpath(peer *peer, path *table.Path) *table.Path {
 	// exception is described in the Optional Partial Deployment
 	// Procedure section (Section 4.7).  Note that this requirement
 	// implies that such routes should be withdrawn from any such neighbor.
-	if path != nil && !path.IsWithdraw && !peer.isLLGREnabledFamily(path.GetFamily()) && path.IsLLGRStale() {
-		// we send unnecessary withdrawn even if we didn't
-		// sent the route.
-		path = path.Clone(true)
+	if !peer.isLLGREnabledFamily(path.GetFamily()) && path.IsLLGRStale() {
+		return true
 	}
 
 	// RFC 8950 Section 4:
@@ -880,22 +888,12 @@ func (s *BgpServer) postFilterpath(peer *peer, path *table.Path) *table.Path {
 	//   IPv6 next hop to a BGP peer if the BGP speaker has first ascertained
 	//   via the BGP Capability Advertisement that the BGP peer supports the
 	//   Extended Next Hop Encoding capability for the relevant AFI/SAFI pair.
-	//
-	// As above, we send a withdrawal even if we did not send the route.
-	if path != nil && !path.IsWithdraw && needsExtendedNexthop(path) && !peer.extendedNexthopFamily(path.GetFamily()) {
-		peer.fsm.logger.Debug("Peer did not advertise the Extended Next Hop Encoding capability for the family, not sending the path with an IPv6 next hop",
+	if needsExtendedNexthop(path) && !peer.extendedNexthopFamily(path.GetFamily()) {
+		debuglog.Log(peer.fsm.logger, "Peer did not advertise the Extended Next Hop Encoding capability for the family, not sending the path with an IPv6 next hop",
 			slog.Any("Path", path))
-		path = path.Clone(true)
+		return true
 	}
-
-	// remove local-pref attribute
-	// we should do this after applying export policy since policy may
-	// set local-preference
-	if path != nil && !peer.isIBGPPeer() && !peer.isRouteServerClient() {
-		path.RemoveLocalPref()
-	}
-
-	return path
+	return false
 }
 
 // needsExtendedNexthop reports a path with an IPv6 next hop in one of the
@@ -909,23 +907,158 @@ func needsExtendedNexthop(path *table.Path) bool {
 	return false
 }
 
-func (s *BgpServer) filterpath(peer *peer, path, old *table.Path) *table.Path {
-	path, options, stop := s.prePolicyFilterpath(peer, path, old)
+func (s *BgpServer) filterpath(peer *peer, path *table.Path) *table.Path {
+	path, options, stop := s.prePolicyFilterpath(peer, path)
 	if stop {
 		return nil
 	}
 	options.Validate = s.roaTable.Validate
 	path = peer.policy.ApplyPolicy(peer.exportPolicyID, table.POLICY_DIRECTION_EXPORT, path, options)
-	// When 'path' is filtered (path == nil), check 'old' has been sent to this peer.
-	// If it has, send withdrawal to the peer.
-	if path == nil && old != nil {
-		o := peer.policy.ApplyPolicy(peer.exportPolicyID, table.POLICY_DIRECTION_EXPORT, old, options)
-		if o != nil {
-			path = old.Clone(true)
+	if path == nil || rejectedByCapabilities(peer, path) {
+		return nil
+	}
+	// remove local-pref attribute
+	// we should do this after applying export policy since policy may
+	// set local-preference
+	//
+	// RFC 4271 5.1.5: "A BGP speaker MUST NOT include this attribute in
+	// UPDATE messages it sends to external peers, except in the case
+	// of BGP Confederations". RFC 5065 5.2: "the restriction against
+	// sending the LOCAL_PREF attribute to peers in a neighboring autonomous
+	// system within the same confederation is removed." A peer in a
+	// Member-AS of our confederation has PeerType external, so it is read
+	// from PeerInfo, which the table layer uses for the same question.
+	info := peer.peerInfo.Load()
+	confed := info != nil && info.Confederation
+	if !peer.isIBGPPeer() && !peer.isRouteServerClient() && !confed {
+		path.RemoveLocalPref()
+	}
+	return path
+}
+
+// outgoingPath returns what to send to peer for path, the best path of a
+// destination after a change: path itself after the filters, a withdrawal,
+// or nil.
+//
+// Whether to withdraw is decided from peer.sentPaths, which records what was
+// advertised to the peer. A withdrawal is sent if and only if the
+// destination was advertised to the peer before. So a withdrawal of path
+// goes through no filter: the filters decide what may be advertised now, not
+// what the peer holds, and the configuration may have changed since the
+// advertisement.
+func (s *BgpServer) outgoingPath(peer *peer, path *table.Path) *table.Path {
+	sent := pathForPeer(peer, path)
+	if sent == nil {
+		return nil
+	}
+	if !path.IsWithdraw {
+		if p := s.filterpath(peer, path); p != nil {
+			return p
 		}
 	}
+	if !peer.hasPathAlreadyBeenSent(sent) {
+		return nil
+	}
+	return sent.Clone(true)
+}
 
-	return s.postFilterpath(peer, path)
+// addPathSelect returns what to advertise to peer for one destination of
+// family, for which peer has ADD-PATH send enabled. known is the known path
+// list of the destination as peer sees it, best path first.
+//
+// The candidates are the first send-max paths of known. The best path is
+// one of them. A path with an unreachable next hop is not a candidate. The
+// paths are sorted so that such paths come last. advertise holds the
+// candidates after the filters. A candidate that the filters reject is not
+// replaced by the next path.
+//
+// The filters may return another path than the one given: for an RT
+// membership path to a peer that is not a route reflector client, they
+// return the path chosen for the peer from all the paths of the
+// destination. So advertise holds one path for each local ID.
+//
+// rest holds the paths of known whose local ID is not in advertise, before
+// the filters. The caller withdraws them if they were advertised before.
+//
+// It does not read peer.sentPaths, so the caller does not need the
+// propagation bucket lock.
+func (s *BgpServer) addPathSelect(peer *peer, family bgp.Family, known []*table.Path) (advertise, rest []*table.Path) {
+	n := int(peer.getAddPathSendMax(family))
+	ids := make(map[uint32]struct{}, n)
+	for _, path := range known[:min(n, len(known))] {
+		if path.IsNexthopInvalid {
+			break
+		}
+		p := s.filterpath(peer, path)
+		if p == nil {
+			continue
+		}
+		if _, ok := ids[p.LocalID()]; ok {
+			continue
+		}
+		ids[p.LocalID()] = struct{}{}
+		advertise = append(advertise, p)
+	}
+	for _, path := range known {
+		if _, ok := ids[path.LocalID()]; !ok {
+			rest = append(rest, path)
+		}
+	}
+	return advertise, rest
+}
+
+// addPathOutgoingPaths returns what to send to peer, which has ADD-PATH send
+// enabled for family, after newPath changed the destination of u.
+func (s *BgpServer) addPathOutgoingPaths(peer *peer, family bgp.Family, newPath *table.Path, u *table.Update) []*table.Path {
+	known, gone := u.PeerView(peer.TableID(), peer.AS())
+	var changed *table.Path
+	if u.Changed {
+		changed = newPath
+	}
+	return s.addPathDiff(peer, family, known, gone, changed)
+}
+
+// addPathDiff returns what to send to peer, which has ADD-PATH send enabled
+// for family, for one destination. known is the known path list of the
+// destination as peer sees it, best path first. gone holds the paths that
+// left the destination.
+//
+// A path in gone, or a path that is no longer chosen by addPathSelect, is
+// withdrawn if it was advertised before. A chosen path is advertised if it
+// was not advertised before, or if it has the local ID of changed. changed
+// is nil when no path has to be advertised again.
+func (s *BgpServer) addPathDiff(peer *peer, family bgp.Family, known, gone []*table.Path, changed *table.Path) []*table.Path {
+	advertise, rest := s.addPathSelect(peer, family, known)
+	paths := make([]*table.Path, 0, len(gone)+len(rest)+len(advertise))
+	for _, path := range slices.Concat(gone, rest) {
+		if sent := pathForPeer(peer, path); sent != nil && peer.hasPathAlreadyBeenSent(sent) {
+			paths = append(paths, sent.Clone(true))
+		}
+	}
+	for _, path := range advertise {
+		if !peer.hasPathAlreadyBeenSent(path) || changed != nil && path.LocalID() == changed.LocalID() {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+// addPathOverflow returns the paths of family that are not advertised to
+// peer because of send-max: all the paths after the first send-max paths of
+// each destination. It returns nil when peer does not have ADD-PATH send
+// enabled for family.
+func (s *BgpServer) addPathOverflow(peer *peer, family bgp.Family) []*table.Path {
+	if !peer.isAddPathSendEnabled(family) || s.deferred(family) {
+		return nil
+	}
+	n := int(peer.getAddPathSendMax(family))
+	var overflow []*table.Path
+	for _, known := range peer.localRib.GetPathListByDestination(peer.TableID(), peer.AS(), peer.toGlobalFamilies([]bgp.Family{family})) {
+		if len(known) > n {
+			overflow = append(overflow, known[n:]...)
+		}
+	}
+	return overflow
 }
 
 func clonePathList(pathList []*table.Path) []*table.Path {
@@ -1211,7 +1344,7 @@ func newWatchEventPeer(peer *peer, m *fsmMsg, newState, oldState bgp.FSMState, t
 		PeerAS:        conf.State.PeerAs,
 		LocalAS:       conf.Config.LocalAs,
 		PeerAddress:   conf.State.NeighborAddress,
-		LocalAddress:  conf.Transport.Config.LocalAddress,
+		LocalAddress:  conf.Transport.State.LocalAddress,
 		PeerPort:      conf.Transport.State.RemotePort,
 		LocalPort:     conf.Transport.State.LocalPort,
 		PeerID:        conf.State.RemoteRouterId,
@@ -1301,9 +1434,22 @@ func (s *BgpServer) getBestFromLocalCallbackLocked(peer *peer, rfList []bgp.Fami
 			filtered = append(filtered, rejected...)
 		}
 	} else {
-		for _, family := range peer.toGlobalFamilies(rfList) {
-			for _, path := range s.getPossibleBest(peer, family) {
-				if p := s.filterpath(peer, path, nil); p != nil {
+		for _, family := range rfList {
+			globalFamilies := peer.toGlobalFamilies([]bgp.Family{family})
+			if peer.isAddPathSendEnabled(family) {
+				for _, known := range peer.localRib.GetPathListByDestination(peer.TableID(), peer.AS(), globalFamilies) {
+					advertise, rest := s.addPathSelect(peer, family, known)
+					pathList = append(pathList, advertise...)
+					for _, path := range rest {
+						if p := pathForPeer(peer, path); p != nil {
+							filtered = append(filtered, p)
+						}
+					}
+				}
+				continue
+			}
+			for _, path := range peer.localRib.GetBestPathList(peer.TableID(), peer.AS(), globalFamilies) {
+				if p := s.filterpath(peer, path); p != nil {
 					pathList = append(pathList, p)
 				} else {
 					filtered = append(filtered, filteredPathForPeer(peer, path))
@@ -1343,56 +1489,112 @@ func filteredPathForPeer(peer *peer, path *table.Path) *table.Path {
 	}
 }
 
+// pathForPeer returns path in the form that peer gets it, which is also the
+// form that peer.sentPaths records. A peer attached to a VRF gets a VPN path
+// converted by ToLocal. It returns nil when path is never sent to peer: the
+// family is not enabled, or the peer is attached to a VRF that does not
+// import path.
+//
+// The converted path has no RD, so VPN paths of the same prefix with
+// different RDs share one entry of sentPaths. When the VRF does not import
+// path, the entry may hold a path of another RD that the VRF imports, so
+// path must not withdraw it.
+func pathForPeer(peer *peer, path *table.Path) *table.Path {
+	if path == nil {
+		return nil
+	}
+	conf := peer.fsm.pConf.ReadOnly()
+	if conf.Config.Vrf != "" {
+		switch path.GetFamily() {
+		case bgp.RF_IPv4_VPN, bgp.RF_IPv6_VPN, bgp.RF_FS_IPv4_VPN, bgp.RF_FS_IPv6_VPN:
+		default:
+			return nil
+		}
+		vrf, ok := peer.localRib.GetVrf(conf.Config.Vrf)
+		if !ok || !table.CanImportToVrf(vrf, path) {
+			return nil
+		}
+		path = path.ToLocal()
+	}
+	if !peer.IsFamilyEnabled(path.GetFamily()) {
+		return nil
+	}
+	return path
+}
+
 func needToAdvertise(peer *peer) bool {
 	return peer.State() == bgp.BGP_FSM_ESTABLISHED
 }
 
 func (s *BgpServer) sendSecondaryRoutes(peer *peer, dsts []*table.Update) (paths, filtered []*table.Path) {
-	f := func(path, old *table.Path) *table.Path {
-		path, options, stop := s.prePolicyFilterpath(peer, path, old)
-		if stop {
-			return nil
-		}
-		options.Validate = s.roaTable.Validate
-		path = peer.policy.ApplyPolicy(peer.exportPolicyID, table.POLICY_DIRECTION_EXPORT, path, options)
-		if path != nil {
-			return s.postFilterpath(peer, path)
-		}
-		return nil
-	}
-
 	for _, dst := range dsts {
-		old := func() *table.Path {
-			for _, old := range dst.OldKnownPathList {
-				o := f(old, nil)
-				if o != nil {
-					return o
-				}
+		var best, old *table.Path
+		if len(dst.KnownPathList) > 0 {
+			best = dst.KnownPathList[0]
+		}
+		if len(dst.OldKnownPathList) > 0 {
+			old = dst.OldKnownPathList[0]
+		}
+		if best != nil && rtcLocalPathAlreadySent(peer, best, old) {
+			continue
+		}
+		// Advertise the first path that may be advertised.
+		var path *table.Path
+		for _, known := range dst.KnownPathList {
+			if p := s.filterpath(peer, known); p != nil {
+				path = p
+				break
 			}
-			return nil
-		}()
-		path := func() *table.Path {
-			for _, known := range dst.KnownPathList {
-				path := f(known, old)
-				if path != nil {
-					return path
-				}
-			}
-			return nil
-		}()
+		}
 		if path != nil {
 			paths = append(paths, path)
-		} else if old != nil {
-			paths = append(paths, old.Clone(true))
-		} else if len(dst.KnownPathList) > 0 {
-			// softResetOut uses filtered paths to withdraw destinations that were
-			// previously advertised but no longer have an advertisable path.
-			// For secondary-route peers, return one withdrawal candidate when all
-			// current paths for a destination are filtered.
-			filtered = append(filtered, filteredPathForPeer(peer, dst.KnownPathList[0]))
+			continue
+		}
+		// No path can be advertised. Return one path of the destination, so
+		// that the caller withdraws the destination if it was advertised to
+		// the peer. The paths are gone if the destination was removed.
+		if best == nil {
+			best = old
+		}
+		if best != nil {
+			filtered = append(filtered, filteredPathForPeer(peer, best))
 		}
 	}
 	return paths, filtered
+}
+
+// sentWithdrawals returns the withdrawals of the paths in filtered, which
+// cannot be advertised to peer any more, that were advertised to peer
+// before.
+func sentWithdrawals(peer *peer, filtered []*table.Path) []*table.Path {
+	withdrawals := make([]*table.Path, 0, len(filtered))
+	for _, path := range filtered {
+		if path == nil || path.IsEOR() {
+			continue
+		}
+		if !peer.IsFamilyEnabled(path.GetFamily()) {
+			continue
+		}
+		if !peer.hasPathAlreadyBeenSent(path) {
+			continue
+		}
+		withdrawals = append(withdrawals, path.Clone(true))
+	}
+	return withdrawals
+}
+
+// rtcLocalPathAlreadySent reports whether path is a local RT membership best
+// path that did not change from old, the previous best path, and was
+// advertised to peer.
+//
+// GetChanges returns the best RT membership path even when it did not
+// change, because the path chosen for each peer can change. A local best
+// path that did not change is not sent again to a peer that has it. This
+// avoids an infinite UPDATE loop between a route reflector and its clients.
+// peer.sentPaths has no attributes, so the old best path tells whether the
+// path changed.
+func rtcLocalPathAlreadySent(peer *peer, path, old *table.Path) bool {
+	return path.GetFamily() == bgp.RF_RTC_UC && !path.IsWithdraw && path.IsLocal() && path.Equal(old) && peer.hasPathAlreadyBeenSent(path)
 }
 
 func (s *BgpServer) processOutgoingPaths(peer *peer, paths, olds []*table.Path) []*table.Path {
@@ -1402,20 +1604,19 @@ func (s *BgpServer) processOutgoingPaths(peer *peer, paths, olds []*table.Path) 
 
 	outgoing := make([]*table.Path, 0, len(paths))
 	for idx, path := range paths {
+		// path is nil when nothing changed for the destination.
+		if path == nil || s.deferred(path.GetFamily()) {
+			continue
+		}
 		var old *table.Path
 		if olds != nil {
 			old = olds[idx]
 		}
-		// path is nil when the destination has no best path any more.
-		if p := path; p != nil || old != nil {
-			if p == nil {
-				p = old
-			}
-			if s.deferred(p.GetFamily()) {
-				continue
-			}
+		if rtcLocalPathAlreadySent(peer, path, old) {
+			debuglog.Log(s.logger, "given rtm nlri is already sent, skipping to advertise", slog.Any("Path", path))
+			continue
 		}
-		if p := s.filterpath(peer, path, old); p != nil {
+		if p := s.outgoingPath(peer, path); p != nil {
 			outgoing = append(outgoing, p)
 		}
 	}
@@ -1596,32 +1797,59 @@ func (s *BgpServer) processRTCMembership(peer *peer, path *table.Path) {
 	}
 
 	fs := peerNonRTCFamilies(peer)
-	candidates := s.rtcVPNCandidates(peer, path.IsWithdraw, nlri, fs)
+	lists := s.rtcVPNDestinations(peer, path.IsWithdraw, nlri, fs)
 	if path.IsWithdraw {
 		// Withdraw only what this peer was sent and can no longer receive. A
-		// candidate may still be eligible through another RT, and a candidate
-		// that was rejected by the export policy or by RTC was never sent.
-		withdrawals := make([]*table.Path, 0, len(candidates))
-		for _, p := range candidates {
-			if s.filterpath(peer, p, nil) != nil {
+		// path may still be eligible through another RT, and a path that was
+		// rejected by the export policy or by RTC was never sent.
+		var withdrawals []*table.Path
+		for _, l := range lists {
+			if f := l[0].GetFamily(); peer.isAddPathSendEnabled(f) {
+				// The paths are chosen up to send-max, as for any other
+				// update. Only the withdrawals are sent: the loss of a
+				// membership does not make a path advertised.
+				for _, p := range s.addPathDiff(peer, f, l, nil, nil) {
+					if p.IsWithdraw {
+						withdrawals = append(withdrawals, p)
+					}
+				}
 				continue
 			}
-			p = filteredPathForPeer(peer, p)
-			if !peer.hasPathAlreadyBeenSent(p) {
-				continue
+			for _, p := range l {
+				if s.filterpath(peer, p) != nil {
+					continue
+				}
+				p = filteredPathForPeer(peer, p)
+				if !peer.hasPathAlreadyBeenSent(p) {
+					continue
+				}
+				withdrawals = append(withdrawals, p.Clone(true))
 			}
-			withdrawals = append(withdrawals, p.Clone(true))
 		}
 		peer.updateRoutes(withdrawals...)
 		sendfsmOutgoingMsg(peer, withdrawals)
 		return
 	}
 	if peer.getRtcEORWait() {
-		peer.fsm.logger.Debug("Nothing sent in response to RT received. Waiting for RTC EOR.", slog.Any("Path", path))
+		debuglog.Log(peer.fsm.logger, "Nothing sent in response to RT received. Waiting for RTC EOR.", slog.Any("Path", path))
 		return
 	}
+	// RTC filters the paths chosen for the peer, as the export policy does.
+	// A peer without ADD-PATH send gets the best path of each destination,
+	// or nothing when RTC rejects it. A peer with ADD-PATH send gets the
+	// paths that addPathSelect chooses, as for any other update.
+	var paths, candidates []*table.Path
+	for _, l := range lists {
+		if f := l[0].GetFamily(); peer.isAddPathSendEnabled(f) {
+			if needToAdvertise(peer) && !s.deferred(f) {
+				paths = append(paths, s.addPathDiff(peer, f, l, nil, nil)...)
+			}
+		} else if !l[0].IsNexthopInvalid {
+			candidates = append(candidates, l[0])
+		}
+	}
 	// A path may have been sent through another membership already.
-	paths := slices.DeleteFunc(s.processOutgoingPaths(peer, candidates, nil), peer.hasPathAlreadyBeenSent)
+	paths = append(paths, slices.DeleteFunc(s.processOutgoingPaths(peer, candidates, nil), peer.hasPathAlreadyBeenSent)...)
 	peer.updateRoutes(paths...)
 	sendfsmOutgoingMsg(peer, paths)
 }
@@ -1638,31 +1866,30 @@ func peerNonRTCFamilies(peer *peer) []bgp.Family {
 	return fs
 }
 
-// rtcVPNCandidates returns the VPN paths that an RTC update for nlri can
-// affect. For a whole Route Target it uses the VPN path index (O(1)).
-// Otherwise nlri is a prefix of Route Targets, or the default RT, so it falls
-// back to a full RIB scan and keeps the paths that nlri contains. On a
-// withdraw it returns every path that may have been sent to the peer,
-// including the extra paths of an ADD-PATH peer. The paths are returned as
-// they are in the RIB; the caller filters them and turns them into
-// withdrawals.
-func (s *BgpServer) rtcVPNCandidates(peer *peer, isWithdraw bool, nlri *bgp.RouteTargetMembershipNLRI, fs []bgp.Family) []*table.Path {
+// rtcVPNDestinations returns the known paths of each VPN destination that an
+// RTC update for nlri can affect, as peer sees them, best path first. Each
+// list holds all paths of the destination. For a whole Route Target it uses
+// the VPN Route Target index. Otherwise nlri is a prefix of Route Targets, or
+// the default RT, so it walks all destinations and keeps the ones with a
+// path that nlri contains.
+func (s *BgpServer) rtcVPNDestinations(peer *peer, isWithdraw bool, nlri *bgp.RouteTargetMembershipNLRI, fs []bgp.Family) [][]*table.Path {
+	if s.globalRib.DisableBestPathSelection() {
+		return nil
+	}
 	if nlri.Length == bgp.RouteTargetMembershipPrefixLen && nlri.RouteTarget != nil {
-		return s.globalRib.GetPathsByRT(nlri.RouteTarget, fs)
+		return s.globalRib.GetPathListByRT(peer.TableID(), peer.AS(), nlri.RouteTarget, fs)
 	}
-	var paths []*table.Path
 	if isWithdraw {
-		for _, f := range peer.toGlobalFamilies(fs) {
-			paths = append(paths, s.getPossibleBest(peer, f)...)
-		}
-	} else {
-		paths = s.globalRib.GetBestPathList(peer.TableID(), 0, fs)
+		fs = peer.toGlobalFamilies(fs)
 	}
+	lists := s.globalRib.GetPathListByDestination(peer.TableID(), peer.AS(), fs)
 	if nlri.Length <= 32 {
-		return paths
+		return lists
 	}
-	return slices.DeleteFunc(paths, func(p *table.Path) bool {
-		return !table.RouteTargetMembershipContains(nlri, p)
+	return slices.DeleteFunc(lists, func(l []*table.Path) bool {
+		return !slices.ContainsFunc(l, func(p *table.Path) bool {
+			return table.RouteTargetMembershipContains(nlri, p)
+		})
 	})
 }
 
@@ -1734,88 +1961,9 @@ func (s *BgpServer) propagateUpdateToNeighbors(rib *table.TableManager, source *
 			}
 			var bestList, oldList []*table.Path
 			if targetPeer.isAddPathSendEnabled(f) {
-				// in case of multiple paths to the same destination, we need to
-				// filter the paths before counting the number of paths to be sent.
-				if newPath.IsWithdraw {
-					bestList = func() []*table.Path {
-						l := []*table.Path{}
-						for _, d := range dsts {
-							toDelete := d.GetWithdrawnPath()
-							toActuallyDelete := make([]*table.Path, 0, len(toDelete))
-							for _, p := range toDelete {
-								// if the path is filtered, there is no need to send the withdrawal
-								p := s.filterpath(targetPeer, p, nil)
-								// the path was never advertized to the peer
-								if p == nil || targetPeer.unsetPathSendMaxFiltered(p) {
-									continue
-								}
-								toActuallyDelete = append(toActuallyDelete, p)
-							}
-
-							if len(toActuallyDelete) == 0 {
-								continue
-							}
-
-							destination := rib.GetDestination(toActuallyDelete[0])
-							l = append(l, toActuallyDelete...)
-
-							// the destination has been removed from the table
-							// e.g. no more paths to it
-							if destination == nil {
-								continue
-							}
-
-							knownPathList := destination.GetKnownPathList(targetPeer.TableID(), targetPeer.AS())
-							toAdd := make([]*table.Path, 0, len(knownPathList))
-							for _, p := range knownPathList {
-								// If the path is filtered by policies, there is no need to send the path
-								// Otherwise, we send only paths that were previously filtered because of the max path limit
-								p := s.filterpath(targetPeer, p, nil)
-								if p == nil || !targetPeer.isPathSendMaxFiltered(p) {
-									continue
-								}
-								// We unset the flag as the path is not filtered anymore
-								targetPeer.unsetPathSendMaxFiltered(p)
-								toAdd = append(toAdd, p)
-								if len(toAdd) == len(toActuallyDelete) {
-									break
-								}
-							}
-							l = append(l, toAdd...)
-						}
-						targetPeer.updateRoutes(l...)
-						return l
-					}()
-				} else {
-					alreadySent := targetPeer.hasPathAlreadyBeenSent(newPath)
-					newPath := s.filterpath(targetPeer, newPath, nil)
-					// if the path is not filtered and the path has already been sent or land in the limit, we can send it
-					if newPath == nil {
-						bestList = []*table.Path{}
-					} else if alreadySent || targetPeer.getRoutesCount(f, newPath.GetPrefix()) < targetPeer.getAddPathSendMax(f) {
-						bestList = []*table.Path{newPath}
-						if !alreadySent {
-							targetPeer.updateRoutes(newPath)
-						}
-						if newPath.GetFamily() == bgp.RF_RTC_UC {
-							// we assumes that new "path" nlri was already sent before. This assumption avoids the
-							// infinite UPDATE loop between Route Reflector and its clients.
-							for _, old := range dsts[0].OldKnownPathList {
-								if old.IsLocal() {
-									bestList = []*table.Path{}
-									break
-								}
-							}
-						}
-					} else {
-						bestList = []*table.Path{}
-						targetPeer.setPathSendMaxFiltered(newPath)
-						targetPeer.fsm.logger.Warn("exceeding max routes for prefix", slog.String("Prefix", newPath.GetPrefix()))
-					}
-				}
-				if needToAdvertise(targetPeer) && len(bestList) > 0 {
-					// targetPeer.updateRoutes was already called while constructing bestList above.
-					sendfsmOutgoingMsg(targetPeer, bestList)
+				if paths := s.addPathOutgoingPaths(targetPeer, f, newPath, dsts[0]); len(paths) > 0 {
+					targetPeer.updateRoutes(paths...)
+					sendfsmOutgoingMsg(targetPeer, paths)
 				}
 			} else {
 				if targetPeer.isRouteServerClient() {
@@ -1823,7 +1971,8 @@ func (s *BgpServer) propagateUpdateToNeighbors(rib *table.TableManager, source *
 						if !needToAdvertise(targetPeer) {
 							return
 						}
-						if paths, _ := s.sendSecondaryRoutes(targetPeer, dsts); len(paths) > 0 {
+						paths, filtered := s.sendSecondaryRoutes(targetPeer, dsts)
+						if paths = append(sentWithdrawals(targetPeer, filtered), paths...); len(paths) > 0 {
 							targetPeer.updateRoutes(paths...)
 							sendfsmOutgoingMsg(targetPeer, paths)
 						}
@@ -1850,7 +1999,7 @@ func (s *BgpServer) stopNeighbor(peer *peer, oldState bgp.FSMState, e *fsmMsg) {
 	peer.stopGRTimers()
 	// Guard against the TOCTOU window between the RUnlock and write-Lock in
 	// handleFSMMessage: only delete if the map still holds this exact peer
-	key := netip.MustParseAddr(peer.ID())
+	key := peer.neighborAddress()
 	ownsNeighbor := s.neighborMap[key] == peer
 	if ownsNeighbor {
 		delete(s.neighborMap, key)
@@ -1880,7 +2029,7 @@ func (s *BgpServer) stopNeighbor(peer *peer, oldState bgp.FSMState, e *fsmMsg) {
 func (s *BgpServer) runGRActions(peer *peer, a gr.Actions) {
 	if len(a.DropStale) > 0 {
 		pathList := peer.adjRibIn.DropStale(a.DropStale)
-		peer.fsm.logger.Debug("withdraw stale routes",
+		debuglog.Log(peer.fsm.logger, "withdraw stale routes",
 			slog.Any("Families", a.DropStale),
 			slog.Int("Numbers", len(pathList)))
 		s.propagateUpdate(peer, pathList)
@@ -1938,7 +2087,7 @@ func (s *BgpServer) runGRActions(peer *peer, a gr.Actions) {
 func (s *BgpServer) grTimerExpired(peer *peer, msg string, attrs []any, event func(*gr.Helper) gr.Actions) {
 	//nolint: errcheck // the server is stopping
 	s.mgmtOperation(func() error {
-		if s.neighborMap[netip.MustParseAddr(peer.ID())] != peer {
+		if s.neighborMap[peer.neighborAddress()] != peer {
 			return nil
 		}
 		peer.grMu.Lock()
@@ -2110,29 +2259,46 @@ func (s *BgpServer) restartReleased(released []bgp.Family) {
 		slog.String("Topic", "Server"),
 		slog.Any("Families", released))
 	for _, p := range s.neighborMap {
-		// PeerUp publishes Established before building its initial update.
-		// A peer still being prepared catches up in that update.
-		if p.State() != bgp.BGP_FSM_ESTABLISHED {
-			continue
-		}
-		families := make([]bgp.Family, 0, len(released))
-		for _, f := range p.negotiatedRFList() {
-			// The families other than route target are sent when the
-			// route target End-of-RIB marker of the peer is received.
-			if slices.Contains(released, f) && (f == bgp.RF_RTC_UC || !p.getRtcEORWait()) {
-				families = append(families, f)
-			}
-		}
-		if len(families) == 0 {
-			continue
-		}
-		s.getBestFromLocalCallback(p, families, true, true, func(paths []*table.Path, filtered []*table.Path) {
-			if len(paths) > 0 {
-				p.updateRoutes(paths...)
-				sendfsmOutgoingMsg(p, paths)
-			}
-		})
+		s.restartReleasedPeer(p, released)
 	}
+}
+
+// restartReleasedPeer advertises the released families to peer p.
+//
+// It runs on the goroutine of another peer, under s.shared.mu.RLock, so the
+// session of p can end, and a new one can start, at the same time. The
+// state and the families of p are read, and the routes are sent, under
+// p.routeRefreshInProgress. PeerDown stores the down state before it resets
+// the advertised routes under the same lock, so nothing is recorded as sent
+// after the reset. The families of a new session are set before the session
+// is established, so the families read here belong to the established
+// session.
+func (s *BgpServer) restartReleasedPeer(p *peer, released []bgp.Family) {
+	p.routeRefreshInProgress.Lock()
+	defer p.routeRefreshInProgress.Unlock()
+
+	// PeerUp publishes Established before building its initial update.
+	// A peer still being prepared catches up in that update.
+	if !needToAdvertise(p) {
+		return
+	}
+	families := make([]bgp.Family, 0, len(released))
+	for _, f := range p.negotiatedRFList() {
+		// The families other than route target are sent when the
+		// route target End-of-RIB marker of the peer is received.
+		if slices.Contains(released, f) && (f == bgp.RF_RTC_UC || !p.getRtcEORWait()) {
+			families = append(families, f)
+		}
+	}
+	if len(families) == 0 {
+		return
+	}
+	s.getBestFromLocalCallbackLocked(p, families, true, func(paths []*table.Path, filtered []*table.Path) {
+		if len(paths) > 0 {
+			p.updateRoutes(paths...)
+			sendfsmOutgoingMsg(p, paths)
+		}
+	})
 }
 
 // gracefulSessionEnd reports whether the end of an established session
@@ -2454,7 +2620,7 @@ func (s *BgpServer) handleFSMMessage(peer *peer, e *fsmMsg) {
 				// outbound filter is now ready, let's flash non-route-target NLRIs
 				if rtc && peer.getRtcEORWait() {
 					peer.setRtcEORWait(false)
-					peer.fsm.logger.Debug("received route-target eor. flash non-route-target NLRIs")
+					debuglog.Log(peer.fsm.logger, "received route-target eor. flash non-route-target NLRIs")
 
 					families := make([]bgp.Family, 0, len(peer.negotiatedRFList()))
 					for _, f := range peer.negotiatedRFList() {
@@ -2544,11 +2710,11 @@ func (s *BgpServer) AddBmp(ctx context.Context, r *api.AddBmpRequest) error {
 		if sysDescr == "" {
 			sysDescr = version.Version()
 		}
-		s.logger.Debug("add bmp server",
+		debuglog.Log(s.logger, "add bmp server",
 			slog.String("Topic", "Server"),
 			slog.String("Key", r.Address),
 			slog.Int("Port", int(port)),
-			slog.String("Policy", r.Policy.String()))
+			slog.Any("Policy", debuglog.Lazy(r.Policy)))
 
 		return s.bmpManager.addServer(&oc.BmpServerConfig{
 			Address:               netip.MustParseAddr(r.Address),
@@ -2808,6 +2974,14 @@ func (s *BgpServer) fixupApiPath(vrfId string, pathList []*table.Path) error {
 			switch r := nlri.RouteTypeData.(type) {
 			case *bgp.EVPNMacIPAdvertisementRoute:
 				// MAC Mobility Extended Community
+				//
+				// RFC7432 15.2: a static MAC is not subjected to MAC
+				// moves. It is advertised with the sticky flag and
+				// sequence number zero, whatever the other routes of
+				// the MAC carry.
+				if path.IsStickyMac() {
+					break
+				}
 				var paths []*table.Path
 				for _, ec := range path.GetRouteTargets() {
 					paths = append(paths, s.globalRib.GetPathListWithMac(table.GLOBAL_RIB_NAME, 0, []bgp.Family{bgp.RF_EVPN}, ec, r.MacAddress)...)
@@ -2866,8 +3040,8 @@ func (s *BgpServer) addPathList(vrfId string, pathList []*table.Path) error {
 	return err
 }
 
-func (s *BgpServer) addPathStream(vrfId string, pathList []*table.Path) error {
-	err := s.mgmtOperation(func() error {
+func (s *BgpServer) addPathStream(ctx context.Context, vrfId string, pathList []*table.Path) error {
+	err := s.mgmtOperationWithContext(ctx, func() error {
 		return s.addPathList(vrfId, pathList)
 	}, true)
 	return err
@@ -2943,6 +3117,13 @@ func apiutil2Path(path *apiutil.Path, isVRFTable bool, isWithdraw ...bool) (*tab
 }
 
 func (s *BgpServer) AddPath(req apiutil.AddPathRequest) ([]apiutil.AddPathResponse, error) {
+	return s.addPath(context.Background(), req)
+}
+
+// addPath is AddPath bound to the context of the caller. A request whose
+// context ends before the management loop runs it is not applied, and the
+// context error is returned.
+func (s *BgpServer) addPath(ctx context.Context, req apiutil.AddPathRequest) ([]apiutil.AddPathResponse, error) {
 	if len(req.Paths) == 0 {
 		return []apiutil.AddPathResponse{}, fmt.Errorf("no path(s) to add")
 	}
@@ -2956,7 +3137,7 @@ func (s *BgpServer) AddPath(req apiutil.AddPathRequest) ([]apiutil.AddPathRespon
 
 	resps := make([]apiutil.AddPathResponse, len(req.Paths))
 	var lastErr error
-	err := s.mgmtOperation(func() error {
+	err := s.mgmtOperationWithContext(ctx, func() error {
 		for i, p := range req.Paths {
 			if p == nil {
 				lastErr = errors.New("path is nil")
@@ -2998,6 +3179,12 @@ func (s *BgpServer) AddPath(req apiutil.AddPathRequest) ([]apiutil.AddPathRespon
 // if uuids is not empty, it will delete paths with the given UUIDs otherwise it will delete specified paths
 // deleteAll == false and uuids is empty, paths must contain at least one path
 func (s *BgpServer) DeletePath(req apiutil.DeletePathRequest) error {
+	return s.deletePath(context.Background(), req)
+}
+
+// deletePath is DeletePath bound to the context of the caller, with the same
+// rule as addPath.
+func (s *BgpServer) deletePath(ctx context.Context, req apiutil.DeletePathRequest) error {
 	isVRF := false
 	if req.VRFID != "" {
 		if _, ok := s.globalRib.GetVrf(req.VRFID); !ok {
@@ -3005,7 +3192,7 @@ func (s *BgpServer) DeletePath(req apiutil.DeletePathRequest) error {
 		}
 		isVRF = true
 	}
-	return s.mgmtOperation(func() error {
+	return s.mgmtOperationWithContext(ctx, func() error {
 		deletePathList := make([]*table.Path, 0)
 		// delete by uuid
 		if len(req.UUIDs) > 0 {
@@ -3307,7 +3494,7 @@ func (s *BgpServer) softResetOutPeer(peer *peer, family bgp.Family, deferral boo
 		c := conf.GetAfiSafi(bgp.RF_RTC_UC)
 		if peer.IsFamilyEnabled(bgp.RF_RTC_UC) && !c.MpGracefulRestart.State.EndOfRibReceived {
 			peer.setRtcEORWait(false)
-			peer.fsm.logger.Debug("route-target deferral timer expired", slog.Any("Families", families))
+			debuglog.Log(peer.fsm.logger, "route-target deferral timer expired", slog.Any("Families", families))
 			if family == bgp.Family(0) {
 				families = make([]bgp.Family, 0, len(peer.negotiatedRFList())-1)
 				for _, f := range peer.negotiatedRFList() {
@@ -3324,20 +3511,7 @@ func (s *BgpServer) softResetOutPeer(peer *peer, family bgp.Family, deferral boo
 	s.getBestFromLocalCallback(peer, families, true, true, func(paths []*table.Path, filtered []*table.Path) {
 		if len(filtered) > 0 && !deferral {
 			// withdraw paths that export policy now rejects
-			withdrawals := make([]*table.Path, 0, len(filtered))
-			for _, path := range filtered {
-				if path == nil || path.IsEOR() {
-					continue
-				}
-				if !peer.IsFamilyEnabled(path.GetFamily()) {
-					continue
-				}
-				if !peer.hasPathAlreadyBeenSent(path) {
-					continue
-				}
-				withdrawals = append(withdrawals, path.Clone(true))
-			}
-			paths = append(withdrawals, paths...)
+			paths = append(sentWithdrawals(peer, filtered), paths...)
 		}
 		if len(paths) > 0 {
 			if deferral {
@@ -3495,19 +3669,44 @@ func (s *BgpServer) adjRibOutForListPath(peer *peer, family bgp.Family, enableFi
 	if enableFiltered {
 		toUpdate = s.policyEvaluatedAdjRibOutPaths(peer, family, filtered)
 	} else {
-		s.getBestFromLocalCallback(peer, peer.configuredRFlist(), true, false, func(paths []*table.Path, _ []*table.Path) {
-			toUpdate = adjRibOutPathsToUpdate(peer, paths, filtered)
+		families := adjRibOutFamilies(peer, family)
+		s.getBestFromLocalCallback(peer, families, true, false, func(paths []*table.Path, _ []*table.Path) {
+			toUpdate = adjRibOutPathsToUpdate(paths)
 		})
+		if len(families) > 0 {
+			// Show the paths that send-max keeps from the peer too, as
+			// they would be sent without the limit.
+			for _, path := range s.addPathOverflow(peer, family) {
+				p := s.filterpath(peer, path)
+				// The filters may choose another path, which is shown
+				// already. See addPathSelect.
+				if p == nil || p.LocalID() != path.LocalID() {
+					continue
+				}
+				filtered[p.GetLocalKey()] |= table.SendMaxFiltered
+				toUpdate = append(toUpdate, p)
+			}
+		}
 	}
-	adjRib.Update(toUpdate)
+	adjRib.UpdateAdjRibOut(toUpdate)
 	return adjRib
+}
+
+// adjRibOutFamilies returns the configured families of the peer that match
+// the family an adj-out read asks for, keeping duplicates. The read selects
+// that family only, so the export policy is not run on the paths of the
+// other families.
+func adjRibOutFamilies(peer *peer, family bgp.Family) []bgp.Family {
+	return slices.DeleteFunc(peer.configuredRFlist(), func(f bgp.Family) bool {
+		return f != family
+	})
 }
 
 func (s *BgpServer) policyEvaluatedAdjRibOutPaths(peer *peer, family bgp.Family, filtered map[table.PathLocalKey]table.FilteredType) []*table.Path {
 	pathList := make([]*table.Path, 0)
 	for _, path := range s.getPossibleBest(peer, family) {
 		pathLocalKey := path.GetLocalKey()
-		p, options, stop := s.prePolicyFilterpath(peer, path, nil)
+		p, options, stop := s.prePolicyFilterpath(peer, path)
 		if stop {
 			continue
 		}
@@ -3517,22 +3716,14 @@ func (s *BgpServer) policyEvaluatedAdjRibOutPaths(peer *peer, family bgp.Family,
 		}
 		pathList = append(pathList, path)
 	}
-	return adjRibOutPathsToUpdate(peer, pathList, filtered)
+	for _, path := range s.addPathOverflow(peer, family) {
+		filtered[path.GetLocalKey()] |= table.SendMaxFiltered
+	}
+	return adjRibOutPathsToUpdate(pathList)
 }
 
-func adjRibOutPathsToUpdate(peer *peer, pathList []*table.Path, filtered map[table.PathLocalKey]table.FilteredType) []*table.Path {
-	toUpdate := make([]*table.Path, 0, len(pathList))
-	for _, path := range pathList {
-		if path.IsEOR() {
-			continue
-		}
-		pathLocalKey := path.GetLocalKey()
-		if peer.isPathSendMaxFiltered(path) {
-			filtered[pathLocalKey] = filtered[pathLocalKey] | table.SendMaxFiltered
-		}
-		toUpdate = append(toUpdate, path)
-	}
-	return toUpdate
+func adjRibOutPathsToUpdate(pathList []*table.Path) []*table.Path {
+	return slices.DeleteFunc(pathList, (*table.Path).IsEOR)
 }
 
 func (s *BgpServer) getAdjRib(addr string, family bgp.Family, in bool, enableFiltered bool, prefixes []*apiutil.LookupPrefix) (rib *table.Table, filtered map[table.PathLocalKey]table.FilteredType, v map[*table.Path]*table.Validation, err error) {
@@ -3678,7 +3869,7 @@ func (s *BgpServer) getAdjRibInfo(addr string, family bgp.Family, in bool) (info
 			adjRib = peer.adjRibIn
 		} else {
 			adjRib = table.NewAdjRib(s.logger, peer.configuredRFlist())
-			s.getBestFromLocalCallback(peer, peer.configuredRFlist(), false, false, func(paths []*table.Path, filtered []*table.Path) {
+			s.getBestFromLocalCallback(peer, adjRibOutFamilies(peer, family), false, false, func(paths []*table.Path, filtered []*table.Path) {
 				adjRib.UpdateAdjRibOut(paths)
 			})
 		}
@@ -3871,7 +4062,7 @@ func (s *BgpServer) ListPeer(ctx context.Context, r *api.ListPeerRequest, fn fun
 				if peer.fsm.conn != nil {
 					state, err := getTcpAoConnectionState(peer.fsm.conn)
 					if err != nil {
-						peer.fsm.logger.Debug("failed to get TCP-AO socket state", slog.String("Err", err.Error()))
+						debuglog.Log(peer.fsm.logger, "failed to get TCP-AO socket state", slog.String("Err", err.Error()))
 					} else {
 						p.State.TcpAoState = state
 					}
@@ -4351,7 +4542,11 @@ func (s *BgpServer) deleteNeighbor(c *oc.Neighbor, code, subcode uint8, sendNoti
 		n.fsm.deconfiguredNotification <- bgp.NewBGPNotificationMessage(code, subcode, nil)
 	}
 	s.dropAdjRIBIn(n, n.configuredRFlist())
-	s.stopNeighbor(n, -1, nil)
+	// Stopping the FSM bypasses its state-change callback. Supply the
+	// deconfiguration reason and previous state for the final peer event.
+	s.stopNeighbor(n, n.State(), &fsmMsg{
+		StateReason: newfsmStateReason(fsmDeConfigured, nil, nil),
+	})
 	return nil
 }
 
@@ -4620,7 +4815,7 @@ func (s *BgpServer) updateNeighbor(c *oc.Neighbor) (needsSoftResetIn bool, err e
 			}
 			if errors.Is(err, net.ErrClosed) {
 				// fsm.conn may be a connection that the FSM has already closed.
-				peer.fsm.logger.Debug("TCP-AO key update on a closed connection; new key will be used on reconnect")
+				debuglog.Log(peer.fsm.logger, "TCP-AO key update on a closed connection; new key will be used on reconnect")
 			} else if err != nil {
 				peer.fsm.lock.Unlock()
 				return needsSoftResetIn, fmt.Errorf("failed changing the TCP-AO key for peer %s: %w", addr, err)
@@ -4788,7 +4983,7 @@ func (s *BgpServer) setAdminState(addr, communication string, state adminState) 
 		f := func(stateOp *adminStateOperation, message string) {
 			select {
 			case peer.fsm.adminStateCh <- *stateOp:
-				peer.fsm.logger.Debug("set admin state", slog.String("Message", message))
+				debuglog.Log(peer.fsm.logger, "set admin state", slog.String("Message", message))
 			default:
 				peer.fsm.logger.Warn("too many admin state requests are queued")
 				err = fmt.Errorf("too many admin state requests are queued for peer %s", peer.ID())
@@ -5352,7 +5547,7 @@ func (s *BgpServer) EnableRpki(ctx context.Context, r *api.EnableRpkiRequest) er
 		return fmt.Errorf("nil request")
 	}
 	return s.mgmtOperation(func() error {
-		return s.roaManager.Enable(r.Address)
+		return s.roaManager.Enable(r.Address, r.Port)
 	}, false)
 }
 
@@ -5361,7 +5556,7 @@ func (s *BgpServer) DisableRpki(ctx context.Context, r *api.DisableRpkiRequest) 
 		return fmt.Errorf("nil request")
 	}
 	return s.mgmtOperation(func() error {
-		return s.roaManager.Disable(r.Address)
+		return s.roaManager.Disable(r.Address, r.Port)
 	}, false)
 }
 
@@ -5371,9 +5566,9 @@ func (s *BgpServer) ResetRpki(ctx context.Context, r *api.ResetRpkiRequest) erro
 	}
 	return s.mgmtOperation(func() error {
 		if r.Soft {
-			return s.roaManager.SoftReset(r.Address)
+			return s.roaManager.SoftReset(r.Address, r.Port)
 		}
-		return s.roaManager.Reset(r.Address)
+		return s.roaManager.Reset(r.Address, r.Port)
 	}, false)
 }
 

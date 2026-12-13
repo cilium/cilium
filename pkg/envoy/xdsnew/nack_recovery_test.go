@@ -93,7 +93,10 @@ func TestNACKRecoveryCannotRestoreRejectedPredecessor(t *testing.T) {
 	} {
 		t.Run(order, func(t *testing.T) {
 			c, handler := newGatedNACKCache(t)
-			t.Cleanup(func() { c.completionCbs.OnStreamClosed(1, nil); c.completionCbs.OnStreamClosed(2, nil) })
+			t.Cleanup(func() {
+				c.completionCbs.OnStreamClosed(context.Background(), 1, nil)
+				c.completionCbs.OnStreamClosed(context.Background(), 2, nil)
+			})
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			t.Cleanup(cancel)
 			value := func(contents string) *secret.Secret {
@@ -124,7 +127,7 @@ func TestNACKRecoveryCannotRestoreRejectedPredecessor(t *testing.T) {
 				responseB = second.receive(t, "secret")
 			}
 			nack := func(id int64, response *discovery.DiscoveryResponse) error {
-				return c.completionCbs.OnStreamRequest(id, &discovery.DiscoveryRequest{
+				return c.completionCbs.OnStreamRequest(t.Context(), id, &discovery.DiscoveryRequest{
 					TypeUrl: typeurl.Secret.URL(), ResponseNonce: response.Nonce, ResourceNames: []string{"secret"},
 					ErrorDetail: &status.Status{Message: "invalid secret"},
 				})
@@ -222,7 +225,10 @@ func TestNACKRecoveryRebasesOnlyRejectedNames(t *testing.T) {
 		for _, outcome := range []string{"nack", "unsent-nack", "caller-after-ack"} {
 			t.Run(shape+"/"+outcome, func(t *testing.T) {
 				c := newCache(slog.New(slog.DiscardHandler), WithNodeIDs("coverage-node"))
-				t.Cleanup(func() { c.completionCbs.OnStreamClosed(1, nil); c.completionCbs.OnStreamClosed(2, nil) })
+				t.Cleanup(func() {
+					c.completionCbs.OnStreamClosed(context.Background(), 1, nil)
+					c.completionCbs.OnStreamClosed(context.Background(), 2, nil)
+				})
 				transaction := func(contents string) ResourceMutations {
 					mutations := ResourceMutations{Upserted: xds.Resources{Secrets: map[string]*secret.Secret{
 						"triggering-change": {Name: "triggering-change", Type: &secret.Secret_GenericSecret{GenericSecret: &secret.GenericSecret{
@@ -353,7 +359,7 @@ func TestFailedNACKRecoveryCannotRestoreRejectedPredecessor(t *testing.T) {
 	}, second.sub, make(chan cache.Response, 1))
 	require.NoError(t, err)
 	t.Cleanup(cancel)
-	require.ErrorIs(t, c.completionCbs.OnStreamRequest(first.id, &discovery.DiscoveryRequest{
+	require.ErrorIs(t, c.completionCbs.OnStreamRequest(t.Context(), first.id, &discovery.DiscoveryRequest{
 		TypeUrl: typeurl.Secret.URL(), ResponseNonce: responseA.Nonce,
 		ResourceNames: []string{"triggering-change", "sibling"}, ErrorDetail: &status.Status{Message: "invalid secret"},
 	}), failure)

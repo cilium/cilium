@@ -161,7 +161,7 @@ func (s *adsServer) updateNetworkPolicyHosts(ctx context.Context, name string, m
 func newNPHDSIPCacheListenerCallbacks(logger *slog.Logger, ipCache IPCacheEventSource, store nphdsResourceStore) envoy_server.CallbackFuncs {
 	var once sync.Once
 	return envoy_server.CallbackFuncs{
-		StreamRequestFunc: func(_ int64, req *discovery.DiscoveryRequest) error {
+		StreamRequestFunc: func(_ context.Context, _ int64, req *discovery.DiscoveryRequest) error {
 			if req.GetTypeUrl() == NetworkPolicyHostsTypeURL {
 				once.Do(func() {
 					// AddListener synchronously dumps the existing mappings before

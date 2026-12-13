@@ -517,20 +517,12 @@ func Parse(json string) Result {
 			continue
 		}
 		switch json[i] {
-		case '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-			'i', 'I', 'N':
+		case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
 			value.Type = Number
 			value.Raw, value.Num = tonum(json[i:])
 		case 'n':
-			if i+1 < len(json) && json[i+1] != 'u' {
-				// nan
-				value.Type = Number
-				value.Raw, value.Num = tonum(json[i:])
-			} else {
-				// null
-				value.Type = Null
-				value.Raw = tolit(json[i:])
-			}
+			value.Type = Null
+			value.Raw = tolit(json[i:])
 		case 't':
 			value.Type = True
 			value.Raw = tolit(json[i:])
@@ -1306,7 +1298,6 @@ func parseObject(c *parseContext, i int, path string) (int, bool) {
 		}
 		hit = pmatch && !rp.more
 		for ; i < len(c.json); i++ {
-			var num bool
 			switch c.json[i] {
 			default:
 				continue
@@ -1354,13 +1345,7 @@ func parseObject(c *parseContext, i int, path string) (int, bool) {
 						return i, true
 					}
 				}
-			case 'n':
-				if i+1 < len(c.json) && c.json[i+1] != 'u' {
-					num = true
-					break
-				}
-				fallthrough
-			case 't', 'f':
+			case 'n', 't', 'f':
 				vc := c.json[i]
 				i, val = parseLiteral(c.json, i)
 				if hit {
@@ -1373,11 +1358,7 @@ func parseObject(c *parseContext, i int, path string) (int, bool) {
 					}
 					return i, true
 				}
-			case '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-				'i', 'I', 'N':
-				num = true
-			}
-			if num {
+			case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
 				i, val = parseNumber(c.json, i)
 				if hit {
 					c.value.Raw = val
@@ -1562,7 +1543,6 @@ func parseArray(c *parseContext, i int, path string) (int, bool) {
 		c.pipe = rp.pipe
 		c.piped = true
 	}
-
 	procQuery := func(qval Result) bool {
 		if rp.query.all {
 			if len(multires) == 0 {
@@ -1631,7 +1611,6 @@ func parseArray(c *parseContext, i int, path string) (int, bool) {
 			} else {
 				ch = c.json[i]
 			}
-			var num bool
 			switch ch {
 			default:
 				continue
@@ -1714,13 +1693,7 @@ func parseArray(c *parseContext, i int, path string) (int, bool) {
 						return i, true
 					}
 				}
-			case 'n':
-				if i+1 < len(c.json) && c.json[i+1] != 'u' {
-					num = true
-					break
-				}
-				fallthrough
-			case 't', 'f':
+			case 'n', 't', 'f':
 				vc := c.json[i]
 				i, val = parseLiteral(c.json, i)
 				if rp.query.on {
@@ -1748,83 +1721,7 @@ func parseArray(c *parseContext, i int, path string) (int, bool) {
 					}
 					return i, true
 				}
-			case '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-				'i', 'I', 'N':
-				num = true
-			case ']':
-				if rp.arrch && rp.part == "#" {
-					if rp.alogok {
-						left, right, ok := splitPossiblePipe(rp.alogkey)
-						if ok {
-							rp.alogkey = left
-							c.pipe = right
-							c.piped = true
-						}
-						var indexes = make([]int, 0, 64)
-						var jsons = make([]byte, 0, 64)
-						jsons = append(jsons, '[')
-						for j, k := 0, 0; j < len(alog); j++ {
-							idx := alog[j]
-							for idx < len(c.json) {
-								switch c.json[idx] {
-								case ' ', '\t', '\r', '\n':
-									idx++
-									continue
-								}
-								break
-							}
-							if idx < len(c.json) && c.json[idx] != ']' {
-								_, res, ok := parseAny(c.json, idx, true)
-								if ok {
-									res := res.Get(rp.alogkey)
-									if res.Exists() {
-										if k > 0 {
-											jsons = append(jsons, ',')
-										}
-										raw := res.Raw
-										if len(raw) == 0 {
-											raw = res.String()
-										}
-										jsons = append(jsons, []byte(raw)...)
-										indexes = append(indexes, res.Index)
-										k++
-									}
-								}
-							}
-						}
-						jsons = append(jsons, ']')
-						c.value.Type = JSON
-						c.value.Raw = string(jsons)
-						c.value.Indexes = indexes
-						return i + 1, true
-					}
-					if rp.alogok {
-						break
-					}
-
-					c.value.Type = Number
-					c.value.Num = float64(h - 1)
-					c.value.Raw = strconv.Itoa(h - 1)
-					c.calcd = true
-					return i + 1, true
-				}
-				if !c.value.Exists() {
-					if len(multires) > 0 {
-						c.value = Result{
-							Raw:     string(append(multires, ']')),
-							Type:    JSON,
-							Indexes: queryIndexes,
-						}
-					} else if rp.query.all {
-						c.value = Result{
-							Raw:  "[]",
-							Type: JSON,
-						}
-					}
-				}
-				return i + 1, false
-			}
-			if num {
+			case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
 				i, val = parseNumber(c.json, i)
 				if rp.query.on {
 					var qval Result
@@ -1843,6 +1740,84 @@ func parseArray(c *parseContext, i int, path string) (int, bool) {
 					c.value.Num, _ = strconv.ParseFloat(val, 64)
 					return i, true
 				}
+			case ']':
+				if rp.arrch && rp.part == "#" {
+					if rp.alogok {
+						left, right, ok := splitPossiblePipe(rp.alogkey)
+						if ok {
+							rp.alogkey = left
+							c.pipe = right
+							c.piped = true
+						}
+						var indexes []int
+						var jsons []byte
+						var nested bool
+						jsons = append(jsons, '[')
+						for j, k := 0, 0; j < len(alog); j++ {
+							idx := alog[j]
+							for idx < len(c.json) {
+								switch c.json[idx] {
+								case ' ', '\t', '\r', '\n':
+									idx++
+									continue
+								}
+								break
+							}
+							if idx < len(c.json) && c.json[idx] != ']' {
+								_, r0, ok := parseAny(c.json, idx, true)
+								if ok {
+									r1 := r0.Get(rp.alogkey)
+									if r1.Exists() {
+										if k > 0 {
+											jsons = append(jsons, ',')
+										}
+										nested = nested || len(r1.Indexes) > 0
+										raw := r1.Raw
+										if len(raw) == 0 {
+											raw = r1.String()
+										}
+										jsons = append(jsons, []byte(raw)...)
+										indexes = append(indexes, r1.Index)
+										k++
+									}
+								}
+							}
+						}
+						jsons = append(jsons, ']')
+						c.value.Type = JSON
+						c.value.Raw = string(jsons)
+						c.value.Indexes = indexes
+						if nested || rp.alogkey == "#" {
+							c.value.Index = 0
+							c.value.Indexes = nil
+						}
+						return i + 1, true
+					}
+					if rp.alogok {
+						break
+					}
+					c.value.Type = Number
+					c.value.Num = float64(h - 1)
+					c.value.Raw = strconv.Itoa(h - 1)
+					c.value.Indexes = nil
+					c.calcd = true
+					return i + 1, true
+				}
+				if !c.value.Exists() {
+					if len(multires) > 0 {
+						c.value = Result{
+							Raw:     string(append(multires, ']')),
+							Type:    JSON,
+							Indexes: queryIndexes,
+						}
+					} else if rp.query.all {
+						c.value = Result{
+							Raw:  "[]",
+							Type: JSON,
+						}
+					}
+				}
+				return i + 1, false
 			}
 			break
 		}
@@ -2274,6 +2249,9 @@ func Get(json, path string) Result {
 				parseArray(c, i, path)
 				break
 			}
+			if c.json[i] > ' ' {
+				return Result{}
+			}
 		}
 	}
 	if c.piped {
@@ -2440,7 +2418,6 @@ func parseAny(json string, i int, hit bool) (int, Result, bool) {
 		if json[i] <= ' ' {
 			continue
 		}
-		var num bool
 		switch json[i] {
 		case '"':
 			i++
@@ -2460,13 +2437,7 @@ func parseAny(json string, i int, hit bool) (int, Result, bool) {
 				}
 			}
 			return i, res, true
-		case 'n':
-			if i+1 < len(json) && json[i+1] != 'u' {
-				num = true
-				break
-			}
-			fallthrough
-		case 't', 'f':
+		case 'n', 't', 'f':
 			vc := json[i]
 			i, val = parseLiteral(json, i)
 			if hit {
@@ -2479,11 +2450,7 @@ func parseAny(json string, i int, hit bool) (int, Result, bool) {
 				}
 				return i, res, true
 			}
-		case '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-			'i', 'I', 'N':
-			num = true
-		}
-		if num {
+		case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
 			i, val = parseNumber(json, i)
 			if hit {
 				res.Raw = val
@@ -2492,7 +2459,6 @@ func parseAny(json string, i int, hit bool) (int, Result, bool) {
 			}
 			return i, res, true
 		}
-
 	}
 	return i, res, false
 }

@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/osrg/gobgp/v4/api"
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/internal/pkg/table"
 	"github.com/osrg/gobgp/v4/pkg/config/oc"
 	"github.com/osrg/gobgp/v4/pkg/packet/bgp"
@@ -303,20 +304,22 @@ func newPathFromIPRouteMessage(logger *slog.Logger, m *zebra.Message, version ui
 	origin := bgp.NewPathAttributeOrigin(bgp.BGP_ORIGIN_ATTR_TYPE_IGP)
 	pattr = append(pattr, origin)
 
-	logger.Debug("create path from ip route message",
-		slog.String("Topic", "Zebra"),
-		slog.String("RouteType", body.Type.String()),
-		slog.String("Flag", body.Flags.String(version, software)),
-		slog.Any("Message", body.Message),
-		slog.Int("Family", int(body.Prefix.Family)),
-		slog.String("Prefix", body.Prefix.Prefix.String()),
-		slog.Int("PrefixLength", int(body.Prefix.PrefixLen)),
-		slog.Any("Nexthop", body.Nexthops),
-		slog.Uint64("Metric", uint64(body.Metric)),
-		slog.Int("Distance", int(body.Distance)),
-		slog.Uint64("Mtu", uint64(body.Mtu)),
-		slog.String("api", header.Command.String()),
-	)
+	if debuglog.Enabled(logger) {
+		debuglog.Log(logger, "create path from ip route message",
+			slog.String("Topic", "Zebra"),
+			slog.String("RouteType", body.Type.String()),
+			slog.String("Flag", body.Flags.String(version, software)),
+			slog.Any("Message", body.Message),
+			slog.Int("Family", int(body.Prefix.Family)),
+			slog.String("Prefix", body.Prefix.Prefix.String()),
+			slog.Int("PrefixLength", int(body.Prefix.PrefixLen)),
+			slog.Any("Nexthop", body.Nexthops),
+			slog.Uint64("Metric", uint64(body.Metric)),
+			slog.Int("Distance", int(body.Distance)),
+			slog.Uint64("Mtu", uint64(body.Mtu)),
+			slog.String("api", header.Command.String()),
+		)
+	}
 
 	nlri, _ = bgp.NewIPAddrPrefix(netip.MustParsePrefix(fmt.Sprintf("%s/%d", body.Prefix.Prefix.String(), body.Prefix.PrefixLen)))
 	switch family {
@@ -455,7 +458,7 @@ func (z *zebraClient) loop() {
 			switch body := msg.Body.(type) {
 			case *zebra.IPRouteBody:
 				if path := newPathFromIPRouteMessage(z.server.logger, msg, z.client.Version, z.client.Software); path != nil {
-					if err := z.server.addPathStream("", []*table.Path{path}); err != nil {
+					if err := z.server.addPathStream(context.Background(), "", []*table.Path{path}); err != nil {
 						z.server.logger.Error("failed to add path from zebra",
 							slog.String("Topic", "Zebra"),
 							slog.Any("Path", path),
@@ -488,7 +491,7 @@ func (z *zebraClient) loop() {
 				}
 				z.updatePathByNexthopCache(paths)
 			case *zebra.GetLabelChunkBody:
-				z.server.logger.Debug("zebra GetLabelChunkBody is received",
+				debuglog.Log(z.server.logger, "zebra GetLabelChunkBody is received",
 					slog.String("Topic", "Zebra"),
 					slog.Int("Start", int(body.Start)),
 					slog.Int("End", int(body.End)),

@@ -68,7 +68,10 @@ type TCPListener struct {
 
 func listenControl(logger *slog.Logger, bindToDev string) func(network, address string, c syscall.RawConn) error {
 	return func(network, address string, c syscall.RawConn) error {
-		family := extractFamilyFromAddress(address)
+		family := syscall.AF_INET
+		if network == "tcp6" {
+			family = syscall.AF_INET6
+		}
 		if bindToDev != "" {
 			if err := SetBindToDevSockopt(c, bindToDev); err != nil {
 				logger.Warn("failed to bind Listener to device ",

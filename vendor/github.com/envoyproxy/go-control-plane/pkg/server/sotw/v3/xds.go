@@ -2,7 +2,6 @@ package sotw
 
 import (
 	"reflect"
-	"sync/atomic"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -14,14 +13,14 @@ import (
 	"github.com/envoyproxy/go-control-plane/pkg/server/stream/v3"
 )
 
-// process handles a bi-di stream request
+// process handles a bi-di stream request.
 func (s *server) process(str stream.Stream, reqCh chan *discovery.DiscoveryRequest, defaultTypeURL string) error {
 	// create our streamWrapper which can be passed down to sub control loops.
 	// this is useful for abstracting critical information for various types of
 	// xDS resource processing.
 	sw := streamWrapper{
 		stream:    str,
-		ID:        atomic.AddInt64(&s.streamCount, 1), // increment stream count
+		ID:        s.streamCount.Add(1), // increment stream count
 		callbacks: s.callbacks,
 		node:      &core.Node{}, // node may only be set on the first discovery request
 
@@ -101,7 +100,7 @@ func (s *server) process(str stream.Stream, reqCh chan *discovery.DiscoveryReque
 			}
 
 			if s.callbacks != nil {
-				if err := s.callbacks.OnStreamRequest(sw.ID, req); err != nil {
+				if err := s.callbacks.OnStreamRequest(str.Context(), sw.ID, req); err != nil {
 					return err
 				}
 			}

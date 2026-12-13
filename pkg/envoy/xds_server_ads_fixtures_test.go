@@ -247,8 +247,8 @@ func newADSServerFixture(t *testing.T, restorers ...promise.Promise[endpointstat
 		envoySocketDir: t.TempDir(), policyRestoreTimeout: 30 * time.Second, envoyXDSMode: config.EnvoyXDSModeADS,
 	}, certificatemanager.NewMockSecretManagerInline(), restorer)
 	t.Cleanup(func() {
-		server.cache.GetCompletionCallbacks().OnStreamClosed(1, nil)
-		server.cache.GetCompletionCallbacks().OnStreamClosed(2, nil)
+		server.cache.GetCompletionCallbacks().OnStreamClosed(context.Background(), 1, nil)
+		server.cache.GetCompletionCallbacks().OnStreamClosed(context.Background(), 2, nil)
 	})
 	return server, server.cache
 }
@@ -290,7 +290,7 @@ func replyADSResponse(t *testing.T, cache xdsnew.Cache, streamID int64, response
 		request.ErrorDetail = &status.Status{Message: rejection}
 	}
 	request.ResponseNonce = delivered.GetNonce()
-	require.NoError(t, cache.GetCompletionCallbacks().OnStreamRequest(streamID, request))
+	require.NoError(t, cache.GetCompletionCallbacks().OnStreamRequest(t.Context(), streamID, request))
 }
 
 func adsTestEndpoints() []*testableEndpointUpdater {

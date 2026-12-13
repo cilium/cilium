@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/eapache/channels"
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/internal/pkg/gr"
 	"github.com/osrg/gobgp/v4/internal/pkg/netutils"
 	"github.com/osrg/gobgp/v4/internal/pkg/table"
@@ -160,6 +161,8 @@ func (r fsmStateReason) String() string {
 		return "open-msg-negotiated"
 	case fsmHardReset:
 		return "hard-reset"
+	case fsmDeConfigured:
+		return "deconfigured"
 	case fsmBadPeerAS:
 		return "bad-peer-as"
 	case fsmAdminReset:
@@ -384,7 +387,7 @@ func (ocm *outgoingConnManager) run(ch chan<- outgoingConn, delay time.Duration)
 				continue
 			}
 			fsm.bgpMessageStateUpdate(bgp.BGP_MSG_OPEN, false)
-			fsm.logger.Debug("outgoing connection established")
+			debuglog.Log(fsm.logger, "outgoing connection established")
 		case bgp.BGP_FSM_OPENSENT:
 			recvCh := make(chan *fsmMsg, 1)
 			reasonCh := make(chan fsmStateReason, 1)
@@ -394,7 +397,7 @@ func (ocm *outgoingConnManager) run(ch chan<- outgoingConn, delay time.Duration)
 			go ocm.fsm.h.recvMessage(ocm.ctx, conn, recvCh, reasonCh, &wg)
 			select {
 			case <-holdTimer.C:
-				fsm.logger.Debug("outgoing connection closing due to hold timer expired in OPEN SENT state")
+				debuglog.Log(fsm.logger, "outgoing connection closing due to hold timer expired in OPEN SENT state")
 				notif := bgp.NewBGPNotificationMessage(bgp.BGP_ERROR_HOLD_TIMER_EXPIRED, 0, nil)
 				// sendNotification closes the connection
 				_ = fsm.sendNotification(conn, notif)
@@ -413,7 +416,7 @@ func (ocm *outgoingConnManager) run(ch chan<- outgoingConn, delay time.Duration)
 				return
 			case reason := <-reasonCh:
 				holdTimer.Stop()
-				fsm.logger.Debug("outgoing connection IO error", slog.String("reason", reason.String()))
+				debuglog.Log(fsm.logger, "outgoing connection IO error", slog.Any("reason", debuglog.Lazy(reason)))
 				conn.Close()
 				wg.Wait()
 				ocm.state.Store(bgp.BGP_FSM_CONNECT)
@@ -431,7 +434,7 @@ func (ocm *outgoingConnManager) run(ch chan<- outgoingConn, delay time.Duration)
 					ocm.state.Store(bgp.BGP_FSM_CONNECT)
 					continue
 				}
-				fsm.logger.Debug("open message received on outgoing connection", slog.String("remote", conn.RemoteAddr().String()))
+				debuglog.Log(fsm.logger, "open message received on outgoing connection", slog.Any("remote", debuglog.Lazy(conn.RemoteAddr())))
 				ch <- outgoingConn{
 					conn: conn,
 					open: fmsg.MsgData.(*bgp.BGPMessage),
@@ -644,11 +647,11 @@ func (fsm *fsm) isDominant(open *bgp.BGPOpen) bool {
 func (fsm *fsm) resolveCollision(open *bgp.BGPOpen, incoming, outgoing net.Conn) bool {
 	notif := bgp.NewBGPNotificationMessage(bgp.BGP_ERROR_CEASE, bgp.BGP_ERROR_SUB_CONNECTION_COLLISION_RESOLUTION, nil)
 	if fsm.isDominant(open) {
-		fsm.logger.Debug("collision detected: dominant on active side, close the incoming connection")
+		debuglog.Log(fsm.logger, "collision detected: dominant on active side, close the incoming connection")
 		_ = fsm.sendNotification(incoming, notif)
 		return true
 	}
-	fsm.logger.Debug("collision detected: dominant on passive side, close the outgoing connection")
+	debuglog.Log(fsm.logger, "collision detected: dominant on passive side, close the outgoing connection")
 	_ = fsm.sendNotification(outgoing, notif)
 	return false
 }
@@ -787,10 +790,10 @@ func (fsm *fsm) stateChange(nextState bgp.FSMState, reason *fsmStateReason) {
 		fsm.lock.Unlock()
 	}()
 
-	fsm.logger.Debug("state changed",
-		slog.String("old", fsm.state.String()),
-		slog.String("new", nextState.String()),
-		slog.String("reason", reason.String()))
+	debuglog.Log(fsm.logger, "state changed",
+		slog.Any("old", debuglog.Lazy(fsm.state.Load())),
+		slog.Any("new", debuglog.Lazy(nextState)),
+		slog.Any("reason", debuglog.Lazy(reason)))
 
 	switch nextState {
 	case bgp.BGP_FSM_ESTABLISHED:
@@ -924,7 +927,7 @@ func (fsm *fsm) stateChange(nextState bgp.FSMState, reason *fsmStateReason) {
 		}
 
 		fsm.isEBGP = conf.IsEBGPPeer(fsm.gConf)
-		fsm.isConfed = fsm.gConf.IsConfederationMember(conf.Config.PeerAs)
+		fsm.isConfed = fsm.gConf.IsConfederationMember(conf.State.PeerAs)
 		fsm.isTreatAsWithdraw = conf.ErrorHandling.Config.TreatAsWithdraw
 		// reset the state set by the previous session
 		fsm.twoByteAsTrans = false
@@ -1052,7 +1055,9 @@ func (fsm *fsm) start(wg *sync.WaitGroup, callback func(*fsmMsg)) {
 		callback:  callback,
 	}
 	wg.Add(1)
-	go fsm.h.loop(ctx, wg)
+	// Read the initial state before start returns. The loop must not
+	// see a state that is stored after start, before the goroutine runs.
+	go fsm.h.loop(ctx, wg, fsm.state.Load())
 }
 
 func (fsm *fsm) stop() {
@@ -1102,14 +1107,28 @@ func (h *fsmHandler) idle(ctx context.Context) (bgp.FSMState, *fsmStateReason) {
 			if !ok {
 				break
 			}
+			// Without an idle hold time the FSM leaves Idle at once, and
+			// the timer and the connection are ready together. A peer
+			// that was just added would lose a connection at random.
+			// active() takes the connection.
+			if fsm.idleHoldTime == 0 && fsm.adminState.Load() == adminStateUp {
+				select {
+				case fsm.connCh <- conn:
+				default:
+					// Another connection from the peer is queued.
+					// active() takes that one.
+					conn.Close()
+				}
+				return bgp.BGP_FSM_ACTIVE, newfsmStateReason(fsmNewConnection, nil, nil)
+			}
 			conn.Close()
 			fsm.logger.Warn("Closed an accepted connection", slog.String("State", fsm.state.String()))
 		case <-idleHoldTimer.C:
 			if fsm.adminState.Load() == adminStateUp {
-				fsm.logger.Debug("IdleHoldTimer expired", slog.String("State", fsm.state.String()), slog.Int("Duration", int(fsm.idleHoldTime)))
+				debuglog.Log(fsm.logger, "IdleHoldTimer expired", slog.Any("State", debuglog.Lazy(fsm.state.Load())), slog.Int("Duration", int(fsm.idleHoldTime)))
 				return bgp.BGP_FSM_ACTIVE, newfsmStateReason(fsmIdleTimerExpired, nil, nil)
 			} else {
-				fsm.logger.Debug("IdleHoldTimer expired, but stay at idle because the admin state is DOWN", slog.String("State", fsm.state.String()))
+				debuglog.Log(fsm.logger, "IdleHoldTimer expired, but stay at idle because the admin state is DOWN", slog.Any("State", debuglog.Lazy(fsm.state.Load())))
 			}
 
 		case <-fsm.resetCh:
@@ -1175,12 +1194,28 @@ func (h *fsmHandler) connectLoop(ctx context.Context, delay time.Duration) net.C
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
-			fsm.logger.Debug("stop connect loop")
+			debuglog.Log(fsm.logger, "stop connect loop")
 			timer.Stop()
 			return nil
 		case <-timer.C:
-			fsm.logger.Debug("try to connect")
 		}
+		// Do not dial while the FSM is in OpenConfirm. RFC 4271 Section
+		// 8.2.2 says that in OpenSent, when a valid OPEN arrives (Event
+		// 19), the local system "sets the BGP ConnectRetryTimer to zero".
+		// The RFC FSM is per connection, so we read this to cover our own
+		// connection as well.
+		//
+		// Do not return either. loop() calls keepForIdle() before it
+		// stores the next state in fsm.state, so the state read here can
+		// be stale: the handler may be going to Active. active() checks
+		// for a running manager only when it starts, so a manager that
+		// returns now can leave the peer with no outgoing connection.
+		if fsm.state.Load() == bgp.BGP_FSM_OPENCONFIRM {
+			debuglog.Log(fsm.logger, "skip connect in OpenConfirm, retry later")
+			delay = connectRetryDelay(retryInterval)
+			continue
+		}
+		debuglog.Log(fsm.logger, "try to connect")
 
 		laddr, err := net.ResolveTCPAddr("tcp", net.JoinHostPort(localAddress, strconv.Itoa(localPort)))
 		if err != nil {
@@ -1211,7 +1246,7 @@ func (h *fsmHandler) connectLoop(ctx context.Context, delay time.Duration) net.C
 			conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(port)))
 			select {
 			case <-ctx.Done():
-				fsm.logger.Debug("stop connect loop")
+				debuglog.Log(fsm.logger, "stop connect loop")
 				if conn != nil {
 					conn.Close()
 				}
@@ -1222,7 +1257,7 @@ func (h *fsmHandler) connectLoop(ctx context.Context, delay time.Duration) net.C
 			if err == nil {
 				return conn
 			} else {
-				fsm.logger.Debug("failed to connect", slog.String("Error", err.Error()))
+				debuglog.Log(fsm.logger, "failed to connect", slog.String("Error", err.Error()))
 			}
 		}
 		delay = connectRetryDelay(retryInterval)
@@ -2086,23 +2121,45 @@ func (h *fsmHandler) sendMessageloop(ctx context.Context, conn net.Conn, stateRe
 	ticker := keepaliveTicker(fsm)
 	send := func(m *bgp.BGPMessage) error {
 		if fsm.twoByteAsTrans && m.Header.Type == bgp.BGP_MSG_UPDATE {
-			fsm.logger.Debug("update for 2byte AS peer",
-				slog.String("State", fsm.state.String()),
+			debuglog.Log(fsm.logger, "update for 2byte AS peer",
+				slog.Any("State", debuglog.Lazy(fsm.state.Load())),
 				slog.Any("Data", m))
 			table.UpdatePathAttrs2ByteAs(m.Body.(*bgp.BGPUpdate))
 			table.UpdatePathAggregator2ByteAs(m.Body.(*bgp.BGPUpdate))
 		}
 
-		b, err := m.Serialize(&bgp.MarshallingOption{
+		options := &bgp.MarshallingOption{
 			AddPath:         fsm.familyMap.Load().(map[bgp.Family]bgp.BGPAddPathMode),
 			ExtendedMessage: fsm.extendedMessage.Load(),
-		})
+		}
+		b, err := m.Serialize(options)
 		if err != nil {
 			fsm.logger.Warn("failed to serialize",
 				slog.String("State", fsm.state.String()),
 				slog.String("Error", err.Error()))
 			fsm.bgpMessageStateUpdate(0, false)
-			return nil
+			// An UPDATE that does not fit in the message size of the
+			// peer is not sent. RFC 8654 Section 4 says:
+			//
+			//   If the message is still too big, then it must not be
+			//   sent to the neighbor ([RFC4271], Section 9.2).
+			//   Additionally, if the NLRI was previously advertised to
+			//   that peer, it must be withdrawn from service
+			//   ([RFC4271], Section 9.1.3).
+			if m.Header.Type != bgp.BGP_MSG_UPDATE {
+				return nil
+			}
+			m = table.CreateWithdrawMsgFromUpdate(m.Body.(*bgp.BGPUpdate))
+			if m == nil {
+				return nil
+			}
+			b, err = m.Serialize(options)
+			if err != nil {
+				fsm.logger.Warn("failed to serialize the withdrawal",
+					slog.String("State", fsm.state.String()),
+					slog.String("Error", err.Error()))
+				return nil
+			}
 		}
 		_, err = conn.Write(b)
 		if err != nil {
@@ -2119,8 +2176,8 @@ func (h *fsmHandler) sendMessageloop(ctx context.Context, conn net.Conn, stateRe
 		switch m.Header.Type {
 		case bgp.BGP_MSG_UPDATE:
 			update := m.Body.(*bgp.BGPUpdate)
-			fsm.logger.Debug("sent update",
-				slog.String("State", fsm.state.String()),
+			debuglog.Log(fsm.logger, "sent update",
+				slog.Any("State", debuglog.Lazy(fsm.state.Load())),
 				slog.Any("nlri", update.NLRI),
 				slog.Any("withdrawals", update.WithdrawnRoutes),
 				slog.Any("attributes", update.PathAttributes))
@@ -2384,7 +2441,8 @@ func (h *fsmHandler) established(ctx context.Context) (bgp.FSMState, *fsmStateRe
 			// collection, and processing of EoR as well as the
 			// finite-state-machine modifications and connection-reset
 			// logic introduced by GR." We read this as: the families in
-			// the Long-Lived Graceful Restart Capability count too.
+			// the Long-Lived Graceful Restart Capability with a nonzero
+			// Long-Lived Stale Time count too.
 			fsm.conn.Close()
 			// active() takes the connection. idle() would close it.
 			select {
@@ -2412,8 +2470,8 @@ func (h *fsmHandler) established(ctx context.Context) (bgp.FSMState, *fsmStateRe
 				// reads the next messages, the KEEPALIVE messages too,
 				// only after that. The delay is ours, not the peer's,
 				// so the session is not ended.
-				fsm.logger.Debug("hold timer expired while a message is processed",
-					slog.String("State", fsm.state.String()))
+				debuglog.Log(fsm.logger, "hold timer expired while a message is processed",
+					slog.Any("State", debuglog.Lazy(fsm.state.Load())))
 				conf := fsm.pConf.ReadOnly()
 				holdTimer.Reset(time.Second * time.Duration(conf.Timers.State.NegotiatedHoldTime))
 				break
@@ -2449,11 +2507,10 @@ func (h *fsmHandler) established(ctx context.Context) (bgp.FSMState, *fsmStateRe
 	}
 }
 
-func (h *fsmHandler) loop(ctx context.Context, wg *sync.WaitGroup) {
+func (h *fsmHandler) loop(ctx context.Context, wg *sync.WaitGroup, oldState bgp.FSMState) {
 	defer wg.Done()
 
 	fsm := h.fsm
-	oldState := fsm.state.Load()
 
 	var reason *fsmStateReason
 	nextState := bgp.FSMState(-1)
@@ -2563,9 +2620,9 @@ func (h *fsmHandler) changeadminState(s adminState) error {
 	// between Load and Store.
 	if fsm.adminState.Load() != s {
 		fsm.adminState.Store(s)
-		fsm.logger.Debug("admin state changed",
-			slog.String("State", fsm.state.String()),
-			slog.String("adminState", s.String()))
+		debuglog.Log(fsm.logger, "admin state changed",
+			slog.Any("State", debuglog.Lazy(fsm.state.Load())),
+			slog.Any("adminState", debuglog.Lazy(s)))
 
 		h.fsm.lock.Lock()
 		conf := fsm.pConf.ReadCopy()

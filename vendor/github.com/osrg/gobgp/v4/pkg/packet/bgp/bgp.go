@@ -202,7 +202,7 @@ type ExtendedCommunityAttrSubType uint8
 const (
 	EC_SUBTYPE_ROUTE_TARGET            ExtendedCommunityAttrSubType = 0x02 // EC_TYPE: 0x00, 0x01, 0x02
 	EC_SUBTYPE_ROUTE_ORIGIN            ExtendedCommunityAttrSubType = 0x03 // EC_TYPE: 0x00, 0x01, 0x02
-	EC_SUBTYPE_LINK_BANDWIDTH          ExtendedCommunityAttrSubType = 0x04 // EC_TYPE: 0x40
+	EC_SUBTYPE_LINK_BANDWIDTH          ExtendedCommunityAttrSubType = 0x04 // EC_TYPE: 0x00, 0x40
 	EC_SUBTYPE_GENERIC                 ExtendedCommunityAttrSubType = 0x04 // EC_TYPE: 0x02, 0x42
 	EC_SUBTYPE_OSPF_DOMAIN_ID          ExtendedCommunityAttrSubType = 0x05 // EC_TYPE: 0x00, 0x01, 0x02
 	EC_SUBTYPE_OSPF_ROUTE_ID           ExtendedCommunityAttrSubType = 0x07 // EC_TYPE: 0x01
@@ -241,6 +241,7 @@ const (
 	EC_SUBTYPE_ROUTER_MAC      ExtendedCommunityAttrSubType = 0x03 // EC_TYPE: 0x06
 	EC_SUBTYPE_L2_ATTRIBUTES   ExtendedCommunityAttrSubType = 0x04 // EC_TYPE: 0x06
 	EC_SUBTYPE_ETREE           ExtendedCommunityAttrSubType = 0x05 // EC_TYPE: 0x06
+	EC_SUBTYPE_ARP_ND          ExtendedCommunityAttrSubType = 0x08 // EC_TYPE: 0x06
 	EC_SUBTYPE_MULTICAST_FLAGS ExtendedCommunityAttrSubType = 0x09 // EC_TYPE: 0x06
 
 	EC_SUBTYPE_UUID_BASED_RT ExtendedCommunityAttrSubType = 0x11
@@ -1836,32 +1837,55 @@ func GetRouteDistinguisher(data []byte) RouteDistinguisherInterface {
 	return rd
 }
 
-func parseRdAndRt(input string) ([]string, error) {
+// parseRdAndRt parses the "<admin>:<value>" form shared by route
+// distinguishers and extended communities. The administrator is an IPv4
+// or IPv6 address, or an AS number in asplain or asdot form. fourOctetAS
+// is true for an AS number above 65535 or in asdot form. The caller
+// checks that value fits the field of the type that it builds.
+func parseRdAndRt(input string) (addr netip.Addr, asn uint32, fourOctetAS bool, value uint32, err error) {
 	elems := _regexpRouteDistinguisher.FindStringSubmatch(input)
 	if len(elems) != 11 {
-		return nil, fmt.Errorf("failed to parse RD %q", input)
+		return addr, 0, false, 0, fmt.Errorf("failed to parse RD %q", input)
 	}
-	return elems, nil
+	v, err := strconv.ParseUint(elems[10], 10, 32)
+	if err != nil {
+		return addr, 0, false, 0, fmt.Errorf("invalid value in %q: %w", input, err)
+	}
+	value = uint32(v)
+	if elems[2] != "" || elems[9] != "" {
+		addr, err = netip.ParseAddr(elems[1])
+		if err != nil {
+			return addr, 0, false, 0, fmt.Errorf("invalid address in %q: %w", input, err)
+		}
+		return addr, 0, false, value, nil
+	}
+	asn, err = ParseAs4Value(elems[1])
+	if err != nil {
+		return addr, 0, false, 0, fmt.Errorf("invalid AS number in %q: %w", input, err)
+	}
+	return addr, asn, elems[7] != "" || asn > math.MaxUint16, value, nil
 }
 
 func ParseRouteDistinguisher(rd string) (RouteDistinguisherInterface, error) {
-	elems, err := parseRdAndRt(rd)
+	addr, asn, fourOctetAS, assigned, err := parseRdAndRt(rd)
 	if err != nil {
 		return nil, err
 	}
-	assigned, _ := strconv.ParseUint(elems[10], 10, 32)
-	ip, _ := netip.ParseAddr(elems[1])
 	switch {
-	case ip.Is4():
-		return NewRouteDistinguisherIPAddressAS(ip, uint16(assigned))
-	case elems[6] == "" && elems[7] == "":
-		asn, _ := strconv.ParseUint(elems[8], 10, 16)
-		return NewRouteDistinguisherTwoOctetAS(uint16(asn), uint32(assigned)), nil
+	case addr.Is4():
+		if assigned > math.MaxUint16 {
+			return nil, fmt.Errorf("invalid RD %q: assigned number must be 0..65535 for an IPv4 address", rd)
+		}
+		return NewRouteDistinguisherIPAddressAS(addr, uint16(assigned))
+	case addr.IsValid():
+		return nil, fmt.Errorf("invalid RD %q: administrator must be an IPv4 address or an AS number", rd)
+	case fourOctetAS:
+		if assigned > math.MaxUint16 {
+			return nil, fmt.Errorf("invalid RD %q: assigned number must be 0..65535 for a 4-octet AS", rd)
+		}
+		return NewRouteDistinguisherFourOctetAS(asn, uint16(assigned)), nil
 	default:
-		fst, _ := strconv.ParseUint(elems[7], 10, 16)
-		snd, _ := strconv.ParseUint(elems[8], 10, 16)
-		asn := fst<<16 | snd
-		return NewRouteDistinguisherFourOctetAS(uint32(asn), uint16(assigned)), nil
+		return NewRouteDistinguisherTwoOctetAS(uint16(asn), assigned), nil
 	}
 }
 
@@ -1929,8 +1953,10 @@ func (l *MPLSLabelStack) DecodeFromBytes(data []byte, options ...*MarshallingOpt
 
 	for len(data) >= 3 {
 		label := uint32(data[0])<<16 | uint32(data[1])<<8 | uint32(data[2])
-		if label == WITHDRAW_LABEL || label == ZERO_LABEL {
-			l.Labels = []uint32{label}
+		// RFC 8277 2.2 and 2.3: the Rsrv bits "MUST be ignored on
+		// reception". Serialize writes them as zero, so compare without them.
+		if v := label &^ 0xe; v == WITHDRAW_LABEL || v == ZERO_LABEL {
+			l.Labels = []uint32{v}
 			return nil
 		}
 		data = data[3:]
@@ -5223,6 +5249,10 @@ func (l *LsNLRI) Type() LsNLRIType {
 type LsNodeNLRI struct {
 	LsNLRI
 	LocalNodeDesc LsTLVInterface
+	// TLVs holds every TLV of a decoded NLRI in wire order, the Local Node
+	// Descriptors included, so that unknown TLVs are preserved and
+	// propagated (RFC 9552 Section 5.1). It is empty for a hand-built NLRI.
+	TLVs []LsTLVInterface
 }
 
 func (l *LsNodeNLRI) DecodeFromBytes(data []byte) error {
@@ -5230,19 +5260,34 @@ func (l *LsNodeNLRI) DecodeFromBytes(data []byte) error {
 		return err
 	}
 
-	tlv := data[lsNLRIHdrLen:]
-	if len(tlv) < tlvHdrLen {
-		return malformedAttrListErr("Malformed Node NLRI")
+	tlvs := data[lsNLRIHdrLen:]
+
+	for len(tlvs) >= tlvHdrLen {
+		hdr := &LsTLV{}
+		if _, err := hdr.DecodeFromBytes(tlvs); err != nil {
+			return err
+		}
+
+		// Unknown and unexpected TLVs, a second Local Node Descriptors TLV
+		// included, are kept as opaque TLVs so that they are preserved and
+		// propagated (RFC 9552 Section 5.1).
+		var tlv LsTLVInterface = &lsTLVUnknown{}
+		if hdr.Type == LS_TLV_LOCAL_NODE_DESC && l.LocalNodeDesc == nil {
+			tlv = &LsTLVNodeDescriptor{}
+		}
+
+		if err := tlv.DecodeFromBytes(tlvs); err != nil {
+			return malformedAttrListErr(fmt.Sprintf("Malformed Node NLRI: %v", err))
+		}
+		if _, ok := tlv.(*LsTLVNodeDescriptor); ok {
+			l.LocalNodeDesc = tlv
+		}
+		l.TLVs = append(l.TLVs, tlv)
+		tlvs = tlvs[tlv.Len():]
 	}
 
-	tlvType := LsTLVType(binary.BigEndian.Uint16(tlv[:2]))
-	if tlvType != LS_TLV_LOCAL_NODE_DESC {
+	if l.LocalNodeDesc == nil {
 		return malformedAttrListErr("Mandatory TLV missing")
-	}
-
-	l.LocalNodeDesc = &LsTLVNodeDescriptor{}
-	if err := l.LocalNodeDesc.DecodeFromBytes(tlv); err != nil {
-		return malformedAttrListErr(fmt.Sprintf("Malformed Node NLRI: %v", err))
 	}
 
 	return nil
@@ -5272,12 +5317,24 @@ func (l *LsNodeNLRI) Serialize() ([]byte, error) {
 	if l.LocalNodeDesc == nil {
 		return nil, errors.New("local node descriptor missing")
 	}
-	ser, err := l.LocalNodeDesc.Serialize()
-	if err != nil {
-		return nil, err
+
+	// A hand-built NLRI carries only the descriptor; a decoded one
+	// serializes every received TLV in wire order.
+	tlvs := l.TLVs
+	if len(tlvs) == 0 {
+		tlvs = []LsTLVInterface{l.LocalNodeDesc}
 	}
 
-	return l.LsNLRI.Serialize(ser)
+	buf := make([]byte, 0)
+	for _, tlv := range tlvs {
+		s, err := tlv.Serialize()
+		if err != nil {
+			return nil, err
+		}
+		buf = append(buf, s...)
+	}
+
+	return l.LsNLRI.Serialize(buf)
 }
 
 func (l *LsNodeNLRI) MarshalJSON() ([]byte, error) {
@@ -5505,11 +5562,9 @@ func (l *LsLinkNLRI) DecodeFromBytes(data []byte) error {
 			subTLV = &LsTLVMultiTopoID{}
 
 		default:
-			if sub.Len() > len(tlv) {
-				return malformedAttrListErr("sub-TLV length exceeds parent TLV length")
-			}
-			tlv = tlv[sub.Len():]
-			continue
+			// Unknown and unexpected TLVs are kept as opaque TLVs so that
+			// they are preserved and propagated (RFC 9552 Section 5.1).
+			subTLV = &lsTLVUnknown{}
 		}
 
 		if err := subTLV.DecodeFromBytes(tlv); err != nil {
@@ -5692,11 +5747,9 @@ func (l *LsPrefixV4NLRI) DecodeFromBytes(data []byte) error {
 			subTLV = &LsTLVMultiTopoID{}
 
 		default:
-			if sub.Len() > len(tlv) {
-				return malformedAttrListErr("sub-TLV length exceeds parent TLV length")
-			}
-			tlv = tlv[sub.Len():]
-			continue
+			// Unknown and unexpected TLVs are kept as opaque TLVs so that
+			// they are preserved and propagated (RFC 9552 Section 5.1).
+			subTLV = &lsTLVUnknown{}
 		}
 
 		if err := subTLV.DecodeFromBytes(tlv); err != nil {
@@ -5867,11 +5920,9 @@ func (l *LsPrefixV6NLRI) DecodeFromBytes(data []byte) error {
 			subTLV = &LsTLVMultiTopoID{}
 
 		default:
-			if sub.Len() > len(tlv) {
-				return malformedAttrListErr("sub-TLV length exceeds parent TLV length")
-			}
-			tlv = tlv[sub.Len():]
-			continue
+			// Unknown and unexpected TLVs are kept as opaque TLVs so that
+			// they are preserved and propagated (RFC 9552 Section 5.1).
+			subTLV = &lsTLVUnknown{}
 		}
 
 		if err := subTLV.DecodeFromBytes(tlv); err != nil {
@@ -6062,6 +6113,10 @@ type LsSrv6SIDNLRI struct {
 	LocalNodeDesc LsTLVInterface
 	MultiTopoID   LsTLVInterface
 	Srv6SIDInfo   LsTLVInterface
+	// TLVs holds every TLV of a decoded NLRI in wire order, the descriptors
+	// included, so that unknown TLVs are preserved and propagated (RFC 9552
+	// Section 5.1). It is empty for a hand-built NLRI.
+	TLVs []LsTLVInterface
 }
 
 func (l *LsSrv6SIDNLRI) String() string {
@@ -6106,15 +6161,16 @@ func (l *LsSrv6SIDNLRI) DecodeFromBytes(data []byte) error {
 		case LS_TLV_MULTI_TOPO_ID:
 			tLVInterface = &LsTLVMultiTopoID{}
 		default:
-			tlvs = tlvs[tlv.Len():]
-			l.Length -= uint16(tlv.Len())
-			continue
+			// Unknown and unexpected TLVs are kept as opaque TLVs so that
+			// they are preserved and propagated (RFC 9552 Section 5.1).
+			tLVInterface = &lsTLVUnknown{}
 		}
 
 		if err := tLVInterface.DecodeFromBytes(tlvs); err != nil {
 			return err
 		}
 		tlvs = tlvs[tLVInterface.Len():]
+		l.TLVs = append(l.TLVs, tLVInterface)
 
 		switch tlv.Type {
 		case LS_TLV_LOCAL_NODE_DESC:
@@ -6140,24 +6196,24 @@ func (l *LsSrv6SIDNLRI) Serialize() ([]byte, error) {
 	if l.LocalNodeDesc == nil || l.Srv6SIDInfo == nil {
 		return nil, errors.New("required TLV missing")
 	}
+
+	// A hand-built NLRI carries only the descriptor fields, written in
+	// ascending order of TLV type (RFC 9552 Section 5.1); a decoded one
+	// serializes every received TLV in wire order.
+	tlvs := l.TLVs
+	if len(tlvs) == 0 {
+		tlvs = []LsTLVInterface{l.LocalNodeDesc}
+		// The Multi-Topology Identifier TLV is optional (RFC 9514, Section
+		// 6), so it may legitimately be absent.
+		if l.MultiTopoID != nil {
+			tlvs = append(tlvs, l.MultiTopoID)
+		}
+		tlvs = append(tlvs, l.Srv6SIDInfo)
+	}
+
 	buf := make([]byte, 0)
-
-	s, err := l.LocalNodeDesc.Serialize()
-	if err != nil {
-		return nil, err
-	}
-	buf = append(buf, s...)
-
-	s, err = l.Srv6SIDInfo.Serialize()
-	if err != nil {
-		return nil, err
-	}
-	buf = append(buf, s...)
-
-	// The Multi-Topology Identifier TLV is optional (RFC 9514, Section 6), so
-	// it may legitimately be absent from a decoded NLRI.
-	if l.MultiTopoID != nil {
-		s, err = l.MultiTopoID.Serialize()
+	for _, tlv := range tlvs {
+		s, err := tlv.Serialize()
 		if err != nil {
 			return nil, err
 		}
@@ -6216,6 +6272,8 @@ const (
 	LS_TLV_MULTI_TOPO_ID       = 263
 	LS_TLV_OSPF_ROUTE_TYPE     = 264
 	LS_TLV_IP_REACH_INFO       = 265
+	LS_TLV_NODE_MSD            = 266 // RFC8814
+	LS_TLV_LINK_MSD            = 267 // RFC8814
 
 	LS_TLV_AS                       = 512
 	LS_TLV_BGP_LS_ID                = 513
@@ -6239,6 +6297,8 @@ const (
 	LS_TLV_SR_ALGORITHM    = 1035 // draft-ietf-idr-bgp-ls-segment-routing-ext
 	LS_TLV_SR_LOCAL_BLOCK  = 1036 // draft-ietf-idr-bgp-ls-segment-routing-ext
 	LS_TLV_SRMS_PREFERENCE = 1037 // draft-ietf-idr-bgp-ls-segment-routing-ext, TODO
+
+	LS_TLV_SRV6_CAPABILITIES = 1038 // RFC9514
 
 	// Flexible Algorithm Definition (RFC9351 Section 3, IS-IS source RFC9350).
 	// TLV 1039 is a Node Attribute TLV. 1040, 1041, 1042, 1043, 1045 and 1046
@@ -6278,14 +6338,15 @@ const (
 	LS_TLV_UNIDIRECTIONAL_DELAY_VARIATION    = 1116 // RFC8571
 
 	LS_TLV_IGP_FLAGS              = 1152
-	LS_TLV_IGP_ROUTE_TAG          = 1153 // TODO
-	LS_TLV_EXTENDED_ROUTE_TAG     = 1154 // TODO
+	LS_TLV_IGP_ROUTE_TAG          = 1153
+	LS_TLV_EXTENDED_ROUTE_TAG     = 1154
 	LS_TLV_PREFIX_METRIC          = 1155
-	LS_TLV_OSPF_FORWARDING_ADDR   = 1156 // TODO
+	LS_TLV_OSPF_FORWARDING_ADDR   = 1156
 	LS_TLV_OPAQUE_PREFIX_ATTR     = 1157
 	LS_TLV_PREFIX_SID             = 1158 // draft-ietf-idr-bgp-ls-segment-routing-ext
 	LS_TLV_RANGE                  = 1159 // draft-ietf-idr-bgp-ls-segment-routing-ext, TODO
 	LS_TLV_SID_LABEL_TLV          = 1161 // draft-ietf-idr-bgp-ls-segment-routing-ext
+	LS_TLV_SRV6_LOCATOR           = 1162 // RFC9514
 	LS_TLV_PREFIX_ATTRIBUTE_FLAGS = 1170 // draft-ietf-idr-bgp-ls-segment-routing-ext, TODO
 	LS_TLV_SOURCE_ROUTER_ID       = 1171 // draft-ietf-idr-bgp-ls-segment-routing-ext, TODO
 	LS_TLV_L2_BUNDLE_MEMBER_TLV   = 1172 // draft-ietf-idr-bgp-ls-segment-routing-ext, TODO
@@ -6326,6 +6387,9 @@ type LsTLVInterface interface {
 func NewLsAttributeTLVs(lsAttr *LsAttribute) []LsTLVInterface {
 	tlvs := []LsTLVInterface{}
 
+	if len(lsAttr.Node.MSDs) > 0 {
+		tlvs = append(tlvs, NewLsTLVNodeMSD(lsAttr.Node.MSDs))
+	}
 	if lsAttr.Node.Flags != nil {
 		tlvs = append(tlvs, NewLsTLVNodeFlagbits(lsAttr.Node.Flags))
 	}
@@ -6353,7 +6417,13 @@ func NewLsAttributeTLVs(lsAttr *LsAttribute) []LsTLVInterface {
 	if lsAttr.Node.SrLocalBlock != nil {
 		tlvs = append(tlvs, NewLsTLVSrLocalBlock(lsAttr.Node.SrLocalBlock))
 	}
+	if lsAttr.Node.Srv6Capabilities != nil {
+		tlvs = append(tlvs, NewLsTLVSrv6Capabilities(lsAttr.Node.Srv6Capabilities))
+	}
 
+	if len(lsAttr.Link.MSDs) > 0 {
+		tlvs = append(tlvs, NewLsTLVLinkMSD(lsAttr.Link.MSDs))
+	}
 	if lsAttr.Link.Name != nil {
 		tlvs = append(tlvs, NewLsTLVLinkName(lsAttr.Link.Name))
 	}
@@ -6415,14 +6485,26 @@ func NewLsAttributeTLVs(lsAttr *LsAttribute) []LsTLVInterface {
 	if lsAttr.Prefix.IGPFlags != nil {
 		tlvs = append(tlvs, NewLsTLVIGPFlags(lsAttr.Prefix.IGPFlags))
 	}
+	if len(lsAttr.Prefix.IGPRouteTags) > 0 {
+		tlvs = append(tlvs, NewLsTLVIGPRouteTag(lsAttr.Prefix.IGPRouteTags))
+	}
+	if len(lsAttr.Prefix.ExtendedRouteTags) > 0 {
+		tlvs = append(tlvs, NewLsTLVExtendedRouteTag(lsAttr.Prefix.ExtendedRouteTags))
+	}
 	if lsAttr.Prefix.PrefixMetric != nil {
 		tlvs = append(tlvs, NewLsTLVPrefixMetric(lsAttr.Prefix.PrefixMetric))
+	}
+	for _, address := range lsAttr.Prefix.OSPFForwardingAddresses {
+		tlvs = append(tlvs, NewLsTLVOSPFForwardingAddress(address))
 	}
 	if lsAttr.Prefix.Opaque != nil {
 		tlvs = append(tlvs, NewLsTLVOpaquePrefixAttr(lsAttr.Prefix.Opaque))
 	}
 	if lsAttr.Prefix.SrPrefixSID != nil {
 		tlvs = append(tlvs, NewLsTLVPrefixSID(lsAttr.Prefix.SrPrefixSID))
+	}
+	if lsAttr.Prefix.Srv6Locator != nil {
+		tlvs = append(tlvs, NewLsTLVSrv6Locator(lsAttr.Prefix.Srv6Locator))
 	}
 
 	if lsAttr.BgpPeerSegment.BgpPeerNodeSid != nil {
@@ -9025,6 +9107,73 @@ func (l *LsTLVSrLocalBlock) GetLsTLV() LsTLV {
 	return l.LsTLV
 }
 
+const lsSrv6CapabilitiesFlagO = 1 << 14
+
+type LsTLVSrv6Capabilities struct {
+	LsTLV
+	Flags uint16
+}
+
+type LsSrv6Capabilities struct {
+	Flags uint16 `json:"flags"`
+}
+
+func NewLsTLVSrv6Capabilities(l *LsSrv6Capabilities) *LsTLVSrv6Capabilities {
+	return &LsTLVSrv6Capabilities{
+		LsTLV: LsTLV{
+			Type:   LS_TLV_SRV6_CAPABILITIES,
+			Length: 4,
+		},
+		Flags: l.Flags,
+	}
+}
+
+func (l *LsTLVSrv6Capabilities) Extract() *LsSrv6Capabilities {
+	return &LsSrv6Capabilities{Flags: l.Flags}
+}
+
+func (l *LsTLVSrv6Capabilities) DecodeFromBytes(data []byte) error {
+	value, err := l.LsTLV.DecodeFromBytes(data)
+	if err != nil {
+		return err
+	}
+
+	if l.Type != LS_TLV_SRV6_CAPABILITIES {
+		return malformedAttrListErr("Unexpected TLV type")
+	}
+
+	if len(value) != 4 {
+		return malformedAttrListErr("Incorrect SRv6 Capabilities length")
+	}
+
+	l.Flags = binary.BigEndian.Uint16(value[:2])
+	return nil
+}
+
+func (l *LsTLVSrv6Capabilities) Serialize() ([]byte, error) {
+	buf := make([]byte, 4)
+	binary.BigEndian.PutUint16(buf[:2], l.Flags)
+	return l.LsTLV.Serialize(buf)
+}
+
+func (l *LsTLVSrv6Capabilities) String() string {
+	return fmt.Sprintf("{SRv6 Capabilities: Flags:0x%04x O:%t}", l.Flags, l.Flags&lsSrv6CapabilitiesFlagO != 0)
+}
+
+func (l *LsTLVSrv6Capabilities) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Type  LsTLVType `json:"type"`
+		Flags uint16    `json:"flags"`
+	}{
+		Type:  l.Type,
+		Flags: l.Flags,
+	})
+}
+
+func (l *LsTLVSrv6Capabilities) GetLsTLV() LsTLV {
+	return l.LsTLV
+}
+
 // LsTLVFlexAlgoDef wire format (RFC 9351 Section 3):
 //
 //	byte 0     Flex Algo ID (128..255 per RFC 9350 Section 4)
@@ -9359,6 +9508,119 @@ func (l *LsTLVFADPrefixMetric) GetLsTLV() LsTLV {
 	return l.LsTLV
 }
 
+const lsSrv6LocatorFixedLen = 8
+
+type LsTLVSrv6Locator struct {
+	LsTLV
+	Flags     uint8
+	Algorithm uint8
+	Metric    uint32
+	SubTLVs   []LsTLVInterface
+}
+
+type LsSrv6Locator struct {
+	Flags     uint8  `json:"flags"`
+	Algorithm uint8  `json:"algorithm"`
+	Metric    uint32 `json:"metric"`
+}
+
+func NewLsTLVSrv6Locator(l *LsSrv6Locator) *LsTLVSrv6Locator {
+	return &LsTLVSrv6Locator{
+		LsTLV: LsTLV{
+			Type:   LS_TLV_SRV6_LOCATOR,
+			Length: lsSrv6LocatorFixedLen,
+		},
+		Flags:     l.Flags,
+		Algorithm: l.Algorithm,
+		Metric:    l.Metric,
+	}
+}
+
+func (l *LsTLVSrv6Locator) Extract() *LsSrv6Locator {
+	return &LsSrv6Locator{
+		Flags:     l.Flags,
+		Algorithm: l.Algorithm,
+		Metric:    l.Metric,
+	}
+}
+
+func (l *LsTLVSrv6Locator) valueLen() int {
+	return lsSrv6LocatorFixedLen + lsSubTLVsLen(l.SubTLVs)
+}
+
+func (l *LsTLVSrv6Locator) Len() int {
+	return tlvHdrLen + l.valueLen()
+}
+
+func (l *LsTLVSrv6Locator) GetLsTLV() LsTLV {
+	header := l.LsTLV
+	header.Length = uint16(l.valueLen())
+	return header
+}
+
+func (l *LsTLVSrv6Locator) DecodeFromBytes(data []byte) error {
+	value, err := l.LsTLV.DecodeFromBytes(data)
+	if err != nil {
+		return err
+	}
+
+	if l.Type != LS_TLV_SRV6_LOCATOR {
+		return malformedAttrListErr("Unexpected TLV type")
+	}
+
+	if len(value) < lsSrv6LocatorFixedLen {
+		return malformedAttrListErr("Incorrect SRv6 Locator length")
+	}
+
+	l.Flags = value[0]
+	l.Algorithm = value[1]
+	l.Metric = binary.BigEndian.Uint32(value[4:8])
+	// No sub-TLVs are defined yet, so all of them are kept opaque.
+	l.SubTLVs, err = lsWalkSubTLVs(value[lsSrv6LocatorFixedLen:], func(LsTLVType) LsTLVInterface { return nil })
+	return err
+}
+
+func (l *LsTLVSrv6Locator) Serialize() ([]byte, error) {
+	length := l.valueLen()
+	if length > math.MaxUint16 {
+		return nil, malformedAttrListErr("SRv6 Locator TLV is too long")
+	}
+
+	buf := make([]byte, lsSrv6LocatorFixedLen, length)
+	buf[0] = l.Flags
+	buf[1] = l.Algorithm
+	binary.BigEndian.PutUint32(buf[4:8], l.Metric)
+	subTLVs, err := lsSerializeSubTLVs(l.SubTLVs)
+	if err != nil {
+		return nil, err
+	}
+	buf = append(buf, subTLVs...)
+
+	header := l.LsTLV
+	header.Length = uint16(length)
+	return header.Serialize(buf)
+}
+
+func (l *LsTLVSrv6Locator) String() string {
+	return fmt.Sprintf("{SRv6 Locator: Flags:0x%02x Algorithm:%d Metric:%d}", l.Flags, l.Algorithm, l.Metric)
+}
+
+func (l *LsTLVSrv6Locator) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Type      LsTLVType        `json:"type"`
+		Flags     uint8            `json:"flags"`
+		Algorithm uint8            `json:"algorithm"`
+		Metric    uint32           `json:"metric"`
+		SubTLVs   []LsTLVInterface `json:"sub_tlvs,omitempty"`
+	}{
+		Type:      l.Type,
+		Flags:     l.Flags,
+		Algorithm: l.Algorithm,
+		Metric:    l.Metric,
+		SubTLVs:   l.SubTLVs,
+	})
+}
+
 type LsTLVAdjacencySID struct {
 	LsTLV
 	Flags  uint8
@@ -9591,6 +9853,11 @@ func (l *LsTLVPeerNodeSID) GetLsTLV() LsTLV {
 	return l.LsTLV
 }
 
+const (
+	lsSrv6EndXSIDOffset   = 6
+	lsSrv6EndXSIDFixedLen = lsSrv6EndXSIDOffset + 16
+)
+
 type LsTLVSrv6EndXSID struct {
 	LsTLV
 	EndpointBehavior uint16
@@ -9599,51 +9866,51 @@ type LsTLVSrv6EndXSID struct {
 	Weight           uint8
 	Reserved         uint8
 	SIDs             []netip.Addr
-	Srv6SIDStructure LsTLVSrv6SIDStructure
+	SubTLVs          []LsTLVInterface
 }
 
 func NewLsTLVSrv6EndXSID(l *LsSrv6EndXSID) *LsTLVSrv6EndXSID {
-	var length uint16 = 6
-
-	sids := []netip.Addr{}
-	for _, sid := range l.SIDs {
-		sids = append(sids, sid)
-		length += 16 // each SID is 16 bytes
+	var zero LsSrv6SIDStructure
+	var subTLVs []LsTLVInterface
+	if l.Srv6SIDStructure != zero {
+		subTLVs = append(subTLVs, NewLsTLVSrv6SIDStructure(&l.Srv6SIDStructure))
 	}
 
-	srv6SIDStructure := LsTLVSrv6SIDStructure{
-		LsTLV: LsTLV{
-			Type:   LS_TLV_SRV6_SID_STRUCTURE,
-			Length: 4,
-		},
-		LocalBlock: l.Srv6SIDStructure.LocalBlock,
-		LocalNode:  l.Srv6SIDStructure.LocalNode,
-		LocalFunc:  l.Srv6SIDStructure.LocalFunc,
-		LocalArg:   l.Srv6SIDStructure.LocalArg,
-	}
-
-	if l.Srv6SIDStructure.LocalBlock != 0 || l.Srv6SIDStructure.LocalNode != 0 ||
-		l.Srv6SIDStructure.LocalFunc != 0 || l.Srv6SIDStructure.LocalArg != 0 {
-		length += 8 // Sub-TLV header (4 bytes) + payload (4 bytes)
-	}
-
-	return &LsTLVSrv6EndXSID{
-		LsTLV: LsTLV{
-			Type:   LS_TLV_SRV6_END_X_SID,
-			Length: length,
-		},
+	tlv := &LsTLVSrv6EndXSID{
+		LsTLV:            LsTLV{Type: LS_TLV_SRV6_END_X_SID},
 		EndpointBehavior: l.EndpointBehavior,
 		Flags:            l.Flags,
 		Algorithm:        l.Algorithm,
 		Weight:           l.Weight,
 		Reserved:         l.Reserved,
-		SIDs:             sids,
-		Srv6SIDStructure: srv6SIDStructure,
+		SIDs:             slices.Clone(l.SIDs),
+		SubTLVs:          subTLVs,
 	}
+	tlv.Length = uint16(tlv.valueLen())
+	return tlv
+}
+
+func (l *LsTLVSrv6EndXSID) valueLen() int {
+	return lsSrv6EndXSIDFixedLen + lsSubTLVsLen(l.SubTLVs)
+}
+
+func (l *LsTLVSrv6EndXSID) Len() int {
+	return tlvHdrLen + l.valueLen()
 }
 
 func (l *LsTLVSrv6EndXSID) GetLsTLV() LsTLV {
-	return l.LsTLV
+	header := l.LsTLV
+	header.Length = uint16(l.valueLen())
+	return header
+}
+
+func (l *LsTLVSrv6EndXSID) sidStructure() LsTLVSrv6SIDStructure {
+	for _, sub := range l.SubTLVs {
+		if structure, ok := sub.(*LsTLVSrv6SIDStructure); ok {
+			return *structure
+		}
+	}
+	return LsTLVSrv6SIDStructure{}
 }
 
 type LsSrv6EndXSID struct {
@@ -9657,6 +9924,7 @@ type LsSrv6EndXSID struct {
 }
 
 func (l *LsTLVSrv6EndXSID) Extract() *LsSrv6EndXSID {
+	structure := l.sidStructure()
 	les := &LsSrv6EndXSID{
 		EndpointBehavior: l.EndpointBehavior,
 		Flags:            l.Flags,
@@ -9664,7 +9932,7 @@ func (l *LsTLVSrv6EndXSID) Extract() *LsSrv6EndXSID {
 		Weight:           l.Weight,
 		Reserved:         l.Reserved,
 		SIDs:             l.SIDs,
-		Srv6SIDStructure: *l.Srv6SIDStructure.Extract(),
+		Srv6SIDStructure: *structure.Extract(),
 	}
 
 	return les
@@ -9680,8 +9948,7 @@ func (l *LsTLVSrv6EndXSID) DecodeFromBytes(data []byte) error {
 		return malformedAttrListErr("Unexpected TLV type")
 	}
 
-	// RFC 9514: minimum length = 6 bytes header + 16 bytes SID = 22 bytes
-	if len(value) < 22 {
+	if len(value) < lsSrv6EndXSIDFixedLen {
 		return malformedAttrListErr("Incorrect SRv6 End.X SID length")
 	}
 
@@ -9691,96 +9958,42 @@ func (l *LsTLVSrv6EndXSID) DecodeFromBytes(data []byte) error {
 	l.Weight = value[4]
 	l.Reserved = value[5]
 
-	value = value[6:]
-
-	// parse variable data: SIDs followed by Sub-TLVs
-	return l.parseVariableData(value)
+	sid, _ := netip.AddrFromSlice(value[lsSrv6EndXSIDOffset:lsSrv6EndXSIDFixedLen])
+	l.SIDs = []netip.Addr{sid}
+	l.SubTLVs, err = lsWalkSubTLVs(value[lsSrv6EndXSIDFixedLen:], lsSrv6EndXSubTLVAlloc)
+	return err
 }
 
-func (l *LsTLVSrv6EndXSID) parseVariableData(data []byte) error {
-	pos := 0
-
-	// if data length is not multiple of 16, there must be Sub-TLVs at the end
-	dataLen := len(data)
-	sidDataLen := dataLen / 16 * 16
-
-	for pos < sidDataLen {
-		sid := make([]byte, 16)
-		copy(sid, data[pos:pos+16])
-		addr, _ := netip.AddrFromSlice(sid)
-		l.SIDs = append(l.SIDs, addr)
-		pos += 16
+func lsSrv6EndXSubTLVAlloc(typ LsTLVType) LsTLVInterface {
+	if typ == LS_TLV_SRV6_SID_STRUCTURE {
+		return lsSrv6SubTLVAlloc(typ)
 	}
-
-	if pos < dataLen {
-		return l.parseSubTLVs(data[pos:])
-	}
-
-	return nil
-}
-
-func (l *LsTLVSrv6EndXSID) parseSubTLVs(data []byte) error {
-	for len(data) >= 4 {
-		tlvType := binary.BigEndian.Uint16(data[:2])
-		tlvLen := binary.BigEndian.Uint16(data[2:4])
-		need := 4 + int(tlvLen)
-		if len(data) < need {
-			return malformedAttrListErr("SRv6 End.X SID Sub-TLV is truncated")
-		}
-
-		switch tlvType {
-		case LS_TLV_SRV6_SID_STRUCTURE:
-			if tlvLen != 4 {
-				data = data[need:]
-				continue
-			}
-			l.Srv6SIDStructure.LocalBlock = data[4]
-			l.Srv6SIDStructure.LocalNode = data[5]
-			l.Srv6SIDStructure.LocalFunc = data[6]
-			l.Srv6SIDStructure.LocalArg = data[7]
-		default:
-			// TODO: handle unknown Sub-TLVs
-		}
-
-		data = data[need:]
-	}
-
 	return nil
 }
 
 func (l *LsTLVSrv6EndXSID) Serialize() ([]byte, error) {
-	buf := make([]byte, 0)
-
-	temp := make([]byte, 2)
-	binary.BigEndian.PutUint16(temp, l.EndpointBehavior)
-	buf = append(buf, temp...)
-	buf = append(buf, l.Flags)
-	buf = append(buf, l.Algorithm)
-	buf = append(buf, l.Weight)
-	buf = append(buf, l.Reserved)
-
-	for _, sid := range l.SIDs {
-		buf = append(buf, sid.AsSlice()...)
+	if len(l.SIDs) != 1 || !l.SIDs[0].Is6() {
+		return nil, malformedAttrListErr("SRv6 End.X SID TLV requires one IPv6 SID")
 	}
 
-	return l.serializeSubTLVs(buf)
-}
-
-func (l *LsTLVSrv6EndXSID) serializeSubTLVs(buf []byte) ([]byte, error) {
-	if l.Srv6SIDStructure.LocalBlock != 0 || l.Srv6SIDStructure.LocalNode != 0 ||
-		l.Srv6SIDStructure.LocalFunc != 0 || l.Srv6SIDStructure.LocalArg != 0 {
-		subTLVHeader := make([]byte, 4)
-		binary.BigEndian.PutUint16(subTLVHeader[:2], LS_TLV_SRV6_SID_STRUCTURE)
-		binary.BigEndian.PutUint16(subTLVHeader[2:4], 4) // Length = 4 bytes
-		buf = append(buf, subTLVHeader...)
-
-		buf = append(buf, l.Srv6SIDStructure.LocalBlock)
-		buf = append(buf, l.Srv6SIDStructure.LocalNode)
-		buf = append(buf, l.Srv6SIDStructure.LocalFunc)
-		buf = append(buf, l.Srv6SIDStructure.LocalArg)
+	length := l.valueLen()
+	if length > math.MaxUint16 {
+		return nil, malformedAttrListErr("SRv6 End.X SID TLV is too long")
 	}
 
-	return l.LsTLV.Serialize(buf)
+	buf := make([]byte, 0, length)
+	buf = binary.BigEndian.AppendUint16(buf, l.EndpointBehavior)
+	buf = append(buf, l.Flags, l.Algorithm, l.Weight, l.Reserved)
+	buf = append(buf, l.SIDs[0].AsSlice()...)
+	subTLVs, err := lsSerializeSubTLVs(l.SubTLVs)
+	if err != nil {
+		return nil, err
+	}
+	buf = append(buf, subTLVs...)
+
+	header := l.LsTLV
+	header.Length = uint16(length)
+	return header.Serialize(buf)
 }
 
 func (l *LsTLVSrv6EndXSID) String() string {
@@ -9788,7 +10001,8 @@ func (l *LsTLVSrv6EndXSID) String() string {
 	for _, sid := range l.SIDs {
 		fmt.Fprintf(&buf, "%s ", sid.String())
 	}
-	return fmt.Sprintf("{SRv6 End.X SID: EndpointBehavior:%d SIDs: %s LocalBlock:%d LocalNode:%d LocalFunc:%d LocalArg:%d}", l.EndpointBehavior, buf.String(), l.Srv6SIDStructure.LocalBlock, l.Srv6SIDStructure.LocalNode, l.Srv6SIDStructure.LocalFunc, l.Srv6SIDStructure.LocalArg)
+	structure := l.sidStructure()
+	return fmt.Sprintf("{SRv6 End.X SID: EndpointBehavior:%d SIDs: %s LocalBlock:%d LocalNode:%d LocalFunc:%d LocalArg:%d}", l.EndpointBehavior, buf.String(), structure.LocalBlock, structure.LocalNode, structure.LocalFunc, structure.LocalArg)
 }
 
 func (l *LsTLVSrv6EndXSID) MarshalJSON() ([]byte, error) {
@@ -9801,7 +10015,7 @@ func (l *LsTLVSrv6EndXSID) MarshalJSON() ([]byte, error) {
 		Type:             l.Type,
 		EndpointBehavior: l.EndpointBehavior,
 		SIDs:             l.SIDs,
-		Srv6SIDStructure: l.Srv6SIDStructure,
+		Srv6SIDStructure: l.sidStructure(),
 	})
 }
 
@@ -9861,16 +10075,11 @@ func (l *LsTLVSrv6SIDStructure) DecodeFromBytes(data []byte) error {
 		return malformedAttrListErr("Incorrect SRv6 SID Structure length")
 	}
 
+	// Leave validation of the bit lengths to the BGP-LS consumer (RFC 9552, Section 8.2.2).
 	l.LocalBlock = value[0]
 	l.LocalNode = value[1]
 	l.LocalFunc = value[2]
 	l.LocalArg = value[3]
-
-	sum := uint16(l.LocalBlock) + uint16(l.LocalNode) + uint16(l.LocalFunc) + uint16(l.LocalArg)
-	if sum > 128 {
-		return malformedAttrListErr("SRv6 SID Structure length sum exceeds 128 bits")
-	}
-
 	return nil
 }
 
@@ -10759,7 +10968,7 @@ func (l *LsTLVNodeDescriptor) DecodeFromBytes(data []byte) error {
 // decodeFromBytes decodes a node descriptor. With srPolicy set it applies
 // the RFC 9857 section 3 rules for the headend of an SR Policy: the node is
 // identified by an IPv4 or IPv6 Router-ID rather than by IGP or BGP
-// identifiers, and unknown sub-TLVs are kept for re-serialization.
+// identifiers.
 func (l *LsTLVNodeDescriptor) decodeFromBytes(data []byte, srPolicy bool) error {
 	tlv, err := l.LsTLV.DecodeFromBytes(data)
 	if err != nil {
@@ -10819,19 +11028,13 @@ func (l *LsTLVNodeDescriptor) decodeFromBytes(data []byte, srPolicy bool) error 
 			if srPolicy {
 				subTLV = &LsTLVLocalIPv6RouterID{}
 			}
-		default:
-			if srPolicy {
-				subTLV = &lsTLVUnknown{}
-			}
 		}
 
+		// Unknown and unexpected sub-TLVs are kept as opaque sub-TLVs so that
+		// they are preserved and propagated (RFC 9552 Section 5.1) and stay
+		// part of the NLRI they are compared by (Section 5.2.1.4).
 		if subTLV == nil {
-			// Unknown sub-TLVs are skipped.
-			if sub.Len() > len(tlv) {
-				return malformedAttrListErr("sub-TLV length exceeds parent TLV length")
-			}
-			tlv = tlv[sub.Len():]
-			continue
+			subTLV = &lsTLVUnknown{}
 		}
 
 		if err := subTLV.DecodeFromBytes(tlv); err != nil {
@@ -11245,6 +11448,9 @@ func (l *LsAddrPrefix) Flat() map[string]string {
 }
 
 type LsAttributeNode struct {
+	// MSDs retains every Node MSD entry in TLV and entry order (RFC 8814).
+	MSDs []LsMSDEntry `json:"msds,omitempty"`
+
 	Flags           *LsNodeFlags `json:"flags,omitempty"`
 	Opaque          *[]byte      `json:"opaque,omitempty"`
 	Name            *string      `json:"name,omitempty"`
@@ -11256,6 +11462,8 @@ type LsAttributeNode struct {
 	SrCapabilties *LsSrCapabilities `json:"sr_capabilities,omitempty"`
 	SrAlgorithms  *[]byte           `json:"sr_algorithms,omitempty"`
 	SrLocalBlock  *LsSrLocalBlock   `json:"sr_local_block,omitempty"`
+
+	Srv6Capabilities *LsSrv6Capabilities `json:"srv6_capabilities,omitempty"`
 
 	// Flexible Algorithm (RFC9351 Section 3 / RFC9350 source).
 	// A node MAY advertise more than one FAD, one per algorithm in
@@ -11283,6 +11491,9 @@ type LsAttributeFlexAlgoDef struct {
 }
 
 type LsAttributeLink struct {
+	// MSDs retains every Link MSD entry in TLV and entry order (RFC 8814).
+	MSDs []LsMSDEntry `json:"msds,omitempty"`
+
 	Name                          *string                          `json:"name,omitempty"`
 	LocalRouterID                 *netip.Addr                      `json:"local_router_id_ipv4,omitempty"`
 	LocalRouterIDv6               *netip.Addr                      `json:"local_router_id_ipv6,omitempty"`
@@ -11316,6 +11527,14 @@ type LsAttributeLinkAdjacencySID struct {
 }
 
 type LsAttributePrefix struct {
+	// IGPRouteTags retains all 32-bit tags in TLV and entry order (RFC 9552).
+	IGPRouteTags []uint32 `json:"igp_route_tags,omitempty"`
+	// ExtendedRouteTags retains all 64-bit tags in TLV and entry order.
+	ExtendedRouteTags []uint64 `json:"extended_route_tags,omitempty"`
+	// OSPFForwardingAddresses retains forwarding addresses in TLV order,
+	// including zero addresses and repeated values.
+	OSPFForwardingAddresses []netip.Addr `json:"ospf_forwarding_addresses,omitempty"`
+
 	IGPFlags *LsIGPFlags `json:"igp_flags,omitempty"`
 	Opaque   *[]byte     `json:"opaque,omitempty"`
 	// PrefixMetric is the Prefix Metric TLV (RFC 9552 Section 5.3.3.4).
@@ -11335,6 +11554,8 @@ type LsAttributePrefix struct {
 	// Metric) Prefix Attribute TLVs (TLV 1044, RFC 9351 Section 4)
 	// attached to the prefix. One entry per Flex-Algorithm announced.
 	FadPrefixMetrics []LsAttributeFADPrefixMetric `json:"fad_prefix_metrics,omitempty"`
+
+	Srv6Locator *LsSrv6Locator `json:"srv6_locator,omitempty"`
 }
 
 // LsAttributePrefixSID projects one Prefix-SID TLV (RFC 9085
@@ -11399,6 +11620,12 @@ func (p *PathAttributeLs) Extract() *LsAttribute {
 
 	for _, tlv := range p.TLVs {
 		switch v := tlv.(type) {
+		case *LsTLVNodeMSD:
+			l.Node.MSDs = append(l.Node.MSDs, v.Entries...)
+
+		case *LsTLVLinkMSD:
+			l.Link.MSDs = append(l.Link.MSDs, v.Entries...)
+
 		case *LsTLVNodeFlagBits:
 			l.Node.Flags = v.Extract()
 
@@ -11427,6 +11654,9 @@ func (p *PathAttributeLs) Extract() *LsAttribute {
 
 		case *LsTLVSrLocalBlock:
 			l.Node.SrLocalBlock = v.Extract()
+
+		case *LsTLVSrv6Capabilities:
+			l.Node.Srv6Capabilities = v.Extract()
 
 		case *LsTLVRemoteIPv4RouterID:
 			l.Link.RemoteRouterID = &v.IP
@@ -11487,6 +11717,15 @@ func (p *PathAttributeLs) Extract() *LsAttribute {
 		case *LsTLVIGPFlags:
 			l.Prefix.IGPFlags = v.Extract()
 
+		case *LsTLVIGPRouteTag:
+			l.Prefix.IGPRouteTags = append(l.Prefix.IGPRouteTags, v.Tags...)
+
+		case *LsTLVExtendedRouteTag:
+			l.Prefix.ExtendedRouteTags = append(l.Prefix.ExtendedRouteTags, v.Tags...)
+
+		case *LsTLVOSPFForwardingAddress:
+			l.Prefix.OSPFForwardingAddresses = append(l.Prefix.OSPFForwardingAddresses, v.Address)
+
 		case *LsTLVPrefixMetric:
 			l.Prefix.PrefixMetric = &v.Metric
 
@@ -11525,6 +11764,9 @@ func (p *PathAttributeLs) Extract() *LsAttribute {
 				Flags:           v.Flags,
 				ExcludeSRLG:     v.ExcludeSRLG,
 			})
+
+		case *LsTLVSrv6Locator:
+			l.Prefix.Srv6Locator = v.Extract()
 
 		case *LsTLVFADPrefixMetric:
 			l.Prefix.FadPrefixMetrics = append(l.Prefix.FadPrefixMetrics, LsAttributeFADPrefixMetric{
@@ -11604,6 +11846,13 @@ func (p *PathAttributeLs) DecodeFromBytes(data []byte, options ...*MarshallingOp
 
 		var tlv LsTLVInterface
 		switch t.Type {
+		// Node and Link MSD attributes (RFC 8814).
+		case LS_TLV_NODE_MSD:
+			tlv = &LsTLVNodeMSD{}
+
+		case LS_TLV_LINK_MSD:
+			tlv = &LsTLVLinkMSD{}
+
 		// Node NLRI-related TLVs (https://tools.ietf.org/html/rfc7752#section-3.3.1)
 		case LS_TLV_NODE_FLAG_BITS:
 			tlv = &LsTLVNodeFlagBits{}
@@ -11634,6 +11883,9 @@ func (p *PathAttributeLs) DecodeFromBytes(data []byte, options ...*MarshallingOp
 
 		case LS_TLV_SR_LOCAL_BLOCK:
 			tlv = &LsTLVSrLocalBlock{}
+
+		case LS_TLV_SRV6_CAPABILITIES:
+			tlv = &LsTLVSrv6Capabilities{}
 
 		// Flex-Algorithm Definition (RFC 9351 Section 3).
 		case LS_TLV_FLEX_ALGO_DEF:
@@ -11698,6 +11950,15 @@ func (p *PathAttributeLs) DecodeFromBytes(data []byte, options ...*MarshallingOp
 		case LS_TLV_IGP_FLAGS:
 			tlv = &LsTLVIGPFlags{}
 
+		case LS_TLV_IGP_ROUTE_TAG:
+			tlv = &LsTLVIGPRouteTag{}
+
+		case LS_TLV_EXTENDED_ROUTE_TAG:
+			tlv = &LsTLVExtendedRouteTag{}
+
+		case LS_TLV_OSPF_FORWARDING_ADDR:
+			tlv = &LsTLVOSPFForwardingAddress{}
+
 		case LS_TLV_PREFIX_METRIC:
 			tlv = &LsTLVPrefixMetric{}
 
@@ -11707,6 +11968,9 @@ func (p *PathAttributeLs) DecodeFromBytes(data []byte, options ...*MarshallingOp
 		// SR-related TLVs (draft-ietf-idr-bgp-ls-segment-routing-ext-08) for Prefix NLRI
 		case LS_TLV_PREFIX_SID:
 			tlv = &LsTLVPrefixSID{}
+
+		case LS_TLV_SRV6_LOCATOR:
+			tlv = &LsTLVSrv6Locator{}
 
 		// BGP-EPE related TLVs (https://tools.ietf.org/html/rfc9086)
 		case LS_TLV_PEER_NODE_SID:
@@ -13127,7 +13391,7 @@ func (p *PathAttributeCommunities) DecodeFromBytes(data []byte, options ...*Mars
 	if err != nil {
 		return err
 	}
-	if p.Length%4 != 0 {
+	if p.Length == 0 || p.Length%4 != 0 {
 		eCode := uint8(BGP_ERROR_UPDATE_MESSAGE_ERROR)
 		eSubCode := uint8(BGP_ERROR_SUB_ATTRIBUTE_LENGTH_ERROR)
 		return NewMessageError(eCode, eSubCode, nil, "communities length isn't correct")
@@ -14082,32 +14346,30 @@ func ParseExtendedCommunity(subtype ExtendedCommunityAttrSubType, com string) (E
 			State: state,
 		}, nil
 	}
-	elems, err := parseRdAndRt(com)
+	addr, asn, fourOctetAS, localAdmin, err := parseRdAndRt(com)
 	if err != nil {
 		return nil, err
 	}
-	localAdmin, _ := strconv.ParseUint(elems[10], 10, 32)
 	if subtype == EC_SUBTYPE_SOURCE_AS {
 		localAdmin = 0
 	}
-	addr, _ := netip.ParseAddr(elems[1])
 	isTransitive := true
 	switch {
 	case subtype == EC_SUBTYPE_LINK_BANDWIDTH:
-		asn, _ := strconv.ParseUint(elems[8], 10, 16)
+		if addr.IsValid() || fourOctetAS {
+			return nil, fmt.Errorf("invalid link bandwidth %q: AS number must be 0..65535", com)
+		}
 		return NewLinkBandwidthExtended(uint16(asn), float32(localAdmin)), nil
+	case !fourOctetAS && !addr.IsValid():
+		return NewTwoOctetAsSpecificExtended(subtype, uint16(asn), localAdmin, isTransitive), nil
+	case localAdmin > math.MaxUint16:
+		return nil, fmt.Errorf("invalid extended community %q: local administrator must be 0..65535 for an IP address or a 4-octet AS", com)
 	case addr.Is4():
 		return NewIPv4AddressSpecificExtended(subtype, addr, uint16(localAdmin), isTransitive)
 	case addr.Is6():
 		return NewIPv6AddressSpecificExtended(subtype, addr, uint16(localAdmin), isTransitive)
-	case elems[6] == "" && elems[7] == "":
-		asn, _ := strconv.ParseUint(elems[8], 10, 16)
-		return NewTwoOctetAsSpecificExtended(subtype, uint16(asn), uint32(localAdmin), isTransitive), nil
 	default:
-		fst, _ := strconv.ParseUint(elems[7], 10, 16)
-		snd, _ := strconv.ParseUint(elems[8], 10, 16)
-		asn := fst<<16 | snd
-		return NewFourOctetAsSpecificExtended(subtype, uint32(asn), uint16(localAdmin), isTransitive), nil
+		return NewFourOctetAsSpecificExtended(subtype, asn, uint16(localAdmin), isTransitive), nil
 	}
 }
 
@@ -14212,11 +14474,17 @@ func NewValidationExtended(state ValidationState) *ValidationExtended {
 }
 
 type LinkBandwidthExtended struct {
-	AS        uint16
-	Bandwidth float32
+	AS           uint16
+	Bandwidth    float32
+	IsTransitive bool
 }
 
 func (e *LinkBandwidthExtended) GetTypes() (ExtendedCommunityAttrType, ExtendedCommunityAttrSubType) {
+	// RFC 10005 2: the community is transitive (type 0x00) or
+	// non-transitive (type 0x40).
+	if e.IsTransitive {
+		return EC_TYPE_TRANSITIVE_TWO_OCTET_AS_SPECIFIC, EC_SUBTYPE_LINK_BANDWIDTH
+	}
 	return EC_TYPE_NON_TRANSITIVE_LINK_BANDWIDTH, EC_SUBTYPE_LINK_BANDWIDTH
 }
 
@@ -14258,6 +14526,10 @@ func NewLinkBandwidthExtended(as uint16, bw float32) *LinkBandwidthExtended {
 
 type ColorExtended struct {
 	Color uint32
+	// Flags is sent on as received. RFC 9012 4.3: "the value MUST NOT be
+	// changed when propagating this extended community". RFC 9830 3 uses
+	// its two leftmost bits as the Color-Only type.
+	Flags uint16
 }
 
 func (e *ColorExtended) Serialize() ([]byte, error) {
@@ -14265,6 +14537,7 @@ func (e *ColorExtended) Serialize() ([]byte, error) {
 	typ, subType := e.GetTypes()
 	buf[0] = byte(typ)
 	buf[1] = byte(subType)
+	binary.BigEndian.PutUint16(buf[2:4], e.Flags)
 	binary.BigEndian.PutUint32(buf[4:8], e.Color)
 	return buf, nil
 }
@@ -14460,6 +14733,7 @@ func parseOpaqueExtended(isTransitive bool, data []byte) (ExtendedCommunityInter
 		case EC_SUBTYPE_COLOR:
 			return &ColorExtended{
 				Color: binary.BigEndian.Uint32(data[4:8]),
+				Flags: binary.BigEndian.Uint16(data[2:4]),
 			}, nil
 		case EC_SUBTYPE_ENCAPSULATION:
 			return &EncapExtended{
@@ -14883,6 +15157,97 @@ func NewMulticastFlagsExtended(isIGMPProxy bool, isMLDProxy bool) *MulticastFlag
 	}
 }
 
+// ArpNdExtended is the EVPN ARP/ND Extended Community (RFC 9047).
+type ArpNdExtended struct {
+	IsRouter    bool // R flag
+	IsOverride  bool // O flag
+	IsProxy     bool // flags bit 5 (0x04), not assigned by RFC 9047; FRR sends it for proxy entries
+	IsImmutable bool // I flag
+}
+
+type ArpNdFlag uint8
+
+const (
+	ARP_ND_ROUTER    ArpNdFlag = 1 << 0
+	ARP_ND_OVERRIDE  ArpNdFlag = 1 << 1
+	ARP_ND_PROXY     ArpNdFlag = 1 << 2
+	ARP_ND_IMMUTABLE ArpNdFlag = 1 << 3
+)
+
+func (e *ArpNdExtended) flags() uint8 {
+	var f ArpNdFlag
+	if e.IsRouter {
+		f |= ARP_ND_ROUTER
+	}
+	if e.IsOverride {
+		f |= ARP_ND_OVERRIDE
+	}
+	if e.IsProxy {
+		f |= ARP_ND_PROXY
+	}
+	if e.IsImmutable {
+		f |= ARP_ND_IMMUTABLE
+	}
+	return uint8(f)
+}
+
+func (e *ArpNdExtended) Serialize() ([]byte, error) {
+	buf := make([]byte, 8)
+	buf[0] = byte(EC_TYPE_EVPN)
+	buf[1] = byte(EC_SUBTYPE_ARP_ND)
+	buf[2] = e.flags()
+	return buf, nil
+}
+
+func (e *ArpNdExtended) String() string {
+	ss := make([]string, 0, 4)
+	if e.IsRouter {
+		ss = append(ss, "router")
+	}
+	if e.IsOverride {
+		ss = append(ss, "override")
+	}
+	if e.IsProxy {
+		ss = append(ss, "proxy")
+	}
+	if e.IsImmutable {
+		ss = append(ss, "immutable")
+	}
+	return "arp-nd: " + strings.Join(ss, ",")
+}
+
+func (e *ArpNdExtended) MarshalJSON() ([]byte, error) {
+	t, s := e.GetTypes()
+	return json.Marshal(struct {
+		Type        ExtendedCommunityAttrType    `json:"type"`
+		Subtype     ExtendedCommunityAttrSubType `json:"subtype"`
+		IsRouter    bool                         `json:"is_router,omitempty"`
+		IsOverride  bool                         `json:"is_override,omitempty"`
+		IsProxy     bool                         `json:"is_proxy,omitempty"`
+		IsImmutable bool                         `json:"is_immutable,omitempty"`
+	}{
+		Type:        t,
+		Subtype:     s,
+		IsRouter:    e.IsRouter,
+		IsOverride:  e.IsOverride,
+		IsProxy:     e.IsProxy,
+		IsImmutable: e.IsImmutable,
+	})
+}
+
+func (e *ArpNdExtended) GetTypes() (ExtendedCommunityAttrType, ExtendedCommunityAttrSubType) {
+	return EC_TYPE_EVPN, EC_SUBTYPE_ARP_ND
+}
+
+func NewArpNdExtended(isRouter, isOverride, isProxy, isImmutable bool) *ArpNdExtended {
+	return &ArpNdExtended{
+		IsRouter:    isRouter,
+		IsOverride:  isOverride,
+		IsProxy:     isProxy,
+		IsImmutable: isImmutable,
+	}
+}
+
 func parseEvpnExtended(data []byte) (ExtendedCommunityInterface, error) {
 	if ExtendedCommunityAttrType(data[0]) != EC_TYPE_EVPN {
 		return nil, NewMessageError(BGP_ERROR_UPDATE_MESSAGE_ERROR, BGP_ERROR_SUB_MALFORMED_ATTRIBUTE_LIST, nil, fmt.Sprintf("ext comm type is not EC_TYPE_EVPN: %d", data[0]))
@@ -14890,10 +15255,9 @@ func parseEvpnExtended(data []byte) (ExtendedCommunityInterface, error) {
 	subType := ExtendedCommunityAttrSubType(data[1])
 	switch subType {
 	case EC_SUBTYPE_ESI_LABEL:
-		var isSingleActive bool
-		if data[2] > 0 {
-			isSingleActive = true
-		}
+		// RFC 7432 7.5: only the low-order bit of the Flags octet is the
+		// Single-Active bit.
+		isSingleActive := data[2]&0x01 != 0
 		label := uint32(data[5])<<16 | uint32(data[6])<<8 | uint32(data[7])
 		return &ESILabelExtended{
 			IsSingleActive: isSingleActive,
@@ -14904,10 +15268,9 @@ func parseEvpnExtended(data []byte) (ExtendedCommunityInterface, error) {
 			ESImport: net.HardwareAddr(data[2:8]),
 		}, nil
 	case EC_SUBTYPE_MAC_MOBILITY:
-		var isSticky bool
-		if data[2] > 0 {
-			isSticky = true
-		}
+		// RFC 7432 7.7: only the low-order bit of the Flags octet is the
+		// Sticky/static flag.
+		isSticky := data[2]&0x01 != 0
 		seq := binary.BigEndian.Uint32(data[4:8])
 		return &MacMobilityExtended{
 			Sequence: seq,
@@ -14933,14 +15296,21 @@ func parseEvpnExtended(data []byte) (ExtendedCommunityInterface, error) {
 			}, nil
 		}
 	case EC_SUBTYPE_ETREE:
-		var isLeaf bool
-		if data[2] == 1 {
-			isLeaf = true
-		}
+		// RFC 8317 6.1: the L bit is the low-order bit of the Flags
+		// octet, and the reserved bits MUST be ignored by the receiver.
+		isLeaf := data[2]&0x01 != 0
 		label := uint32(data[5])<<16 | uint32(data[6])<<8 | uint32(data[7])
 		return &ETreeExtended{
 			IsLeaf: isLeaf,
 			Label:  label,
+		}, nil
+	case EC_SUBTYPE_ARP_ND:
+		flags := ArpNdFlag(data[2])
+		return &ArpNdExtended{
+			IsRouter:    flags&ARP_ND_ROUTER > 0,
+			IsOverride:  flags&ARP_ND_OVERRIDE > 0,
+			IsProxy:     flags&ARP_ND_PROXY > 0,
+			IsImmutable: flags&ARP_ND_IMMUTABLE > 0,
 		}, nil
 	case EC_SUBTYPE_MULTICAST_FLAGS:
 		if flags := data[3]; flags != 0 {
@@ -15558,7 +15928,9 @@ func ParseExtended(data []byte) (ExtendedCommunityInterface, error) {
 		localAdmin := binary.BigEndian.Uint32(data[4:8])
 
 		if subtype == EC_SUBTYPE_LINK_BANDWIDTH {
-			return NewLinkBandwidthExtended(as, math.Float32frombits(localAdmin)), nil
+			e := NewLinkBandwidthExtended(as, math.Float32frombits(localAdmin))
+			e.IsTransitive = transitive
+			return e, nil
 		} else {
 			return NewTwoOctetAsSpecificExtended(subtype, as, localAdmin, transitive), nil
 		}
@@ -15609,7 +15981,7 @@ func (p *PathAttributeExtendedCommunities) DecodeFromBytes(data []byte, options 
 	if err != nil {
 		return err
 	}
-	if p.Length%ExtendedCommunityLen != 0 {
+	if p.Length == 0 || p.Length%ExtendedCommunityLen != 0 {
 		eCode := uint8(BGP_ERROR_UPDATE_MESSAGE_ERROR)
 		eSubCode := uint8(BGP_ERROR_SUB_ATTRIBUTE_LENGTH_ERROR)
 		return NewMessageError(eCode, eSubCode, nil, "extendedcommunities length isn't correct")
@@ -16044,6 +16416,9 @@ func NewTunnelEncapSubTLVProtocol(protocol uint16) *TunnelEncapSubTLVProtocol {
 type TunnelEncapSubTLVColor struct {
 	TunnelEncapSubTLV
 	Color uint32
+	// Flags of the Color Extended Community in the value (RFC 9012 3.4.2),
+	// sent on as received. See ColorExtended.
+	Flags uint16
 }
 
 func (t *TunnelEncapSubTLVColor) DecodeFromBytes(data []byte) error {
@@ -16055,6 +16430,7 @@ func (t *TunnelEncapSubTLVColor) DecodeFromBytes(data []byte) error {
 		return NewMessageError(BGP_ERROR_UPDATE_MESSAGE_ERROR, BGP_ERROR_SUB_MALFORMED_ATTRIBUTE_LIST, nil, "Invalid TunnelEncapSubTLVColor length")
 	}
 	t.Color = binary.BigEndian.Uint32(value[4:8])
+	t.Flags = binary.BigEndian.Uint16(value[2:4])
 	return nil
 }
 
@@ -16062,6 +16438,7 @@ func (t *TunnelEncapSubTLVColor) Serialize() ([]byte, error) {
 	var buf [8]byte
 	buf[0] = byte(EC_TYPE_TRANSITIVE_OPAQUE)
 	buf[1] = byte(EC_SUBTYPE_COLOR)
+	binary.BigEndian.PutUint16(buf[2:4], t.Flags)
 	binary.BigEndian.PutUint32(buf[4:8], t.Color)
 	return t.TunnelEncapSubTLV.Serialize(buf[:])
 }
@@ -16263,7 +16640,7 @@ func (t *TunnelEncapTLV) DecodeFromBytes(data []byte) error {
 		return NewMessageError(BGP_ERROR_UPDATE_MESSAGE_ERROR, BGP_ERROR_SUB_MALFORMED_ATTRIBUTE_LIST, nil, "Not all TunnelEncapTLV bytes available")
 	}
 	value := data[:t.Length]
-	for len(value) > 2 {
+	for len(value) > 0 {
 		subType := EncapSubTLVType(value[0])
 		var subTlv TunnelEncapSubTLVInterface
 		switch subType {
@@ -16272,7 +16649,21 @@ func (t *TunnelEncapTLV) DecodeFromBytes(data []byte) error {
 		case ENCAP_SUBTLV_TYPE_PROTOCOL:
 			subTlv = &TunnelEncapSubTLVProtocol{}
 		case ENCAP_SUBTLV_TYPE_COLOR:
-			subTlv = &TunnelEncapSubTLVColor{}
+			// RFC 9012 3.4.2: "If the Length field of a Color sub-TLV
+			// has a value other than 8, or the first two octets of its
+			// Value field are not 0x030b, the sub-TLV MUST be treated as
+			// if it were an unrecognized sub-TLV (see Section 13)."
+			// Keep such a sub-TLV as it is, so that it is propagated
+			// unchanged.
+			if len(value) >= 4 && value[1] == 8 && value[2] == byte(EC_TYPE_TRANSITIVE_OPAQUE) && value[3] == byte(EC_SUBTYPE_COLOR) {
+				subTlv = &TunnelEncapSubTLVColor{}
+			} else {
+				subTlv = &TunnelEncapSubTLVUnknown{
+					TunnelEncapSubTLV: TunnelEncapSubTLV{
+						Type: subType,
+					},
+				}
+			}
 		case ENCAP_SUBTLV_TYPE_UDP_DEST_PORT:
 			subTlv = &TunnelEncapSubTLVUDPDestPort{}
 		case ENCAP_SUBTLV_TYPE_EGRESS_ENDPOINT:
@@ -16355,7 +16746,7 @@ func (p *PathAttributeTunnelEncap) DecodeFromBytes(data []byte, options ...*Mars
 	if err != nil {
 		return err
 	}
-	for len(value) > 4 {
+	for len(value) > 0 {
 		tlv := &TunnelEncapTLV{}
 		err = tlv.DecodeFromBytes(value)
 		if err != nil {
@@ -16496,7 +16887,12 @@ func (p *PathAttributePmsiTunnel) DecodeFromBytes(data []byte, options ...*Marsh
 
 	switch p.TunnelType {
 	case PMSI_TUNNEL_TYPE_INGRESS_REPL:
-		id, _ := netip.AddrFromSlice(value[5:])
+		id, ok := netip.AddrFromSlice(value[5:])
+		if !ok {
+			eCode := uint8(BGP_ERROR_UPDATE_MESSAGE_ERROR)
+			eSubCode := uint8(BGP_ERROR_SUB_MALFORMED_ATTRIBUTE_LIST)
+			return NewMessageError(eCode, eSubCode, nil, "PMSI Tunnel ingress replication identifier is not an IPv4 or IPv6 address")
+		}
 		p.TunnelID = &IngressReplTunnelID{id}
 	default:
 		p.TunnelID = &DefaultPmsiTunnelID{value[5:]}
@@ -16664,7 +17060,7 @@ func (p *PathAttributeIP6ExtendedCommunities) DecodeFromBytes(data []byte, optio
 	if err != nil {
 		return err
 	}
-	if p.Length%IP6ExtendedCommunityLen != 0 {
+	if p.Length == 0 || p.Length%IP6ExtendedCommunityLen != 0 {
 		eCode := uint8(BGP_ERROR_UPDATE_MESSAGE_ERROR)
 		eSubCode := uint8(BGP_ERROR_SUB_ATTRIBUTE_LENGTH_ERROR)
 		return NewMessageError(eCode, eSubCode, nil, "extendedcommunities length isn't correct")
@@ -16966,7 +17362,7 @@ func (p *PathAttributeLargeCommunities) DecodeFromBytes(data []byte, options ...
 	if err != nil {
 		return err
 	}
-	if p.Length%12 != 0 {
+	if p.Length == 0 || p.Length%12 != 0 {
 		eCode := uint8(BGP_ERROR_UPDATE_MESSAGE_ERROR)
 		eSubCode := uint8(BGP_ERROR_SUB_ATTRIBUTE_LENGTH_ERROR)
 		return NewMessageError(eCode, eSubCode, nil, "large communities length isn't correct")
@@ -17784,7 +18180,8 @@ func getErrorHandlingFromPathAttribute(t BGPAttrType) ErrorHandling {
 	case BGP_ATTR_TYPE_AS_PATH:
 		return ERROR_HANDLING_TREAT_AS_WITHDRAW
 	case BGP_ATTR_TYPE_AS4_PATH:
-		return ERROR_HANDLING_TREAT_AS_WITHDRAW
+		// rfc6793 6. a malformed AS4_PATH or AS4_AGGREGATOR is discarded.
+		return ERROR_HANDLING_ATTRIBUTE_DISCARD
 	case BGP_ATTR_TYPE_NEXT_HOP:
 		return ERROR_HANDLING_TREAT_AS_WITHDRAW
 	case BGP_ATTR_TYPE_MULTI_EXIT_DISC:
@@ -17796,7 +18193,7 @@ func getErrorHandlingFromPathAttribute(t BGPAttrType) ErrorHandling {
 	case BGP_ATTR_TYPE_AGGREGATOR:
 		return ERROR_HANDLING_ATTRIBUTE_DISCARD
 	case BGP_ATTR_TYPE_AS4_AGGREGATOR:
-		return ERROR_HANDLING_TREAT_AS_WITHDRAW
+		return ERROR_HANDLING_ATTRIBUTE_DISCARD
 	case BGP_ATTR_TYPE_COMMUNITIES:
 		return ERROR_HANDLING_TREAT_AS_WITHDRAW
 	case BGP_ATTR_TYPE_ORIGINATOR_ID:
@@ -17924,6 +18321,10 @@ func (e *ESILabelExtended) Flat() map[string]string {
 }
 
 func (e *ETreeExtended) Flat() map[string]string {
+	return map[string]string{}
+}
+
+func (e *ArpNdExtended) Flat() map[string]string {
 	return map[string]string{}
 }
 

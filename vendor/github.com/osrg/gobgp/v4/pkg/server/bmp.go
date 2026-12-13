@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/osrg/gobgp/v4/api"
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/internal/pkg/table"
 	"github.com/osrg/gobgp/v4/pkg/apiutil"
 	"github.com/osrg/gobgp/v4/pkg/config/oc"
@@ -138,9 +139,9 @@ func bmpLocRIBRouteMonitoring(msg *watchEventBestPath, info *table.PeerInfo, log
 func (b *bmpClient) tryConnect() *net.TCPConn {
 	interval := 1
 	for {
-		b.s.logger.Debug("Connecting to BMP server",
+		debuglog.Log(b.s.logger, "Connecting to BMP server",
 			slog.String("Topic", "bmp"),
-			slog.String("Key", b.host.String()))
+			slog.Any("Key", debuglog.Lazy(b.host)))
 		conn, err := net.Dial("tcp", b.host.String())
 		if err != nil {
 			select {
@@ -153,9 +154,9 @@ func (b *bmpClient) tryConnect() *net.TCPConn {
 				interval *= 2
 			}
 		} else {
-			b.s.logger.Debug("Connected to BMP server",
+			debuglog.Log(b.s.logger, "Connected to BMP server",
 				slog.String("Topic", "bmp"),
-				slog.String("Key", b.host.String()))
+				slog.Any("Key", debuglog.Lazy(b.host)))
 			return conn.(*net.TCPConn)
 		}
 	}
@@ -227,7 +228,7 @@ func (b *bmpClient) loop() {
 
 			var tickerCh <-chan time.Time
 			if b.c.StatisticsTimeout == 0 {
-				b.s.logger.Debug("statistics reports disabled", slog.String("Topic", "bmp"))
+				debuglog.Log(b.s.logger, "statistics reports disabled", slog.String("Topic", "bmp"))
 			} else {
 				t := time.NewTicker(time.Duration(b.c.StatisticsTimeout) * time.Second)
 				defer t.Stop()

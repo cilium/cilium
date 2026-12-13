@@ -195,8 +195,8 @@ func TestClusterAddsMissingCLAAnswersExistingEDSWatch(t *testing.T) {
 			const nodeID = "coverage-node"
 			c := newCache(logger, WithNodeIDs(nodeID))
 			t.Cleanup(func() {
-				c.completionCbs.OnStreamClosed(1, nil)
-				c.completionCbs.OnStreamClosed(2, nil)
+				c.completionCbs.OnStreamClosed(context.Background(), 1, nil)
+				c.completionCbs.OnStreamClosed(context.Background(), 2, nil)
 			})
 			if existingCluster {
 				require.NoError(t, c.ApplyResource(t.Context(), nodeID, typeurl.Cluster, "cluster",
@@ -217,7 +217,7 @@ func TestClusterAddsMissingCLAAnswersExistingEDSWatch(t *testing.T) {
 					Node: &core.Node{Id: nodeID}, TypeUrl: s.resourceType(),
 					VersionInfo: s.version, ResourceNames: names,
 				}
-				require.NoError(t, c.completionCbs.OnStreamRequest(s.id, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), s.id, request))
 				responses := make(chan cache.Response, 1)
 				cancel, err := c.CreateWatch(request, s.sub, responses)
 				require.NoError(t, err)

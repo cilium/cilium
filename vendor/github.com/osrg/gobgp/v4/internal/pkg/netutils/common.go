@@ -21,14 +21,6 @@ import (
 	"syscall"
 )
 
-func extractFamilyFromAddress(address string) int {
-	if ip := net.ParseIP(address); ip != nil && ip.To4() == nil {
-		return syscall.AF_INET6
-	}
-	// default
-	return syscall.AF_INET
-}
-
 func extractFamilyFromConn(conn net.Conn) int {
 	family := syscall.AF_INET
 	if strings.Contains(conn.RemoteAddr().String(), "[") {

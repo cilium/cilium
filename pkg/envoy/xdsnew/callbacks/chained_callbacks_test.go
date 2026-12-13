@@ -20,9 +20,13 @@ func TestChainedCallbacksPropagatesErrors(t *testing.T) {
 		call func(ChainedCallbacks) error
 	}{
 		{"stream-open", func(c ChainedCallbacks) error { return c.OnStreamOpen(t.Context(), 1, "type") }},
-		{"stream-request", func(c ChainedCallbacks) error { return c.OnStreamRequest(1, &discovery.DiscoveryRequest{}) }},
+		{"stream-request", func(c ChainedCallbacks) error {
+			return c.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{})
+		}},
 		{"delta-stream-open", func(c ChainedCallbacks) error { return c.OnDeltaStreamOpen(t.Context(), 1, "type") }},
-		{"delta-stream-request", func(c ChainedCallbacks) error { return c.OnStreamDeltaRequest(1, &discovery.DeltaDiscoveryRequest{}) }},
+		{"delta-stream-request", func(c ChainedCallbacks) error {
+			return c.OnStreamDeltaRequest(t.Context(), 1, &discovery.DeltaDiscoveryRequest{})
+		}},
 		{"fetch-request", func(c ChainedCallbacks) error { return c.OnFetchRequest(t.Context(), &discovery.DiscoveryRequest{}) }},
 	}
 	for _, test := range tests {
@@ -41,9 +45,9 @@ func TestChainedCallbacksPropagatesErrors(t *testing.T) {
 					}
 					chain = append(chain, server.CallbackFuncs{
 						StreamOpenFunc:         func(context.Context, int64, string) error { return callback() },
-						StreamRequestFunc:      func(int64, *discovery.DiscoveryRequest) error { return callback() },
+						StreamRequestFunc:      func(context.Context, int64, *discovery.DiscoveryRequest) error { return callback() },
 						DeltaStreamOpenFunc:    func(context.Context, int64, string) error { return callback() },
-						StreamDeltaRequestFunc: func(int64, *discovery.DeltaDiscoveryRequest) error { return callback() },
+						StreamDeltaRequestFunc: func(context.Context, int64, *discovery.DeltaDiscoveryRequest) error { return callback() },
 						FetchRequestFunc:       func(context.Context, *discovery.DiscoveryRequest) error { return callback() },
 					})
 				}
@@ -65,13 +69,13 @@ func TestChainedCallbacksForwardsNotifications(t *testing.T) {
 		name string
 		call func(ChainedCallbacks)
 	}{
-		{"stream-closed", func(c ChainedCallbacks) { c.OnStreamClosed(1, &core.Node{}) }},
+		{"stream-closed", func(c ChainedCallbacks) { c.OnStreamClosed(t.Context(), 1, &core.Node{}) }},
 		{"stream-response", func(c ChainedCallbacks) {
 			c.OnStreamResponse(t.Context(), 1, &discovery.DiscoveryRequest{}, &discovery.DiscoveryResponse{})
 		}},
-		{"delta-stream-closed", func(c ChainedCallbacks) { c.OnDeltaStreamClosed(1, &core.Node{}) }},
+		{"delta-stream-closed", func(c ChainedCallbacks) { c.OnDeltaStreamClosed(t.Context(), 1, &core.Node{}) }},
 		{"delta-stream-response", func(c ChainedCallbacks) {
-			c.OnStreamDeltaResponse(1, &discovery.DeltaDiscoveryRequest{}, &discovery.DeltaDiscoveryResponse{})
+			c.OnStreamDeltaResponse(t.Context(), 1, &discovery.DeltaDiscoveryRequest{}, &discovery.DeltaDiscoveryResponse{})
 		}},
 		{"fetch-response", func(c ChainedCallbacks) {
 			c.OnFetchResponse(&discovery.DiscoveryRequest{}, &discovery.DiscoveryResponse{})
@@ -84,11 +88,13 @@ func TestChainedCallbacksForwardsNotifications(t *testing.T) {
 			for i := range 3 {
 				callback := func() { calls = append(calls, i) }
 				chain = append(chain, server.CallbackFuncs{
-					StreamClosedFunc:        func(int64, *core.Node) { callback() },
-					StreamResponseFunc:      func(context.Context, int64, *discovery.DiscoveryRequest, *discovery.DiscoveryResponse) { callback() },
-					DeltaStreamClosedFunc:   func(int64, *core.Node) { callback() },
-					StreamDeltaResponseFunc: func(int64, *discovery.DeltaDiscoveryRequest, *discovery.DeltaDiscoveryResponse) { callback() },
-					FetchResponseFunc:       func(*discovery.DiscoveryRequest, *discovery.DiscoveryResponse) { callback() },
+					StreamClosedFunc:      func(context.Context, int64, *core.Node) { callback() },
+					StreamResponseFunc:    func(context.Context, int64, *discovery.DiscoveryRequest, *discovery.DiscoveryResponse) { callback() },
+					DeltaStreamClosedFunc: func(context.Context, int64, *core.Node) { callback() },
+					StreamDeltaResponseFunc: func(context.Context, int64, *discovery.DeltaDiscoveryRequest, *discovery.DeltaDiscoveryResponse) {
+						callback()
+					},
+					FetchResponseFunc: func(*discovery.DiscoveryRequest, *discovery.DiscoveryResponse) { callback() },
 				})
 			}
 			test.call(chain)

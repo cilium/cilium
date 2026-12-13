@@ -27,7 +27,7 @@ func TestNACKClaimsWaitRegisteredBeforeCacheLock(t *testing.T) {
 	for _, bulk := range []bool{false, true} {
 		t.Run(fmt.Sprintf("bulk=%t", bulk), func(t *testing.T) {
 			c, handler := newGatedNACKCache(t)
-			t.Cleanup(func() { c.completionCbs.OnStreamClosed(1, nil) })
+			t.Cleanup(func() { c.completionCbs.OnStreamClosed(context.Background(), 1, nil) })
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			t.Cleanup(cancel)
 			baseline, a := testSecret("secret", "accepted"), testSecret("secret", "A")
@@ -39,7 +39,7 @@ func TestNACKClaimsWaitRegisteredBeforeCacheLock(t *testing.T) {
 			gate := handler.gate(t, handler.beforeLock)
 			result := make(chan error, 1)
 			go func() {
-				result <- c.completionCbs.OnStreamRequest(s.id, &discovery.DiscoveryRequest{
+				result <- c.completionCbs.OnStreamRequest(t.Context(), s.id, &discovery.DiscoveryRequest{
 					TypeUrl: s.typeURL, ResponseNonce: response.Nonce, ResourceNames: []string{"secret"},
 					ErrorDetail: &status.Status{Message: "invalid secret"},
 				})
@@ -79,7 +79,7 @@ func TestNACKRevalidatesAfterAcquiringCacheLock(t *testing.T) {
 	for _, progress := range []string{"closed", "new-response"} {
 		t.Run(progress, func(t *testing.T) {
 			c, handler := newGatedNACKCache(t)
-			t.Cleanup(func() { c.completionCbs.OnStreamClosed(1, nil) })
+			t.Cleanup(func() { c.completionCbs.OnStreamClosed(context.Background(), 1, nil) })
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			t.Cleanup(cancel)
 			s := coverageStream{cache: c, id: 1, typeURL: typeurl.Secret.URL()}
@@ -89,7 +89,7 @@ func TestNACKRevalidatesAfterAcquiringCacheLock(t *testing.T) {
 			gate := handler.gate(t, handler.beforeLock)
 			result := make(chan error, 1)
 			go func() {
-				result <- c.completionCbs.OnStreamRequest(s.id, &discovery.DiscoveryRequest{
+				result <- c.completionCbs.OnStreamRequest(t.Context(), s.id, &discovery.DiscoveryRequest{
 					TypeUrl: s.typeURL, ResponseNonce: responseA.Nonce, ResourceNames: []string{"secret"},
 					ErrorDetail: &status.Status{Message: "stale NACK"},
 				})
@@ -101,7 +101,7 @@ func TestNACKRevalidatesAfterAcquiringCacheLock(t *testing.T) {
 			}
 			require.NoError(t, c.ApplyResource(ctx, "coverage-node", typeurl.Secret, "secret", b, nil))
 			if progress == "closed" {
-				c.completionCbs.OnStreamClosed(s.id, nil)
+				c.completionCbs.OnStreamClosed(t.Context(), s.id, nil)
 			} else {
 				s.receive(t, "secret")
 			}
@@ -121,7 +121,10 @@ func TestNACKBatchPublishesOnlyFinalState(t *testing.T) {
 	for _, shape := range []string{"chain", "aba", "absence", "cross-type"} {
 		t.Run(shape, func(t *testing.T) {
 			c, _ := newGatedNACKCache(t)
-			t.Cleanup(func() { c.completionCbs.OnStreamClosed(1, nil); c.completionCbs.OnStreamClosed(2, nil) })
+			t.Cleanup(func() {
+				c.completionCbs.OnStreamClosed(context.Background(), 1, nil)
+				c.completionCbs.OnStreamClosed(context.Background(), 2, nil)
+			})
 			baseline, a, b := testSecret("secret", "accepted"), testSecret("secret", "A"), testSecret("secret", "B")
 			first := coverageStream{cache: c, id: 1, typeURL: typeurl.Secret.URL()}
 			second := coverageStream{cache: c, id: 2, typeURL: typeurl.Secret.URL()}
@@ -200,7 +203,7 @@ func TestNACKBatchSerializesCacheCallers(t *testing.T) {
 	for _, operation := range []string{"read", "no-op", "newer", "caller-revert"} {
 		t.Run(operation, func(t *testing.T) {
 			c, handler := newGatedNACKCache(t)
-			t.Cleanup(func() { c.completionCbs.OnStreamClosed(1, nil) })
+			t.Cleanup(func() { c.completionCbs.OnStreamClosed(context.Background(), 1, nil) })
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			t.Cleanup(cancel)
 			baseline, a, b := testSecret("secret", "accepted"), testSecret("secret", "A"), testSecret("secret", "B")
@@ -220,7 +223,7 @@ func TestNACKBatchSerializesCacheCallers(t *testing.T) {
 			gate := handler.gate(t, handler.beforeRevert)
 			result := make(chan error, 1)
 			go func() {
-				result <- c.completionCbs.OnStreamRequest(s.id, &discovery.DiscoveryRequest{
+				result <- c.completionCbs.OnStreamRequest(t.Context(), s.id, &discovery.DiscoveryRequest{
 					TypeUrl: s.typeURL, ResponseNonce: response.Nonce, ResourceNames: []string{"secret"},
 					ErrorDetail: &status.Status{Message: "invalid secret"},
 				})
@@ -310,7 +313,7 @@ func TestFailedNACKBatchRetainsAllInverses(t *testing.T) {
 	}, second.sub, make(chan cache.Response, 1))
 	require.NoError(t, err)
 	t.Cleanup(cancelWatch)
-	require.ErrorIs(t, c.completionCbs.OnStreamRequest(second.id, &discovery.DiscoveryRequest{
+	require.ErrorIs(t, c.completionCbs.OnStreamRequest(t.Context(), second.id, &discovery.DiscoveryRequest{
 		TypeUrl: second.typeURL, ResponseNonce: response.Nonce, ResourceNames: []string{"secret"},
 		ErrorDetail: &status.Status{Message: "invalid secret"},
 	}), failure)
@@ -318,9 +321,9 @@ func TestFailedNACKBatchRetainsAllInverses(t *testing.T) {
 	require.Equal(t, before, c.getNodeState("coverage-node").resourceGeneration)
 	require.Equal(t, 2, c.getNodeState("coverage-node").rollbacks.responses.Len())
 	restore()
-	c.completionCbs.OnStreamClosed(second.id, nil)
+	c.completionCbs.OnStreamClosed(t.Context(), second.id, nil)
 	third := coverageStream{cache: c, id: 3, typeURL: typeurl.Secret.URL()}
-	t.Cleanup(func() { c.completionCbs.OnStreamClosed(third.id, nil) })
+	t.Cleanup(func() { c.completionCbs.OnStreamClosed(context.Background(), third.id, nil) })
 	third.reply(t, third.receive(t, "secret"), "invalid secret", "secret")
 	require.Same(t, baseline, c.GetResource("coverage-node", typeurl.Secret, "secret"))
 	require.True(t, c.getNodeState("coverage-node").rollbacks.responses.Empty())

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	api "github.com/osrg/gobgp/v4/api"
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/internal/pkg/netutils"
 	"github.com/osrg/gobgp/v4/pkg/config/oc"
 	"github.com/osrg/gobgp/v4/pkg/packet/bfd"
@@ -305,9 +306,9 @@ func (p *bfdPeer) stop() {
 
 	p.udpClient = nil
 
-	p.logger.Debug("BFD client is stopped",
+	debuglog.Log(p.logger, "BFD client is stopped",
 		slog.String("Topic", "bfd"),
-		slog.String("Peer", p.peerAddress.String()),
+		slog.Any("Peer", debuglog.Lazy(p.peerAddress)),
 	)
 }
 
@@ -407,11 +408,11 @@ func (p *bfdPeer) startClient() {
 		return
 	}
 
-	p.logger.Debug("BFD client is started",
+	debuglog.Log(p.logger, "BFD client is started",
 		slog.String("Topic", "bfd"),
-		slog.String("Peer", p.peerAddress.String()),
-		slog.String("LocalAddress", localAddress.String()),
-		slog.String("RemoteAddress", remoteAddress.String()),
+		slog.Any("Peer", debuglog.Lazy(p.peerAddress)),
+		slog.Any("LocalAddress", debuglog.Lazy(localAddress)),
+		slog.Any("RemoteAddress", debuglog.Lazy(remoteAddress)),
 	)
 }
 
@@ -763,9 +764,9 @@ func (p *bfdPeer) sendPacket(state bfd.StateType, poll bool, final bool, yourDis
 
 	_, err = p.udpClient.Write(buffer)
 	if err != nil {
-		p.logger.Debug("Can't send UDP packet",
+		debuglog.Log(p.logger, "Can't send UDP packet",
 			slog.String("Topic", "bfd"),
-			slog.String("Peer", p.peerAddress.String()),
+			slog.Any("Peer", debuglog.Lazy(p.peerAddress)),
 		)
 
 		p.stats.txError.Add(1)
@@ -820,9 +821,9 @@ func (p *bfdPeer) setDesiredMinTx(d time.Duration) {
 // setStateDown moves the session to Down. diag is the reason, kept in
 // bfd.LocalDiag.
 func (p *bfdPeer) setStateDown(diag bfd.DiagnosticType) {
-	p.logger.Debug("Set state to DOWN",
+	debuglog.Log(p.logger, "Set state to DOWN",
 		slog.String("Topic", "bfd"),
-		slog.String("Peer", p.peerAddress.String()),
+		slog.Any("Peer", debuglog.Lazy(p.peerAddress)),
 	)
 
 	p.state.Store(int32(api.BfdSessionState_BFD_SESSION_STATE_DOWN))
@@ -849,9 +850,9 @@ func (p *bfdPeer) setStateDown(diag bfd.DiagnosticType) {
 }
 
 func (p *bfdPeer) setStateInit(yourDiscriminator uint32) {
-	p.logger.Debug("Set state to INIT",
+	debuglog.Log(p.logger, "Set state to INIT",
 		slog.String("Topic", "bfd"),
-		slog.String("Peer", p.peerAddress.String()),
+		slog.Any("Peer", debuglog.Lazy(p.peerAddress)),
 	)
 
 	p.state.Store(int32(api.BfdSessionState_BFD_SESSION_STATE_INIT))
@@ -869,9 +870,9 @@ func (p *bfdPeer) setStateInit(yourDiscriminator uint32) {
 }
 
 func (p *bfdPeer) setStateUp(yourDiscriminator uint32) {
-	p.logger.Debug("Set state to UP",
+	debuglog.Log(p.logger, "Set state to UP",
 		slog.String("Topic", "bfd"),
-		slog.String("Peer", p.peerAddress.String()),
+		slog.Any("Peer", debuglog.Lazy(p.peerAddress)),
 	)
 
 	p.state.Store(int32(api.BfdSessionState_BFD_SESSION_STATE_UP))

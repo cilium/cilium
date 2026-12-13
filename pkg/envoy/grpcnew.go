@@ -98,7 +98,7 @@ func (s *adsServer) startAdsGRPCServer(ctx context.Context) error {
 func (s *adsServer) newCallbacks() callbacks.ChainedCallbacks {
 	return callbacks.ChainedCallbacks{
 		envoy_server.CallbackFuncs{
-			StreamRequestFunc: func(_ int64, req *envoy_service_discovery.DiscoveryRequest) error {
+			StreamRequestFunc: func(_ context.Context, _ int64, req *envoy_service_discovery.DiscoveryRequest) error {
 				// go-control-plane restores the first request's node on subsequent
 				// requests before invoking callbacks. Validate before any callback
 				// creates completion state or starts the NPHDS IPCache dump.

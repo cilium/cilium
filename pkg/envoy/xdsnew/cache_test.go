@@ -468,7 +468,7 @@ func TestResourceMutationPublicationFailureRestoresPreviousEntries(t *testing.T)
 						&discovery.DiscoveryResponse{
 							TypeUrl: envoy_resource.RouteType, VersionInfo: response.GetResponseVersion(), Nonce: "rejected-routes",
 						})
-					require.ErrorIs(t, c.completionCbs.OnStreamRequest(1, &discovery.DiscoveryRequest{
+					require.ErrorIs(t, c.completionCbs.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 						Node: node, TypeUrl: envoy_resource.RouteType,
 						VersionInfo: baseline.GetVersion(envoy_resource.RouteType), ResponseNonce: "rejected-routes",
 						ErrorDetail: &status.Status{Message: "rejected routes"},
@@ -510,21 +510,21 @@ func TestResourceMutationPublicationFailureRestoresPreviousEntries(t *testing.T)
 					&discovery.DiscoveryResponse{
 						TypeUrl: envoy_resource.RouteType, VersionInfo: response.GetResponseVersion(), Nonce: "rejected-after-caller-revert",
 					})
-				require.NoError(t, c.completionCbs.OnStreamRequest(1, &discovery.DiscoveryRequest{
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 					Node: node, TypeUrl: envoy_resource.RouteType,
 					VersionInfo: baseline.GetVersion(envoy_resource.RouteType), ResponseNonce: "rejected-after-caller-revert",
 					ErrorDetail: &status.Status{Message: "rejected routes"},
 				}))
 			} else {
-				c.completionCbs.OnStreamClosed(1, node)
+				c.completionCbs.OnStreamClosed(t.Context(), 1, node)
 				request := &discovery.DiscoveryRequest{Node: node, TypeUrl: envoy_resource.RouteType}
-				require.NoError(t, c.completionCbs.OnStreamRequest(2, request))
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, request))
 				snapshot := mustSnapshot(t, c, nodeID)
 				c.completionCbs.OnStreamResponse(callbacks.WithSnapshotGeneration(t.Context(), c.getNodeState(nodeID).snapshotGeneration),
 					2, request, &discovery.DiscoveryResponse{
 						TypeUrl: envoy_resource.RouteType, VersionInfo: snapshot.GetVersion(envoy_resource.RouteType), Nonce: "retry-routes",
 					})
-				require.NoError(t, c.completionCbs.OnStreamRequest(2, &discovery.DiscoveryRequest{
+				require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, &discovery.DiscoveryRequest{
 					Node: node, TypeUrl: envoy_resource.RouteType,
 					VersionInfo: baseline.GetVersion(envoy_resource.RouteType), ResponseNonce: "retry-routes",
 					ErrorDetail: &status.Status{Message: "rejected routes again"},
@@ -1073,7 +1073,7 @@ func TestApplyResourcesAttachesNoOpDuringResponseDelivery(t *testing.T) {
 			TypeUrl:     envoy_resource.ListenerType,
 			Nonce:       "nonce-1",
 		})
-	require.NoError(t, c.completionCbs.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          node,
 		TypeUrl:       envoy_resource.ListenerType,
 		VersionInfo:   response.GetResponseVersion(),
@@ -1159,7 +1159,7 @@ func TestListenerRemovalPreservesUnchangedTypeWatches(t *testing.T) {
 		t.Fatal("unchanged RDS watch unexpectedly received the listener update")
 	default:
 	}
-	c.completionCbs.OnStreamClosed(1, node)
+	c.completionCbs.OnStreamClosed(t.Context(), 1, node)
 	state = c.getNodeState(node.GetId())
 	require.NotNil(t, state, "known nodes persist after their last resource is removed")
 	require.Empty(t, state.resources[typeurl.Listener])
@@ -2513,7 +2513,7 @@ func TestNodeEpochSurvivesStreamGapWithDesiredState(t *testing.T) {
 		Node: node, TypeUrl: typeurl.NetworkPolicyURL, VersionInfo: "e1:g99",
 	}
 	require.NoError(t, c.completionCbs.OnStreamOpen(t.Context(), 1, ""))
-	require.NoError(t, c.completionCbs.OnStreamRequest(1, request))
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, request))
 	responses := make(chan cache.Response, 1)
 	cancel, err := c.CreateWatch(request, stream.NewSotwSubscription(nil, true), responses)
 	require.NoError(t, err)
@@ -2521,7 +2521,7 @@ func TestNodeEpochSurvivesStreamGapWithDesiredState(t *testing.T) {
 	cancel()
 	require.Equal(t, "e2:g1", response.GetResponseVersion())
 	acknowledgeResponse(t, c, 1, response, "initial")
-	c.completionCbs.OnStreamClosed(1, node)
+	c.completionCbs.OnStreamClosed(t.Context(), 1, node)
 
 	state := c.getNodeState(node.GetId())
 	require.NotNil(t, state, "desired state must retain the negotiated epoch")
@@ -2532,7 +2532,7 @@ func TestNodeEpochSurvivesStreamGapWithDesiredState(t *testing.T) {
 		Node: node, TypeUrl: typeurl.NetworkPolicyURL, VersionInfo: "e2:g1",
 	}
 	require.NoError(t, c.completionCbs.OnStreamOpen(t.Context(), 2, ""))
-	require.NoError(t, c.completionCbs.OnStreamRequest(2, request))
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, request))
 	responses = make(chan cache.Response, 1)
 	subscription := stream.NewSotwSubscription(nil, true)
 	subscription.SetReturnedResources(response.GetReturnedResources())
@@ -2545,7 +2545,7 @@ func TestNodeEpochSurvivesStreamGapWithDesiredState(t *testing.T) {
 		t.Fatal("a reconnect using the retained epoch unexpectedly received a response")
 	default:
 	}
-	c.completionCbs.OnStreamClosed(2, node)
+	c.completionCbs.OnStreamClosed(t.Context(), 2, node)
 }
 
 func TestXDSVersionFormatAndEpochParsing(t *testing.T) {
@@ -2603,7 +2603,7 @@ func TestEmptyKnownNodePreservesEpochAcrossStreamGap(t *testing.T) {
 	node := &envoy_config_core.Node{Id: nodeID}
 	request := &discovery.DiscoveryRequest{Node: node, TypeUrl: typeurl.NetworkPolicyURL}
 	require.NoError(t, c.completionCbs.OnStreamOpen(t.Context(), 1, ""))
-	require.NoError(t, c.completionCbs.OnStreamRequest(1, request))
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 1, request))
 	responses := make(chan cache.Response, 1)
 	cancel, err := c.CreateWatch(request, stream.NewSotwSubscription(nil, true), responses)
 	require.NoError(t, err)
@@ -2612,13 +2612,13 @@ func TestEmptyKnownNodePreservesEpochAcrossStreamGap(t *testing.T) {
 	state := c.getNodeState(nodeID)
 	require.Equal(t, "e1:g0", initial.GetResponseVersion())
 	require.True(t, state.streams[callbacks.StreamModeSotW].Has(1))
-	c.completionCbs.OnStreamClosed(1, node)
+	c.completionCbs.OnStreamClosed(t.Context(), 1, node)
 	require.Same(t, state, c.getNodeState(nodeID), "known nodes persist even with empty desired state")
 	require.True(t, state.streams[callbacks.StreamModeSotW].Empty())
 	require.Equal(t, uint64(1), state.epoch)
 	request.VersionInfo = initial.GetResponseVersion()
 	require.NoError(t, c.completionCbs.OnStreamOpen(t.Context(), 2, ""))
-	require.NoError(t, c.completionCbs.OnStreamRequest(2, request))
+	require.NoError(t, c.completionCbs.OnStreamRequest(t.Context(), 2, request))
 	cancel, err = c.CreateWatch(request, stream.NewSotwSubscription(nil, true), responses)
 	require.NoError(t, err)
 	t.Cleanup(cancel)
@@ -2627,5 +2627,5 @@ func TestEmptyKnownNodePreservesEpochAcrossStreamGap(t *testing.T) {
 		t.Fatal("reconnect must retain the negotiated epoch without inventing an update")
 	default:
 	}
-	c.completionCbs.OnStreamClosed(2, node)
+	c.completionCbs.OnStreamClosed(t.Context(), 2, node)
 }

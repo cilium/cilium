@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/dgryski/go-farm"
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 	"github.com/osrg/gobgp/v4/pkg/config/oc"
 	"github.com/osrg/gobgp/v4/pkg/packet/bgp"
 )
@@ -60,10 +61,23 @@ func ProcessMessage(m *bgp.BGPMessage, peerInfo *PeerInfo, timestamp time.Time, 
 	// RFC 8097 2: "By default, implementations MUST drop the origin
 	// validation state extended community if received from an External
 	// BGP (EBGP) peer, without processing it further."
-	//
-	// TODO: a confederation peer has PeerType external, so LOCAL_PREF from
-	// it is removed too.
 	external := peerInfo != nil && peerInfo.PeerType == oc.PEER_TYPE_EXTERNAL && !peerInfo.RouteServerClient
+
+	// A peer in a Member-AS of our confederation has PeerType external, but
+	// RFC 4271 5.1.5, quoted above, ignores LOCAL_PREF from an external peer
+	// "except in the case of BGP Confederations".
+	//
+	// RFC 5065 5.3: "Path selection criteria for information received from
+	// members inside a confederation MUST follow the same rules used for
+	// information received from members inside the same autonomous system,
+	// as specified in [BGP-4]."
+	//
+	// ORIGINATOR_ID and CLUSTER_LIST keep the external condition. RFC 7606
+	// 7.9 and 7.10, quoted above, discard an attribute "received from an
+	// external neighbor", and the RFCs do not say whether a peer in a
+	// Member-AS is an external neighbor. We read it as external. BIRD reads
+	// it the same way, and FRR does not.
+	confed := peerInfo != nil && peerInfo.Confederation
 
 	// The next hops are kept out of the path attributes, so all the paths
 	// of the update share one attribute list and one hash.
@@ -79,7 +93,11 @@ func ProcessMessage(m *bgp.BGPMessage, peerInfo *PeerInfo, timestamp time.Time, 
 			reach = a
 		case *bgp.PathAttributeMpUnreachNLRI:
 			unreach = a
-		case *bgp.PathAttributeLocalPref, *bgp.PathAttributeOriginatorId, *bgp.PathAttributeClusterList:
+		case *bgp.PathAttributeLocalPref:
+			if !external || confed {
+				attrs = append(attrs, attr)
+			}
+		case *bgp.PathAttributeOriginatorId, *bgp.PathAttributeClusterList:
 			if !external {
 				attrs = append(attrs, attr)
 			}
@@ -256,10 +274,10 @@ func (manager *TableManager) AddVrf(name string, id uint32, rd bgp.RouteDistingu
 	if err != nil {
 		return nil, err
 	}
-	manager.logger.Debug("add vrf",
+	debuglog.Log(manager.logger, "add vrf",
 		slog.String("Topic", "Vrf"),
 		slog.String("Key", name),
-		slog.String("Rd", rd.String()),
+		slog.Any("Rd", debuglog.Lazy(rd)),
 		slog.Any("ImportRt", rtMap.ToSlice()),
 		slog.Any("ExportRt", exportRt),
 	)
@@ -294,10 +312,10 @@ func (manager *TableManager) DeleteVrf(name string) ([]*Path, error) {
 	for _, t := range manager.tables {
 		msgs = append(msgs, t.deletePathsByVrf(vrf)...)
 	}
-	manager.logger.Debug("delete vrf",
+	debuglog.Log(manager.logger, "delete vrf",
 		slog.String("Topic", "Vrf"),
 		slog.String("Key", vrf.Name),
-		slog.String("Rd", vrf.Rd.String()),
+		slog.Any("Rd", debuglog.Lazy(vrf.Rd)),
 		slog.Any("ImportRt", vrf.ImportRt.ToSlice()),
 		slog.Any("ExportRt", vrf.ExportRt),
 		slog.Any("MplsLabel", vrf.MplsLabel),
@@ -352,6 +370,14 @@ func (manager *TableManager) Update(newPath *Path) []*Update {
 // compare its own IP address with the IP address of the remote PE and
 // will select the lowest IP.  If its own route is not the best one, it
 // will withdraw the route.
+//
+// RFC7432 15.2. Sticky MAC Addresses
+//
+// There are scenarios in which it is desired to configure some MAC
+// addresses as static so that they are not subjected to MAC moves.  In
+// such scenarios, these MAC addresses are advertised with a MAC
+// Mobility extended community where the static flag is set to 1 and the
+// sequence number is set to zero.
 func (manager *TableManager) handleMacMobility(path *Path) []*Path {
 	pathList := make([]*Path, 0)
 	nlri := path.GetNlri().(*bgp.EVPNNLRI)
@@ -386,6 +412,11 @@ func (manager *TableManager) handleMacMobility(path *Path) []*Path {
 
 	for _, path2 := range paths {
 		if !path2.IsLocal() || path2.GetNlri().(*bgp.EVPNNLRI).RouteType != bgp.EVPN_ROUTE_TYPE_MAC_IP_ADVERTISEMENT {
+			continue
+		}
+		// A local static MAC is not moved, whatever the received route
+		// carries.
+		if path2.IsStickyMac() {
 			continue
 		}
 		e2, et2, m2, s2, i2 := f(path2)
@@ -429,25 +460,6 @@ func (manager *TableManager) updateMaxPathCounted(pathCount int) {
 		manager.maxPathCounted.Store(count / 2)
 		return
 	}
-}
-
-// GetPathsByRT returns all paths indexed under rt across all tables in rfList.
-// If rt is nil, returns nil.
-// Only tables with a VPNPathIndex (VPN, EVPN, ...) contribute results.
-func (manager *TableManager) GetPathsByRT(rt bgp.ExtendedCommunityInterface, rfList []bgp.Family) []*Path {
-	if rt == nil {
-		return nil
-	}
-	manager.mu.RLock()
-	defer manager.mu.RUnlock()
-
-	var paths []*Path
-	for _, t := range manager.getTables(rfList...) {
-		if idx := t.GetVPNIndex(); idx != nil {
-			paths = append(paths, idx.GetPathsByRT(rt)...)
-		}
-	}
-	return paths
 }
 
 func (manager *TableManager) GetBestPathList(id string, as uint32, rfList []bgp.Family) []*Path {
@@ -495,6 +507,33 @@ func (manager *TableManager) GetPathList(id string, as uint32, rfList []bgp.Fami
 	}
 	manager.updateMaxPathCounted(len(paths))
 	return paths
+}
+
+// GetPathListByDestination returns the same paths as GetPathList, with one
+// list for each destination. Each list has the best path first.
+func (manager *TableManager) GetPathListByDestination(id string, as uint32, rfList []bgp.Family) [][]*Path {
+	manager.mu.RLock()
+	defer manager.mu.RUnlock()
+
+	var lists [][]*Path
+	for _, t := range manager.getTables(rfList...) {
+		lists = append(lists, t.GetKnownPathListByDestination(id, as)...)
+	}
+	return lists
+}
+
+// GetPathListByRT returns the known paths of each destination in rfList that
+// has a path with the Route Target rt, as GetKnownPathListByRT does. Only the
+// tables of the families that carry Route Targets return paths.
+func (manager *TableManager) GetPathListByRT(id string, as uint32, rt bgp.ExtendedCommunityInterface, rfList []bgp.Family) [][]*Path {
+	manager.mu.RLock()
+	defer manager.mu.RUnlock()
+
+	var lists [][]*Path
+	for _, t := range manager.getTables(rfList...) {
+		lists = append(lists, t.GetKnownPathListByRT(id, as, rt)...)
+	}
+	return lists
 }
 
 func (manager *TableManager) GetPathListWithMac(id string, as uint32, rfList []bgp.Family, rt bgp.ExtendedCommunityInterface, mac net.HardwareAddr) []*Path {

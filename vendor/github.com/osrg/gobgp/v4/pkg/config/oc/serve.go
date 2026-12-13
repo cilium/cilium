@@ -8,6 +8,8 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
+
+	"github.com/osrg/gobgp/v4/internal/pkg/debuglog"
 )
 
 type BgpConfigSet struct {
@@ -91,7 +93,7 @@ func UpdatePeerGroupConfig(logger *slog.Logger, curC, newC *BgpConfigSet) ([]Pee
 		if idx := existPeerGroup(n.Config.PeerGroupName, curC.PeerGroups); idx < 0 {
 			addedPg = append(addedPg, n)
 		} else if !n.Equal(&curC.PeerGroups[idx]) {
-			logger.Debug("Current peer-group config", slog.String("Topic", "Config"), slog.Any("Key", n))
+			debuglog.Log(logger, "Current peer-group config", slog.String("Topic", "Config"), slog.Any("Key", n))
 			updatedPg = append(updatedPg, n)
 		}
 	}
@@ -113,8 +115,8 @@ func UpdateNeighborConfig(logger *slog.Logger, curC, newC *BgpConfigSet) ([]Neig
 		if idx := inSlice(n, curC.Neighbors); idx < 0 {
 			added = append(added, n)
 		} else if !n.Equal(&curC.Neighbors[idx]) {
-			logger.Debug("Current neighbor config", slog.String("Topic", "Config"), slog.Any("Key", curC.Neighbors[idx]))
-			logger.Debug("New neighbor config", slog.String("Topic", "Config"), slog.Any("Key", n))
+			debuglog.Log(logger, "Current neighbor config", slog.String("Topic", "Config"), slog.Any("Key", curC.Neighbors[idx]))
+			debuglog.Log(logger, "New neighbor config", slog.String("Topic", "Config"), slog.Any("Key", n))
 			updated = append(updated, n)
 		}
 	}
@@ -128,8 +130,8 @@ func UpdateNeighborConfig(logger *slog.Logger, curC, newC *BgpConfigSet) ([]Neig
 }
 
 func CheckPolicyDifference(logger *slog.Logger, currentPolicy *RoutingPolicy, newPolicy *RoutingPolicy) bool {
-	logger.Debug("Current policy", slog.String("Topic", "Config"), slog.Any("Key", currentPolicy))
-	logger.Debug("New policy", slog.String("Topic", "Config"), slog.Any("Key", newPolicy))
+	debuglog.Log(logger, "Current policy", slog.String("Topic", "Config"), slog.Any("Key", currentPolicy))
+	debuglog.Log(logger, "New policy", slog.String("Topic", "Config"), slog.Any("Key", newPolicy))
 
 	var result bool
 	if currentPolicy == nil && newPolicy == nil {

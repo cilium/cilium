@@ -53,14 +53,14 @@ func TestStreamLifecycleHandler(t *testing.T) {
 				sotwRequest.ResponseNonce = "stale"
 				sotwRequest.ErrorDetail = &status.Status{Message: "rejected policy"}
 			}
-			require.NoError(t, chained.OnStreamRequest(7, sotwRequest))
+			require.NoError(t, chained.OnStreamRequest(t.Context(), 7, sotwRequest))
 			require.Equal(t, []streamLifecycleEvent{{streamID: 7, nodeID: "node-1", mode: StreamModeSotW}}, handler.started)
 			// A later request on the same stream must not increment the node's
 			// stream count again.
-			require.NoError(t, chained.OnStreamRequest(7, &discovery.DiscoveryRequest{TypeUrl: sotwRequest.TypeUrl}))
+			require.NoError(t, chained.OnStreamRequest(t.Context(), 7, &discovery.DiscoveryRequest{TypeUrl: sotwRequest.TypeUrl}))
 			require.Len(t, handler.started, 1)
 
-			chained.OnStreamClosed(7, nil)
+			chained.OnStreamClosed(t.Context(), 7, nil)
 			require.Equal(t, []streamLifecycleEvent{{streamID: 7, nodeID: "node-1", mode: StreamModeSotW}}, handler.closed)
 		})
 	}

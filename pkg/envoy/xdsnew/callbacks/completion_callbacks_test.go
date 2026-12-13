@@ -20,6 +20,7 @@ import (
 	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	cache_types "github.com/envoyproxy/go-control-plane/pkg/cache/types"
 	cache "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
+	stream "github.com/envoyproxy/go-control-plane/pkg/server/stream/v3"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/status"
@@ -95,7 +96,7 @@ func (stream testEDSStream) request(t *testing.T, generation Generation, nonce, 
 	if generation != 0 {
 		version = fmt.Sprintf("e1:g%d", generation)
 	}
-	require.NoError(t, stream.callbacks.OnStreamRequest(stream.streamID, &discovery.DiscoveryRequest{
+	require.NoError(t, stream.callbacks.OnStreamRequest(t.Context(), stream.streamID, &discovery.DiscoveryRequest{
 		Node: &core.Node{Id: "node-1"}, TypeUrl: typeurl.Endpoint.URL(), VersionInfo: version,
 		ResponseNonce: nonce, ErrorDetail: detail, ResourceNames: []string{stream.name},
 	}))
@@ -109,7 +110,7 @@ func (stream testEDSStream) respond(t *testing.T, generation Generation, nonce s
 }
 
 func (stream testEDSStream) close() {
-	stream.callbacks.OnStreamClosed(stream.streamID, nil)
+	stream.callbacks.OnStreamClosed(context.Background(), stream.streamID, nil)
 }
 
 func TestCallbackMetrics(t *testing.T) {
@@ -156,8 +157,8 @@ func TestCallbackMetrics(t *testing.T) {
 				} else {
 					req.VersionInfo = "version-1"
 				}
-				require.NoError(t, cb.OnStreamRequest(1, req))
-				require.NoError(t, cb.OnStreamRequest(1, req), "repeated acknowledgment must not count twice")
+				require.NoError(t, cb.OnStreamRequest(t.Context(), 1, req))
+				require.NoError(t, cb.OnStreamRequest(t.Context(), 1, req), "repeated acknowledgment must not count twice")
 			}
 			for _, wg := range waits {
 				if tc.reject {
@@ -368,7 +369,7 @@ func ackTypeVersionResponse(t *testing.T, cb *CompletionCallbacks, typeURL typeu
 	if state := cb.typeURLState("node-1", typeURL); state != nil {
 		nonce = state.response.pendingNonce
 	}
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          &core.Node{Id: "node-1"},
 		TypeUrl:       typeURL.URL(),
 		VersionInfo:   version,
@@ -503,7 +504,7 @@ func TestAcceptedResourcesPreserveLastACKOnNACK(t *testing.T) {
 	ackTypeVersionResponse(t, cb, listenerTypeURL, "version-a")
 	cb.SetPublishedSnapshot("node-1", newListenerSnapshot(t, "version-b", b))
 	sendTypeGenerationResponse(cb, listenerTypeURL, 2, "version-b")
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          &core.Node{Id: "node-1"},
 		TypeUrl:       listenerTypeURL.URL(),
 		VersionInfo:   "version-a",
@@ -523,12 +524,12 @@ func TestAcceptedResourcesCleared(t *testing.T) {
 			cb.SetPublishedSnapshot("node-1", nil)
 		}},
 		{name: "fresh-subscription", clear: func(t *testing.T, cb *CompletionCallbacks) {
-			require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+			require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 				Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL(),
 			}))
 		}},
 		{name: "last-stream-closed", clear: func(_ *testing.T, cb *CompletionCallbacks) {
-			cb.OnStreamClosed(1, &core.Node{Id: "node-1"})
+			cb.OnStreamClosed(t.Context(), 1, &core.Node{Id: "node-1"})
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -606,7 +607,7 @@ func TestCoalescedPendingGenerationUsesNewBoundary(t *testing.T) {
 	sendTypeGenerationResponse(cb, listenerTypeURL, 4, "version-4")
 	require.False(t, cb.CoalesceUnsentTypeGeneration("node-1", listenerTypeURL, 4, 6, &ResourceScope{}),
 		"a response-owned generation must not be moved")
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          &core.Node{Id: "node-1"},
 		TypeUrl:       listenerTypeURL.URL(),
 		VersionInfo:   "version-2",
@@ -629,7 +630,7 @@ func TestUnknownTypeURLDoesNotCreateCompletionState(t *testing.T) {
 	cb := newTestCompletionCallbacks()
 	const unknownTypeURL = "type.googleapis.com/example.Unknown"
 
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:    &core.Node{Id: "node-1"},
 		TypeUrl: unknownTypeURL,
 	}))
@@ -651,7 +652,7 @@ func TestAddTypeGenerationCompletionKeepsPendingForNewVersion(t *testing.T) {
 		TypeUrl:     typeurl.NetworkPolicyURL,
 		Node:        &core.Node{Id: "node-1"},
 	}
-	require.NoError(t, cb.OnStreamRequest(1, req))
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, req))
 
 	registered, err := cb.AddPreparedTypeGenerationCompletion(comp, pending, "version-2", true)
 	require.NoError(t, err)
@@ -664,7 +665,7 @@ func TestCompletionCallbacksUseStreamNodeIDWhenACKOmitsNode(t *testing.T) {
 	cb := newTestCompletionCallbacks()
 	wg, comp, pending := cb.newTestCompletion(t, listenerTypeURL, 1)
 
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node: &core.Node{Id: "node-1"},
 	}))
 
@@ -677,7 +678,7 @@ func TestCompletionCallbacksUseStreamNodeIDWhenACKOmitsNode(t *testing.T) {
 		&discovery.DiscoveryResponse{VersionInfo: "version-1", TypeUrl: listenerTypeURL.URL(), Nonce: "nonce-1"},
 	)
 
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		VersionInfo:   "version-1",
 		TypeUrl:       listenerTypeURL.URL(),
 		ResponseNonce: "nonce-1",
@@ -710,7 +711,7 @@ func TestFailedNACKRollbackRetainedForNextResponse(t *testing.T) {
 				}, &ResourceScope{})
 			}
 			sendTypeGenerationResponse(cb, listenerTypeURL, 3, "rejected-version")
-			require.ErrorIs(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+			require.ErrorIs(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 				Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL(),
 				VersionInfo: "accepted-version", ResponseNonce: "nonce-rejected-version",
 				ErrorDetail: &status.Status{Message: "rejected listener"},
@@ -723,10 +724,10 @@ func TestFailedNACKRollbackRetainedForNextResponse(t *testing.T) {
 			}
 			require.Zero(t, cb.PendingCompletionCount(), "NACKed waits must not wait for recovery")
 
-			cb.OnStreamClosed(1, &core.Node{Id: "node-1"})
+			cb.OnStreamClosed(t.Context(), 1, &core.Node{Id: "node-1"})
 			publicationErr = nil
 			request := &discovery.DiscoveryRequest{Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL()}
-			require.NoError(t, cb.OnStreamRequest(2, request))
+			require.NoError(t, cb.OnStreamRequest(t.Context(), 2, request))
 			cb.OnStreamResponse(WithSnapshotGeneration(t.Context(), 4), 2, request, &discovery.DiscoveryResponse{
 				TypeUrl: listenerTypeURL.URL(), VersionInfo: "retried-version", Nonce: "retry-nonce",
 			})
@@ -737,7 +738,7 @@ func TestFailedNACKRollbackRetainedForNextResponse(t *testing.T) {
 			} else {
 				request.VersionInfo = "retried-version"
 			}
-			require.NoError(t, cb.OnStreamRequest(2, request))
+			require.NoError(t, cb.OnStreamRequest(t.Context(), 2, request))
 			if outcome == "NACK" {
 				require.Equal(t, []Generation{3, 2, 3, 2, 1}, reverted,
 					"a failed atomic batch retains every selected inverse")
@@ -774,7 +775,7 @@ func TestFailedNACKRollbackUsesConcurrentResponseProgress(t *testing.T) {
 							TypeUrl: listenerTypeURL.URL(), VersionInfo: "newer-version", Nonce: "newer-nonce",
 						})
 						if acknowledged {
-							require.NoError(t, cb.OnStreamRequest(2, ack))
+							require.NoError(t, cb.OnStreamRequest(t.Context(), 2, ack))
 						}
 						return publicationErr
 					},
@@ -782,13 +783,13 @@ func TestFailedNACKRollbackUsesConcurrentResponseProgress(t *testing.T) {
 				}, &ResourceScope{})
 			}
 			sendTypeGenerationResponse(cb, listenerTypeURL, 2, "rejected-version")
-			require.ErrorIs(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+			require.ErrorIs(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 				Node: node, TypeUrl: listenerTypeURL.URL(), VersionInfo: "accepted-version",
 				ResponseNonce: "nonce-rejected-version", ErrorDetail: &status.Status{Message: "rejected listener"},
 			}), publicationErr)
 			if !acknowledged {
 				require.Empty(t, finalized)
-				require.NoError(t, cb.OnStreamRequest(2, ack))
+				require.NoError(t, cb.OnStreamRequest(t.Context(), 2, ack))
 			}
 			require.ElementsMatch(t, []Generation{1, 2}, finalized,
 				"both already-ACKed and in-flight responses must release retained rollback state")
@@ -809,9 +810,12 @@ func TestFailedNACKRollbackRetainsUncoveredMemberAfterConcurrentACK(t *testing.T
 		require.NoError(t, snapshotCache.SetSnapshot(t.Context(), node.GetId(), snapshot))
 		cb.SetPublishedSnapshot(node.GetId(), snapshot)
 		request := &discovery.DiscoveryRequest{Node: node, TypeUrl: typeurl.Endpoint.URL(), ResourceNames: []string{name}}
-		response, err := snapshotCache.Fetch(t.Context(), request)
+		responses := make(chan cache.Response, 1)
+		cancel, err := snapshotCache.CreateWatch(request, stream.NewSotwSubscription(request.GetResourceNames(), true), responses)
 		require.NoError(t, err)
-		response = WithResponseCoverage(response, generation, snapshot)
+		cancel()
+		require.Len(t, responses, 1)
+		response := WithResponseCoverage(<-responses, generation, snapshot)
 		out, err := response.GetDiscoveryResponse()
 		require.NoError(t, err)
 		out.Nonce = nonce
@@ -828,7 +832,7 @@ func TestFailedNACKRollbackRetainsUncoveredMemberAfterConcurrentACK(t *testing.T
 		RevertFunc: func() error {
 			// While the inverse is temporarily out of the pending set, another
 			// stream can ACK A. That newer generation does not also ACK B.
-			require.NoError(t, cb.OnStreamRequest(2, respond(2, 3, "a", "accept-a")))
+			require.NoError(t, cb.OnStreamRequest(t.Context(), 2, respond(2, 3, "a", "accept-a")))
 			return publicationErr
 		},
 		finalize: func() { finalized++ },
@@ -836,11 +840,11 @@ func TestFailedNACKRollbackRetainsUncoveredMemberAfterConcurrentACK(t *testing.T
 	nack := respond(1, 2, "b", "reject-b")
 	nack.VersionInfo = ""
 	nack.ErrorDetail = &status.Status{Message: "rejected b"}
-	require.ErrorIs(t, cb.OnStreamRequest(1, nack), publicationErr)
+	require.ErrorIs(t, cb.OnStreamRequest(t.Context(), 1, nack), publicationErr)
 	require.Zero(t, finalized, "A's newer partial ACK must not discard B's failed recovery")
 	// Recovery remembers A's concurrent ACK, but remains actionable for B.
 	// A later ACK for B completes the transaction without requesting A again.
-	require.NoError(t, cb.OnStreamRequest(2, respond(2, 3, "b", "accept-b")))
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 2, respond(2, 3, "b", "accept-b")))
 	require.Equal(t, 1, finalized)
 }
 
@@ -867,7 +871,7 @@ func TestNACKRevertsUntrackedGeneration(t *testing.T) {
 		})
 
 	sendTypeGenerationResponse(cb, listenerTypeURL, 2, "version-2")
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          &core.Node{Id: "node-1"},
 		TypeUrl:       listenerTypeURL.URL(),
 		VersionInfo:   "version-0",
@@ -915,7 +919,7 @@ func TestUnmatchedNonceDoesNotAffectPendingResponses(t *testing.T) {
 			}
 			// go-control-plane invokes callbacks before checking the nonce. An
 			// unmatched request must not complete waits or consume rollback state.
-			require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+			require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 				Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL(),
 				VersionInfo: tt.version, ResponseNonce: tt.nonce, ErrorDetail: detail,
 			}))
@@ -946,7 +950,7 @@ func TestFirstResponseNACKWithEmptyAcceptedVersion(t *testing.T) {
 	cb.OnStreamResponse(WithSnapshotGeneration(context.Background(), 1), 1,
 		&discovery.DiscoveryRequest{Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL()},
 		&discovery.DiscoveryResponse{VersionInfo: "version-1", TypeUrl: listenerTypeURL.URL(), Nonce: "nonce-1"})
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          &core.Node{Id: "node-1"},
 		TypeUrl:       listenerTypeURL.URL(),
 		ResponseNonce: "nonce-1",
@@ -987,7 +991,7 @@ func TestDetachedPolicyWaitCompletesWithoutDiscardingNACKRollback(t *testing.T) 
 	require.NoError(t, wg.Wait())
 	require.False(t, finalized)
 
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          &core.Node{Id: "node-1"},
 		TypeUrl:       typeurl.NetworkPolicy.URL(),
 		ResponseNonce: "nonce-version-1",
@@ -1042,7 +1046,7 @@ func TestUntrackedGenerationRetainedUntilNACK(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, complete)
 
-	require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+	require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 		Node:          &core.Node{Id: "node-1"},
 		TypeUrl:       listenerTypeURL.URL(),
 		ResponseNonce: "nonce-1",
@@ -1270,7 +1274,7 @@ func TestNACKRevertsCoveredGenerations(t *testing.T) {
 					sendTypeGenerationResponse(cb, listenerTypeURL, generation, fmt.Sprintf("version-%d", generation))
 				}
 			}
-			require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+			require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 				Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL(),
 				VersionInfo: fmt.Sprintf("version-%d", tc.accepted), ResponseNonce: fmt.Sprintf("nonce-version-%d", tc.response),
 				ErrorDetail: &status.Status{Message: "rejected listener"},
@@ -1332,7 +1336,7 @@ func TestWaitCancellationRetainsResponseRollback(t *testing.T) {
 			if tc.rejection == "" {
 				ackTypeVersionResponse(t, cb, listenerTypeURL, version)
 			} else {
-				require.NoError(t, cb.OnStreamRequest(1, &discovery.DiscoveryRequest{
+				require.NoError(t, cb.OnStreamRequest(t.Context(), 1, &discovery.DiscoveryRequest{
 					Node: &core.Node{Id: "node-1"}, TypeUrl: listenerTypeURL.URL(), VersionInfo: "version-1",
 					ResponseNonce: "nonce-" + version, ErrorDetail: &status.Status{Message: tc.rejection},
 				}))

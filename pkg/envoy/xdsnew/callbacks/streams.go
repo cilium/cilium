@@ -70,7 +70,7 @@ func (cb *CompletionCallbacks) OnStreamOpen(ctx context.Context, streamID int64,
 }
 
 // OnStreamClosed is called immediately prior to closing an xDS stream with a stream ID.
-func (cb *CompletionCallbacks) OnStreamClosed(streamID int64, node *core.Node) {
+func (cb *CompletionCallbacks) OnStreamClosed(_ context.Context, streamID int64, node *core.Node) {
 	cb.mutex.Lock()
 	var nodeID string
 	if stream := cb.streams[streamKey{streamID: streamID, mode: StreamModeSotW}]; stream != nil {
@@ -120,6 +120,6 @@ func (cb *CompletionCallbacks) OnDeltaStreamOpen(ctx context.Context, streamID i
 }
 
 // OnDeltaStreamClosed invokes DeltaStreamClosedFunc.
-func (cb *CompletionCallbacks) OnDeltaStreamClosed(streamID int64, node *core.Node) {
+func (cb *CompletionCallbacks) OnDeltaStreamClosed(_ context.Context, streamID int64, node *core.Node) {
 	panic("unimplemented")
 }

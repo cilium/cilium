@@ -19,7 +19,7 @@ import "fmt"
 
 const (
 	MAJOR uint = 4
-	MINOR uint = 11
+	MINOR uint = 12
 	PATCH uint = 0
 )
 

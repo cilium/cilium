@@ -329,13 +329,14 @@ type Table struct {
 	// this is a map[rt, MAC address]map[addrPrefixKey][]nlri
 	// this holds a map for a set of prefixes.
 	macIndex *EVPNMacNLRIs
-	// vpnIdx indexes all known paths by Route Target for O(1) RT-based lookup.
-	// Non-nil only for families that carry RT extended communities (VPNV4-6, EVPN, ...).
-	vpnIdx *VPNPathIndex
+	// vpnIdx maps a Route Target to the destinations that have a path with
+	// it. Non-nil only for families that carry RT extended communities
+	// (VPNV4-6, EVPN, ...).
+	vpnIdx *vpnRTIndex
 }
 
 // vpnFamilies lists the route families whose paths carry RT extended communities
-// and should therefore be indexed in VPNPathIndex.
+// and should therefore be indexed in vpnRTIndex.
 func isVPNFamily(rf bgp.Family) bool {
 	switch rf {
 	case bgp.RF_IPv4_VPN, bgp.RF_IPv6_VPN,
@@ -358,9 +359,9 @@ func newSingleShardTable(logger *slog.Logger, rf bgp.Family) *Table {
 }
 
 func newTable(logger *slog.Logger, rf bgp.Family, shardCount uint32, dsts ...*destination) *Table {
-	var vpnIdx *VPNPathIndex
+	var vpnIdx *vpnRTIndex
 	if isVPNFamily(rf) {
-		vpnIdx = NewVPNPathIndex()
+		vpnIdx = newVPNRTIndex()
 	}
 	t := &Table{
 		Family:       rf,
@@ -373,12 +374,6 @@ func newTable(logger *slog.Logger, rf bgp.Family, shardCount uint32, dsts ...*de
 		t.setDestination(dst)
 	}
 	return t
-}
-
-// GetVPNIndex returns the RT-keyed path index for this table, or nil if the
-// table's family does not carry RT extended communities.
-func (t *Table) GetVPNIndex() *VPNPathIndex {
-	return t.vpnIdx
 }
 
 func (t *Table) GetFamily() bgp.Family {
@@ -510,12 +505,16 @@ func (t *Table) getOrCreateDest(shard *destinationShard, nlri bgp.NLRI, size int
 // deleteDest removes a destination from the shard.
 // Caller must hold the shard lock before calling this.
 func (t *Table) deleteDest(shard *destinationShard, dest *destination) {
-	count := 0
-	for _, v := range dest.localIdMap.bitmap {
-		count += bits.OnesCount64(v)
-	}
-	if len(dest.localIdMap.bitmap) != 0 && count != 1 {
-		return
+	// A destination that allocates path IDs stays while an ID other than
+	// the reserved zero is in use. One without a Bitmap allocates none.
+	if ids := dest.localIdMap; ids != nil {
+		count := 0
+		for _, v := range ids.bitmap {
+			count += bits.OnesCount64(v)
+		}
+		if len(ids.bitmap) != 0 && count != 1 {
+			return
+		}
 	}
 
 	nlri := dest.GetNlri()
@@ -581,43 +580,8 @@ func (t *Table) update(newPath *Path, selectionOptions oc.RouteSelectionOptionsC
 		}
 	}
 
-	t.updateVPNIdx(u, newPath, oldPath)
+	t.vpnIdx.update(dst, newPath, oldPath)
 	return u
-}
-
-// updateVPNIdx keeps the vpnIdx in sync with the VPN path table after each
-// update. It must be called immediately after dst.Calculate so that
-// OldKnownPathList and KnownPathList reflect the state before and after the
-// change respectively.
-func (t *Table) updateVPNIdx(u *Update, newPath, oldPath *Path) {
-	if t.vpnIdx == nil {
-		return
-	}
-	if newPath.RemoteID() != 0 {
-		// ADD-PATH: each (source, path-ID) pair is a distinct entry.
-		// oldPath is the previous path with the same (source, path-ID) returned by
-		// implicitWithdraw (non-withdrawal) or explicitWithdraw (withdrawal).
-		if newPath.IsWithdraw {
-			t.vpnIdx.UnregisterPath(oldPath)
-		} else {
-			t.vpnIdx.UnregisterPath(oldPath)
-			t.vpnIdx.RegisterPath(newPath)
-		}
-		return
-	}
-	// No-add-path: track only the best path per NLRI.
-	// KnownPathList is sorted by computeKnownBestPath, so [0] is the best.
-	var oldBest, newBest *Path
-	if len(u.OldKnownPathList) > 0 {
-		oldBest = u.OldKnownPathList[0]
-	}
-	if len(u.KnownPathList) > 0 {
-		newBest = u.KnownPathList[0]
-	}
-	if oldBest != newBest {
-		t.vpnIdx.UnregisterPath(oldBest)
-		t.vpnIdx.RegisterPath(newBest)
-	}
 }
 
 // GetDestinations returns snapshots of all destinations in the table.
@@ -864,6 +828,49 @@ func (t *Table) GetKnownPathList(id string, as uint32) []*Path {
 		shard.mu.RUnlock()
 	}
 	return paths
+}
+
+// GetKnownPathListByDestination returns the known paths of each destination
+// as the peer with the given id and AS sees them, best path first.
+// Destinations with no such path are skipped.
+func (t *Table) GetKnownPathListByDestination(id string, as uint32) [][]*Path {
+	var lists [][]*Path
+
+	shards := t.destinations.loadShards()
+	for i := range shards {
+		shard := &shards[i]
+		shard.mu.RLock()
+		for _, dests := range shard.mp {
+			for _, dest := range dests {
+				if l := dest.GetKnownPathList(id, as); len(l) > 0 {
+					lists = append(lists, l)
+				}
+			}
+		}
+		shard.mu.RUnlock()
+	}
+	return lists
+}
+
+// GetKnownPathListByRT returns the known paths of each destination that has
+// a path with the Route Target rt, as the peer with the given id and AS sees
+// them, best path first. Each list holds all paths of the destination, not
+// only the paths with rt. Destinations with no such path are skipped.
+func (t *Table) GetKnownPathListByRT(id string, as uint32, rt bgp.ExtendedCommunityInterface) [][]*Path {
+	var lists [][]*Path
+	for _, dst := range t.vpnIdx.destinations(rt) {
+		shard := t.destinations.getShard(dst.nlri)
+		if shard == nil {
+			continue
+		}
+		shard.mu.RLock()
+		l := dst.GetKnownPathList(id, as)
+		shard.mu.RUnlock()
+		if len(l) > 0 {
+			lists = append(lists, l)
+		}
+	}
+	return lists
 }
 
 func (t *Table) GetKnownPathListWithMac(id string, as uint32, rt bgp.ExtendedCommunityInterface, mac net.HardwareAddr, onlyBest bool) []*Path {
