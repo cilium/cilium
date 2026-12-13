@@ -9,13 +9,13 @@ import (
 	"context"
 	stderrors "errors"
 
-	"github.com/cilium/cilium/pkg/mac"
-
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
 	"github.com/go-openapi/validate"
+
+	"github.com/cilium/cilium/pkg/mac"
 )
 
 // EndpointChangeRequest Structure which contains the mutable elements of an Endpoint.

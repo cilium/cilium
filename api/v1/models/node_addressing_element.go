@@ -8,10 +8,10 @@ package models
 import (
 	"context"
 
-	iputil "github.com/cilium/cilium/pkg/ip"
-
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+
+	iputil "github.com/cilium/cilium/pkg/ip"
 )
 
 // NodeAddressingElement Addressing information

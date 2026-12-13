@@ -9,13 +9,13 @@ import (
 	"context"
 	stderrors "errors"
 
-	iputil "github.com/cilium/cilium/pkg/ip"
-
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
 	"github.com/go-openapi/validate"
+
+	iputil "github.com/cilium/cilium/pkg/ip"
 )
 
 // IPListEntry IP entry with metadata

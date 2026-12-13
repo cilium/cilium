@@ -10,11 +10,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cilium/cilium/api/v1/models"
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
+	"github.com/cilium/cilium/api/v1/models"
 )
 
 // NewGetIdentityParams creates a new GetIdentityParams object,

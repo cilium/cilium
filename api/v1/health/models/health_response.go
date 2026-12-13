@@ -9,12 +9,12 @@ import (
 	"context"
 	stderrors "errors"
 
-	ciliumModels "github.com/cilium/cilium/api/v1/models"
-
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+
+	ciliumModels "github.com/cilium/cilium/api/v1/models"
 )
 
 // HealthResponse Health and status information of local node

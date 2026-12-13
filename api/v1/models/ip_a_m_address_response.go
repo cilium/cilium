@@ -8,11 +8,11 @@ package models
 import (
 	"context"
 
-	iputil "github.com/cilium/cilium/pkg/ip"
-	"github.com/cilium/cilium/pkg/mac"
-
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+
+	iputil "github.com/cilium/cilium/pkg/ip"
+	"github.com/cilium/cilium/pkg/mac"
 )
 
 // IPAMAddressResponse IPAM configuration of an individual address family

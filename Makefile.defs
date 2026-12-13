@@ -70,8 +70,8 @@ export CILIUM_CLI ?= cilium
 export KUBECTL ?= kubectl
 
 # renovate: datasource=docker depName=quay.io/goswagger/swagger
-SWAGGER_VERSION = 0.36.8
-SWAGGER_IMAGE_SHA = sha256:5a9b6cdce869273a01186bf0ad911f346c3c445b270f9ce912114c64d150e388
+SWAGGER_VERSION = 0.37.0
+SWAGGER_IMAGE_SHA = sha256:f9e339df227586367f02301e4a141ae3f5f752fcba0e7d4845eeb9221c34ccb0
 SWAGGER := $(CONTAINER_ENGINE) run -u $(shell id -u):$(shell id -g) --rm -v $(ROOT_DIR):$(ROOT_DIR) -w $(ROOT_DIR) --entrypoint swagger quay.io/goswagger/swagger:$(SWAGGER_VERSION)@$(SWAGGER_IMAGE_SHA)
 
 # go build/test/clean flags

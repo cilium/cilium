@@ -8,10 +8,11 @@ package client
 import (
 	"maps"
 
-	"github.com/cilium/cilium/api/v1/kvstoremesh/client/cluster"
 	"github.com/go-openapi/runtime"
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
+	"github.com/cilium/cilium/api/v1/kvstoremesh/client/cluster"
 )
 
 // Default kvstore mesh HTTP client.
