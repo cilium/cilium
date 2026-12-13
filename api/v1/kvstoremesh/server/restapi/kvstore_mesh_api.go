@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cilium/cilium/api/v1/kvstoremesh/server/restapi/cluster"
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/loads"
 	"github.com/go-openapi/runtime"
@@ -19,6 +18,8 @@ import (
 	"github.com/go-openapi/spec"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/cmdutils"
+
+	"github.com/cilium/cilium/api/v1/kvstoremesh/server/restapi/cluster"
 )
 
 // NewKvstoreMeshAPI creates a new KvstoreMesh instance

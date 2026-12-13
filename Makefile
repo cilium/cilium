@@ -276,6 +276,7 @@ generate-api: api/v1/openapi.yaml ## Generate cilium-agent client, model and ser
 		-f api/v1/openapi.yaml \
 		--default-scheme=unix \
 		-C api/v1/cilium-server.yml \
+		--template-dir api/v1 \
 		-r hack/spdx-copyright-header.txt
 	$(QUIET)$(SWAGGER) generate client -a restapi \
 		-t api/v1 \
@@ -298,6 +299,7 @@ generate-health-api: api/v1/health/openapi.yaml ## Generate cilium-health client
 		-f api/v1/health/openapi.yaml \
 		--default-scheme=unix \
 		-C api/v1/cilium-server.yml \
+		--template-dir api/v1 \
 		-r hack/spdx-copyright-header.txt
 	$(QUIET)$(SWAGGER) generate client -a restapi \
 		-t api/v1 \
@@ -318,6 +320,7 @@ generate-operator-api: api/v1/operator/openapi.yaml ## Generate cilium-operator 
 		-f api/v1/operator/openapi.yaml \
 		--default-scheme=http \
 		-C api/v1/cilium-server.yml \
+		--template-dir api/v1 \
 		-r hack/spdx-copyright-header.txt
 	$(QUIET)$(SWAGGER) generate client -a restapi \
 		-t api/v1 \
@@ -338,6 +341,7 @@ generate-kvstoremesh-api: api/v1/kvstoremesh/openapi.yaml ## Generate kvstoremes
 		-f api/v1/kvstoremesh/openapi.yaml \
 		--default-scheme=http \
 		-C api/v1/cilium-server.yml \
+		--template-dir api/v1 \
 		-r hack/spdx-copyright-header.txt
 	$(QUIET)$(SWAGGER) generate client -a restapi \
 		-t api/v1 \

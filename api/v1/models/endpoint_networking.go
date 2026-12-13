@@ -10,13 +10,13 @@ import (
 	stderrors "errors"
 	"strconv"
 
-	"github.com/cilium/cilium/pkg/mac"
-
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
 	"github.com/go-openapi/validate"
+
+	"github.com/cilium/cilium/pkg/mac"
 )
 
 // EndpointNetworking Unique identifiers for this endpoint from outside cilium

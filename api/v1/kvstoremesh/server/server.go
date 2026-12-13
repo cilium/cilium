@@ -20,18 +20,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cilium/hive/cell"
 	"github.com/go-openapi/loads"
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/go-openapi/swag/netutils"
-	"github.com/spf13/pflag"
-	"golang.org/x/net/netutil"
 
 	"github.com/cilium/cilium/api/v1/kvstoremesh/server/restapi"
 	"github.com/cilium/cilium/api/v1/kvstoremesh/server/restapi/cluster"
+
 	"github.com/cilium/cilium/pkg/api"
 	"github.com/cilium/cilium/pkg/hive"
 	"github.com/cilium/cilium/pkg/logging"
+	"github.com/cilium/hive/cell"
+	"github.com/spf13/pflag"
+	"golang.org/x/net/netutil"
 )
 
 // Cell implements the kvstore mesh REST API server when provided
