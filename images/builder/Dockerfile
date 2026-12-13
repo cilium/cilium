@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 ARG COMPILERS_IMAGE=quay.io/cilium/image-compilers:1796914702-e3510d0@sha256:ee26f5afac6c44b4e32f310b40cb320d96b6976d96ce2e4effa44d396b4690f7
-ARG CILIUM_RUNTIME_IMAGE=quay.io/cilium/cilium-runtime:4952e221aa140c8c22c7afdac5018770c34899dd@sha256:d359bea4f907ea9281a980407bad242c650481a68604db8e3da21e0f66a8f034
+ARG CILIUM_RUNTIME_IMAGE=quay.io/cilium/cilium-runtime:eda0b722f02e53bf900e220996037fa0c1ead32d@sha256:4cb44fdb40bdbd7ba9c2a2e2a35c45a884dd2c453918c211a8cc0b0558c35a7b
 ARG TESTER_IMAGE=quay.io/cilium/image-tester:1796919893-ba3b633@sha256:0f5bcb2b3d28ce0540f605eba201e64f0d306cae2fce367573dc3bcbb76539ad
 ARG GOLANG_IMAGE=docker.io/library/golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
 ARG CILIUM_LLVM_IMAGE=quay.io/cilium/cilium-llvm:19.1.7-1788264345-cbe387d@sha256:9dbf0536ebf99f08bb3989faa8d85aef7345552f322bd745898a6116eef11a6d
