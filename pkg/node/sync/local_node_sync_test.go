@@ -176,7 +176,6 @@ func TestInitLocalNode_initFromK8s(t *testing.T) {
 			Config: &option.DaemonConfig{
 				IPv4NodeAddr:                 "auto",
 				IPv6NodeAddr:                 "auto",
-				IPv6ClusterAllocCIDRBase:     "fd00::",
 				EnableIPv4:                   true,
 				EnableIPv6:                   true,
 				EnableEnvoyConfig:            true,
@@ -306,12 +305,11 @@ func TestInitLocalNode_initFromK8sIngress(t *testing.T) {
 			lni := newLocalNodeSynchronizer(localNodeSynchronizerParams{
 				Logger: hivetest.Logger(t),
 				Config: &option.DaemonConfig{
-					IPv4NodeAddr:             "auto",
-					IPv6NodeAddr:             "auto",
-					IPv6ClusterAllocCIDRBase: "fd00::",
-					EnableIPv4:               true,
-					EnableIPv6:               true,
-					EnableEnvoyConfig:        tt.enableEnvoy,
+					IPv4NodeAddr:      "auto",
+					IPv6NodeAddr:      "auto",
+					EnableIPv4:        true,
+					EnableIPv6:        true,
+					EnableEnvoyConfig: tt.enableEnvoy,
 				},
 				K8sLocalNode: &mockResource[*slim_corev1.Node]{
 					items: []resource.Event[*slim_corev1.Node]{

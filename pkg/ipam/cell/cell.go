@@ -10,7 +10,6 @@ import (
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
 	"github.com/cilium/statedb"
-	"github.com/spf13/pflag"
 
 	ipamrestapi "github.com/cilium/cilium/api/v1/server/restapi/ipam"
 	"github.com/cilium/cilium/daemon/k8s"
@@ -34,7 +33,8 @@ var Cell = cell.Module(
 	"ipam",
 	"IP Address Management",
 
-	cell.Config(defaultIPAMConfig),
+	cell.Config(ipam.DefaultConfig),
+	cell.Invoke(ipam.Config.Validate),
 
 	cell.Provide(newIPAMInitializer),
 
@@ -49,23 +49,6 @@ var Cell = cell.Module(
 	// Multi-pool IPAM metrics
 	metrics.Metric(ipam.NewMultiPoolMetrics),
 )
-
-type ipamConfig struct {
-	OnlyMasqueradeDefaultPool bool
-}
-
-var defaultIPAMConfig = ipamConfig{
-	OnlyMasqueradeDefaultPool: false,
-}
-
-func (def ipamConfig) Flags(flags *pflag.FlagSet) {
-	flags.Bool("only-masquerade-default-pool",
-		defaultIPAMConfig.OnlyMasqueradeDefaultPool,
-		"When using multi-pool IPAM, only masquerade flows from the default IP pool. "+
-			"This will preserve source IPs for pods from non-default IP pools. "+
-			"Useful when combining multi-pool IPAM with BGP control plane. "+
-			"This option must be combined with enable-bpf-masquerade.")
-}
 
 type ipamParams struct {
 	cell.In
@@ -95,9 +78,9 @@ type ipamParams struct {
 	MultiPoolMetrics ipam.MultiPoolMetrics
 }
 
-func newIPAddressManager(params ipamParams, c ipamConfig) (*ipam.IPAM, error) {
+func newIPAddressManager(params ipamParams, c ipam.Config) (*ipam.IPAM, error) {
 	if c.OnlyMasqueradeDefaultPool && !params.AgentConfig.EnableBPFMasquerade {
-		return nil, fmt.Errorf("--only-masquerade-default-pool requires --enable-bpf-masquerade to be enabled")
+		return nil, fmt.Errorf("--%s requires --enable-bpf-masquerade to be enabled", ipam.OnlyMasqueradeDefaultPoolName)
 	}
 
 	cloudProviders := make(map[string]ipam.CloudProvider, len(params.CloudProviders))
@@ -113,21 +96,21 @@ func newIPAddressManager(params ipamParams, c ipamConfig) (*ipam.IPAM, error) {
 	}
 
 	ipam := ipam.NewIPAM(ipam.NewIPAMParams{
-		Logger:                    params.Logger,
-		NodeAddressing:            params.NodeAddressing,
-		AgentConfig:               params.AgentConfig,
-		NodeDiscovery:             params.NodeDiscovery,
-		LocalNodeStore:            params.LocalNodeStore,
-		K8sEventReg:               params.K8sEventReporter,
-		NodeResource:              params.NodeResource,
-		Clientset:                 params.Clientset,
-		Metadata:                  params.IPAMMetadataManager,
-		DB:                        params.DB,
-		JobGroup:                  params.JobGroup,
-		PodIPPools:                params.PodIPPools,
-		OnlyMasqueradeDefaultPool: c.OnlyMasqueradeDefaultPool,
-		CloudProviders:            cloudProviders,
-		MultiPoolMetrics:          params.MultiPoolMetrics,
+		Logger:           params.Logger,
+		NodeAddressing:   params.NodeAddressing,
+		AgentConfig:      params.AgentConfig,
+		NodeDiscovery:    params.NodeDiscovery,
+		LocalNodeStore:   params.LocalNodeStore,
+		K8sEventReg:      params.K8sEventReporter,
+		NodeResource:     params.NodeResource,
+		Clientset:        params.Clientset,
+		Metadata:         params.IPAMMetadataManager,
+		DB:               params.DB,
+		JobGroup:         params.JobGroup,
+		PodIPPools:       params.PodIPPools,
+		Config:           c,
+		CloudProviders:   cloudProviders,
+		MultiPoolMetrics: params.MultiPoolMetrics,
 	})
 
 	debug.RegisterStatusObject("ipam", ipam)

@@ -24,39 +24,6 @@ import (
 	"github.com/cilium/cilium/pkg/util"
 )
 
-func TestValidateIPv6ClusterAllocCIDR(t *testing.T) {
-	valid1 := &DaemonConfig{
-		IPv6ClusterAllocCIDR: "fdfd::/64",
-	}
-
-	require.NoError(t, valid1.validateIPv6ClusterAllocCIDR())
-	require.Equal(t, "fdfd::", valid1.IPv6ClusterAllocCIDRBase)
-
-	valid2 := &DaemonConfig{
-		IPv6ClusterAllocCIDR: "fdfd:fdfd:fdfd:fdfd:aaaa::/64",
-	}
-	require.NoError(t, valid2.validateIPv6ClusterAllocCIDR())
-	require.Equal(t, "fdfd:fdfd:fdfd:fdfd::", valid2.IPv6ClusterAllocCIDRBase)
-
-	invalid1 := &DaemonConfig{
-		IPv6ClusterAllocCIDR: "foo",
-	}
-	require.Error(t, invalid1.validateIPv6ClusterAllocCIDR())
-
-	invalid2 := &DaemonConfig{
-		IPv6ClusterAllocCIDR: "fdfd",
-	}
-	require.Error(t, invalid2.validateIPv6ClusterAllocCIDR())
-
-	invalid3 := &DaemonConfig{
-		IPv6ClusterAllocCIDR: "fdfd::/32",
-	}
-	require.Error(t, invalid3.validateIPv6ClusterAllocCIDR())
-
-	invalid4 := &DaemonConfig{}
-	require.Error(t, invalid4.validateIPv6ClusterAllocCIDR())
-}
-
 func TestValidateVTEP(t *testing.T) {
 	tests := []struct {
 		name       string
