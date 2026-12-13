@@ -247,12 +247,6 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.StringSlice(option.IPv6PodSubnets, []string{}, "List of IPv6 pod subnets to preconfigure for encryption")
 	option.BindEnv(vp, option.IPv6PodSubnets)
 
-	flags.Var(option.NewMapOptions(&option.Config.IPAMMultiPoolPreAllocation),
-		option.IPAMMultiPoolPreAllocation,
-		fmt.Sprintf("Defines the minimum number of IPs a node should pre-allocate from each pool (default %s=8)", defaults.IPAMDefaultIPPool))
-	vp.SetDefault(option.IPAMMultiPoolPreAllocation, "")
-	option.BindEnv(vp, option.IPAMMultiPoolPreAllocation)
-
 	flags.String(option.IPAMDefaultIPPool, defaults.IPAMDefaultIPPool, "Name of the default IP Pool when using multi-pool")
 	vp.SetDefault(option.IPAMDefaultIPPool, defaults.IPAMDefaultIPPool)
 	option.BindEnv(vp, option.IPAMDefaultIPPool)
@@ -358,15 +352,6 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 
 	flags.String(option.IPAM, ipamOption.IPAMClusterPool, "Backend to use for IPAM")
 	option.BindEnv(vp, option.IPAM)
-
-	flags.String(option.IPv4Range, option.AutoCIDR, "Per-node IPv4 endpoint prefix, e.g. 10.16.0.0/16")
-	option.BindEnv(vp, option.IPv4Range)
-
-	flags.String(option.IPv6Range, option.AutoCIDR, "Per-node IPv6 endpoint prefix, e.g. fd02:1:1::/96")
-	option.BindEnv(vp, option.IPv6Range)
-
-	flags.String(option.IPv6ClusterAllocCIDRName, defaults.IPv6ClusterAllocCIDR, "IPv6 /64 CIDR used to allocate per node endpoint /96 CIDR")
-	option.BindEnv(vp, option.IPv6ClusterAllocCIDRName)
 
 	flags.String(option.IPv4ServiceRange, option.AutoCIDR, "Kubernetes IPv4 services CIDR if not inside cluster prefix")
 	option.BindEnv(vp, option.IPv4ServiceRange)
@@ -733,9 +718,6 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 
 	flags.Bool(option.EnablePMTUDiscovery, false, "Enable path MTU discovery to send ICMP fragmentation-needed replies to the client")
 	option.BindEnv(vp, option.EnablePMTUDiscovery)
-
-	flags.Duration(option.IPAMCiliumNodeUpdateRate, 15*time.Second, "Maximum rate at which the CiliumNode custom resource is updated")
-	option.BindEnv(vp, option.IPAMCiliumNodeUpdateRate)
 
 	flags.Bool(option.EnableK8sNetworkPolicy, defaults.EnableK8sNetworkPolicy, "Enable support for K8s NetworkPolicy")
 	flags.MarkHidden(option.EnableK8sNetworkPolicy)

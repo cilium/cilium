@@ -141,7 +141,8 @@ type IPAM struct {
 	db         *statedb.DB
 	podIPPools statedb.Table[podippool.LocalPodIPPool]
 
-	onlyMasqueradeDefaultPool bool
+	// ipamConfig is the agent-side IPAM configuration.
+	ipamConfig Config
 
 	// cloudProviders holds the registered cloud providers, keyed by the IPAM
 	// mode each one handles.

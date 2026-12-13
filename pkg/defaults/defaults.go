@@ -39,12 +39,6 @@ const (
 	// GopsPortKVStoreMesh is the default value for option.GopsPort in kvstoremesh
 	GopsPortKVStoreMesh = 9894
 
-	// IPv6ClusterAllocCIDR is the default value for option.IPv6ClusterAllocCIDR
-	IPv6ClusterAllocCIDR = IPv6ClusterAllocCIDRBase + "/64"
-
-	// IPv6ClusterAllocCIDRBase is the default base for IPv6ClusterAllocCIDR
-	IPv6ClusterAllocCIDRBase = "f00d::"
-
 	// RuntimePath is the default path to the runtime directory
 	RuntimePath = "/var/run/cilium"
 

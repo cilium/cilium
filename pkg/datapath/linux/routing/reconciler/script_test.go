@@ -175,6 +175,10 @@ func TestPrivilegedScript(t *testing.T) {
 				}),
 			)
 
+			hive.AddConfigOverride(h, func(cfg *ipam.Config) {
+				cfg.CiliumNodeUpdateRate = time.Nanosecond
+			})
+
 			log := hivetest.Logger(t, hivetest.LogLevel(slog.LevelError))
 			t.Cleanup(func() {
 				assert.NoError(t, h.Stop(log, context.Background()))
@@ -222,9 +226,6 @@ func daemonConfig(t testing.TB, args []string) *option.DaemonConfig {
 	daemonCfg.EnableCiliumNodeCRD = true
 	daemonCfg.EnableUnreachableRoutes = false
 	daemonCfg.IPAM = ipamOption.IPAMENI
-	daemonCfg.IPAMCiliumNodeUpdateRate = time.Nanosecond
-	daemonCfg.IPv4Range = "auto"
-	daemonCfg.IPv6Range = "auto"
 
 	// Some endpoint and IPAM lifecycle paths still read the global config,
 	// so keep it aligned with the config provided through Hive.

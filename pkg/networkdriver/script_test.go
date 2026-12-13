@@ -101,10 +101,9 @@ func TestScript(t *testing.T) {
 						cell.Provide(
 							podResource,
 							resolvedCRDSync,
-							func() *option.DaemonConfig {
-								return &option.DaemonConfig{
-									IPAMCiliumNodeUpdateRate: time.Nanosecond,
-								}
+							func() *option.DaemonConfig { return &option.DaemonConfig{} },
+							func() ipam.Config {
+								return ipam.Config{CiliumNodeUpdateRate: time.Nanosecond}
 							},
 						),
 						cell.Invoke(func(

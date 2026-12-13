@@ -25,7 +25,6 @@ import (
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/node"
-	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/time"
 )
 
@@ -89,7 +88,7 @@ type multiPoolAllocator struct {
 func newMultiPoolAllocators(ctx context.Context, p MultiPoolAllocatorParams) (Allocator, Allocator, error) {
 	preallocMap, err := ParseMultiPoolPreAllocMap(p.PreAllocPools)
 	if err != nil {
-		return nil, nil, fmt.Errorf("invalid --%s flag value: %w", option.IPAMMultiPoolPreAllocation, err)
+		return nil, nil, fmt.Errorf("invalid --%s flag value: %w", MultiPoolPreAllocationName, err)
 	}
 
 	mgr := NewMultiPoolManager(MultiPoolManagerParams{
