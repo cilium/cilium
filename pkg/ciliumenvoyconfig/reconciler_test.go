@@ -35,13 +35,15 @@ import (
 )
 
 type waitGroupResourceMutator struct {
-	completionCh chan *completion.Completion
-	gotWaitGroup atomic.Bool
-	beforeUpdate func(context.Context, xds.Resources, xds.Resources) error
-	deleteErr    error
+	completionCh     chan *completion.Completion
+	gotWaitGroup     atomic.Bool
+	beforeUpdate     func(context.Context, xds.Resources, xds.Resources) error
+	deleteErr        error
+	deletedResources []xds.Resources
 }
 
-func (m *waitGroupResourceMutator) DeleteEnvoyResources(context.Context, xds.Resources, *completion.WaitGroup) error {
+func (m *waitGroupResourceMutator) DeleteEnvoyResources(_ context.Context, resources xds.Resources, _ *completion.WaitGroup) error {
+	m.deletedResources = append(m.deletedResources, resources)
 	return m.deleteErr
 }
 
@@ -640,4 +642,39 @@ func TestEnvoyOpsListenerPortLifecycle(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestEnvoyOpsDeleteCleansSubmittedResourcesWhenReconciledResourcesNil(t *testing.T) {
+	mutator := &waitGroupResourceMutator{}
+	ops := &envoyOps{
+		config:        CECConfig{EnvoyConfigTimeout: time.Second},
+		log:           hivetest.Logger(t),
+		xds:           mutator,
+		policyTrigger: &fakeEnvoySyncerAndPolicyTrigger{},
+	}
+
+	res := &EnvoyResource{
+		Name: EnvoyResourceName{
+			Origin:    EnvoyResourceOriginCEC,
+			Namespace: "cec-leak",
+			Name:      "lb-1",
+		},
+		Resources: xds.NewResources(),
+	}
+	res.Resources.Listeners["listener1"] = listenerWithPort("listener1", 8080)
+	res.Resources.Clusters["cluster1"] = &envoy_config_cluster.Cluster{Name: "cluster1"}
+
+	// Simulate StateDB failing to persist ReconciledResources after an in-flight Update
+	// due to concurrent deletion/modification in the envoy-resources table.
+	require.NoError(t, ops.Update(t.Context(), nil, 0, res.Clone()))
+	require.Nil(t, res.ReconciledResources)
+
+	require.NoError(t, ops.Delete(t.Context(), nil, 0, res))
+	require.Len(t, mutator.deletedResources, 1)
+	require.Contains(t, mutator.deletedResources[0].Listeners, "listener1")
+	require.Contains(t, mutator.deletedResources[0].Clusters, "cluster1")
+
+	// Subsequent delete with nil ReconciledResources does not re-submit removed resources.
+	require.NoError(t, ops.Delete(t.Context(), nil, 0, res))
+	require.Len(t, mutator.deletedResources, 1)
 }

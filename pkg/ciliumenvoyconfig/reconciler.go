@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"strings"
+	"sync"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
@@ -42,6 +43,49 @@ type envoyOps struct {
 	portAllocator PortAllocator
 
 	resourceTable statedb.RWTable[*EnvoyResource]
+
+	// submitted tracks xDS resources pushed per EnvoyResourceName so concurrent
+	// StateDB deletions or revision conflicts cannot lose ReconciledResources
+	// before Delete runs.
+	submittedMu sync.Mutex
+	submitted   map[EnvoyResourceName]xds.Resources
+}
+
+func mergeXDSResources(dst *xds.Resources, src xds.Resources) {
+	maps.Copy(dst.Listeners, src.Listeners)
+	maps.Copy(dst.Routes, src.Routes)
+	maps.Copy(dst.Clusters, src.Clusters)
+	maps.Copy(dst.Endpoints, src.Endpoints)
+	maps.Copy(dst.Secrets, src.Secrets)
+}
+
+func hasXDSResources(r xds.Resources) bool {
+	return len(r.Listeners) > 0 || len(r.Routes) > 0 || len(r.Clusters) > 0 || len(r.Endpoints) > 0 || len(r.Secrets) > 0
+}
+
+func (ops *envoyOps) recordSubmitted(name EnvoyResourceName, resources xds.Resources) {
+	clone := xds.NewResources()
+	mergeXDSResources(&clone, resources)
+
+	ops.submittedMu.Lock()
+	defer ops.submittedMu.Unlock()
+	if ops.submitted == nil {
+		ops.submitted = make(map[EnvoyResourceName]xds.Resources)
+	}
+	ops.submitted[name] = clone
+}
+
+func (ops *envoyOps) getSubmitted(name EnvoyResourceName) (xds.Resources, bool) {
+	ops.submittedMu.Lock()
+	defer ops.submittedMu.Unlock()
+	res, ok := ops.submitted[name]
+	return res, ok
+}
+
+func (ops *envoyOps) deleteSubmitted(name EnvoyResourceName) {
+	ops.submittedMu.Lock()
+	defer ops.submittedMu.Unlock()
+	delete(ops.submitted, name)
 }
 
 // envoyReconcileTable hands the reconciler the change iterator opened before
@@ -156,17 +200,14 @@ func (ops *envoyOps) initializeResources(ctx context.Context, txn statedb.WriteT
 
 	merged := xds.NewResources()
 	for res := range ops.resourceTable.All(txn) {
-		maps.Copy(merged.Listeners, res.Resources.Listeners)
-		maps.Copy(merged.Routes, res.Resources.Routes)
-		maps.Copy(merged.Clusters, res.Resources.Clusters)
-		maps.Copy(merged.Endpoints, res.Resources.Endpoints)
-		maps.Copy(merged.Secrets, res.Resources.Secrets)
+		mergeXDSResources(&merged, res.Resources)
 	}
 	if err := ops.xds.UpdateEnvoyResources(initCtx, xds.NewResources(), merged, nil); err != nil {
 		return err
 	}
 
 	for res := range ops.resourceTable.All(txn) {
+		ops.recordSubmitted(res.Name, res.Resources)
 		res = res.Clone()
 		res.ReconciledResources = &res.Resources
 		ops.resourceTable.Insert(txn, res)
@@ -195,11 +236,19 @@ func (ops *envoyOps) Delete(ctx context.Context, _ statedb.ReadTxn, _ statedb.Re
 		wtxn.Commit()
 	}
 
+	toDelete := xds.NewResources()
 	if prev := res.ReconciledResources; prev != nil {
+		mergeXDSResources(&toDelete, *prev)
+	}
+	if sub, ok := ops.getSubmitted(res.Name); ok {
+		mergeXDSResources(&toDelete, sub)
+	}
+	if hasXDSResources(toDelete) {
 		// Delete the resources that were actually submitted to xDS.
-		if err := ops.xds.DeleteEnvoyResources(ctx, *prev, nil); err != nil {
+		if err := ops.xds.DeleteEnvoyResources(ctx, toDelete, nil); err != nil {
 			return err
 		}
+		ops.deleteSubmitted(res.Name)
 	}
 	return nil
 }
@@ -327,6 +376,8 @@ func (ops *envoyOps) Update(ctx context.Context, _ statedb.ReadTxn, _ statedb.Re
 	var prevResources xds.Resources
 	if res.ReconciledResources != nil {
 		prevResources = *res.ReconciledResources
+	} else if sub, ok := ops.getSubmitted(res.Name); ok {
+		prevResources = sub
 	}
 
 	var allocationsToAck map[string]uint16
@@ -381,6 +432,7 @@ func (ops *envoyOps) Update(ctx context.Context, _ statedb.ReadTxn, _ statedb.Re
 	}
 
 	if err == nil {
+		ops.recordSubmitted(res.Name, resources)
 		portsChanged := false
 		// The update and its required waits have succeeded, including any listener
 		// recreation retries. Only now make the new ports available to redirects.
