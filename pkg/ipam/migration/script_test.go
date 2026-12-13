@@ -73,15 +73,11 @@ func TestScriptClusterPoolToMultiPool(t *testing.T) {
 				cell.Provide(
 					func() *option.DaemonConfig {
 						return &option.DaemonConfig{
-							EnableIPv4:                 true,
-							EnableIPv6:                 true,
-							EnableCiliumNodeCRD:        true,
-							IPAM:                       ipamOption.IPAMMultiPool,
-							IPAMDefaultIPPool:          defaults.IPAMDefaultIPPool,
-							IPAMMultiPoolPreAllocation: map[string]string{defaults.IPAMDefaultIPPool: "8"},
-							IPAMCiliumNodeUpdateRate:   time.Nanosecond, // speed up CiliumNode sync to k8s
-							IPv4Range:                  "auto",
-							IPv6Range:                  "auto",
+							EnableIPv4:          true,
+							EnableIPv6:          true,
+							EnableCiliumNodeCRD: true,
+							IPAM:                ipamOption.IPAMMultiPool,
+							IPAMDefaultIPPool:   defaults.IPAMDefaultIPPool,
 						}
 					},
 					func() *node.LocalNodeStore {
@@ -113,6 +109,11 @@ func TestScriptClusterPoolToMultiPool(t *testing.T) {
 					manager = manager_
 				}),
 			)
+
+			hive.AddConfigOverride(h, func(cfg *ipam.Config) {
+				cfg.CiliumNodeUpdateRate = time.Nanosecond // speed up CiliumNode sync to k8s
+				cfg.MultiPoolPreAllocation = map[string]string{defaults.IPAMDefaultIPPool: "8"}
+			})
 
 			flags := pflag.NewFlagSet("", pflag.ContinueOnError)
 			h.RegisterFlags(flags)

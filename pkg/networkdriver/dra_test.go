@@ -972,9 +972,8 @@ func TestNetworkDriverIPAMPool(t *testing.T) {
 	)
 
 	daemonCfg := &option.DaemonConfig{
-		EnableIPv4:               true,
-		EnableIPv6:               true,
-		IPAMCiliumNodeUpdateRate: time.Nanosecond,
+		EnableIPv4: true,
+		EnableIPv6: true,
 	}
 
 	h := hive.New(
@@ -983,7 +982,11 @@ func TestNetworkDriverIPAMPool(t *testing.T) {
 		cell.Config(config.DefaultConfig),
 		operatoripam.Cell,
 		networkdriverIPAM.Cell,
-		cell.Provide(func() *option.DaemonConfig { return daemonCfg }, resolvedCRDSync),
+		cell.Provide(
+			func() *option.DaemonConfig { return daemonCfg },
+			func() ipam.Config { return ipam.Config{CiliumNodeUpdateRate: time.Nanosecond} },
+			resolvedCRDSync,
+		),
 		cell.Invoke(func(c *k8sClient.FakeClientset) {
 			cs = c
 			_, err := c.CiliumFakeClientset.CiliumV2alpha1().CiliumResourceIPPools().Create(t.Context(), resourceIPPool, metav1.CreateOptions{})

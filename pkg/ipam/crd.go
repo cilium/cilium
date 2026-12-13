@@ -78,7 +78,7 @@ type nodeStore struct {
 
 // newNodeStore initializes a new store which reflects the CiliumNode custom
 // resource of the specified node name
-func newNodeStore(logger *slog.Logger, nodeName string, conf *option.DaemonConfig, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister) *nodeStore {
+func newNodeStore(logger *slog.Logger, nodeName string, conf *option.DaemonConfig, updateRate time.Duration, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister) *nodeStore {
 	logger.Info("Subscribed to CiliumNode custom resource", fieldName, nodeName)
 
 	store := &nodeStore{
@@ -92,7 +92,7 @@ func newNodeStore(logger *slog.Logger, nodeName string, conf *option.DaemonConfi
 
 	t, err := trigger.NewTrigger(trigger.Parameters{
 		Name:        "crd-allocator-node-refresher",
-		MinInterval: conf.IPAMCiliumNodeUpdateRate,
+		MinInterval: updateRate,
 		TriggerFunc: store.refreshNodeTrigger,
 	})
 	if err != nil {
@@ -578,9 +578,9 @@ type crdAllocator struct {
 }
 
 // newCRDAllocator creates a new CRD-backed IP allocator
-func newCRDAllocator(logger *slog.Logger, family Family, c *option.DaemonConfig, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister) Allocator {
+func newCRDAllocator(logger *slog.Logger, family Family, c *option.DaemonConfig, updateRate time.Duration, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister) Allocator {
 	initNodeStore.Do(func() {
-		sharedNodeStore = newNodeStore(logger, nodeTypes.GetName(), c, owner, clientset, k8sEventReg)
+		sharedNodeStore = newNodeStore(logger, nodeTypes.GetName(), c, updateRate, owner, clientset, k8sEventReg)
 	})
 
 	allocator := &crdAllocator{

@@ -17,7 +17,6 @@ import (
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
 	"github.com/cilium/cilium/pkg/networkdriver/config"
 	"github.com/cilium/cilium/pkg/networkdriver/resourceippool"
-	"github.com/cilium/cilium/pkg/option"
 )
 
 var Cell = cell.Group(
@@ -27,7 +26,7 @@ var Cell = cell.Group(
 
 func newMultiPoolManager(
 	Logger *slog.Logger,
-	DaemonCfg *option.DaemonConfig,
+	IPAMCfg ipam.Config,
 	LocalNode k8s.LocalCiliumNodeResource,
 	ClientSet k8sClient.Clientset,
 	JobGroup job.Group,
@@ -54,7 +53,7 @@ func newMultiPoolManager(
 		Logger:               Logger,
 		IPv4Enabled:          driverConf.IPv4Enabled,
 		IPv6Enabled:          driverConf.IPv6Enabled,
-		CiliumNodeUpdateRate: DaemonCfg.IPAMCiliumNodeUpdateRate,
+		CiliumNodeUpdateRate: IPAMCfg.CiliumNodeUpdateRate,
 		PreallocMap:          preallocMap,
 		Node:                 LocalNode,
 		CNClient:             ClientSet.CiliumV2().CiliumNodes(),

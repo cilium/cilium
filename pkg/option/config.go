@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -148,12 +147,6 @@ const (
 	// in lb{4,6}_backend in BPF map.
 	FixedZoneMapping = "fixed-zone-mapping"
 
-	// IPv4Range is the per-node IPv4 endpoint prefix, e.g. 10.16.0.0/16
-	IPv4Range = "ipv4-range"
-
-	// IPv6Range is the per-node IPv6 endpoint prefix, must be /96, e.g. fd02:1:1::/96
-	IPv6Range = "ipv6-range"
-
 	// IPv4ServiceRange is the Kubernetes IPv4 services CIDR if not inside cluster prefix
 	IPv4ServiceRange = "ipv4-service-range"
 
@@ -162,9 +155,6 @@ const (
 
 	// AutoCIDR indicates that a CIDR should be allocated
 	AutoCIDR = "auto"
-
-	// IPv6ClusterAllocCIDRName is the name of the IPv6ClusterAllocCIDR option
-	IPv6ClusterAllocCIDRName = "ipv6-cluster-alloc-cidr"
 
 	// K8sRequireIPv4PodCIDRName is the name of the K8sRequireIPv4PodCIDR option
 	K8sRequireIPv4PodCIDRName = "k8s-require-ipv4-pod-cidr"
@@ -759,9 +749,6 @@ const (
 	// IPAM is the IPAM method to use
 	IPAM = "ipam"
 
-	// IPAMMultiPoolPreAllocation defines the pre-allocation value for each IPAM pool
-	IPAMMultiPoolPreAllocation = "ipam-multi-pool-pre-allocation"
-
 	// IPAMDefaultIPPool defines the default IP Pool when using multi-pool
 	IPAMDefaultIPPool = "ipam-default-ip-pool"
 
@@ -898,10 +885,6 @@ const (
 	// BPFMapEventBuffers specifies what maps should have event buffers enabled,
 	// and the max size and TTL of events in the buffers should be.
 	BPFMapEventBuffers = "bpf-map-event-buffers"
-
-	// IPAMCiliumNodeUpdateRate is the maximum rate at which the CiliumNode custom
-	// resource is updated.
-	IPAMCiliumNodeUpdateRate = "ipam-cilium-node-update-rate"
 
 	// EnableK8sNetworkPolicy enables support for K8s NetworkPolicy.
 	EnableK8sNetworkPolicy = "enable-k8s-networkpolicy"
@@ -1205,17 +1188,6 @@ type DaemonConfig struct {
 	// ClusterHealthPort is the TCP port for cluster-wide network connectivity health API
 	ClusterHealthPort int
 
-	// IPv6ClusterAllocCIDR is the base CIDR used to allocate IPv6 node
-	// CIDRs if allocation is not performed by an orchestration system
-	IPv6ClusterAllocCIDR string
-
-	// IPv6ClusterAllocCIDRBase is derived from IPv6ClusterAllocCIDR and
-	// contains the CIDR without the mask, e.g. "fdfd::1/64" -> "fdfd::"
-	//
-	// This variable should never be written to, it is initialized via
-	// DaemonConfig.Validate()
-	IPv6ClusterAllocCIDRBase string
-
 	// K8sRequireIPv4PodCIDR requires the k8s node resource to specify the
 	// IPv4 PodCIDR. Cilium will block bootstrapping until the information
 	// is available.
@@ -1403,9 +1375,7 @@ type DaemonConfig struct {
 	FixedIdentityMappingValidator Validator `json:"-"`
 	FixedZoneMapping              map[string]uint8
 	ReverseFixedZoneMapping       map[uint8]string
-	FixedZoneMappingValidator     Validator `json:"-"`
-	IPv4Range                     string
-	IPv6Range                     string
+	FixedZoneMappingValidator     Validator    `json:"-"`
 	IPv4ServiceRange              netip.Prefix // zero value: inside the cluster prefix (AutoCIDR)
 	IPv6ServiceRange              netip.Prefix // zero value: inside the cluster prefix (AutoCIDR)
 	K8sSyncTimeout                time.Duration
@@ -1624,8 +1594,6 @@ type DaemonConfig struct {
 	// IPAM is the IPAM method to use
 	IPAM string
 
-	// IPAMMultiPoolPreAllocation defines the pre-allocation value for each IPAM pool
-	IPAMMultiPoolPreAllocation map[string]string
 	// IPAMDefaultIPPool the default IP Pool when using multi-pool
 	IPAMDefaultIPPool string
 	// AutoCreateCiliumNodeResource enables automatic creation of a
@@ -1749,10 +1717,6 @@ type DaemonConfig struct {
 	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled.
 	BPFConntrackAccounting bool
 
-	// IPAMCiliumNodeUpdateRate is the maximum rate at which the CiliumNode custom
-	// resource is updated.
-	IPAMCiliumNodeUpdateRate time.Duration
-
 	// EnableK8sNetworkPolicy enables support for K8s NetworkPolicy.
 	EnableK8sNetworkPolicy bool
 
@@ -1824,8 +1788,6 @@ type DaemonConfig struct {
 var Config = &DaemonConfig{
 	CreationTime:                    time.Now(),
 	Opts:                            NewIntOptions(&DaemonOptionLibrary),
-	IPv6ClusterAllocCIDR:            defaults.IPv6ClusterAllocCIDR,
-	IPv6ClusterAllocCIDRBase:        defaults.IPv6ClusterAllocCIDRBase,
 	IPAMDefaultIPPool:               defaults.IPAMDefaultIPPool,
 	EnableHealthChecking:            defaults.EnableHealthChecking,
 	EnableEndpointHealthChecking:    defaults.EnableEndpointHealthChecking,
@@ -2112,21 +2074,6 @@ func (c *DaemonConfig) DirectRoutingDeviceRequired(kprCfg kpr.KPRConfig, wiregua
 	return kprCfg.KubeProxyReplacement || BPFHostRoutingEnabled || wireguardEnabled
 }
 
-func (c *DaemonConfig) validateIPv6ClusterAllocCIDR() error {
-	ip, cidr, err := net.ParseCIDR(c.IPv6ClusterAllocCIDR)
-	if err != nil {
-		return err
-	}
-
-	if ones, _ := cidr.Mask.Size(); ones != 64 {
-		return fmt.Errorf("Prefix length must be /64")
-	}
-
-	c.IPv6ClusterAllocCIDRBase = ip.Mask(cidr.Mask).String()
-
-	return nil
-}
-
 func (c *DaemonConfig) validateContainerIPLocalReservedPorts() error {
 	if c.ContainerIPLocalReservedPorts == "" || c.ContainerIPLocalReservedPorts == defaults.ContainerIPLocalReservedPortsAuto {
 		return nil
@@ -2141,11 +2088,6 @@ func (c *DaemonConfig) validateContainerIPLocalReservedPorts() error {
 
 // Validate validates the daemon configuration
 func (c *DaemonConfig) Validate(vp *viper.Viper) error {
-	if err := c.validateIPv6ClusterAllocCIDR(); err != nil {
-		return fmt.Errorf("unable to parse CIDR value '%s' of option --%s: %w",
-			c.IPv6ClusterAllocCIDR, IPv6ClusterAllocCIDRName, err)
-	}
-
 	if c.EnableIPv6NDP {
 		if !c.EnableIPv6 {
 			return fmt.Errorf("IPv6NDP cannot be enabled when IPv6 is not enabled")
@@ -2394,11 +2336,8 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.IdentityRestoreGracePeriod = vp.GetDuration(IdentityRestoreGracePeriod)
 	c.IPAM = vp.GetString(IPAM)
 	c.IPAMDefaultIPPool = vp.GetString(IPAMDefaultIPPool)
-	c.IPv4Range = vp.GetString(IPv4Range)
 	c.IPv4NodeAddr = vp.GetString(IPv4NodeAddr)
-	c.IPv6ClusterAllocCIDR = vp.GetString(IPv6ClusterAllocCIDRName)
 	c.IPv6NodeAddr = vp.GetString(IPv6NodeAddr)
-	c.IPv6Range = vp.GetString(IPv6Range)
 	c.K8sRequireIPv4PodCIDR = vp.GetBool(K8sRequireIPv4PodCIDRName)
 	c.K8sRequireIPv6PodCIDR = vp.GetBool(K8sRequireIPv6PodCIDRName)
 	c.K8sSyncTimeout = vp.GetDuration(K8sSyncTimeoutName)
@@ -2452,7 +2391,6 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.EnableBPFMasquerade = vp.GetBool(EnableBPFMasquerade)
 	c.EnableMasqueradeRouteSource = vp.GetBool(EnableMasqueradeRouteSource)
 	c.EnablePMTUDiscovery = vp.GetBool(EnablePMTUDiscovery)
-	c.IPAMCiliumNodeUpdateRate = vp.GetDuration(IPAMCiliumNodeUpdateRate)
 	c.BPFDistributedLRU = vp.GetBool(BPFDistributedLRU)
 	c.BPFEventsDropEnabled = vp.GetBool(BPFEventsDropEnabled)
 	c.BPFEventsPolicyVerdictEnabled = vp.GetBool(BPFEventsPolicyVerdictEnabled)
@@ -2766,15 +2704,6 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 		if c.EnableIPv6 {
 			c.K8sRequireIPv6PodCIDR = true
 		}
-	}
-	if m, err := command.GetStringMapStringE(vp, IPAMMultiPoolPreAllocation); err != nil {
-		logging.Fatal(logger, fmt.Sprintf("unable to parse %s: %s", IPAMMultiPoolPreAllocation, err))
-	} else {
-		c.IPAMMultiPoolPreAllocation = m
-	}
-	if len(c.IPAMMultiPoolPreAllocation) == 0 {
-		// Default to the same value as IPAMDefaultIPPool
-		c.IPAMMultiPoolPreAllocation = map[string]string{c.IPAMDefaultIPPool: "8"}
 	}
 
 	// Hidden options
