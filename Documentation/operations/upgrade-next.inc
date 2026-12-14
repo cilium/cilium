@@ -142,6 +142,10 @@ The following options have been introduced in this version of Cilium:
 * The ``ipam.defaultIPPool`` Helm value (``--ipam-default-ip-pool`` option of
   the agent and the operator) sets the name of the default IP pool in
   Multi-Pool IPAM mode. It defaults to ``default``.
+* The ``ipam.onlyMasqueradeDefaultPool`` Helm value (agent flag
+  ``--only-masquerade-default-pool``) skips masquerading for the pods of all IP
+  pools except the default pool in Multi-Pool IPAM mode. It is disabled by
+  default.
 * The ``--trace-netdev`` flag (Helm value ``monitor.netdevTracing``) enables packet
   traces from native devices. Cilium disables packet tracing on native devices
   by default.

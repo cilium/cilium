@@ -3036,6 +3036,10 @@
      - IPAM static IP tags (currently only works with AWS and Azure)
      - list
      - ``[]``\
+   * - :spelling:ignore:`ipam.onlyMasqueradeDefaultPool`
+     - Only masquerade the traffic of pods from the default IP pool in Multi-Pool mode. Pods from the other pools keep their source IP address. This option requires BPF masquerading (\ ``bpf.masquerade``\ ).
+     - bool
+     - ``false``\
    * - :spelling:ignore:`ipam.operator.autoCreateCiliumPodIPPools`
      - IP pools to auto-create in multi-pool IPAM mode.
      - object

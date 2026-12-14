@@ -5371,6 +5371,9 @@
           "required": [],
           "type": "object"
         },
+        "onlyMasqueradeDefaultPool": {
+          "type": "boolean"
+        },
         "operator": {
           "properties": {
             "autoCreateCiliumPodIPPools": {

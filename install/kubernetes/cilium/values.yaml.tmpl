@@ -2611,6 +2611,10 @@ ipam:
   # another pool allocate their IP addresses from this pool.
   # @default -- `"default"`
   defaultIPPool: ""
+  # -- Only masquerade the traffic of pods from the default IP pool in
+  # Multi-Pool mode. Pods from the other pools keep their source IP address.
+  # This option requires BPF masquerading (`bpf.masquerade`).
+  onlyMasqueradeDefaultPool: false
   # -- Install ingress/egress routes through uplink on host for Pods when working with delegated IPAM plugin.
   installUplinkRoutesForDelegatedIPAM: false
   operator:
