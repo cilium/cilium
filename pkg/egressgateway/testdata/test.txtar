@@ -37,6 +37,38 @@ retry {
 db/show sysctl --columns Name,Value
 db/cmp --timeout=10s sysctl sysctl.expected.2
 
+# Simulate statefulset pod migrations to a different node, with different event orders
+
+# Produce a new endpoint ep2 similar to ep1 - with the same name & labels, but with a different IP address.
+# The new CiliumEndpoint shows up before the old pod finished terminating.
+
+k8s/update ciliumendpoint2.yaml
+
+# Check that manager realizes expected bpf map state.
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.3
+}
+
+# Produce a new endpoint ep3 similar to ep2 (and ep1) - with the same name & labels, but with a different IP address.
+# This time the old pod finishes termination first.
+
+k8s/delete ciliumendpoint2.yaml
+
+# Check that manager realizes expected bpf map state.
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.4
+}
+
+k8s/add ciliumendpoint3.yaml
+
+# Check that manager realizes expected bpf map state.
+retry {
+  egress/policy-maps-dump policymap.actual
+  cmp policymap.actual policymap.expected.5
+}
+
 -- devices.expected --
 Name             Index Selected Type VRFTable MTU HWAddr Flags Addresses                                            OperStatus
 eth0             1     true     veth 0        0          up    10.10.0.1, fd00::10:10:0:1, fe80::42:bdff:ec52:ab11  up
@@ -62,6 +94,15 @@ source_ip=fd00:10:244:3::9c94 dest_cidr=::/0 egress_ip=fd00::10:10:0:2 egress_if
 Name                               Value
 net.ipv4.conf.eth0.rp_filter       2
 net.ipv4.conf.eth1-alt.rp_filter   2
+-- policymap.expected.3 --
+source_ip=10.244.3.92 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.2 egress_ifindex=2 gateway_ip=172.18.0.3
+source_ip=fd00:10:244:3::9c95 dest_cidr=::/0 egress_ip=fd00::10:10:0:2 egress_ifindex=2 gateway_ip=172.18.0.3
+-- policymap.expected.4 --
+source_ip=10.244.3.92 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.2 egress_ifindex=2 gateway_ip=172.18.0.3
+source_ip=fd00:10:244:3::9c95 dest_cidr=::/0 egress_ip=fd00::10:10:0:2 egress_ifindex=2 gateway_ip=172.18.0.3
+-- policymap.expected.5 --
+source_ip=10.244.3.93 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.2 egress_ifindex=2 gateway_ip=172.18.0.3
+source_ip=fd00:10:244:3::9c96 dest_cidr=::/0 egress_ip=fd00::10:10:0:2 egress_ifindex=2 gateway_ip=172.18.0.3
 -- node1.yaml --
 apiVersion: v1
 kind: Node
@@ -129,6 +170,52 @@ status:
     - ipv4: 10.244.3.91
       ipv6: fd00:10:244:3::9c94
     node: 172.18.0.5
+  state: ready
+-- ciliumendpoint2.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEndpoint
+metadata:
+  generation: 1
+  labels:
+    name: client1
+    foo: bar
+  name: client1-795488bf5-2tplm
+  namespace: test1
+  uid: 7c22952d-25a0-409d-952c-60895b5c2a91
+status:
+  id: 2001
+  identity:
+    id: 1000
+    labels:
+    - k8s:foo=bar
+  networking:
+    addressing:
+    - ipv4: 10.244.3.92
+      ipv6: fd00:10:244:3::9c95
+    node: 172.18.0.6
+  state: ready
+-- ciliumendpoint3.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEndpoint
+metadata:
+  generation: 1
+  labels:
+    name: client1
+    foo: bar
+  name: client1-795488bf5-2tplm
+  namespace: test1
+  uid: 7c22952d-25a0-409d-952c-60895b5c2a92
+status:
+  id: 2002
+  identity:
+    id: 1000
+    labels:
+    - k8s:foo=bar
+  networking:
+    addressing:
+    - ipv4: 10.244.3.93
+      ipv6: fd00:10:244:3::9c96
+    node: 172.18.0.7
   state: ready
 -- device-eth0.yaml --
 index: 1
