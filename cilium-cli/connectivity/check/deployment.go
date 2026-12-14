@@ -2526,8 +2526,18 @@ func (ct *ConnectivityTest) createProfilingPerfDeployment(ctx context.Context, n
 							if perf --version &>/dev/null; then
 								echo "Nice, perf appears to be already installed"
 							elif command -v apt 2>&1 >/dev/null; then
-								echo "Attempting to install perf with apt"
-								apt update && apt install -y linux-perf
+								KVER=$(uname -r)
+								if [[ $KVER == *"gke"* ]]; then
+									echo "Attempting to install perf on GKE with apt"
+									apt update && apt install -y linux-gke-tools-${KVER%-gke}
+									# /usr/bin/perf expects the actual perf binary to be at
+									# /usr/lib/linux-tools/$KVER/perf.
+									mkdir /usr/lib/linux-tools
+									ln -s /usr/lib/linux-gke-tools-${KVER%-gke} /usr/lib/linux-tools/$KVER
+								else
+									echo "Attempting to install perf with apt"
+									apt update && apt install -y linux-perf
+								fi
 							elif command -v yum 2>&1 >/dev/null; then
 								echo "Attempting to install perf with dnf"
 								dnf install -y perf
