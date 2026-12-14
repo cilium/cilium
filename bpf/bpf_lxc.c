@@ -230,7 +230,15 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 			return ret;
 		}
 
-		if (tuple.saddr == backend->address) {
+		if (ENABLE_CLUSTER_AWARE_ADDRESSING)
+			cluster_id = backend->cluster_id;
+
+		if (tuple.saddr == backend->address &&
+		    /* Additionally check the cluster ID if cluster aware addressing is enabled,
+		     * to not mistakenly hairpin a remote backend with a matching IP. In that case,
+		     * the source address will be NATted before crossing the cluster boundary.
+		     */
+		    (cluster_id == 0 || cluster_id == CONFIG(cluster_id))) {
 			if (CONFIG(enable_lrp)) {
 				__net_cookie netns_cookie = CONFIG(endpoint_netns_cookie);
 
@@ -249,9 +257,6 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 			 */
 			ct_state_new.loopback = 1;
 		}
-
-		if (ENABLE_CLUSTER_AWARE_ADDRESSING)
-			cluster_id = backend->cluster_id;
 
 		ret = lb4_dnat_request(ctx, backend, ETH_HLEN, fraginfo,
 				       l4_off, &tuple, ct_state_new.loopback);
