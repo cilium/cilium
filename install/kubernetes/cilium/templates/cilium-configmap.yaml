@@ -1248,6 +1248,9 @@ data:
 {{- if .Values.ipam.defaultIPPool }}
   ipam-default-ip-pool: {{ .Values.ipam.defaultIPPool | quote }}
 {{- end }}
+{{- if .Values.ipam.onlyMasqueradeDefaultPool }}
+  only-masquerade-default-pool: "true"
+{{- end }}
 
 {{- if .Values.ipam.ciliumNodeUpdateRate }}
   ipam-cilium-node-update-rate: {{ include "validateDuration" .Values.ipam.ciliumNodeUpdateRate | quote }}
