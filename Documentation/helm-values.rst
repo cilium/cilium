@@ -3000,6 +3000,10 @@
      - Maximum rate at which the CiliumNode custom resource is updated.
      - string
      - ``"15s"``\
+   * - :spelling:ignore:`ipam.defaultIPPool`
+     - Name of the default IP pool in Multi-Pool mode. Pods that do not select another pool allocate their IP addresses from this pool.
+     - string
+     - ``"default"``\
    * - :spelling:ignore:`ipam.installUplinkRoutesForDelegatedIPAM`
      - Install ingress/egress routes through uplink on host for Pods when working with delegated IPAM plugin.
      - bool

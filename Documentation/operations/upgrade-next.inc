@@ -139,6 +139,9 @@ The following options have been introduced in this version of Cilium:
   value ``ipam.operator.excessIPReleaseDelay``) now also applies to Alibaba
   Cloud when release is enabled with ``--ipam-release-excess-ips``;
   ``--alibaba-cloud-release-excess-ips`` keeps releasing without a delay.
+* The ``ipam.defaultIPPool`` Helm value (``--ipam-default-ip-pool`` option of
+  the agent and the operator) sets the name of the default IP pool in
+  Multi-Pool IPAM mode. It defaults to ``default``.
 * The ``--trace-netdev`` flag (Helm value ``monitor.netdevTracing``) enables packet
   traces from native devices. Cilium disables packet tracing on native devices
   by default.
