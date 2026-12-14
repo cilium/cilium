@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"helm.sh/helm/v4/pkg/action"
+	chartcommonutil "helm.sh/helm/v4/pkg/chart/common/util"
 	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/getter"
 	"helm.sh/helm/v4/pkg/release"
@@ -51,6 +52,17 @@ func (k *K8sInstaller) reusedReleaseValues(k8sClient *k8s.Client, cliVals map[st
 	}
 	if rel == nil {
 		return nil, nil
+	}
+	// Mirrors action.Upgrade.reuseValues, which sets
+	// chart.Values = CoalesceValues(current.Chart, current.Config) under
+	// --reuse-values. Use MergeValues so earlier explicit null overrides in
+	// rel.Config remain present for preinstall checks.
+	if k.params.HelmReuseValues && rel.Chart != nil && rel.Chart.Metadata != nil {
+		vals, err := chartcommonutil.MergeValues(rel.Chart, rel.Config)
+		if err != nil {
+			return nil, fmt.Errorf("failed to merge prior release values: %w", err)
+		}
+		return vals, nil
 	}
 	return rel.Config, nil
 }
