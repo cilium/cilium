@@ -68,12 +68,16 @@ func mapsDump(p params) script.Cmd {
 				w := tabwriter.NewWriter(out, 5, 0, 3, ' ', 0)
 				lines := []string{}
 				p.PolicyMap4.IterateWithCallback(func(k *egressmap.EgressPolicyKey4, v *egressmap.EgressPolicyVal4V2) {
+					plen := k.PrefixLen - egressmap.PolicyStaticPrefixBits4
+
 					lines = append(lines,
-						fmt.Sprintf("source_ip=%s dest_cidr=%s egress_ip=%s egress_ifindex=%d gateway_ip=%s", k.SourceIP, k.DestCIDR, v.EgressIP, v.EgressIfindex, v.GetGatewayAddr()))
+						fmt.Sprintf("source_ip=%s dest_cidr=%s/%d egress_ip=%s egress_ifindex=%d gateway_ip=%s", k.SourceIP, k.DestCIDR, plen, v.EgressIP, v.EgressIfindex, v.GetGatewayAddr()))
 				})
 				p.PolicyMap6.IterateWithCallback(func(k *egressmap.EgressPolicyKey6, v *egressmap.EgressPolicyVal6) {
+					plen := k.PrefixLen - egressmap.PolicyStaticPrefixBits6
+
 					lines = append(lines,
-						fmt.Sprintf("source_ip=%s dest_cidr=%s egress_ip=%s egress_ifindex=%d gateway_ip=%s", k.SourceIP, k.DestCIDR, v.EgressIP, v.EgressIfindex, v.GetGatewayAddr()))
+						fmt.Sprintf("source_ip=%s dest_cidr=%s/%d egress_ip=%s egress_ifindex=%d gateway_ip=%s", k.SourceIP, k.DestCIDR, plen, v.EgressIP, v.EgressIfindex, v.GetGatewayAddr()))
 				})
 
 				sort.Strings(lines)

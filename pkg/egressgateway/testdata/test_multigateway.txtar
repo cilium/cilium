@@ -80,48 +80,48 @@ Address                   NodePort Primary DeviceName
 fd00::10:10:0:1           false    true    *
 fd00::10:10:0:1           true     true    eth0
 -- policymap.expected.1 --
-source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
-source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
-source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::1 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
-source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::3 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
-source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.1 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=10.0.0.2 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=10.0.0.4 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::1 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::2 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::4 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
 -- policymap.expected.ep-delete --
-source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
-source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::3 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
-source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.2 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=10.0.0.4 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::2 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::4 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
 -- policymap.expected.node3 --
-source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
-source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
-source_ip=fd00::1 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
-source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::3 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::4 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=10.0.0.1 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=10.0.0.2 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.4 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.4
+source_ip=fd00::1 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=fd00::2 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::4 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.4
 -- policymap.expected.change-node2 --
-source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
-source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
-source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::1 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
-source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::3 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
-source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.1 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=10.0.0.2 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=10.0.0.4 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::1 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=fd00::2 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.5
+source_ip=fd00::4 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
 -- policymap.expected.node1-only --
-source_ip=10.0.0.1 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.2 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.3 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=10.0.0.4 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::1 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::2 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::3 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
-source_ip=fd00::4 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.1 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.2 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.3 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=10.0.0.4 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::1 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::2 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::3 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
+source_ip=fd00::4 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=1 gateway_ip=172.18.0.3
 -- sysctl.expected.1 --
 Name                               Value
 net.ipv4.conf.eth0.rp_filter       2

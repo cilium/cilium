@@ -82,24 +82,24 @@ fd00::10:10:0:1           false    true    *
 fd00::10:10:0:1           true     true    eth0
 fd00::10:10:0:2           true     true    eth1
 -- policymap.expected.1 --
-source_ip=10.244.3.91 dest_cidr=0.0.0.0 egress_ip=10.10.0.1 egress_ifindex=0 gateway_ip=172.18.0.3
-source_ip=fd00:10:244:3::9c94 dest_cidr=:: egress_ip=fd00::10:10:0:1 egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=10.244.3.91 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.1 egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=fd00:10:244:3::9c94 dest_cidr=::/0 egress_ip=fd00::10:10:0:1 egress_ifindex=0 gateway_ip=172.18.0.3
 -- sysctl.expected.1 --
 Name                               Value
 net.ipv4.conf.eth0.rp_filter       2
 -- policymap.expected.2 --
-source_ip=10.244.3.91 dest_cidr=0.0.0.0 egress_ip=203.0.113.10 egress_ifindex=0 gateway_ip=172.18.0.3
-source_ip=fd00:10:244:3::9c94 dest_cidr=:: egress_ip=fd00::10:10:0:2 egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=10.244.3.91 dest_cidr=0.0.0.0/0 egress_ip=203.0.113.10 egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=fd00:10:244:3::9c94 dest_cidr=::/0 egress_ip=fd00::10:10:0:2 egress_ifindex=0 gateway_ip=172.18.0.3
 -- sysctl.expected.2 --
 Name                               Value
 net.ipv4.conf.eth0.rp_filter       2
 net.ipv4.conf.eth1.rp_filter       2
 -- policymap.expected.3 --
-source_ip=10.244.3.91 dest_cidr=0.0.0.0 egress_ip=10.10.0.2 egress_ifindex=0 gateway_ip=172.18.0.3
-source_ip=fd00:10:244:3::9c94 dest_cidr=:: egress_ip=fd00::10:10:0:2 egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=10.244.3.91 dest_cidr=0.0.0.0/0 egress_ip=10.10.0.2 egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=fd00:10:244:3::9c94 dest_cidr=::/0 egress_ip=fd00::10:10:0:2 egress_ifindex=0 gateway_ip=172.18.0.3
 -- policymap.expected.4 --
-source_ip=10.244.3.91 dest_cidr=0.0.0.0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.3
-source_ip=fd00:10:244:3::9c94 dest_cidr=:: egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=10.244.3.91 dest_cidr=0.0.0.0/0 egress_ip=0.0.0.0 egress_ifindex=0 gateway_ip=172.18.0.3
+source_ip=fd00:10:244:3::9c94 dest_cidr=::/0 egress_ip=:: egress_ifindex=0 gateway_ip=172.18.0.3
 -- node1.yaml --
 apiVersion: v1
 kind: Node
