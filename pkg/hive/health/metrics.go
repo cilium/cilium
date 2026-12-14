@@ -91,7 +91,8 @@ func publishJob(ctx context.Context, p metricPublisherParams, publish publishFun
 	idToStatus := make(map[string]uint64)
 	it, watch := p.Table.AllWatch(p.DB.ReadTxn())
 	for {
-		stats := make(map[types.Level]uint64)
+		// Publish every level, so that a level with no component left goes back to 0.
+		stats := map[types.Level]uint64{types.LevelOK: 0, types.LevelDegraded: 0, types.LevelStopped: 0}
 		// Reset health ID status counts
 		for k := range idToStatus {
 			idToStatus[k] = 0
