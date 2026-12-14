@@ -2523,7 +2523,7 @@ func (ct *ConnectivityTest) createProfilingPerfDeployment(ctx context.Context, n
 						Env: []corev1.EnvVar{{
 							Name: "SCRIPT",
 							Value: `
-							if command -v perf 2>&1 >/dev/null; then
+							if perf --version &>/dev/null; then
 								echo "Nice, perf appears to be already installed"
 							elif command -v apt 2>&1 >/dev/null; then
 								echo "Attempting to install perf with apt"
