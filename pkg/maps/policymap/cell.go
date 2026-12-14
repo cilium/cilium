@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package policymap
 
 import (
+	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"os"
+	"sync/atomic"
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/hive/cell"
+	"github.com/cilium/hive/job"
 	"github.com/spf13/pflag"
 	"golang.org/x/sys/unix"
 
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/maps"
+	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	mapregistry "github.com/cilium/cilium/pkg/maps/registry"
+	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/option"
+	policyTypes "github.com/cilium/cilium/pkg/policy/types"
 )
 
 var Cell = cell.Module(
@@ -27,6 +36,7 @@ var Cell = cell.Module(
 	cell.Provide(newStatsMap),
 	cell.Provide(createFactory),
 	cell.Invoke(configurePolicyMaps),
+	cell.Invoke(configureSharedPolicyMaps),
 )
 
 type PolicyConfig struct {
@@ -36,30 +46,56 @@ type PolicyConfig struct {
 
 	// PolicyStatsMapMax is the maximum number of entries allowed in a BPF policy map.
 	BpfPolicyStatsMapMax int
+
+	// BpfPolicySharedMapMax is the maximum number of entries allowed in the shared BPF policy map.
+	BpfPolicySharedMapMax int
 }
 
 var DefaultPolicyConfig = PolicyConfig{
-	BpfPolicyMapMax:      16384,
-	BpfPolicyStatsMapMax: 1 << 16,
+	BpfPolicyMapMax:       16384,
+	BpfPolicyStatsMapMax:  1 << 16,
+	BpfPolicySharedMapMax: 1 << 21,
 }
 
 const (
-	PolicyMapMaxName      = "bpf-policy-map-max"
-	PolicyStatsMapMaxName = "bpf-policy-stats-map-max"
+	PolicyMapMaxName       = "bpf-policy-map-max"
+	PolicyStatsMapMaxName  = "bpf-policy-stats-map-max"
+	PolicySharedMapMaxName = "bpf-policy-shared-map-max"
 )
 
 func (def PolicyConfig) Flags(flags *pflag.FlagSet) {
 	flags.Int(PolicyMapMaxName, def.BpfPolicyMapMax, "Maximum number of entries in endpoint policy map (per endpoint)")
 	flags.Int(PolicyStatsMapMaxName, def.BpfPolicyStatsMapMax, "Maximum number of entries in bpf policy stats map")
+	flags.Int(PolicySharedMapMaxName, def.BpfPolicySharedMapMax, "Maximum number of entries in shared BPF policy map")
 }
 
 type Factory interface {
 	OpenEndpoint(id uint16) (PolicyMap, error)
+	// RemoveEndpoint removes the endpoint's policy program from the global policy
+	// call maps, and its policy map pin, or with the shared policy map, its overlay
+	// entry and its reference to its rule set.
 	RemoveEndpoint(id uint16) error
-	RemoveGlobalMapping(id uint32) error
 
 	PolicyMaxEntries() int
 	StatsMaxEntries() int
+
+	SharedPolicyEnabled() bool
+	// SyncEndpointOverlay publishes the entries, or removes the overlay if entries is nil.
+	SyncEndpointOverlay(epID uint16, entries iter.Seq2[policyTypes.Key, policyTypes.MapStateEntry]) error
+	SnapshotEndpointOverlay(epID uint16) policyTypes.MapStateMap
+	// PrepareEndpointOverlay prepares the endpoint's policy entries to be synced to the
+	// shared policy map with SyncEndpointOverlays. It must be called with the endpoint
+	// locked, as each sync of an endpoint supersedes the ones prepared before it.
+	PrepareEndpointOverlay(epID uint16, entries iter.Seq2[policyTypes.Key, policyTypes.MapStateEntry]) *EndpointOverlay
+	// SyncEndpointOverlays syncs prepared endpoint policies to the shared policy map
+	// together, and returns an error for each of them.
+	SyncEndpointOverlays(overlays []*EndpointOverlay) []error
+	// LockdownEndpoint makes the datapath deny all traffic of the endpoint until its next
+	// successful SyncEndpointOverlay.
+	LockdownEndpoint(epID uint16) error
+	DumpEndpointSharedEntries(epID uint16) (PolicyEntriesDump, error)
+	HasEndpointOverlay(epID uint16) bool
+	RemoveStaleEndpointOverlays(exists func(uint16) bool) error
 }
 
 type factory struct {
@@ -74,10 +110,22 @@ type factory struct {
 	statsMapEntries int
 
 	stats *StatsMap
+
+	sharedMap  policyBPFMap
+	overlayMap policyBPFMap
+	allocator  *RuleSetAllocator
+	// overlayGen orders the syncs of each endpoint to the shared policy map, see
+	// RuleSetAllocator.epGen.
+	overlayGen atomic.Uint64
+	// sharedMapMaxEntries is the maximum number of entries of the shared policy map.
+	sharedMapMaxEntries uint32
+	// sharedMapPressure is the pressure metric of the shared policy map, or nil if it is
+	// disabled.
+	sharedMapPressure metricsGauge
 }
 
 func newFactory(logger *slog.Logger, mapRegistry *mapregistry.MapRegistry, stats *StatsMap,
-	policyMapEntries int, statsMapEntries int) Factory {
+	policyMapEntries int, statsMapEntries int) *factory {
 	return &factory{
 		logger:           logger,
 		mapRegistry:      mapRegistry,
@@ -102,13 +150,19 @@ func (f *factory) OpenEndpoint(id uint16) (PolicyMap, error) {
 	return m, nil
 }
 
-// RemoveEndpoint removes the policy map of the specified endpoint.
+// RemoveEndpoint removes the policy state of the specified endpoint. All steps are
+// attempted even if some fail, and the errors are joined.
 func (f *factory) RemoveEndpoint(id uint16) error {
-	return os.RemoveAll(bpf.LocalMapPath(f.logger, MapName, id))
-}
-
-func (f *factory) RemoveGlobalMapping(id uint32) error {
-	return RemoveGlobalMapping(f.logger, id)
+	var errs error
+	if err := RemoveGlobalMapping(f.logger, uint32(id)); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("removing endpoint program from global policymap: %w", err))
+	}
+	if f.SharedPolicyEnabled() {
+		errs = errors.Join(errs, f.removeEndpointOverlay(id))
+	} else if err := os.RemoveAll(bpf.LocalMapPath(f.logger, MapName, id)); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("removing policy map pin: %w", err))
+	}
+	return errs
 }
 
 func (f *factory) PolicyMaxEntries() int {
@@ -127,6 +181,13 @@ type createFactoryParams struct {
 	MapRegistry *mapregistry.MapRegistry
 	Stats       *StatsMap
 	PolicyConfig
+	DaemonConfig *option.DaemonConfig
+	// JobGroup runs the periodic reconciliation of the shared policy map. It is optional
+	// so that tests can create the factory without a job registry.
+	JobGroup job.Group `optional:"true"`
+	// MetricsRegistry reports the pressure of the shared policy map. It is optional so
+	// that tests can create the factory without a metrics registry.
+	MetricsRegistry *metrics.Registry `optional:"true"`
 }
 
 func createFactory(in createFactoryParams) Factory {
@@ -162,7 +223,11 @@ func createFactory(in createFactoryParams) Factory {
 
 	newCallMaps(in.Lifecycle, in.MapRegistry)
 
-	return newFactory(in.Log, in.MapRegistry, in.Stats, in.BpfPolicyMapMax, in.BpfPolicyStatsMapMax)
+	f := newFactory(in.Log, in.MapRegistry, in.Stats, in.BpfPolicyMapMax, in.BpfPolicyStatsMapMax)
+	if in.DaemonConfig.EnableSharedPolicy {
+		f.registerSharedPolicy(in.Lifecycle, in.MapRegistry, in.JobGroup, in.DaemonConfig.PolicyMapFullReconciliationInterval, in.MetricsRegistry)
+	}
+	return f
 }
 
 func configurePolicyMaps(reg *mapregistry.MapRegistry, factory Factory) error {
@@ -184,4 +249,23 @@ func configurePolicyMaps(reg *mapregistry.MapRegistry, factory Factory) error {
 	}
 
 	return configureCallMaps(reg)
+}
+
+func configureSharedPolicyMaps(reg *mapregistry.MapRegistry, cfg PolicyConfig, daemonConfig *option.DaemonConfig) error {
+	if !daemonConfig.EnableSharedPolicy {
+		return nil
+	}
+	if cfg.BpfPolicySharedMapMax > 0 {
+		if err := reg.Modify(SharedPolicyMapName, func(m *mapregistry.MapSpecPatch) {
+			m.MaxEntries = uint32(cfg.BpfPolicySharedMapMax)
+		}); err != nil && !errors.Is(err, mapregistry.ErrMapNotFound) {
+			return err
+		}
+	}
+	if err := reg.Modify(PolicyOverlayMapName, func(m *mapregistry.MapSpecPatch) {
+		m.MaxEntries = defaults.MaxEndpointID
+	}); err != nil && !errors.Is(err, mapregistry.ErrMapNotFound) {
+		return err
+	}
+	return nil
 }

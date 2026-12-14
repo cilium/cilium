@@ -767,14 +767,25 @@ func TestMapStateWithIngressWildcard(t *testing.T) {
 		}),
 	}
 
-	// Add new identity to test accumulation of MapChanges
+	// A wildcard selection update still reaches the policy without adding map entries.
+	initialRev := policy.MapStateSelectorRevision()
+	require.Equal(t, initialRev, policy.LastSelectorRevision())
 	added1 := identity.IdentityMap{
 		identity.NumericIdentity(192): labels.ParseSelectLabels("id=resolve_test_1"),
 	}
 	wg := &sync.WaitGroup{}
 	td.sc.UpdateIdentities(added1, nil, wg)
 	wg.Wait()
-	require.Empty(t, policy.policyMapChanges.synced)
+	rev := td.sc.GetSelectorSnapshot().Revision
+	require.Greater(t, rev, initialRev)
+	require.Equal(t, rev, policy.LastSelectorRevision())
+	require.Equal(t, initialRev, policy.MapStateSelectorRevision())
+
+	closer, changes := policy.ConsumeMapChanges()
+	closer()
+	require.Empty(t, changes.Adds)
+	require.Empty(t, changes.Deletes)
+	require.Equal(t, rev, policy.MapStateSelectorRevision())
 
 	// policyMapState cannot be compared via DeepEqual
 	require.Truef(t, policy.policyMapState.Equal(&expectedEndpointPolicy.policyMapState), policy.policyMapState.diff(&expectedEndpointPolicy.policyMapState))

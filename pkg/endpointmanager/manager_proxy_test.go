@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
+// This file was not reviewed by a human before submission
+
 package endpointmanager
 
 import (
@@ -21,6 +23,7 @@ import (
 	fakeendpoint "github.com/cilium/cilium/pkg/endpoint/fake"
 	"github.com/cilium/cilium/pkg/endpoint/regeneration"
 	envoypolicy "github.com/cilium/cilium/pkg/envoy/policy"
+	"github.com/cilium/cilium/pkg/fqdn/rules"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/identity/identitymanager"
 	"github.com/cilium/cilium/pkg/ipcache"
@@ -28,6 +31,7 @@ import (
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/maps/ctmap"
+	fakepolicymap "github.com/cilium/cilium/pkg/maps/policymap/fake"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
 	"github.com/cilium/cilium/pkg/policy/api"
@@ -36,6 +40,7 @@ import (
 	"github.com/cilium/cilium/pkg/revert"
 	testcompute "github.com/cilium/cilium/pkg/testutils/compute"
 	testidentity "github.com/cilium/cilium/pkg/testutils/identity"
+	testmonitor "github.com/cilium/cilium/pkg/testutils/monitor"
 	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 	fakewireguard "github.com/cilium/cilium/pkg/wireguard/fake"
 )
@@ -217,6 +222,7 @@ func (p *recordingEndpointProxy) updateCount() int {
 
 func newUpdatePolicyMapsTestRepo(t *testing.T, withL7Rules bool) (*policy.Repository, identitymanager.IDManager, compute.PolicyRecomputer) {
 	t.Helper()
+	t.Chdir(t.TempDir())
 
 	logger := hivetest.Logger(t)
 	idmgr := identitymanager.NewIDManager(logger)
@@ -267,7 +273,7 @@ func newUpdatePolicyMapsTestEndpoint(t *testing.T, mgr *endpointManager, repo po
 	model := newTestEndpointModel(modelID, endpoint.StateWaitingForIdentity)
 	ep, err := endpoint.NewEndpointFromChangeModel(endpoint.EndpointParams{
 		Logger:          hivetest.Logger(t),
-		EPBuildQueue:    &endpoint.MockEndpointBuildQueue{},
+		EPBuildQueue:    endpoint.NewEndpointBuildQueue(),
 		Orchestrator:    &fakeendpoint.FakeOrchestrator{},
 		PolicyRepo:      repo,
 		PolicyFetcher:   fetcher,
@@ -280,7 +286,10 @@ func newUpdatePolicyMapsTestEndpoint(t *testing.T, mgr *endpointManager, repo po
 			hivetest.Logger(t),
 			kvstore.SetupDummy(t, kvstore.DisabledBackendName),
 		),
-	}, nil, proxy, model, nil)
+		CompilationLock:  &lock.RWMutex{},
+		MonitorAgent:     &testmonitor.TestMonitorAgent{},
+		PolicyMapFactory: &fakepolicymap.Factory{},
+	}, rules.NewDNSRulesService(mgr.logger, nil, repo), proxy, model, nil)
 	require.NoError(t, err)
 
 	ep.Start(uint16(model.ID))

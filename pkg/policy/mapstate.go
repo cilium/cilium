@@ -1571,7 +1571,7 @@ func (ms *mapState) allowAllIdentities(ingress, egress bool) {
 // and deletes. 'mutex' must be held for any access.
 type MapChanges struct {
 	logger    *slog.Logger
-	firstRev  types.SelectorRevision
+	lastRev   types.SelectorRevision
 	mutex     lock.Mutex
 	changes   []mapChange
 	synced    []mapChange
@@ -1642,27 +1642,27 @@ func (mc *MapChanges) AccumulateMapChanges(tier types.Tier, basePriority types.P
 	}
 }
 
-// SyncMapChanges moves the current batch of changes to 'synced' to be consumed as a unit
+// SyncMapChanges commits a selector revision after its changes have been delivered.
 func (mc *MapChanges) SyncMapChanges(selectors SelectorSnapshot) {
 	mc.mutex.Lock()
 	defer mc.mutex.Unlock()
-	if len(mc.changes) > 0 {
-		// Only apply changes after the initial version
-
-		if selectors.After(mc.firstRev) {
+	if selectors.After(mc.lastRev) {
+		// Selectors can affect proxy policy even when there are no map changes.
+		mc.lastRev = selectors.Revision
+		if len(mc.changes) > 0 {
 			mc.synced = append(mc.synced, mc.changes...)
 			mc.selectors = selectors
 			mc.logger.Debug(
 				"SyncMapChanges: Got handle on the new version",
 				logfields.NewVersion, mc.selectors,
 			)
-		} else {
-			mc.logger.Debug(
-				"SyncMapChanges: Discarding already applied changes",
-				logfields.Version, mc.firstRev,
-				logfields.OldVersion, selectors,
-			)
 		}
+	} else if len(mc.changes) > 0 {
+		mc.logger.Debug(
+			"SyncMapChanges: Discarding already applied changes",
+			logfields.Version, mc.lastRev,
+			logfields.OldVersion, selectors,
+		)
 	}
 	mc.changes = nil
 }
@@ -1718,6 +1718,7 @@ func (mc *MapChanges) consumeMapChanges(p *EndpointPolicy, features policyFeatur
 	mc.selectors.Invalidate()
 
 	mc.synced = nil
+	p.mapStateSelectorRevision = mc.lastRev
 
 	return version, changes
 }

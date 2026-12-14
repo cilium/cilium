@@ -60,14 +60,27 @@ func TestRevertiblesRevertInReverseOrder(t *testing.T) {
 	require.Equal(t, []string{"revertible", "revert-only"}, completed)
 }
 
-func TestRevertiblesReturnRevertError(t *testing.T) {
-	revertErr := errors.New("rollback failed")
+func TestRevertiblesContinueAfterErrors(t *testing.T) {
+	oldestErr := errors.New("oldest revert failed")
+	newestErr := errors.New("newest revert failed")
+	var completed []string
 	var revertibles Revertibles
-	revertibles.Add(testRevertible{
-		revert:   func() error { return revertErr },
-		finalize: func() {},
-	})
+	for _, step := range []struct {
+		name string
+		err  error
+	}{
+		{name: "oldest", err: oldestErr},
+		{name: "middle"},
+		{name: "newest", err: newestErr},
+	} {
+		revertibles.AddRevert(func() error {
+			completed = append(completed, step.name)
+			return step.err
+		})
+	}
 
 	err := revertibles.Revert()
-	require.ErrorIs(t, err, revertErr)
+	require.Equal(t, []string{"newest", "middle", "oldest"}, completed)
+	require.ErrorIs(t, err, newestErr)
+	require.ErrorIs(t, err, oldestErr)
 }

@@ -230,5 +230,7 @@ func NodeConfig(lnc *Config) Node {
 
 	node.EncapIfIndex = uint32(lnc.EncapIfIndex)
 
+	node.EnableSharedPolicy = option.Config.EnableSharedPolicy
+
 	return node
 }
