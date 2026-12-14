@@ -427,8 +427,7 @@ func (manager *Manager) onAddEgressPolicy(policy *Policy) error {
 		)
 	}
 
-	config.updateMatchedEndpointIDs(manager.epDataStore, manager.nodesAddresses2Labels)
-
+	config.dirty = true
 	manager.policyConfigs[config.id] = config
 
 	manager.setEventBitmap(eventAddPolicy)
@@ -584,12 +583,6 @@ func (manager *Manager) handleNodeEvent(event resource.Event[*cilium_api_v2.Cili
 	manager.nodesAddresses2Labels[node.GetNodeIP(true).String()] = node.Labels  // for ipv6
 	manager.setEventBitmap(eventUpdateNode)
 	manager.reconciliationTrigger.TriggerWithReason("node updated")
-}
-
-func (manager *Manager) updatePoliciesMatchedEndpointIDs() {
-	for _, policy := range manager.policyConfigs {
-		policy.updateMatchedEndpointIDs(manager.epDataStore, manager.nodesAddresses2Labels)
-	}
 }
 
 func (manager *Manager) regenerateGatewayConfigs() {
@@ -751,12 +744,19 @@ func (manager *Manager) reconcileLocked() {
 		return
 	}
 
-	switch {
 	// on eventK8sSyncDone we need to update all caches unconditionally as
 	// we don't know which k8s events/resources were received during the
 	// initial k8s sync
-	case manager.eventBitmapIsSet(eventUpdateEndpoint, eventDeleteEndpoint, eventUpdateNode, eventDeleteNode, eventK8sSyncDone):
-		manager.updatePoliciesMatchedEndpointIDs()
+
+	// Avoid re-calculating the matched endpoints if a policy hasn't changed
+	reconcileEndpoints := manager.eventBitmapIsSet(eventK8sSyncDone, eventUpdateEndpoint, eventDeleteEndpoint, eventUpdateNode, eventDeleteNode)
+	if reconcileEndpoints || manager.eventBitmapIsSet(eventAddPolicy) {
+		for _, policy := range manager.policyConfigs {
+			if reconcileEndpoints || policy.dirty {
+				policy.updateMatchedEndpointIDs(manager.epDataStore, manager.nodesAddresses2Labels)
+				policy.dirty = false
+			}
+		}
 	}
 
 	if manager.eventBitmapIsSet(eventK8sSyncDone, eventAddPolicy, eventUpdateNode, eventDeleteNode) {
