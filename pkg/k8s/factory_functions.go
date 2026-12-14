@@ -131,3 +131,30 @@ func ConvertCoreCiliumEndpointToTypesCiliumEndpoint(ccep *cilium_v2alpha1.CoreCi
 		Workload:       ccep.Workload,
 	}
 }
+
+func ConvertTypesCiliumEndpointToCoreCiliumEndpoint(ep *types.CiliumEndpoint) *cilium_v2alpha1.CoreCiliumEndpoint {
+	// Copy Networking field into core CEP
+
+	ccep := &cilium_v2alpha1.CoreCiliumEndpoint{
+		Name:           ep.GetName(),
+		NamedPorts:     ep.NamedPorts.DeepCopy(),
+		ServiceAccount: ep.ServiceAccount,
+		Workload:       ep.Workload.DeepCopy(),
+	}
+
+	if ep.Identity != nil {
+		ccep.IdentityID = ep.Identity.ID
+	}
+	// Copy the first owner reference
+	for _, ref := range ep.OwnerReferences {
+		ccep.PodUID = string(ref.UID)
+		break
+	}
+	if ep.Networking != nil {
+		ccep.Networking = ep.Networking.DeepCopy()
+	}
+	if ep.Encryption != nil {
+		ep.Encryption.DeepCopyInto(&ccep.Encryption)
+	}
+	return ccep
+}

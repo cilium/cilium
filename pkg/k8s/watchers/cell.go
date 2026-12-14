@@ -7,9 +7,11 @@ import (
 	"log/slog"
 
 	"github.com/cilium/hive/cell"
+	"github.com/cilium/statedb"
 
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
 	k8sSynced "github.com/cilium/cilium/pkg/k8s/synced"
+	"github.com/cilium/cilium/pkg/k8s/tables"
 	"github.com/cilium/cilium/pkg/kvstore"
 	"github.com/cilium/cilium/pkg/option"
 )
@@ -24,6 +26,9 @@ var Cell = cell.Module(
 	cell.Provide(newK8sCiliumNodeWatcher),
 	cell.ProvidePrivate(newK8sCiliumEndpointsWatcher),
 	cell.Provide(newK8sEventReporter),
+	cell.Provide(func(k *K8sCiliumEndpointsWatcher) statedb.Table[tables.CoreCiliumEndpoint] {
+		return k.tbl
+	}),
 )
 
 type ResourceGroupFunc = func(logger *slog.Logger, cfg WatcherConfiguration) (resourceGroups, waitForCachesOnly []string)
