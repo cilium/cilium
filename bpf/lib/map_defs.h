@@ -5,18 +5,6 @@
 
 #include <bpf/api.h>
 
-#ifdef PREALLOCATE_MAPS
-#define CONDITIONAL_PREALLOC 0
-#else
-#define CONDITIONAL_PREALLOC BPF_F_NO_PREALLOC
-#endif
-
-#ifdef NO_COMMON_MEM_MAPS
-#define LRU_MEM_FLAVOR BPF_F_NO_COMMON_LRU
-#else
-#define LRU_MEM_FLAVOR 0
-#endif
-
 /* BPF_F_RDONLY_PROG makes maps read-only from BPF programs (but writable from
  * user-space). This prevents accidental updates from the datapath for maps that
  * should only be managed by the agent.

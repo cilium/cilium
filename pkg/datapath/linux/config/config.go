@@ -140,15 +140,6 @@ func (h *HeaderfileWriter) writeNodeConfig(w io.Writer, cfg *config.Config, with
 
 	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
 
-	if option.Config.PreAllocateMaps {
-		cDefinesMap["PREALLOCATE_MAPS"] = "1"
-	}
-	if option.Config.BPFDistributedLRU {
-		cDefinesMap["NO_COMMON_MEM_MAPS"] = "1"
-	}
-
-	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
-
 	// todo(ekoops): get rid of this once we are able to ship pre-compiled objects.
 	if !h.kprCfg.KubeProxyReplacement && !option.Config.EnableBPFMasquerade {
 		cDefinesMap["SKIP_NODEPORT_PROGS"] = "1"
