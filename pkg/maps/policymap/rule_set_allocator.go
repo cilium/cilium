@@ -56,6 +56,11 @@ type ruleSetEntry struct {
 	refcount int
 }
 
+type overflowDesired struct {
+	hash  ruleSetKey
+	count int
+}
+
 // RuleSetAllocator manages the assignment of unique RuleSetIDs to sets of policy rules.
 type RuleSetAllocator struct {
 	mu            lock.Mutex
@@ -71,6 +76,11 @@ type RuleSetAllocator struct {
 	// epGen is the generation of the latest sync, lockdown or removal of each endpoint.
 	// Syncs of an endpoint prepared before it are skipped, see SyncEndpointOverlays.
 	epGen map[uint16]uint64
+	// overflowByEP records the desired rule set hash and entry count of endpoints whose
+	// latest sync failed because the shared policy map was full (ENOSPC), so that map
+	// pressure can report values above 1.0. Kept across LockdownEndpoint until the endpoint
+	// syncs successfully, fails for another reason, or is removed.
+	overflowByEP map[uint16]overflowDesired
 }
 
 // Option is a functional option for configuring RuleSetAllocator.
@@ -95,6 +105,7 @@ func NewRuleSetAllocator(opts ...Option) *RuleSetAllocator {
 		maxRuleSets:   MaxRuleSets,
 		pendingDelete: make(map[uint32]struct{}),
 		epGen:         make(map[uint16]uint64),
+		overflowByEP:  make(map[uint16]overflowDesired),
 	}
 	for _, opt := range opts {
 		opt(a)
