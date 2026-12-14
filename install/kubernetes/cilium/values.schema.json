@@ -703,6 +703,18 @@
             },
             "etcd": {
               "properties": {
+                "extraArgs": {
+                  "items": {
+                    "required": []
+                  },
+                  "type": "array"
+                },
+                "extraEnv": {
+                  "items": {
+                    "required": []
+                  },
+                  "type": "array"
+                },
                 "init": {
                   "properties": {
                     "extraArgs": {
