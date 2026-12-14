@@ -127,22 +127,15 @@ pktgen_to_lxc(struct __ctx_buff *ctx, bool syn, bool ack)
 	return 0;
 }
 
-PKTGEN(PROG_TYPE, "01_lxc_to_overlay_syn")
-int lxc_to_overlay_syn_pktgen(struct __ctx_buff *ctx)
+static __always_inline int
+setup_lxc_to_overlay_syn(struct __ctx_buff *ctx, __be32 backend_ip)
 {
-	return pktgen_from_lxc(ctx, true, false);
-}
-
-SETUP(PROG_TYPE, "01_lxc_to_overlay_syn")
-int lxc_to_overlay_syn_setup(struct __ctx_buff *ctx)
-{
-
 	lb_v4_add_service(FRONTEND_IP, FRONTEND_PORT, IPPROTO_TCP, 1, 1);
 	lb_v4_add_backend(FRONTEND_IP, FRONTEND_PORT, 1, 1,
-			  BACKEND_IP, BACKEND_PORT, IPPROTO_TCP,
+			  backend_ip, BACKEND_PORT, IPPROTO_TCP,
 			  BACKEND_CLUSTER_ID);
 
-	ipcache_v4_add_entry(BACKEND_IP, BACKEND_CLUSTER_ID, BACKEND_IDENTITY,
+	ipcache_v4_add_entry(backend_ip, BACKEND_CLUSTER_ID, BACKEND_IDENTITY,
 			     BACKEND_NODE_IP, 0);
 
 	policy_add_egress_allow_l3_l4_entry(BACKEND_IDENTITY, IPPROTO_TCP,
@@ -152,14 +145,15 @@ int lxc_to_overlay_syn_setup(struct __ctx_buff *ctx)
 	 * IP as that of the target backend, so that we assert that traffic
 	 * does not get incorrectly forwarded to it.
 	 */
-	endpoint_v4_add_entry(BACKEND_IP, 0, 0, 0, UNKNOWN_ID,
+	endpoint_v4_add_entry(backend_ip, 0, 0, 0, UNKNOWN_ID,
 			      0, (__u8 *)mac_one, (__u8 *)mac_one);
 
 	return pod_send_packet(ctx);
 }
 
-CHECK(PROG_TYPE, "01_lxc_to_overlay_syn")
-int lxc_to_overlay_syn_check(struct __ctx_buff *ctx)
+static __always_inline int
+check_lxc_to_overlay_syn(struct __ctx_buff *ctx, __be32 backend_ip,
+			 __u16 ip_csum, __u16 tcp_csum)
 {
 	void *data, *data_end;
 	__u32 *status_code;
@@ -204,10 +198,10 @@ int lxc_to_overlay_syn_check(struct __ctx_buff *ctx)
 	if (l3->saddr != CLIENT_IP)
 		test_fatal("src IP has changed");
 
-	if (l3->daddr != BACKEND_IP)
+	if (l3->daddr != backend_ip)
 		test_fatal("dst IP hasn't been NATed to remote backend IP");
 
-	if (l3->check != bpf_htons(0xf968))
+	if (l3->check != bpf_htons(ip_csum))
 		test_fatal("L3 checksum is invalid: %x", bpf_htons(l3->check));
 
 	if (l4->source != CLIENT_PORT)
@@ -216,8 +210,8 @@ int lxc_to_overlay_syn_check(struct __ctx_buff *ctx)
 	if (l4->dest != BACKEND_PORT)
 		test_fatal("dst port hasn't been NATed to backend port");
 
-	if (l4->check != bpf_htons(0x35ec))
-		test_fatal("L4 checksum is invalid: %x != %x", l4->check, bpf_htons(0x35ec));
+	if (l4->check != bpf_htons(tcp_csum))
+		test_fatal("L4 checksum is invalid: %x != %x", l4->check, bpf_htons(tcp_csum));
 
 	/* Check service conntrack state is in the default CT */
 	tuple.daddr = FRONTEND_IP;
@@ -233,7 +227,7 @@ int lxc_to_overlay_syn_check(struct __ctx_buff *ctx)
 
 	/* Check egress conntrack state is in the per-cluster CT */
 	tuple.daddr   = CLIENT_IP;
-	tuple.saddr   = BACKEND_IP;
+	tuple.saddr   = backend_ip;
 	tuple.dport   = BACKEND_PORT;
 	tuple.sport   = CLIENT_PORT;
 	tuple.nexthdr = IPPROTO_TCP;
@@ -249,6 +243,42 @@ int lxc_to_overlay_syn_check(struct __ctx_buff *ctx)
 			   BACKEND_CLUSTER_ID, cluster_id);
 
 	test_finish();
+}
+
+PKTGEN(PROG_TYPE, "01_lxc_to_overlay_syn")
+int lxc_to_overlay_syn_pktgen(struct __ctx_buff *ctx)
+{
+	return pktgen_from_lxc(ctx, true, false);
+}
+
+SETUP(PROG_TYPE, "01_lxc_to_overlay_syn")
+int lxc_to_overlay_syn_setup(struct __ctx_buff *ctx)
+{
+	return setup_lxc_to_overlay_syn(ctx, BACKEND_IP);
+}
+
+CHECK(PROG_TYPE, "01_lxc_to_overlay_syn")
+int lxc_to_overlay_syn_check(struct __ctx_buff *ctx)
+{
+	return check_lxc_to_overlay_syn(ctx, BACKEND_IP, 0xf968, 0x35ec);
+}
+
+PKTGEN(PROG_TYPE, "01_bis_lxc_to_overlay_syn_same_ip")
+int lxc_to_overlay_syn_same_ip_pktgen(struct __ctx_buff *ctx)
+{
+	return pktgen_from_lxc(ctx, true, false);
+}
+
+SETUP(PROG_TYPE, "01_bis_lxc_to_overlay_syn_same_ip")
+int lxc_to_overlay_syn_same_ip_setup(struct __ctx_buff *ctx)
+{
+	return setup_lxc_to_overlay_syn(ctx, CLIENT_IP);
+}
+
+CHECK(PROG_TYPE, "01_bis_lxc_to_overlay_syn_same_ip")
+int lxc_to_overlay_syn_same_ip_check(struct __ctx_buff *ctx)
+{
+	return check_lxc_to_overlay_syn(ctx, CLIENT_IP, 0xf969, 0x35ed);
 }
 
 PKTGEN(PROG_TYPE, "02_overlay_to_lxc_synack")
