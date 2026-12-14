@@ -1068,3 +1068,75 @@ int host_bpf_masq_v6_10_snat_ep_icmp_echo_check(const struct __ctx_buff *ctx)
 {
 	return snat_ep_check_v6(ctx);
 }
+
+/* Endpoints with NO_SNAT for the other IP family only should be masqueraded */
+PKTGEN(PROG_TYPE, "host_bpf_masq_v4_11_no_snat_v6_ep_udp")
+int host_bpf_masq_v4_11_no_snat_v6_ep_udp_pktgen(struct __ctx_buff *ctx)
+{
+	struct pktgen builder;
+	struct udphdr *udp;
+
+	pktgen__init(&builder, ctx);
+
+	/* generate packet from local endpoint to world */
+	udp = pktgen__push_ipv4_udp_packet(&builder,
+					   (__u8 *)node_mac, (__u8 *)server_mac,
+					   v4_pod_one, SERVER_IP,
+					   bpf_htons(12345), SERVER_PORT);
+	if (!udp)
+		return TEST_ERROR;
+
+	pktgen__finish(&builder);
+	return 0;
+}
+
+SETUP(PROG_TYPE, "host_bpf_masq_v4_11_no_snat_v6_ep_udp")
+int host_bpf_masq_v4_11_no_snat_v6_ep_udp_setup(struct __ctx_buff *ctx)
+{
+	/* mark the source IP as a local endpoint with only the IPv6 NO_SNAT flag */
+	endpoint_v4_add_entry(v4_pod_one, 0, 0, ENDPOINT_F_NO_SNAT_V6, 0, 0, NULL, NULL);
+
+	return netdev_send_packet(ctx);
+}
+
+CHECK(PROG_TYPE, "host_bpf_masq_v4_11_no_snat_v6_ep_udp")
+int host_bpf_masq_v4_11_no_snat_v6_ep_udp_check(const struct __ctx_buff *ctx)
+{
+	return snat_ep_check_v4(ctx);
+}
+
+PKTGEN(PROG_TYPE, "host_bpf_masq_v6_11_no_snat_v4_ep_udp")
+int host_bpf_masq_v6_11_no_snat_v4_ep_udp_pktgen(struct __ctx_buff *ctx)
+{
+	struct pktgen builder;
+	struct udphdr *udp;
+
+	pktgen__init(&builder, ctx);
+
+	/* generate packet from local endpoint to world */
+	udp = pktgen__push_ipv6_udp_packet(&builder,
+					   (__u8 *)node_mac, (__u8 *)server_mac,
+					   (__u8 *)v6_pod_one, (__u8 *)SERVER_IP_V6,
+					   bpf_htons(12345), SERVER_PORT);
+	if (!udp)
+		return TEST_ERROR;
+
+	pktgen__finish(&builder);
+	return 0;
+}
+
+SETUP(PROG_TYPE, "host_bpf_masq_v6_11_no_snat_v4_ep_udp")
+int host_bpf_masq_v6_11_no_snat_v4_ep_udp_setup(struct __ctx_buff *ctx)
+{
+	/* mark the source IP as a local endpoint with only the IPv4 NO_SNAT flag */
+	endpoint_v6_add_entry((union v6addr *)v6_pod_one, 0, 0, ENDPOINT_F_NO_SNAT_V4,
+			      0, NULL, NULL);
+
+	return netdev_send_packet(ctx);
+}
+
+CHECK(PROG_TYPE, "host_bpf_masq_v6_11_no_snat_v4_ep_udp")
+int host_bpf_masq_v6_11_no_snat_v4_ep_udp_check(const struct __ctx_buff *ctx)
+{
+	return snat_ep_check_v6(ctx);
+}
