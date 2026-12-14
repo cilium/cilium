@@ -82,6 +82,7 @@ Core Agent
    configmap-drift-detection
    per-node-config
    sctp
+   shared-policy-map
    vlan-802.1q
    argocd-issues
 
