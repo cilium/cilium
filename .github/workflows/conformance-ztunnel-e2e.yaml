@@ -257,6 +257,7 @@ jobs:
         uses: ./.github/actions/cli-test-config
         with:
           include-unsafe-tests: true
+          test-concurrency: 5
           external-cidr: ${{ steps.lvh-kind.outputs.ipv4_external_cidr }}
           external-cidrv6: ${{ steps.lvh-kind.outputs.ipv6_external_cidr }}
           external-ip: ${{ steps.lvh-kind.outputs.ipv4_external_target }}
