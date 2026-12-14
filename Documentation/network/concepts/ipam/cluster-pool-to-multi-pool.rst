@@ -137,7 +137,7 @@ only the Cilium operator:
 
 If you want to use a different default pool name for the migration, configure
 it globally in the same Helm upgrade that restarts the operator, with
-``--set-string extraConfig.ipam-default-ip-pool=<pool-name>``.
+``--set ipam.defaultIPPool=<pool-name>``.
 
 Wait for the operator to create the default pool:
 

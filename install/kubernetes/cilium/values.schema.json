@@ -5326,6 +5326,9 @@
         "ciliumNodeUpdateRate": {
           "type": "string"
         },
+        "defaultIPPool": {
+          "type": "string"
+        },
         "installUplinkRoutesForDelegatedIPAM": {
           "type": "boolean"
         },

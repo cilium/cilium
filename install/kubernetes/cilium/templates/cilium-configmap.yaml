@@ -1245,6 +1245,9 @@ data:
 {{- if .Values.ipam.multiPoolPreAllocation }}
   ipam-multi-pool-pre-allocation: {{ .Values.ipam.multiPoolPreAllocation | quote }}
 {{- end }}
+{{- if .Values.ipam.defaultIPPool }}
+  ipam-default-ip-pool: {{ .Values.ipam.defaultIPPool | quote }}
+{{- end }}
 
 {{- if .Values.ipam.ciliumNodeUpdateRate }}
   ipam-cilium-node-update-rate: {{ include "validateDuration" .Values.ipam.ciliumNodeUpdateRate | quote }}
