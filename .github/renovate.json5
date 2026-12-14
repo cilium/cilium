@@ -903,6 +903,13 @@
       ]
     },
     {
+      // sphinx_rtd_theme_cilium follows the cilium/main branch of our fork; its 0.x tags predate the fork.
+      "enabled": false,
+      "matchPackageNames": [
+        "https://github.com/cilium/sphinx_rtd_theme.git"
+      ]
+    },
+    {
       // k8s major/minor updates are disabled on all branches.
       // On main, they will be updated manually along with tests.
       // On stable branches, patch updates are allowed via the "k8s.io patch updates stable" rule.
