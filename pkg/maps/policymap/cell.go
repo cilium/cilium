@@ -47,18 +47,39 @@ type PolicyConfig struct {
 
 	// BpfPolicySharedMapMax is the maximum number of entries allowed in the shared BPF policy map.
 	BpfPolicySharedMapMax int
+
+	// BpfPolicySharedMapEndpointMax is the maximum number of entries that the policy of an
+	// endpoint may have in the shared BPF policy map, or 0 for no limit.
+	BpfPolicySharedMapEndpointMax int
 }
 
 var DefaultPolicyConfig = PolicyConfig{
 	BpfPolicyMapMax:       16384,
 	BpfPolicyStatsMapMax:  1 << 16,
 	BpfPolicySharedMapMax: 1 << 21,
+	// Match the default per-endpoint policy map size to bound any single endpoint's
+	// share of the shared policy map.
+	BpfPolicySharedMapEndpointMax: 16384,
+}
+
+func (cfg PolicyConfig) Validate() error {
+	if cfg.BpfPolicySharedMapEndpointMax < 0 {
+		return fmt.Errorf("--%s (%d) must not be negative",
+			PolicySharedMapEndpointMaxName, cfg.BpfPolicySharedMapEndpointMax)
+	}
+	if cfg.BpfPolicySharedMapEndpointMax > 0 && cfg.BpfPolicySharedMapEndpointMax > cfg.BpfPolicySharedMapMax {
+		return fmt.Errorf("--%s (%d) cannot be greater than --%s (%d)",
+			PolicySharedMapEndpointMaxName, cfg.BpfPolicySharedMapEndpointMax,
+			PolicySharedMapMaxName, cfg.BpfPolicySharedMapMax)
+	}
+	return nil
 }
 
 const (
-	PolicyMapMaxName       = "bpf-policy-map-max"
-	PolicyStatsMapMaxName  = "bpf-policy-stats-map-max"
-	PolicySharedMapMaxName = "bpf-policy-shared-map-max"
+	PolicyMapMaxName               = "bpf-policy-map-max"
+	PolicyStatsMapMaxName          = "bpf-policy-stats-map-max"
+	PolicySharedMapMaxName         = "bpf-policy-shared-map-max"
+	PolicySharedMapEndpointMaxName = "bpf-policy-shared-map-endpoint-max"
 
 	// DefaultPolicyMapPressureMetricsThreshold is the default utilization ratio above which
 	// policy map pressure metrics are emitted.
@@ -73,6 +94,7 @@ func (def PolicyConfig) Flags(flags *pflag.FlagSet) {
 	flags.Int(PolicyMapMaxName, def.BpfPolicyMapMax, "Maximum number of entries in endpoint policy map (per endpoint)")
 	flags.Int(PolicyStatsMapMaxName, def.BpfPolicyStatsMapMax, "Maximum number of entries in bpf policy stats map")
 	flags.Int(PolicySharedMapMaxName, def.BpfPolicySharedMapMax, "Maximum number of entries in shared BPF policy map")
+	flags.Int(PolicySharedMapEndpointMaxName, def.BpfPolicySharedMapEndpointMax, "Maximum number of entries of an endpoint's policy in shared BPF policy map, 0 for no limit")
 }
 
 type Factory interface {
@@ -86,6 +108,9 @@ type Factory interface {
 	StatsMaxEntries() int
 
 	SharedPolicyEnabled() bool
+	// SharedPolicyEndpointMaxEntries returns the maximum number of entries that the policy
+	// of an endpoint may have in the shared policy map, or 0 for no limit.
+	SharedPolicyEndpointMaxEntries() int
 	SyncEndpointOverlay(epID uint16, entries iter.Seq2[policyTypes.Key, policyTypes.MapStateEntry]) error
 	// PrepareEndpointOverlay prepares the endpoint's policy entries to be synced to the
 	// shared policy map with SyncEndpointOverlays. It must be called with the endpoint
@@ -123,6 +148,9 @@ type factory struct {
 	overlayGen atomic.Uint64
 	// sharedMapMaxEntries is the maximum number of entries of the shared policy map.
 	sharedMapMaxEntries uint32
+	// sharedMapEndpointMaxEntries is the maximum number of entries that the policy of an
+	// endpoint may have in the shared policy map, or 0 for no limit.
+	sharedMapEndpointMaxEntries int
 	// sharedMapPressure is the pressure metric of the shared policy map, or nil if it is
 	// disabled.
 	sharedMapPressure metricsGauge
@@ -180,6 +208,10 @@ func (f *factory) StatsMaxEntries() int {
 	return f.statsMapEntries
 }
 
+func (f *factory) SharedPolicyEndpointMaxEntries() int {
+	return f.sharedMapEndpointMaxEntries
+}
+
 type createFactoryParams struct {
 	cell.In
 
@@ -201,7 +233,11 @@ type createFactoryParams struct {
 	PressureMetricThreshold *PressureMetricThreshold `optional:"true"`
 }
 
-func createFactory(in createFactoryParams) Factory {
+func createFactory(in createFactoryParams) (Factory, error) {
+	if err := in.PolicyConfig.Validate(); err != nil {
+		return nil, err
+	}
+
 	if in.BpfPolicyMapMax < option.PolicyMapMin {
 		in.Log.Warn("specified PolicyMap max entries too low, using minimum value instead",
 			logfields.Entries, in.BpfPolicyMapMax,
@@ -235,6 +271,7 @@ func createFactory(in createFactoryParams) Factory {
 	newCallMaps(in.Lifecycle, in.MapRegistry)
 
 	f := newFactory(in.Log, in.MapRegistry, in.Stats, in.BpfPolicyMapMax, in.BpfPolicyStatsMapMax)
+	f.sharedMapEndpointMaxEntries = in.BpfPolicySharedMapEndpointMax
 	if in.DaemonConfig.EnableSharedPolicy {
 		pressureThreshold := DefaultPolicyMapPressureMetricsThreshold
 		if in.PressureMetricThreshold != nil {
@@ -242,7 +279,7 @@ func createFactory(in createFactoryParams) Factory {
 		}
 		f.registerSharedPolicy(in.Lifecycle, in.MapRegistry, in.JobGroup, in.DaemonConfig.PolicyMapFullReconciliationInterval, in.MetricsRegistry, pressureThreshold)
 	}
-	return f
+	return f, nil
 }
 
 func configurePolicyMaps(reg *mapregistry.MapRegistry, factory Factory) error {
