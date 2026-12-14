@@ -97,6 +97,15 @@ func (f *fakeK8sInstallerClient) PatchNode(context.Context, string, types.PatchT
 }
 
 func newTestHelmChart() *chartv2.Chart {
+	return newTestHelmChartWithValues(map[string]any{
+		"k8sServiceHost":       "",
+		"k8sServicePort":       "",
+		"kubeProxyReplacement": "false",
+		"routingMode":          "",
+	})
+}
+
+func newTestHelmChartWithValues(vals map[string]any) *chartv2.Chart {
 	now := time.Now()
 	return &chartv2.Chart{
 		Metadata: &chartv2.Metadata{
@@ -108,15 +117,10 @@ func newTestHelmChart() *chartv2.Chart {
 			{
 				Name:    "templates/configmap.yaml",
 				ModTime: now,
-				Data:    []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cilium-test\ndata:\n  host: {{ .Values.k8sServiceHost | quote }}\n"),
+				Data:    []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cilium-test\ndata:\n  host: {{ .Values.k8sServiceHost | quote }}\n  port: {{ .Values.k8sServicePort | quote }}\n  kpr: {{ .Values.kubeProxyReplacement | quote }}\n"),
 			},
 		},
-		Values: map[string]any{
-			"k8sServiceHost":       "",
-			"k8sServicePort":       "",
-			"kubeProxyReplacement": "false",
-			"routingMode":          "",
-		},
+		Values: vals,
 	}
 }
 
@@ -178,8 +182,9 @@ func getReleaseV1(t *testing.T, actionConfig *action.Configuration, version int)
 
 func TestUpgradeWithHelm_ReuseValuesPreservesK8sServiceHostAndPort(t *testing.T) {
 	actionConfig := newTestHelmActionConfig(t)
-	ch := newTestHelmChart()
-	seedRelease(t, actionConfig, ch, 1, rcommon.StatusDeployed, map[string]any{
+	oldChart := newTestHelmChart()
+	newChart := newTestHelmChart()
+	seedRelease(t, actionConfig, oldChart, 1, rcommon.StatusDeployed, map[string]any{
 		"kubeProxyReplacement": true,
 		"k8sServiceHost":       "172.18.0.2",
 		"k8sServicePort":       float64(8443),
@@ -202,7 +207,7 @@ func TestUpgradeWithHelm_ReuseValuesPreservesK8sServiceHostAndPort(t *testing.T)
 			},
 		},
 		chartVersion: semver.MustParse("1.20.5"),
-		chart:        ch,
+		chart:        newChart,
 	}
 	k8sClient := &k8s.Client{HelmActionConfig: actionConfig}
 
@@ -305,12 +310,26 @@ func TestUpgradeWithHelm_ValueReuseModes(t *testing.T) {
 			wantHelmOptCount: 1,
 		},
 		{
-			// k8sServicePort was omitted from priorConfig, so autodetect legitimately fills only the missing port
-			// while leaving prior k8sServiceHost: "" and kubeProxyReplacement: false intact.
-			name:             "explicit empty string host and false kubeProxyReplacement in prior release are respected",
+			// Under --reuse-values, k8sServicePort comes from the old chart's values.yaml (""),
+			// matching what Helm renders without injecting a kubeconfig port.
+			name:             "reuse-values respects explicit prior config and old chart defaults without injecting port",
 			resetValues:      false,
 			reuseValues:      true,
 			resetThenReuse:   false,
+			priorConfig:      map[string]any{"kubeProxyReplacement": false, "k8sServiceHost": ""},
+			wantHost:         "",
+			wantHostPresent:  true,
+			wantPort:         nil,
+			wantKPR:          false,
+			wantHelmOptCount: 0,
+		},
+		{
+			// Under --reset-then-reuse-values, k8sServicePort was omitted from priorConfig, so
+			// autodetect fills only the missing port while leaving prior host and KPR intact.
+			name:             "reset-then-reuse-values respects explicit empty host and false kubeProxyReplacement while filling missing port",
+			resetValues:      false,
+			reuseValues:      false,
+			resetThenReuse:   true,
 			priorConfig:      map[string]any{"kubeProxyReplacement": false, "k8sServiceHost": ""},
 			wantHost:         "",
 			wantHostPresent:  true,
@@ -347,8 +366,9 @@ func TestUpgradeWithHelm_ValueReuseModes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			actionConfig := newTestHelmActionConfig(t)
-			ch := newTestHelmChart()
-			seedRelease(t, actionConfig, ch, 1, rcommon.StatusDeployed, tt.priorConfig)
+			oldChart := newTestHelmChart()
+			newChart := newTestHelmChart()
+			seedRelease(t, actionConfig, oldChart, 1, rcommon.StatusDeployed, tt.priorConfig)
 
 			fakeClient := &fakeK8sInstallerClient{
 				apiServerHost: "localhost",
@@ -368,7 +388,7 @@ func TestUpgradeWithHelm_ValueReuseModes(t *testing.T) {
 					},
 				},
 				chartVersion: semver.MustParse("1.20.5"),
-				chart:        ch,
+				chart:        newChart,
 			}
 
 			require.NoError(t, installer.UpgradeWithHelm(t.Context(), &k8s.Client{HelmActionConfig: actionConfig}))
@@ -536,5 +556,201 @@ func TestUpgradeWithHelm_FailedLatestFallsBackToDeployedAndMissingErrors(t *test
 
 		err := installer.UpgradeWithHelm(t.Context(), &k8s.Client{HelmActionConfig: actionConfig})
 		require.ErrorIs(t, err, driver.ErrNoDeployedReleases)
+	})
+}
+
+func TestUpgradeWithHelm_OldChartValuesYAML(t *testing.T) {
+	t.Run("reuse-values preserves values stored only in old chart values.yaml", func(t *testing.T) {
+		actionConfig := newTestHelmActionConfig(t)
+		oldChart := newTestHelmChartWithValues(map[string]any{
+			"k8sServiceHost":       "api.internal",
+			"k8sServicePort":       8443,
+			"kubeProxyReplacement": true,
+			"routingMode":          "native",
+			"cluster":              map[string]any{"name": "vendored-cluster"},
+			"cni":                  map[string]any{"chainingMode": "aws-cni"},
+		})
+		newChart := newTestHelmChart()
+		seedRelease(t, actionConfig, oldChart, 1, rcommon.StatusDeployed, nil)
+
+		fakeClient := &fakeK8sInstallerClient{
+			apiServerHost: "localhost",
+			apiServerPort: "11792",
+			flavor:        k8s.Flavor{Kind: k8s.KindEKS, ClusterName: "ignored-eks-name"},
+		}
+		installer := &K8sInstaller{
+			client: fakeClient,
+			params: Parameters{
+				Writer:                   io.Discard,
+				Namespace:                "kube-system",
+				HelmReleaseName:          "cilium",
+				HelmReuseValues:          true,
+				HelmResetThenReuseValues: true,
+			},
+			chartVersion: semver.MustParse("1.20.5"),
+			chart:        newChart,
+		}
+
+		require.NoError(t, installer.UpgradeWithHelm(t.Context(), &k8s.Client{HelmActionConfig: actionConfig}))
+
+		assert.Empty(t, installer.params.HelmOpts.Values)
+
+		rev2 := getReleaseV1(t, actionConfig, 2)
+		_, hostInCfg := rev2.Config["k8sServiceHost"]
+		_, portInCfg := rev2.Config["k8sServicePort"]
+		_, kprInCfg := rev2.Config["kubeProxyReplacement"]
+		assert.False(t, hostInCfg)
+		assert.False(t, portInCfg)
+		assert.False(t, kprInCfg)
+
+		assert.Contains(t, rev2.Manifest, `host: "api.internal"`)
+		assert.Contains(t, rev2.Manifest, `port: "8443"`)
+		assert.Contains(t, rev2.Manifest, `kpr: "true"`)
+		assert.NotContains(t, rev2.Manifest, "localhost")
+
+		assert.Equal(t, "vendored-cluster", installer.params.ClusterName)
+		assert.Equal(t, DatapathNative, installer.params.DatapathMode)
+		assert.False(t, fakeClient.patchDaemonSetCalled)
+
+		assert.Equal(t, "api.internal", oldChart.Values["k8sServiceHost"])
+		assert.Equal(t, "vendored-cluster", oldChart.Values["cluster"].(map[string]any)["name"])
+	})
+
+	t.Run("reset-then-reuse-values ignores old chart values.yaml when prior Config is empty", func(t *testing.T) {
+		actionConfig := newTestHelmActionConfig(t)
+		oldChart := newTestHelmChartWithValues(map[string]any{
+			"k8sServiceHost":       "api.internal",
+			"k8sServicePort":       8443,
+			"kubeProxyReplacement": true,
+		})
+		newChart := newTestHelmChart()
+		seedRelease(t, actionConfig, oldChart, 1, rcommon.StatusDeployed, nil)
+
+		fakeClient := &fakeK8sInstallerClient{
+			apiServerHost: "localhost",
+			apiServerPort: "11792",
+		}
+		installer := &K8sInstaller{
+			client: fakeClient,
+			params: Parameters{
+				Writer:                   io.Discard,
+				Namespace:                "kube-system",
+				HelmReleaseName:          "cilium",
+				HelmResetThenReuseValues: true,
+			},
+			chartVersion: semver.MustParse("1.20.5"),
+			chart:        newChart,
+		}
+
+		require.NoError(t, installer.UpgradeWithHelm(t.Context(), &k8s.Client{HelmActionConfig: actionConfig}))
+
+		rev2 := getReleaseV1(t, actionConfig, 2)
+		assert.Equal(t, "localhost", rev2.Config["k8sServiceHost"])
+		assert.Equal(t, int64(11792), rev2.Config["k8sServicePort"])
+		assert.Equal(t, true, rev2.Config["kubeProxyReplacement"])
+		assert.Len(t, installer.params.HelmOpts.Values, 3)
+	})
+
+	t.Run("reuse-values respects explicit null override in prior Config over non-empty old chart values.yaml", func(t *testing.T) {
+		actionConfig := newTestHelmActionConfig(t)
+		oldChart := newTestHelmChartWithValues(map[string]any{
+			"k8sServiceHost":       "api.internal",
+			"k8sServicePort":       8443,
+			"kubeProxyReplacement": true,
+		})
+		newChart := newTestHelmChart()
+		seedRelease(t, actionConfig, oldChart, 1, rcommon.StatusDeployed, map[string]any{
+			"k8sServiceHost": nil,
+		})
+
+		fakeClient := &fakeK8sInstallerClient{
+			apiServerHost: "localhost",
+			apiServerPort: "11792",
+		}
+		installer := &K8sInstaller{
+			client: fakeClient,
+			params: Parameters{
+				Writer:          io.Discard,
+				Namespace:       "kube-system",
+				HelmReleaseName: "cilium",
+				HelmReuseValues: true,
+			},
+			chartVersion: semver.MustParse("1.20.5"),
+			chart:        newChart,
+		}
+
+		require.NoError(t, installer.UpgradeWithHelm(t.Context(), &k8s.Client{HelmActionConfig: actionConfig}))
+
+		assert.Empty(t, installer.params.HelmOpts.Values)
+		rev2 := getReleaseV1(t, actionConfig, 2)
+		hostVal, hostPresent := rev2.Config["k8sServiceHost"]
+		assert.True(t, hostPresent)
+		assert.Nil(t, hostVal)
+		assert.NotContains(t, rev2.Manifest, "localhost")
+		assert.NotContains(t, rev2.Manifest, "api.internal")
+	})
+
+	t.Run("reuse-values respects upstream empty chart defaults without enabling KPR", func(t *testing.T) {
+		actionConfig := newTestHelmActionConfig(t)
+		oldChart := newTestHelmChart()
+		newChart := newTestHelmChart()
+		seedRelease(t, actionConfig, oldChart, 1, rcommon.StatusDeployed, nil)
+
+		fakeClient := &fakeK8sInstallerClient{
+			apiServerHost: "localhost",
+			apiServerPort: "11792",
+		}
+		installer := &K8sInstaller{
+			client: fakeClient,
+			params: Parameters{
+				Writer:                   io.Discard,
+				Namespace:                "kube-system",
+				HelmReleaseName:          "cilium",
+				HelmReuseValues:          true,
+				HelmResetThenReuseValues: true,
+			},
+			chartVersion: semver.MustParse("1.20.5"),
+			chart:        newChart,
+		}
+
+		require.NoError(t, installer.UpgradeWithHelm(t.Context(), &k8s.Client{HelmActionConfig: actionConfig}))
+
+		assert.Empty(t, installer.params.HelmOpts.Values)
+		rev2 := getReleaseV1(t, actionConfig, 2)
+		assert.Empty(t, rev2.Config)
+		assert.Contains(t, rev2.Manifest, `host: ""`)
+		assert.Contains(t, rev2.Manifest, `port: ""`)
+		assert.Contains(t, rev2.Manifest, `kpr: "false"`)
+	})
+
+	t.Run("reuse-values falls back cleanly to prior Config when prior release Chart or Metadata is nil", func(t *testing.T) {
+		priorConfig := map[string]any{
+			"kubeProxyReplacement": true,
+			"k8sServiceHost":       "172.18.0.2",
+			"k8sServicePort":       float64(8443),
+		}
+
+		for _, tc := range []struct {
+			name  string
+			chart *chartv2.Chart
+		}{
+			{name: "nil Chart", chart: nil},
+			{name: "nil Metadata", chart: &chartv2.Chart{Metadata: nil}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				actionConfig := newTestHelmActionConfig(t)
+				seedRelease(t, actionConfig, tc.chart, 1, rcommon.StatusDeployed, priorConfig)
+
+				installer := &K8sInstaller{
+					params: Parameters{
+						HelmReleaseName: "cilium",
+						HelmReuseValues: true,
+					},
+				}
+				got, err := installer.reusedReleaseValues(&k8s.Client{HelmActionConfig: actionConfig}, nil)
+				require.NoError(t, err)
+				assert.Equal(t, priorConfig, got)
+			})
+		}
 	})
 }
