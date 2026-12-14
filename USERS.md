@@ -946,6 +946,11 @@ Users (Alphabetically)
       L: https://teuto.net/managed-kubernetes
       Q: @cwrau
 
+    * N: TG Byte Software GmbH
+      D: TG Byte uses Cilium as the CNI on its self-managed bare-metal and on-prem Kubernetes clusters running production workloads.
+      U: Networking (dual-stack), kube-proxy replacement, WireGuard transparent encryption, Host Firewall, L3/L4/L7 network policies (incl. FQDN and DNS-aware policies), Hubble for observability
+      L: https://www.tgbyte.de
+
     * N: Trendyol
       D: Trendyol.com has recently implemented Cilium as the default CNI for its production Kubernetes clusters starting from version 1.26.
       U: Networking, kube-proxy replacement, eBPF, Network Visibility with Hubble and Grafana, Local Redirect Policy
