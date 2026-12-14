@@ -2942,18 +2942,19 @@ func TestNAck(t *testing.T) {
 
 	require.Condition(t, doesNotCompleteComparison(comp1))
 	require.Condition(t, completedComparison(comp2))
-	require.Equal(t, 2, metrics.ack[typeURL])
-	require.Equal(t, 1, metrics.nack[typeURL])
-	require.Equal(t, 0, metrics.cancel[typeURL])
 
-	// Close the stream.
+	// Wait for the stream handler to finish; it records metrics after signaling completion.
 	closeStream()
 
 	select {
 	case <-ctx.Done():
-		t.Errorf("HandleRequestStream(%v, %v, %v) took too long to return after stream was closed", "ctx", "stream", AnyTypeURL)
+		t.Fatalf("HandleRequestStream(%v, %v, %v) took too long to return after stream was closed", "ctx", "stream", AnyTypeURL)
 	case <-streamDone:
 	}
+
+	require.Equal(t, 2, metrics.ack[typeURL])
+	require.Equal(t, 1, metrics.nack[typeURL])
+	require.Equal(t, 0, metrics.cancel[typeURL])
 }
 
 func TestNAckFromTheStart(t *testing.T) {
@@ -3079,18 +3080,19 @@ func TestNAckFromTheStart(t *testing.T) {
 
 	// Version 3 was ACKed by the last request.
 	require.Condition(t, completedComparison(comp2))
-	require.Equal(t, 1, metrics.ack[typeURL])
-	require.Equal(t, 2, metrics.nack[typeURL])
-	require.Equal(t, 0, metrics.cancel[typeURL])
 
-	// Close the stream.
+	// Wait for the stream handler to finish; it records metrics after signaling completion.
 	closeStream()
 
 	select {
 	case <-ctx.Done():
-		t.Errorf("HandleRequestStream(%v, %v, %v) took too long to return after stream was closed", "ctx", "stream", AnyTypeURL)
+		t.Fatalf("HandleRequestStream(%v, %v, %v) took too long to return after stream was closed", "ctx", "stream", AnyTypeURL)
 	case <-streamDone:
 	}
+
+	require.Equal(t, 1, metrics.ack[typeURL])
+	require.Equal(t, 2, metrics.nack[typeURL])
+	require.Equal(t, 0, metrics.cancel[typeURL])
 }
 
 func TestRequestHighVersionFromTheStart(t *testing.T) {
