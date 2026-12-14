@@ -87,10 +87,10 @@ func (e *dropEventEmitter) ProcessFlow(ctx context.Context, flow *flowpb.Flow) e
 	}
 
 	// Only handle packet drops due to policy related to a Pod
-	if flow.Verdict != flowpb.Verdict_DROPPED ||
+	if flow.GetVerdict() != flowpb.Verdict_DROPPED ||
 		!slices.Contains(e.reasons, flow.GetDropReasonDesc()) ||
-		(flow.TrafficDirection == flowpb.TrafficDirection_INGRESS && flow.Destination.PodName == "") ||
-		(flow.TrafficDirection == flowpb.TrafficDirection_EGRESS && flow.Source.PodName == "") {
+		(flow.GetTrafficDirection() == flowpb.TrafficDirection_INGRESS && flow.GetDestination().GetPodName() == "") ||
+		(flow.GetTrafficDirection() == flowpb.TrafficDirection_EGRESS && flow.GetSource().GetPodName() == "") {
 		return nil
 	}
 
@@ -99,17 +99,17 @@ func (e *dropEventEmitter) ProcessFlow(ctx context.Context, flow *flowpb.Flow) e
 		return nil
 	}
 
-	reason := strings.ToLower(flow.DropReasonDesc.String())
+	reason := strings.ToLower(flow.GetDropReasonDesc().String())
 
 	typeMeta := metaslimv1.TypeMeta{
 		Kind:       "Pod",
 		APIVersion: "v1",
 	}
 
-	if flow.TrafficDirection == flowpb.TrafficDirection_INGRESS {
+	if flow.GetTrafficDirection() == flowpb.TrafficDirection_INGRESS {
 		message := "Incoming packet dropped (" + reason + ") from " +
-			endpointToString(flow.IP.Source, flow.Source) + " " +
-			l4protocolToString(flow.L4) + "."
+			endpointToString(flow.GetIP().GetSource(), flow.GetSource()) + " " +
+			l4protocolToString(flow.GetL4()) + "."
 
 		if e.showPolicies {
 			policies, err := e.dropEventPoliciesToString(flow)
@@ -121,11 +121,11 @@ func (e *dropEventEmitter) ProcessFlow(ctx context.Context, flow *flowpb.Flow) e
 			}
 		}
 
-		e.recorder.Event(podFromEndpoint(typeMeta, flow.Destination), v1.EventTypeWarning, "PacketDrop", message)
+		e.recorder.Event(podFromEndpoint(typeMeta, flow.GetDestination()), v1.EventTypeWarning, "PacketDrop", message)
 	} else {
 		message := "Outgoing packet dropped (" + reason + ") to " +
-			endpointToString(flow.IP.Destination, flow.Destination) + " " +
-			l4protocolToString(flow.L4) + "."
+			endpointToString(flow.GetIP().GetDestination(), flow.GetDestination()) + " " +
+			l4protocolToString(flow.GetL4()) + "."
 
 		if e.showPolicies {
 			policies, err := e.dropEventPoliciesToString(flow)
@@ -137,7 +137,7 @@ func (e *dropEventEmitter) ProcessFlow(ctx context.Context, flow *flowpb.Flow) e
 			}
 		}
 
-		e.recorder.Event(podFromEndpoint(typeMeta, flow.Source), v1.EventTypeWarning, "PacketDrop", message)
+		e.recorder.Event(podFromEndpoint(typeMeta, flow.GetSource()), v1.EventTypeWarning, "PacketDrop", message)
 	}
 
 	return nil
@@ -153,29 +153,29 @@ func podFromEndpoint(typeMeta metaslimv1.TypeMeta, endpoint *flowpb.Endpoint) *s
 	return &slimv1.Pod{
 		TypeMeta: typeMeta,
 		ObjectMeta: metaslimv1.ObjectMeta{
-			Name:      endpoint.PodName,
-			Namespace: endpoint.Namespace,
-			UID:       types.UID(endpoint.PodUid),
+			Name:      endpoint.GetPodName(),
+			Namespace: endpoint.GetNamespace(),
+			UID:       types.UID(endpoint.GetPodUid()),
 		},
 	}
 }
 
 func endpointToString(ip string, endpoint *flowpb.Endpoint) string {
-	if endpoint.PodName != "" {
-		return endpoint.Namespace + "/" + endpoint.PodName + " (" + ip + ")"
+	if endpoint.GetPodName() != "" {
+		return endpoint.GetNamespace() + "/" + endpoint.GetPodName() + " (" + ip + ")"
 	}
-	if identity.NumericIdentity(endpoint.Identity).IsReservedIdentity() {
-		return identity.NumericIdentity(endpoint.Identity).String() + " (" + ip + ")"
+	if identity.NumericIdentity(endpoint.GetIdentity()).IsReservedIdentity() {
+		return identity.NumericIdentity(endpoint.GetIdentity()).String() + " (" + ip + ")"
 	}
 	return ip
 }
 
 func l4protocolToString(l4 *flowpb.Layer4) string {
-	switch l4.Protocol.(type) {
+	switch l4.GetProtocol().(type) {
 	case *flowpb.Layer4_TCP:
-		return "TCP/" + strconv.Itoa(int(l4.GetTCP().DestinationPort))
+		return "TCP/" + strconv.Itoa(int(l4.GetTCP().GetDestinationPort()))
 	case *flowpb.Layer4_UDP:
-		return "UDP/" + strconv.Itoa(int(l4.GetUDP().DestinationPort))
+		return "UDP/" + strconv.Itoa(int(l4.GetUDP().GetDestinationPort()))
 	case *flowpb.Layer4_ICMPv4:
 		return "ICMPv4"
 	case *flowpb.Layer4_ICMPv6:
@@ -192,10 +192,10 @@ func l4protocolToString(l4 *flowpb.Layer4) string {
 
 func (e *dropEventEmitter) getLocalEndpoint(flow *flowpb.Flow) *endpoint.Endpoint {
 	var endpointID uint16
-	if flow.TrafficDirection == flowpb.TrafficDirection_INGRESS {
-		endpointID = uint16(flow.Destination.ID)
+	if flow.GetTrafficDirection() == flowpb.TrafficDirection_INGRESS {
+		endpointID = uint16(flow.GetDestination().GetID())
 	} else {
-		endpointID = uint16(flow.Source.ID)
+		endpointID = uint16(flow.GetSource().GetID())
 	}
 	return e.endpointsLookup.LookupCiliumID(endpointID)
 }
@@ -242,11 +242,11 @@ func parsePolicyCorrelation(direction flowpb.TrafficDirection, ingressDeniedBy [
 		policies = egressDeniedBy
 	}
 	for _, policy := range policies {
-		if policy.Namespace == "" {
-			clusterwideNetworkPolicies.Insert(policy.Kind + "/" + policy.Name)
+		if policy.GetNamespace() == "" {
+			clusterwideNetworkPolicies.Insert(policy.GetKind() + "/" + policy.GetName())
 			continue
 		}
-		networkPolicies.Insert(policy.Kind + "/" + policy.Name)
+		networkPolicies.Insert(policy.GetKind() + "/" + policy.GetName())
 	}
 	return
 }
@@ -256,14 +256,14 @@ func (e *dropEventEmitter) dropEventPoliciesToString(flow *flowpb.Flow) (string,
 	prefix := "Denied by"
 	var networkPolicies, clusterwideNetworkPolicies set.Set[string]
 	// If the drop event is caused by a deny policy, policy correlation will identify the denying policy.
-	if flow.DropReasonDesc == flowpb.DropReason_POLICY_DENY {
-		networkPolicies, clusterwideNetworkPolicies = parsePolicyCorrelation(flow.TrafficDirection, flow.IngressDeniedBy, flow.EgressDeniedBy)
+	if flow.GetDropReasonDesc() == flowpb.DropReason_POLICY_DENY {
+		networkPolicies, clusterwideNetworkPolicies = parsePolicyCorrelation(flow.GetTrafficDirection(), flow.GetIngressDeniedBy(), flow.GetEgressDeniedBy())
 	}
 	// If the drop event is not caused by a direct deny policy or policy correlation is turned off,
 	// show all applied network policies.
 	if networkPolicies.Empty() && clusterwideNetworkPolicies.Empty() {
 		prefix = "Applied"
-		flowPolicyRules, policyRevision, err := getPolicyRulesFromEndpoint(flow.TrafficDirection, e.getLocalEndpoint(flow))
+		flowPolicyRules, policyRevision, err := getPolicyRulesFromEndpoint(flow.GetTrafficDirection(), e.getLocalEndpoint(flow))
 		if err != nil {
 			return "", err
 		}
