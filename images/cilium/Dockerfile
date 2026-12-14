@@ -42,14 +42,9 @@ RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium \
     --mount=type=cache,target=/root/.cache \
     --mount=type=cache,target=/go/pkg \
     make GOARCH=${TARGETARCH} DESTDIR=/tmp/install/${TARGETOS}/${TARGETARCH} PKG_BUILD=1 $(echo $MODIFIERS | tr -d '"') NOSTRIP=1 \
-    build-container install-container-binary
-
-RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium \
-    --mount=type=cache,target=/root/.cache \
-    --mount=type=cache,target=/go/pkg \
-    # install-bash-completion will execute the bash_completion script. It is
-    # fine to run this with same architecture as BUILDARCH since the output of
-    # bash_completion is the same for both architectures.
+    build-container install-container-binary && \
+    # Keep both make commands in the same RUN: generated BPF objects in the
+    # source bind mount are needed to rebuild cilium-dbg for bash completion.
     make GOARCH=${BUILDARCH} DESTDIR=/tmp/install/${TARGETOS}/${TARGETARCH} PKG_BUILD=1 $(echo $MODIFIERS | tr -d '"') \
     install-bash-completion licenses-all && \
     mv LICENSE.all /tmp/install/${TARGETOS}/${TARGETARCH}/LICENSE.all
