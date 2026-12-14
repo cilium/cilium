@@ -4215,6 +4215,10 @@ clustermesh:
       #     cpu: 1000m
       #     memory: 256Mi
 
+      # -- Additional arguments for the clustermesh-apiserver etcd container.
+      extraArgs: []
+      # -- Additional environment variables for the clustermesh-apiserver etcd container.
+      extraEnv: []
       # -- Security context to be added to clustermesh-apiserver etcd containers
       securityContext:
         allowPrivilegeEscalation: false

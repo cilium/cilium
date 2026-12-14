@@ -151,6 +151,9 @@ spec:
         - --listen-metrics-urls=http://0.0.0.0:{{ .Values.clustermesh.apiserver.metrics.etcd.port }}
         - --metrics={{ .Values.clustermesh.apiserver.metrics.etcd.mode }}
         {{- end }}
+        {{- with .Values.clustermesh.apiserver.etcd.extraArgs }}
+        {{- toYaml . | trim | nindent 8 }}
+        {{- end }}
         env:
         - name: ETCDCTL_API
           value: "3"
@@ -158,6 +161,9 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.uid
+        {{- with .Values.clustermesh.apiserver.etcd.extraEnv }}
+        {{- toYaml . | trim | nindent 8 }}
+        {{- end }}
         ports:
         - name: etcd
           containerPort: 2379

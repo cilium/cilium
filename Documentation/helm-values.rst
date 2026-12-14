@@ -412,6 +412,14 @@
      - Affinity for clustermesh.apiserver
      - object
      - ``{"podAntiAffinity":{"preferredDuringSchedulingIgnoredDuringExecution":[{"podAffinityTerm":{"labelSelector":{"matchLabels":{"k8s-app":"clustermesh-apiserver"}},"topologyKey":"kubernetes.io/hostname"},"weight":100}]}}``\
+   * - :spelling:ignore:`clustermesh.apiserver.etcd.extraArgs`
+     - Additional arguments for the clustermesh-apiserver etcd container.
+     - list
+     - ``[]``\
+   * - :spelling:ignore:`clustermesh.apiserver.etcd.extraEnv`
+     - Additional environment variables for the clustermesh-apiserver etcd container.
+     - list
+     - ``[]``\
    * - :spelling:ignore:`clustermesh.apiserver.etcd.init.extraArgs`
      - Additional arguments to ``clustermesh-apiserver etcdinit``.
      - list
