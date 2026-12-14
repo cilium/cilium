@@ -5,7 +5,7 @@ sphinx-autobuild==2025.8.25
 # Custom theme, forked from Read the Docs
 sphinx_rtd_theme_cilium @ git+https://github.com/cilium/sphinx_rtd_theme.git@aaa00bd49e9873767577c3d8cab45333b027c32c
 # We use semver to parse Cilium's version in the config file
-semver==3.2.0
+semver==3.2.1
 # Sphinx extensions
 myst-parser==5.2.0
 sphinx-tabs==3.5.0
@@ -32,7 +32,7 @@ colorama==0.4.6
 deepmerge==4.0.1
 docutils==0.22.4
 h11==0.16.0
-idna==3.20
+idna==3.21
 imagesize==2.0.1
 Jinja2==3.1.6
 jsonschema==4.26.0
@@ -57,7 +57,7 @@ roman-numerals==4.1.0
 rpds-py==2026.9.1
 rstcheck-core==1.3.2
 shellingham==1.5.4
-snowballstemmer==3.1.1
+snowballstemmer==3.2.1
 sphinx_mdinclude==0.6.2
 sphinxcontrib-applehelp==2.0.0
 sphinxcontrib-devhelp==2.0.0
@@ -72,6 +72,6 @@ typer==0.29.3
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.0
-uvicorn==0.55.0
+uvicorn==0.56.0
 watchfiles==1.3.0
 websockets==17.4
