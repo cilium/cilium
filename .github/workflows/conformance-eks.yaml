@@ -120,7 +120,7 @@ env:
   # renovate: datasource=github-releases depName=eksctl-io/eksctl
   eksctl_version: v0.233.0
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
-  kubectl_version: v1.37.3
+  kubectl_version: v1.37.4
 
 jobs:
   echo-inputs:
