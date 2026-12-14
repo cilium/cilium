@@ -585,12 +585,6 @@ func (manager *Manager) handleNodeEvent(event resource.Event[*cilium_api_v2.Cili
 	manager.reconciliationTrigger.TriggerWithReason("node updated")
 }
 
-func (manager *Manager) regenerateGatewayConfigs() {
-	for _, policyConfig := range manager.policyConfigs {
-		policyConfig.regenerateGatewayConfig(manager)
-	}
-}
-
 func (manager *Manager) relaxRPFilter() error {
 	var sysSettings []tables.Sysctl
 	ifSet := make(map[string]struct{})
@@ -748,20 +742,25 @@ func (manager *Manager) reconcileLocked() {
 	// we don't know which k8s events/resources were received during the
 	// initial k8s sync
 
-	// Avoid re-calculating the matched endpoints if a policy hasn't changed
+	// Avoid re-calculating if a policy hasn't changed
 	reconcileEndpoints := manager.eventBitmapIsSet(eventK8sSyncDone, eventUpdateEndpoint, eventDeleteEndpoint, eventUpdateNode, eventDeleteNode)
-	if reconcileEndpoints || manager.eventBitmapIsSet(eventAddPolicy) {
+	reconcileGateways := manager.eventBitmapIsSet(eventK8sSyncDone, eventUpdateNode, eventDeleteNode)
+
+	if reconcileEndpoints || reconcileGateways || manager.eventBitmapIsSet(eventAddPolicy) {
 		for _, policy := range manager.policyConfigs {
 			if reconcileEndpoints || policy.dirty {
 				policy.updateMatchedEndpointIDs(manager.epDataStore, manager.nodesAddresses2Labels)
-				policy.dirty = false
 			}
+
+			if reconcileGateways || policy.dirty {
+				policy.regenerateGatewayConfig(manager)
+			}
+
+			policy.dirty = false
 		}
 	}
 
-	if manager.eventBitmapIsSet(eventK8sSyncDone, eventAddPolicy, eventUpdateNode, eventDeleteNode) {
-		manager.regenerateGatewayConfigs()
-
+	if reconcileGateways || manager.eventBitmapIsSet(eventAddPolicy) {
 		// Sysctl updates are handled by a reconciler, with the initial update attempting to wait some time
 		// for a synchronous reconciliation. Thus these updates are already resilient so in case of failure
 		// our best course of action is to log the error and continue with the reconciliation.
