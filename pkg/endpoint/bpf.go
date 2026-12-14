@@ -24,7 +24,6 @@ import (
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/controller"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
-	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/endpoint/regeneration"
 	endpointtypes "github.com/cilium/cilium/pkg/endpoint/types"
 	"github.com/cilium/cilium/pkg/loadinfo"
@@ -637,7 +636,7 @@ func (e *Endpoint) realizeBPFState(regenContext *regenerationContext) (err error
 	}
 
 	// Compile and install BPF programs for this endpoint
-	templateHash, err := e.orchestrator.ReloadDatapath(datapathRegenCtxt.completionCtx, datapathRegenCtxt.epInfoCache, &stats.datapathRealization)
+	err = e.orchestrator.ReloadDatapath(datapathRegenCtxt.completionCtx, datapathRegenCtxt.epInfoCache, &stats.datapathRealization)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			e.getLogger().Error(
@@ -646,10 +645,6 @@ func (e *Endpoint) realizeBPFState(regenContext *regenerationContext) (err error
 			)
 		}
 		return err
-	}
-
-	if err := os.WriteFile(filepath.Join(datapathRegenCtxt.nextDir, defaults.TemplateIDPath), []byte(templateHash+"\n"), 0o644); err != nil {
-		return fmt.Errorf("unable to write template id: %w", err)
 	}
 
 	e.getLogger().Info("Reloaded endpoint BPF program")
