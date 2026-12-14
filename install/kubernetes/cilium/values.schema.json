@@ -413,6 +413,13 @@
         "root": {
           "type": "string"
         },
+        "sharedPolicy": {
+          "required": [],
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
         "stats": {
           "properties": {
             "enabled": {
