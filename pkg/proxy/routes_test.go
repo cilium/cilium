@@ -1,10 +1,9 @@
-// SPDX-License-Identifier: Apache-2.0
+a// SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
 package proxy
 
 import (
-	"expvar"
 	"net"
 	"net/netip"
 	"slices"
@@ -162,7 +161,7 @@ func TestRequireFromProxyRoutes(t *testing.T) {
 func TestPrivilegedRoutes(t *testing.T) {
 	testutils.PrivilegedTest(t)
 
-	newHive := func(t *testing.T, routeManager **reconciler.DesiredRouteManager, reconcilerMetrics *reconciler.RouteReconcilerMetrics) *hive.Hive {
+	newHive := func(t *testing.T, routeManager **reconciler.DesiredRouteManager) *hive.Hive {
 		t.Helper()
 		return hive.New(
 			linux.DevicesControllerCell,
@@ -172,11 +171,20 @@ func TestPrivilegedRoutes(t *testing.T) {
 					StateDir: t.TempDir(),
 				}
 			}),
-			cell.Invoke(func(routeManagerp *reconciler.DesiredRouteManager, metrics reconciler.RouteReconcilerMetrics) {
+			cell.Invoke(func(routeManagerp *reconciler.DesiredRouteManager) {
 				*routeManager = routeManagerp
-				*reconcilerMetrics = metrics
 			}),
 		)
+	}
+
+	removeOwnerAndWait := func(t *testing.T, routeManager *reconciler.DesiredRouteManager, family, table int, owner *reconciler.RouteOwner) {
+		t.Helper()
+		assert.NoError(t, routeManager.RemoveOwner(owner))
+		assert.Eventually(t, func() bool {
+			rt, err := safenetlink.RouteListFiltered(family,
+				&netlink.Route{Table: table}, netlink.RT_FILTER_TABLE)
+			return err == nil && len(rt) == 0
+		}, 10*time.Second, 50*time.Millisecond, "timeout waiting for routes in table %d to be removed", table)
 	}
 
 	loDevice := &tables.Device{
@@ -190,11 +198,8 @@ func TestPrivilegedRoutes(t *testing.T) {
 			logger := hivetest.Logger(t)
 
 			ns.Do(func() error {
-				var (
-					routeManager      *reconciler.DesiredRouteManager
-					reconcilerMetrics reconciler.RouteReconcilerMetrics
-				)
-				h := newHive(t, &routeManager, &reconcilerMetrics)
+				var routeManager *reconciler.DesiredRouteManager
+				h := newHive(t, &routeManager)
 				err := h.Start(logger, t.Context())
 				require.NoError(t, err, "start hive")
 
@@ -226,26 +231,9 @@ func TestPrivilegedRoutes(t *testing.T) {
 				// Ensure idempotence.
 				assert.NoError(t, installToProxyRoutesIPv4(loDevice, routeManager, owner))
 
-				recCount := reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value()
-
 				// Remove routes installed before.
 				assert.NoError(t, removeToProxyRulesIPv4())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
-
-				// Wait for the reconciler to process the deletions.
-				tick := time.NewTicker(100 * time.Millisecond)
-			loop:
-				for {
-					select {
-					case <-t.Context().Done():
-						t.Fatal("timeout waiting for toProxy routes and rules to be removed")
-					case <-tick.C:
-						if reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value() > recCount {
-							tick.Stop()
-							break loop
-						}
-					}
-				}
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V4, linux_defaults.RouteTableToProxy, owner)
 
 				rules, err = route.ListRules(netlink.FAMILY_V4, &toProxyRule)
 				assert.NoError(t, err)
@@ -266,11 +254,8 @@ func TestPrivilegedRoutes(t *testing.T) {
 			ns := netns.NewNetNS(t)
 			logger := hivetest.Logger(t)
 			ns.Do(func() error {
-				var (
-					routeManager      *reconciler.DesiredRouteManager
-					reconcilerMetrics reconciler.RouteReconcilerMetrics
-				)
-				h := newHive(t, &routeManager, &reconcilerMetrics)
+				var routeManager *reconciler.DesiredRouteManager
+				h := newHive(t, &routeManager)
 				err := h.Start(logger, t.Context())
 				require.NoError(t, err, "start hive")
 
@@ -323,7 +308,7 @@ func TestPrivilegedRoutes(t *testing.T) {
 
 				// Remove routes installed before.
 				assert.NoError(t, removeFromProxyRulesIPv4())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V4, linux_defaults.RouteTableFromProxy, owner)
 
 				owner, err = routeManager.RegisterOwner("test-proxy")
 				require.NoError(t, err, "register route owner")
@@ -341,7 +326,7 @@ func TestPrivilegedRoutes(t *testing.T) {
 				assert.Empty(t, ingressRules, "ingress proxy rule should not be present")
 
 				assert.NoError(t, removeFromProxyRulesIPv4())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V4, linux_defaults.RouteTableFromProxy, owner)
 
 				epIDRules, err = route.ListRules(netlink.FAMILY_V4, &fromProxyEgressEPIDRule)
 				assert.NoError(t, err)
@@ -364,26 +349,9 @@ func TestPrivilegedRoutes(t *testing.T) {
 				defaultRoute = filterDefaultRouteIPv4(t, rt)
 				assert.Equal(t, withOverheadMTU, defaultRoute.MTU)
 
-				recCount := reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value()
-
 				// Remove installed routes.
 				assert.NoError(t, removeFromProxyRulesIPv4())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
-
-				// Wait for the reconciler to process the deletions.
-				tick := time.NewTicker(100 * time.Millisecond)
-			loop:
-				for {
-					select {
-					case <-t.Context().Done():
-						t.Fatal("timeout waiting for toProxy routes and rules to be removed")
-					case <-tick.C:
-						if reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value() > recCount {
-							tick.Stop()
-							break loop
-						}
-					}
-				}
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V4, linux_defaults.RouteTableFromProxy, owner)
 
 				rules, err = route.ListRules(netlink.FAMILY_V4, &fromIngressProxyRule)
 				assert.NoError(t, err)
@@ -407,8 +375,7 @@ func TestPrivilegedRoutes(t *testing.T) {
 
 			ns.Do(func() error {
 				var routeManager *reconciler.DesiredRouteManager
-				var reconcilerMetrics reconciler.RouteReconcilerMetrics
-				h := newHive(t, &routeManager, &reconcilerMetrics)
+				h := newHive(t, &routeManager)
 				err := h.Start(logger, t.Context())
 				require.NoError(t, err, "start hive")
 
@@ -440,26 +407,9 @@ func TestPrivilegedRoutes(t *testing.T) {
 				// Ensure idempotence.
 				assert.NoError(t, installToProxyRulesIPv6(loDevice, routeManager, owner))
 
-				recCount := reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value()
-
 				// Remove routes installed before.
 				assert.NoError(t, removeToProxyRulesIPv6())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
-
-				// Wait for the reconciler to process the deletions.
-				tick := time.NewTicker(100 * time.Millisecond)
-			loop:
-				for {
-					select {
-					case <-t.Context().Done():
-						t.Fatal("timeout waiting for toProxy routes and rules to be removed")
-					case <-tick.C:
-						if reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value() > recCount {
-							tick.Stop()
-							break loop
-						}
-					}
-				}
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V6, linux_defaults.RouteTableToProxy, owner)
 
 				rules, err = route.ListRules(netlink.FAMILY_V6, &toProxyRule)
 				assert.NoError(t, err)
@@ -481,11 +431,8 @@ func TestPrivilegedRoutes(t *testing.T) {
 			logger := hivetest.Logger(t)
 
 			ns.Do(func() error {
-				var (
-					routeManager      *reconciler.DesiredRouteManager
-					reconcilerMetrics reconciler.RouteReconcilerMetrics
-				)
-				h := newHive(t, &routeManager, &reconcilerMetrics)
+				var routeManager *reconciler.DesiredRouteManager
+				h := newHive(t, &routeManager)
 				err := h.Start(logger, t.Context())
 				require.NoError(t, err, "start hive")
 
@@ -537,7 +484,7 @@ func TestPrivilegedRoutes(t *testing.T) {
 
 				// Remove routes installed before.
 				assert.NoError(t, removeFromProxyRulesIPv6())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V6, linux_defaults.RouteTableFromProxy, owner)
 
 				owner, err = routeManager.RegisterOwner("test-proxy")
 				require.NoError(t, err, "register route owner")
@@ -555,7 +502,7 @@ func TestPrivilegedRoutes(t *testing.T) {
 				assert.Empty(t, ingressRules, "ingress proxy rule should not be present")
 
 				assert.NoError(t, removeFromProxyRulesIPv6())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V6, linux_defaults.RouteTableFromProxy, owner)
 
 				epIDRules, err = route.ListRules(netlink.FAMILY_V6, &fromProxyEgressEPIDRule)
 				assert.NoError(t, err)
@@ -578,26 +525,9 @@ func TestPrivilegedRoutes(t *testing.T) {
 				defaultRoute = filterDefaultRouteIPv6(t, rt)
 				assert.Equal(t, withOverheadMTU, defaultRoute.MTU)
 
-				recCount := reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value()
-
 				// Remove installed routes.
 				assert.NoError(t, removeFromProxyRulesIPv6())
-				assert.NoError(t, routeManager.RemoveOwner(owner))
-
-				// Wait for the reconciler to process the deletions.
-				tick := time.NewTicker(100 * time.Millisecond)
-			loop:
-				for {
-					select {
-					case <-t.Context().Done():
-						t.Fatal("timeout waiting for toProxy routes and rules to be removed")
-					case <-tick.C:
-						if reconcilerMetrics.ReconciliationCountVar.Get("route-reconciler").(*expvar.Int).Value() > recCount {
-							tick.Stop()
-							break loop
-						}
-					}
-				}
+				removeOwnerAndWait(t, routeManager, netlink.FAMILY_V6, linux_defaults.RouteTableFromProxy, owner)
 
 				rules, err = route.ListRules(netlink.FAMILY_V6, &fromIngressProxyRule)
 				assert.NoError(t, err)
@@ -613,5 +543,4 @@ func TestPrivilegedRoutes(t *testing.T) {
 			})
 		})
 	})
-
 }
