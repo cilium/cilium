@@ -115,6 +115,9 @@ func assertPublish(t *testing.T, table statedb.Table[types.Status], db *statedb.
 	assert.Equal(t, resMetrics[types.LevelDegraded], degraded)
 	assert.Equal(t, uint64(1), resMetrics[types.LevelDegraded])
 	assert.Equal(t, resMetrics[types.LevelStopped], stopped)
+	// No component is stopped: the level must still be published, as 0.
+	_, published := resMetrics[types.LevelStopped]
+	assert.True(t, published)
 
 	assert.Equal(t, idToStatusMetrics[degradedModuleID], degraded)
 	assert.Equal(t, uint64(0), idToStatusMetrics[okModuleID])
