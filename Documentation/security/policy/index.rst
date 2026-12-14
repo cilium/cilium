@@ -27,6 +27,10 @@ Security policies can be specified and imported via the following mechanisms:
   responsibility of the user to import the policy in all required agents. (This
   method is deprecated as of v1.18 and will be removed in v1.19.)
 
+On nodes with many pods sharing identical network policies, Cilium also
+supports an alpha shared policy map to reduce eBPF map memory usage. See
+:ref:`shared-policy-map` for configuration and caveats.
+
 .. toctree::
    :maxdepth: 2
    :glob:
