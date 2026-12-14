@@ -45,8 +45,8 @@ export CILIUM_NODEINIT_DIGEST?=sha256:5bdca3c2dec2c79f58d45a7a560bf1098c2126350c
 
 # renovate: datasource=docker
 export CILIUM_ENVOY_REPO?=quay.io/cilium/cilium-envoy
-export CILIUM_ENVOY_VERSION?=v1.39.6-1795562505-2cd7b93ce3f7c9645c511c84c494e47e264de4e1
-export CILIUM_ENVOY_DIGEST?=sha256:d4c6dde9e70234050329a6356aa035a498215f7c63a9fcae2f4c727ecc5a25d1
+export CILIUM_ENVOY_VERSION?=v1.39.6-1797232485-c7f2e2a516ea9cd5b7028141c3d1e36b0832e228
+export CILIUM_ENVOY_DIGEST?=sha256:0b0bcb53494cec6b03757b62a685470fd8aab3c71382f52be66f756cc666cbaf
 
 # renovate: datasource=docker
 export HUBBLE_UI_BACKEND_REPO?=quay.io/cilium/hubble-ui-backend
