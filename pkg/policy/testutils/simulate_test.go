@@ -115,6 +115,50 @@ func TestIteratePolicy(t *testing.T) {
 				{idB, 81, false},
 			},
 		},
+		// Normal default-deny prevents Baseline Allow override
+		{
+			types.PolicyEntries{
+				&types.PolicyEntry{
+					Tier:        types.Normal,
+					Subject:     selSrc,
+					L3:          nil,
+					Verdict:     types.Allow,
+					DefaultDeny: true,
+				},
+				&types.PolicyEntry{
+					Tier:        types.Baseline,
+					Subject:     selSrc,
+					L3:          types.Selectors{selA},
+					L4:          mkEntry(selA, 80, 0, types.Baseline, 0, types.Allow).L4,
+					Verdict:     types.Allow,
+					DefaultDeny: false,
+				},
+			},
+			[]probe{
+				{idA, 80, false},
+				{idB, 80, false},
+			},
+		},
+		// Normal allows A:80 (with default-deny); Baseline allows A:81 -> A:81 must be denied
+		{
+			types.PolicyEntries{
+				mkEntry(selA, 80, 0, types.Normal, 0, types.Allow),
+				&types.PolicyEntry{
+					Tier:        types.Baseline,
+					Subject:     selSrc,
+					L3:          types.Selectors{selA},
+					L4:          mkEntry(selA, 81, 0, types.Baseline, 0, types.Allow).L4,
+					Verdict:     types.Allow,
+					DefaultDeny: false,
+				},
+			},
+			[]probe{
+				{idA, 80, true},
+				{idA, 81, false},
+				{idB, 80, false},
+				{idB, 81, false},
+			},
+		},
 	} {
 		for j, probe := range tc.probes {
 			t.Run(fmt.Sprintf("%d/%d", i, j), func(t *testing.T) {

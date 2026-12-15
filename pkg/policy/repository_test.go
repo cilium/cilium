@@ -1534,3 +1534,302 @@ func TestRepositorySnapshot(t *testing.T) {
 
 	assert.Equal(t, beforeRules, orig.GetRulesList().Policy)
 }
+
+func TestBaselineTierBlockedByNormalDefaultDeny(t *testing.T) {
+	oldPolicyEnable := GetPolicyEnabled()
+	defer SetPolicyEnabled(oldPolicyEnable)
+	SetPolicyEnabled(option.DefaultEnforcement)
+
+	portRule := func(port string) api.PortRules {
+		return api.PortRules{{
+			Ports: []api.PortProtocol{{
+				Protocol: api.ProtoTCP,
+				Port:     port,
+			}},
+		}}
+	}
+
+	probe := func(t *testing.T, entries policytypes.PolicyEntries, dst *identity.Identity, port uint16, ingress bool) (allowed bool, found bool) {
+		t.Helper()
+		logger := hivetest.Logger(t)
+		td := newTestData(t, logger).withIDs(ruleTestIDs)
+		td.addIdentity(identity.LookupReservedIdentity(identity.ReservedIdentityHost))
+
+		td.repo.ReplaceByResource(entries, ipcachetypes.ResourceID("kcnp-baseline-default-deny"))
+
+		td.repo.mutex.RLock()
+		selPolicy, err := td.repo.resolvePolicyLocked(idA)
+		td.repo.mutex.RUnlock()
+		require.NoError(t, err)
+
+		epp := selPolicy.DistillPolicy(logger, DummyOwner{logger: logger}, nil)
+		epp.Ready()
+		epp.Detach(logger)
+		selPolicy.Supersede()
+
+		var key Key
+		if ingress {
+			key = IngressKey().WithIdentity(dst.ID).WithTCPPort(port)
+		} else {
+			key = EgressKey().WithIdentity(dst.ID).WithTCPPort(port)
+		}
+		entry, _, isFound := epp.Lookup(key)
+		return isFound && entry.IsAllow(), isFound
+	}
+
+	selC := types.ToSelectors(endpointSelectorC)
+	lblNormal := labels.LabelArray{labels.NewLabel(k8sConst.PolicyLabelName, "normal-netpol", labels.LabelSourceAny)}
+	lblBaseline := labels.LabelArray{labels.NewLabel(k8sConst.PolicyLabelName, "kcnp-baseline", labels.LabelSourceAny)}
+	lblAdmin := labels.LabelArray{labels.NewLabel(k8sConst.PolicyLabelName, "kcnp-admin", labels.LabelSourceAny)}
+
+	t.Run("egress default-deny NetworkPolicy blocks KCNP Baseline Accept", func(t *testing.T) {
+		entries := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Allow,
+				L3:          nil,
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowed, _ := probe(t, entries, idC, 8080, false)
+		require.False(t, allowed, "Baseline Accept must not override Normal egress default-deny")
+	})
+
+	t.Run("non-empty egress NetworkPolicy allows matched port and blocks KCNP Baseline Accept", func(t *testing.T) {
+		entries := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("53"),
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowed53, _ := probe(t, entries, idC, 53, false)
+		require.True(t, allowed53, "explicitly allowed Normal egress port 53 must stay allowed")
+		allowed8080, _ := probe(t, entries, idC, 8080, false)
+		require.False(t, allowed8080, "Baseline Accept on port 8080 must not bypass Normal egress allowlist")
+	})
+
+	t.Run("ingress default-deny NetworkPolicy blocks KCNP Baseline Accept while allowing host", func(t *testing.T) {
+		entries := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     true,
+				DefaultDeny: true,
+				Verdict:     types.Allow,
+				L3:          nil,
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     true,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowedPeer, _ := probe(t, entries, idC, 8080, true)
+		require.False(t, allowedPeer, "Baseline Accept must not override Normal ingress default-deny")
+
+		hostID := identity.LookupReservedIdentity(identity.ReservedIdentityHost)
+		allowedHost, _ := probe(t, entries, hostID, 8080, true)
+		require.Equal(t, option.Config.AlwaysAllowLocalhost(), allowedHost, "host probe allowance must remain intact")
+	})
+
+	t.Run("reverse case: explicit Normal allow overrides Baseline Deny", func(t *testing.T) {
+		entries := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Deny,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowed, _ := probe(t, entries, idC, 8080, false)
+		require.True(t, allowed, "explicit Normal allow must not be blocked by Baseline Deny")
+	})
+
+	t.Run("directional independence: egress default-deny does not disable ingress Baseline", func(t *testing.T) {
+		entries := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Allow,
+				L3:          nil,
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     true,
+				DefaultDeny: false,
+				Verdict:     types.Deny,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowedEgress, _ := probe(t, entries, idC, 8080, false)
+		require.False(t, allowedEgress, "egress Baseline Accept must be dropped")
+		allowedIngress, foundIngress := probe(t, entries, idC, 8080, true)
+		require.True(t, foundIngress)
+		require.False(t, allowedIngress, "ingress Baseline Deny must remain active when only egress has Normal default-deny")
+	})
+
+	t.Run("Admin tier precedence and Pass delegation behavior", func(t *testing.T) {
+		// Admin Accept still takes precedence over Normal default-deny.
+		entriesAdminAccept := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Admin,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblAdmin,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Allow,
+				L3:          nil,
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Deny,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowed, _ := probe(t, entriesAdminAccept, idC, 8080, false)
+		require.True(t, allowed, "Admin Accept must override Normal default-deny")
+
+		// Admin Pass delegates to Normal default-deny and must not fall through to Baseline Accept.
+		entriesAdminPass := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Admin,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Pass,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblAdmin,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Allow,
+				L3:          nil,
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowedPass, _ := probe(t, entriesAdminPass, idC, 8080, false)
+		require.False(t, allowedPass, "Admin Pass delegating to Normal default-deny must deny rather than falling through to Baseline Accept")
+	})
+
+	t.Run("Normal non-default-deny policy preserves Baseline evaluation", func(t *testing.T) {
+		entries := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          selC,
+				L4:          portRule("53"),
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Deny,
+				L3:          selC,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowed8080, found8080 := probe(t, entries, idC, 8080, false)
+		require.True(t, found8080)
+		require.False(t, allowed8080, "Baseline Deny must remain enforced when Normal does not enable default-deny")
+	})
+}
