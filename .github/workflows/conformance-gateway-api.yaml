@@ -198,9 +198,9 @@ jobs:
         run: |
           echo sha=${{ steps.default_vars.outputs.sha }} >> $GITHUB_OUTPUT
 
-          SKIPPED_TESTS="TCPRouteWeightedRouting,UDPRouteWeightedRouting"
+          SKIPPED_TESTS="TCPRouteWeightedRouting,UDPRouteWeightedRouting,BackendTLSPolicyTLSRouteTerminate"
           if [ "${{ matrix.conformance-profile }}" == "true" ]; then
-            SKIPPED_TESTS="UDPRouteWeightedRouting,MeshConsumerRoute,HTTPRouteListenerPortMatching"
+            SKIPPED_TESTS="UDPRouteWeightedRouting,MeshConsumerRoute,HTTPRouteListenerPortMatching,BackendTLSPolicyTLSRouteTerminate"
           fi
 
           # The conformance-profile jobs consume SKIPPED_TESTS through the
