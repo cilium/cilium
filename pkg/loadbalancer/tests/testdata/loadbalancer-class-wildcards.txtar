@@ -7,10 +7,32 @@ db/cmp node-addresses nodeaddrs.table
 # Start the test application
 hive start
 
-# Add the endpoints and service
+# Add the endpoints
 k8s/add endpointslice-default.yaml endpointslice-bgp.yaml endpointslice-l2.yaml endpointslice-nodeipam.yaml endpointslice-other.yaml
 db/cmp backends backends.table
-k8s/add service-default.yaml service-bgp.yaml service-l2.yaml service-nodeipam.yaml service-other.yaml
+
+# Reconcile one service at a time so the BPF IDs in the map dump are stable.
+k8s/add service-default.yaml
+retry {
+  db/show --columns=ServiceName,Status frontends
+  stdout --count=6 '^test/echo-default\s+Done$'
+}
+k8s/add service-bgp.yaml
+retry {
+  db/show --columns=ServiceName,Status frontends
+  stdout --count=6 '^test/echo-bgp\s+Done$'
+}
+k8s/add service-l2.yaml
+retry {
+  db/show --columns=ServiceName,Status frontends
+  stdout --count=6 '^test/echo-l2\s+Done$'
+}
+k8s/add service-nodeipam.yaml
+retry {
+  db/show --columns=ServiceName,Status frontends
+  stdout --count=6 '^test/echo-nodeipam\s+Done$'
+}
+k8s/add service-other.yaml
 db/cmp services services.table
 db/cmp frontends frontends.table
 
