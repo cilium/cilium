@@ -490,9 +490,9 @@ jobs:
           echo "test default: ${CONNECTIVITY_TEST_DEFAULTS}"
 
           # Determine if L7 traffic testing should be enabled for conn-disrupt-test
-          # Only enable when test-l7-only is true or on scheduled runs
+          # Only enable when the job runs L7 tests (test-l7-only, or a direct schedule trigger)
           INCLUDE_CONN_DISRUPT_TEST_L7_TRAFFIC="false"
-          if [ "${{ inputs.test-l7-only }}" = "true" ] || [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ steps.vars.outputs.l7_tests }}" = "true" ]; then
             INCLUDE_CONN_DISRUPT_TEST_L7_TRAFFIC="true"
           fi
           echo include_conn_disrupt_test_l7_traffic=${INCLUDE_CONN_DISRUPT_TEST_L7_TRAFFIC} >> $GITHUB_OUTPUT
