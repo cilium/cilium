@@ -1942,12 +1942,13 @@ lb4_icmp4_error_rewrite_headers(struct __ctx_buff *ctx, __u8 nexthdr,
 /* lb4_rev_nat_icmp4_error - reverse NAT an ICMPv4 error sent back by a backend.
  * Rewrites the backend's address/port back to the service's in both the embedded
  * inner packet and the outer ICMP/IP headers, keeping all checksums consistent.
+ * Pass the service address and port by value so callers can use read-only maps.
  */
 __noinline __weak int
 lb4_rev_nat_icmp4_error(struct __ctx_buff *ctx,
 			int outer_l3_off,
 			int inner_l3_off,
-			const struct lb4_reverse_nat *nat)
+			__be32 nat_addr, __be16 nat_port)
 {
 	struct iphdr outer_ip4 __align_stack_8;
 	struct iphdr inner_ip4 __align_stack_8;
@@ -1961,9 +1962,6 @@ lb4_rev_nat_icmp4_error(struct __ctx_buff *ctx,
 	__be16 new_port = 0;
 	__be32 outer_saddr;
 	int ret;
-
-	if (!nat)
-		return 0;
 
 	/* The global rewrite function cannot take a packet pointer. */
 	if (ctx_load_bytes(ctx, outer_l3_off, &outer_ip4, sizeof(outer_ip4)) < 0)
@@ -1997,7 +1995,7 @@ lb4_rev_nat_icmp4_error(struct __ctx_buff *ctx,
 	}
 
 	/* Find and load the inner dport, if the protocol carries one. */
-	if (nat->port) {
+	if (nat_port) {
 		switch (inner_ip4.protocol) {
 		case IPPROTO_TCP:
 		case IPPROTO_UDP:
@@ -2011,20 +2009,20 @@ lb4_rev_nat_icmp4_error(struct __ctx_buff *ctx,
 			if (l4_load_port(ctx, inner_l4_off + port_off, &old_port) < 0)
 				return DROP_INVALID;
 
-			new_port = nat->port;
+			new_port = nat_port;
 		}
 	}
 
 	/* Work out the outer ICMP csum impact before rewriting anything. */
-	lb4_icmp4_error_calc_outer_l4_csum_diff(inner_ip4.daddr, nat->address,
+	lb4_icmp4_error_calc_outer_l4_csum_diff(inner_ip4.daddr, nat_addr,
 						old_port, new_port,
 						icmp_has_inner_l4_csum,
 						&outer_l4_csum_diff);
 
-	/* Rewrite the embedded packet's daddr/dport to the backend's. */
+	/* Restore the service destination in the embedded packet. */
 	ret = lb4_icmp4_error_rewrite_headers(ctx, inner_ip4.protocol,
 					      inner_l3_off, IPV4_DADDR_OFF,
-					      inner_ip4.daddr, nat->address,
+					      inner_ip4.daddr, nat_addr,
 					      inner_l4_off, port_off, old_port, new_port, 0);
 	/* Failing to update the inner L4 checksum is not fatal if the ICMP
 	 * error truncated the embedded packet before the checksum field.
@@ -2039,7 +2037,7 @@ lb4_rev_nat_icmp4_error(struct __ctx_buff *ctx,
 	 */
 	return lb4_icmp4_error_rewrite_headers(ctx, IPPROTO_ICMP,
 					       outer_l3_off, IPV4_SADDR_OFF,
-					       outer_saddr, nat->address,
+					       outer_saddr, nat_addr,
 					       outer_l4_off, 0, 0, 0,
 					       outer_l4_csum_diff);
 }
