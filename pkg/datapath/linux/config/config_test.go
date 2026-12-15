@@ -49,15 +49,12 @@ var (
 		HostEndpointID:      1,
 		MaglevConfig:        maglev.DefaultConfig,
 	}
-	dummyDevCfg   testutils.TestEndpoint
 	ipv4DummyAddr = netip.MustParseAddr("192.0.2.3")
 	ipv6DummyAddr = netip.MustParseAddr("2001:db08:0bad:cafe:600d:bee2:0bad:cafe")
 )
 
 func setupConfigSuite(tb testing.TB) {
 	testutils.PrivilegedTest(tb)
-
-	dummyDevCfg = testutils.NewTestEndpoint(tb)
 
 	tb.Helper()
 
@@ -168,13 +165,6 @@ func TestPrivilegedWriteNodeConfig(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-}
-
-func TestPrivilegedWriteNetdevConfig(t *testing.T) {
-	setupConfigSuite(t)
-	writeConfig(t, "netdev", func(w io.Writer, dp Writer) error {
-		return dp.WriteNetdevConfig(w, dummyDevCfg.GetOptions())
-	})
 }
 
 func TestPrivilegedWriteNodeConfigExtraDefines(t *testing.T) {

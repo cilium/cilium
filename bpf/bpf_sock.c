@@ -9,7 +9,6 @@
 
 #include <bpf/config/node.h>
 #include <bpf/config/sock.h>
-#include <netdev_config.h>
 
 #define SKIP_CALLS_MAP	1
 
