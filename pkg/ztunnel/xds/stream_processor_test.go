@@ -698,27 +698,11 @@ func TestHandleCESDelete(t *testing.T) {
 			},
 		}
 
-		ces := &v2alpha1.CiliumEndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "ces-1",
-			},
-			Namespace: "default",
-			Endpoints: []v2alpha1.CoreCiliumEndpoint{
-				{
-					Name:       "pod-1",
-					IdentityID: 100,
-				},
-				{
-					Name:       "pod-2",
-					IdentityID: 200,
-				},
-			},
-		}
 		key := resource.Key{Name: "ces-1", Namespace: "default"}
 
 		es := &EndpointSource{}
 
-		events := es.handleCESDelete(ces, cesCache, key)
+		events := es.handleCESDelete(cesCache, key)
 
 		// Should return REMOVED events for all endpoints
 		require.Len(t, events, 2)
@@ -730,6 +714,13 @@ func TestHandleCESDelete(t *testing.T) {
 		// Verify cache entry was deleted
 		_, exists := cesCache[key]
 		require.False(t, exists, "cache entry should be deleted")
+	})
+
+	t.Run("delete unknown CES", func(t *testing.T) {
+		es := &EndpointSource{}
+		events := es.handleCESDelete(map[resource.Key]map[string]*types.CiliumEndpoint{},
+			resource.Key{Name: "ces-1", Namespace: "default"})
+		require.Empty(t, events)
 	})
 }
 

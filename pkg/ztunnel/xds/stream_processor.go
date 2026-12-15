@@ -171,9 +171,10 @@ func (es *EndpointSource) handleCESUpsert(ces *v2alpha1.CiliumEndpointSlice, ces
 }
 
 // handleCESDelete processes a delete event for a CiliumEndpointSlice.
-// Returns an EndpointEventCollection containing REMOVED events for all endpoints.
-func (es *EndpointSource) handleCESDelete(ces *v2alpha1.CiliumEndpointSlice, cesCache map[resource.Key]map[string]*types.CiliumEndpoint, key resource.Key) EndpointEventCollection {
-	endpoints := convertCESToEndpointMap(ces)
+// Returns an EndpointEventCollection containing REMOVED events for all the
+// endpoints previously created for the given CES, as tracked by the cache.
+func (es *EndpointSource) handleCESDelete(cesCache map[resource.Key]map[string]*types.CiliumEndpoint, key resource.Key) EndpointEventCollection {
+	endpoints := cesCache[key]
 	events := make(EndpointEventCollection, 0, len(endpoints))
 	for _, ep := range endpoints {
 		events = append(events, &EndpointEvent{Type: REMOVED, CiliumEndpoint: ep})
@@ -224,7 +225,7 @@ func (es *EndpointSource) SubscribeToEndpointEvents(ctx context.Context, syncCh 
 			case resource.Upsert:
 				events = es.handleCESUpsert(e.Object, cesCache, e.Key)
 			case resource.Delete:
-				events = es.handleCESDelete(e.Object, cesCache, e.Key)
+				events = es.handleCESDelete(cesCache, e.Key)
 			}
 
 			if !synced {
