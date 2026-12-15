@@ -1224,7 +1224,7 @@ type DaemonConfig struct {
 	K8sRequireIPv6PodCIDR bool
 
 	// RouteMetric is the metric used for the routes added to the cilium_host device
-	RouteMetric int
+	RouteMetric uint
 
 	// ClusterName is the name of the cluster
 	ClusterName string
@@ -2141,10 +2141,6 @@ func (c *DaemonConfig) Validate(vp *viper.Viper) error {
 			c.IPv6ClusterAllocCIDR, IPv6ClusterAllocCIDRName, err)
 	}
 
-	if c.RouteMetric < 0 {
-		return fmt.Errorf("RouteMetric '%d' cannot be negative", c.RouteMetric)
-	}
-
 	if c.EnableIPv6NDP {
 		if !c.EnableIPv6 {
 			return fmt.Errorf("IPv6NDP cannot be enabled when IPv6 is not enabled")
@@ -2419,7 +2415,7 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.PreAllocateMaps = vp.GetBool(PreAllocateMapsName)
 	c.ProcFs = vp.GetString(ProcFs)
 	c.RestoreState = vp.GetBool(Restore)
-	c.RouteMetric = vp.GetInt(RouteMetric)
+	c.RouteMetric = vp.GetUint(RouteMetric)
 	c.RunDir = vp.GetString(StateDir)
 	c.ExternalEnvoyProxy = vp.GetBool(ExternalEnvoyProxy)
 	c.SocketPath = vp.GetString(SocketPath)
