@@ -36,7 +36,7 @@ func newHookTestIPAM(t *testing.T) *IPAM {
 		Logger: hivetest.Logger(t), NodeAddressing: fakenode.NewAddressing(),
 		AgentConfig: testConfiguration, NodeDiscovery: &ownerMock{},
 		LocalNodeStore: node.NewTestLocalNodeStore(node.LocalNode{}),
-		K8sEventReg:    &ownerMock{}, NodeResource: &resourceMock{}, MTUConfig: &mtuMock,
+		K8sEventReg:    &ownerMock{}, NodeResource: &resourceMock{},
 	})
 }
 
