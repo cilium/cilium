@@ -69,6 +69,11 @@ const (
 	logMaxJitter = "maxJitter"
 
 	maxSPI = 15
+
+	// While we're transitioning to the new key system, we will have one bit in
+	// the SPI to indicate which key belongs to which key system. When the bit
+	// is set, the key was computed with HKDF (i.e., new key system).
+	newKeySPIOffset = 1 << 31
 )
 
 type dir string
@@ -330,18 +335,27 @@ func canonicalIP(ip net.IP) net.IP {
 // This is done such that, for each pair of nodes A, B, the key used for
 // decryption on A (XFRM IN) is the same key used for encryption on B (XFRM
 // OUT), and vice versa. And its key automatically resets on each node reboot.
-func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dstBootID string) (*ipSecKey, error) {
+//
+// While we transition to the new key system (with HKDF), this method returns
+// two keys: one per key system, with the same SPI. The SPIs will only be
+// differentiating when installing the XFRM states for the second key system.
+func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dstBootID string) (*ipSecKey, *ipSecKey, error) {
 	if a.key == nil {
-		return nil, fmt.Errorf("global IPsec key missing")
+		return nil, nil, fmt.Errorf("global IPsec key missing")
 	}
 
 	srcBootIDBytes := []byte(srcBootID)
 	dstBootIDBytes := []byte(dstBootID)
 	if len(srcBootIDBytes) < 36 || len(dstBootIDBytes) < 36 {
-		return nil, fmt.Errorf("incorrect size for boot ID, should be at least 36 characters long")
+		return nil, nil, fmt.Errorf("incorrect size for boot ID, should be at least 36 characters long")
 	}
 
 	nodeKey := &ipSecKey{
+		Spi:    a.key.Spi,
+		KeyLen: a.key.KeyLen,
+		ReqID:  a.key.ReqID,
+	}
+	nodeKeyNew := &ipSecKey{
 		Spi:    a.key.Spi,
 		KeyLen: a.key.KeyLen,
 		ReqID:  a.key.ReqID,
@@ -368,7 +382,25 @@ func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dst
 		}
 	}
 
-	return nodeKey, nil
+	if a.key.Aead != nil {
+		nodeKeyNew.Aead = &netlink.XfrmStateAlgo{
+			Name:   a.key.Aead.Name,
+			Key:    computeNodeIPsecKey(a.key.Aead.Key, srcNodeIP, dstNodeIP, srcBootIDBytes, dstBootIDBytes),
+			ICVLen: a.key.Aead.ICVLen,
+		}
+	} else {
+		nodeKeyNew.Auth = &netlink.XfrmStateAlgo{
+			Name: a.key.Auth.Name,
+			Key:  computeNodeIPsecKey(a.key.Auth.Key, srcNodeIP, dstNodeIP, srcBootIDBytes, dstBootIDBytes),
+		}
+
+		nodeKeyNew.Crypt = &netlink.XfrmStateAlgo{
+			Name: a.key.Crypt.Name,
+			Key:  computeNodeIPsecKey(a.key.Crypt.Key, srcNodeIP, dstNodeIP, srcBootIDBytes, dstBootIDBytes),
+		}
+	}
+
+	return nodeKey, nodeKeyNew, nil
 }
 
 func ipSecNewState(keys *ipSecKey) *netlink.XfrmState {
@@ -387,6 +419,19 @@ func ipSecNewState(keys *ipSecKey) *netlink.XfrmState {
 		state.Auth = keys.Auth
 	}
 	return &state
+}
+
+func replaceKeyInState(state *netlink.XfrmState, keys *ipSecKey) {
+	state.Spi += newKeySPIOffset
+	if keys.Aead != nil {
+		state.Aead = keys.Aead
+		state.Crypt = nil
+		state.Auth = nil
+	} else {
+		state.Aead = nil
+		state.Crypt = keys.Crypt
+		state.Auth = keys.Auth
+	}
 }
 
 func ipSecAttachPolicyTempl(policy *netlink.XfrmPolicy, reqID int, spi uint8, srcIP, dstIP net.IP, optional bool) {
@@ -644,7 +689,7 @@ func xfrmMaskOnes(n *net.IPNet) int {
 }
 
 func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint32, error) {
-	key, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.RemoteBootID, params.LocalBootID)
+	key, newKey, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.RemoteBootID, params.LocalBootID)
 	if err != nil {
 		return 0, err
 	}
@@ -668,15 +713,24 @@ func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint32, error) {
 	// We want to clear the node ID regardless of zeroMark parameter. That
 	// value is never needed after decryption.
 	state.OutputMark.Mask |= linux_defaults.IPsecMarkMaskNodeID
+	if err := a.xfrmStateReplace(state, params.RemoteRebooted); err != nil {
+		return uint32(state.Spi), err
+	}
 
+	// Install the XFRM state for the new key system. It won't be used until
+	// the next minor release.
+	replaceKeyInState(state, newKey)
 	return uint32(state.Spi), a.xfrmStateReplace(state, params.RemoteRebooted)
 }
 
 func (a *agent) ipSecReplaceStateOut(params *types.Parameters) (uint32, error) {
-	key, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.LocalBootID, params.RemoteBootID)
+	// For now we ignore the new key system. We will start sending traffic encrypted with that only
+	// in the next minor release.
+	key, _, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.LocalBootID, params.RemoteBootID)
 	if err != nil {
 		return 0, err
 	}
+
 	state := ipSecNewState(key)
 	state.Reqid = params.ReqID
 	state.Src = *params.SourceTunnelIP
