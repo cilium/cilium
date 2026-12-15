@@ -300,7 +300,7 @@ jobs:
           echo downgrade_version=${CILIUM_DOWNGRADE_VERSION} >> $GITHUB_OUTPUT
           echo image_tag=${IMAGE_TAG} >> $GITHUB_OUTPUT
 
-          L7_FILTER="((dns)|(fqdn)|(l7)|(client-egress-tls-sni))"
+          L7_FILTER="((dns)|(fqdn)|(l7)|(client-egress-tls-sni)|(ingress-service))"
 
           CONCURRENT_CONNECTIVITY_TESTS=""
           if [ "${{ matrix.ipv4 }}" == "false" ]; then
@@ -311,6 +311,7 @@ jobs:
           # When test-l7-only is false (default):
           #   - On schedule (direct trigger, not workflow_call): run full test suite (L3/L4 AND L7 tests together)
           #   - Otherwise: exclude L7 tests (L3/L4 traffic only)
+          L7_TESTS="true"
           if [ "${{ inputs.test-l7-only }}" = "true" ]; then
             # L7-only mode: run only L7 tests
             CONCURRENT_CONNECTIVITY_TESTS="${CONCURRENT_CONNECTIVITY_TESTS}${L7_FILTER},no-unexpected-packet-drops,check-log-errors"
@@ -320,11 +321,13 @@ jobs:
             echo "::notice::Running full test suite (L3/L4 AND L7 tests)"
           else
             # Default mode: L3/L4 tests only, exclude L7
+            L7_TESTS="false"
             CONCURRENT_CONNECTIVITY_TESTS="${CONCURRENT_CONNECTIVITY_TESTS}!${L7_FILTER}"
             echo "::notice::Excluding L7 tests - running L3/L4 traffic only"
           fi
 
           echo concurrent_connectivity_tests=${CONCURRENT_CONNECTIVITY_TESTS} >> $GITHUB_OUTPUT
+          echo l7_tests=${L7_TESTS} >> $GITHUB_OUTPUT
 
           # Determine if proxy traffic check should be enabled
           # Disable if: L7 tests are excluded OR ipv4 is explicitly false
@@ -374,7 +377,7 @@ jobs:
           encryption-strict-ingress: ${{ matrix.encryption-strict-ingress }}
           egress-gateway: ${{ matrix.egress-gateway }}
           host-fw: ${{ matrix.host-fw }}
-          ingress-controller: ${{ matrix.ingress-controller }}
+          ingress-controller: ${{ steps.vars.outputs.l7_tests == 'true' && matrix.ingress-controller }}
           misc: ${{ matrix.misc || 'bpfClockProbe=false,cni.uninstall=false' }}
           ciliumendpointslice: ${{ matrix.ciliumendpointslice }}
           local-redirect-policy: ${{ matrix.local-redirect-policy }}
@@ -404,7 +407,7 @@ jobs:
           encryption-strict-ingress: ${{ matrix.encryption-strict-ingress }}
           egress-gateway: ${{ matrix.egress-gateway }}
           host-fw: ${{ matrix.host-fw }}
-          ingress-controller: ${{ matrix.ingress-controller }}
+          ingress-controller: ${{ steps.vars.outputs.l7_tests == 'true' && matrix.ingress-controller }}
           misc: ${{ matrix.misc || 'bpfClockProbe=false,cni.uninstall=false' }}
           ciliumendpointslice: ${{ matrix.ciliumendpointslice }}
           local-redirect-policy: ${{ matrix.local-redirect-policy }}
