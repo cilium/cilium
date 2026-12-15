@@ -209,6 +209,10 @@ type Endpoint struct {
 	// information of the endpoint has changed
 	identityRevision int
 
+	// labelsModifiedSeq is incremented each time identity labels are modified
+	// via ModifyIdentityLabels (such as from the pod watcher).
+	labelsModifiedSeq uint64
+
 	// bps is the egress rate of the endpoint
 	bps uint64
 
@@ -1895,86 +1899,107 @@ func (e *Endpoint) metadataResolver(ctx context.Context,
 		return false, nil
 	}
 
-	// copy the base labels into this local variable
-	// so that we don't override 'baseLabels'.
-	controllerBaseLabels := labels.NewFrom(baseLabels)
-
 	ns, podName := e.GetK8sNamespace(), e.GetK8sPodName()
 
-	pod, k8sMetadata, err := resolveMetadata(ns, podName, e.K8sUID, !restoredEndpoint)
-	if err != nil {
-		if restoredEndpoint && k8sErrors.IsNotFound(err) {
-			e.Logger(resolveLabels).Info(
-				"Unable to resolve metadata during endpoint restoration. Is the pod still running?",
-				logfields.Error, err,
-			)
+	var sipChanged bool
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+
+		// copy the base labels into this local variable
+		// so that we don't override 'baseLabels'.
+		controllerBaseLabels := labels.NewFrom(baseLabels)
+
+		if err := e.rlockAlive(); err != nil {
+			return false, err
+		}
+		initialLabelsModifiedSeq := e.labelsModifiedSeq
+		e.runlock()
+
+		pod, k8sMetadata, err := resolveMetadata(ns, podName, e.K8sUID, !restoredEndpoint)
+		if err != nil {
+			if restoredEndpoint && k8sErrors.IsNotFound(err) {
+				e.Logger(resolveLabels).Info(
+					"Unable to resolve metadata during endpoint restoration. Is the pod still running?",
+					logfields.Error, err,
+				)
+			} else {
+				e.Logger(resolveLabels).Warn(
+					"Unable to fetch kubernetes labels",
+					logfields.Error, err,
+				)
+			}
+
+			// If we were unable to fetch the k8s endpoints then
+			// we will mark the endpoint with the init identity.
+			if !restoredEndpoint {
+				// Only mark the endpoint with the 'init' identity if we are not
+				// restoring the endpoint from a restart.
+				identityLabels := labels.Labels{
+					labels.IDNameInit: labels.NewLabel(labels.IDNameInit, "", labels.LabelSourceReserved),
+				}
+				regenTriggered := e.UpdateLabels(ctx, labels.LabelSourceAny, identityLabels, nil, true)
+				if blocking {
+					return regenTriggered, err
+				}
+			}
+			return false, err
+		}
+
+		// Merge the labels retrieved from the 'resolveMetadata' into the base
+		// labels.
+		controllerBaseLabels.MergeLabels(k8sMetadata.IdentityLabels)
+
+		e.SetPod(pod)
+		e.SetK8sMetadata(k8sMetadata.NamedPorts)
+		e.UpdateNoTrackRules(func() string {
+			value, _ := annotation.Get(pod, annotation.NoTrack, annotation.NoTrackAlias)
+			return value
+		}())
+		e.UpdateBandwidthPolicy(
+			pod.Annotations[bandwidth.EgressBandwidth],
+			pod.Annotations[bandwidth.IngressBandwidth],
+			pod.Annotations[bandwidth.Priority],
+		)
+		if tid, ok := pod.Annotations[annotation.FIBTableID]; option.Config.EnableFibTableIDAnnotation && ok {
+			if tidInt, err := strconv.ParseUint(tid, 10, 32); err == nil {
+				e.SetRTInfo(uint32(tidInt), endpoint.RTInfoFIB)
+			}
 		} else {
-			e.Logger(resolveLabels).Warn(
-				"Unable to fetch kubernetes labels",
-				logfields.Error, err,
-			)
-		}
-
-		// If we were unable to fetch the k8s endpoints then
-		// we will mark the endpoint with the init identity.
-		if !restoredEndpoint {
-			// Only mark the endpoint with the 'init' identity if we are not
-			// restoring the endpoint from a restart.
-			identityLabels := labels.Labels{
-				labels.IDNameInit: labels.NewLabel(labels.IDNameInit, "", labels.LabelSourceReserved),
-			}
-			regenTriggered := e.UpdateLabels(ctx, labels.LabelSourceAny, identityLabels, nil, true)
-			if blocking {
-				return regenTriggered, err
+			// if either endpoint is no longer annotated, or EnableFibTableIDAnnotation was
+			// disabled, remove pod from FIB table if bound.
+			if _, enc := e.GetRTInfo(); enc == endpoint.RTInfoFIB {
+				e.ClearRTInfo()
 			}
 		}
-		return false, err
-	}
 
-	// Merge the labels retrieved from the 'resolveMetadata' into the base
-	// labels.
-	controllerBaseLabels.MergeLabels(k8sMetadata.IdentityLabels)
-
-	e.SetPod(pod)
-	e.SetK8sMetadata(k8sMetadata.NamedPorts)
-	e.UpdateNoTrackRules(func() string {
-		value, _ := annotation.Get(pod, annotation.NoTrack, annotation.NoTrackAlias)
-		return value
-	}())
-	e.UpdateBandwidthPolicy(
-		pod.Annotations[bandwidth.EgressBandwidth],
-		pod.Annotations[bandwidth.IngressBandwidth],
-		pod.Annotations[bandwidth.Priority],
-	)
-	if tid, ok := pod.Annotations[annotation.FIBTableID]; option.Config.EnableFibTableIDAnnotation && ok {
-		if tidInt, err := strconv.ParseUint(tid, 10, 32); err == nil {
-			e.SetRTInfo(uint32(tidInt), endpoint.RTInfoFIB)
+		// Handle DisableSourceIPVerification annotation.
+		// This must happen before UpdateLabels so we can track if SIP setting changed
+		// and ensure datapath regeneration is triggered if labels don't change.
+		if e.ApplySourceIPVerificationFromAnnotation(pod.Annotations, k8sMetadata.NamespaceAnnotations) {
+			sipChanged = true
+			e.Logger(resolveLabels).Info("Source IP verification setting changed from pod annotation")
 		}
-	} else {
-		// if either endpoint is no longer annotated, or EnableFibTableIDAnnotation was
-		// disabled, remove pod from FIB table if bound.
-		if _, enc := e.GetRTInfo(); enc == endpoint.RTInfoFIB {
-			e.ClearRTInfo()
+
+		// If 'baseLabels' are not set then 'controllerBaseLabels' only contains
+		// labels from k8s. Thus, we should only replace the labels that have their
+		// source as 'k8s' otherwise we will risk on replacing other labels that
+		// were added from other sources.
+		//
+		// Retry metadata resolution if ModifyIdentityLabels concurrently updated
+		// labels after resolution started so newer pod updates, info labels, and
+		// base labels are all applied consistently.
+		source := labels.LabelSourceK8s
+		if len(baseLabels) != 0 {
+			source = labels.LabelSourceAny
+		}
+		var applied bool
+		regenTriggered, applied = e.updateLabelsIfUnchanged(ctx, source, controllerBaseLabels, k8sMetadata.InfoLabels, blocking, initialLabelsModifiedSeq)
+		if applied {
+			break
 		}
 	}
-
-	// Handle DisableSourceIPVerification annotation.
-	// This must happen before UpdateLabels so we can track if SIP setting changed
-	// and ensure datapath regeneration is triggered if labels don't change.
-	sipChanged := e.ApplySourceIPVerificationFromAnnotation(pod.Annotations, k8sMetadata.NamespaceAnnotations)
-	if sipChanged {
-		e.Logger(resolveLabels).Info("Source IP verification setting changed from pod annotation")
-	}
-
-	// If 'baseLabels' are not set then 'controllerBaseLabels' only contains
-	// labels from k8s. Thus, we should only replace the labels that have their
-	// source as 'k8s' otherwise we will risk on replacing other labels that
-	// were added from other sources.
-	source := labels.LabelSourceK8s
-	if len(baseLabels) != 0 {
-		source = labels.LabelSourceAny
-	}
-	regenTriggered = e.UpdateLabels(ctx, source, controllerBaseLabels, k8sMetadata.InfoLabels, blocking)
 
 	// If SIP setting changed but UpdateLabels did not trigger regeneration (e.g., during
 	// endpoint restore or when identity labels are unchanged), we must explicitly trigger
@@ -2125,6 +2150,7 @@ func (e *Endpoint) ModifyIdentityLabels(source string, addLabels, delLabels labe
 		e.setState(StateWaitingForIdentity, "Triggering identity resolution due to updated identity labels")
 
 		e.identityRevision++
+		e.labelsModifiedSeq++
 	}
 	e.unlock()
 
@@ -2208,6 +2234,15 @@ func (e *Endpoint) InitWithNodeLabels(ctx context.Context, nodeLabels map[string
 // Returns 'true' if endpoint regeneration was triggered.
 // identityLabels must be non-nil; infoLabels may be nil.
 func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool) (regenTriggered bool) {
+	regenTriggered, _ = e.updateLabels(ctx, sourceFilter, identityLabels, infoLabels, blocking, nil)
+	return regenTriggered
+}
+
+func (e *Endpoint) updateLabelsIfUnchanged(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool, expectedModifiedSeq uint64) (regenTriggered, applied bool) {
+	return e.updateLabels(ctx, sourceFilter, identityLabels, infoLabels, blocking, &expectedModifiedSeq)
+}
+
+func (e *Endpoint) updateLabels(ctx context.Context, sourceFilter string, identityLabels, infoLabels labels.Labels, blocking bool, expectedModifiedSeq *uint64) (regenTriggered, applied bool) {
 	e.getLogger().Debug(
 		"Refreshing labels of endpoint",
 		logfields.SourceFilter, sourceFilter,
@@ -2217,9 +2252,30 @@ func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identi
 
 	if err := e.lockAlive(); err != nil {
 		e.logDisconnectedMutexAction(err, "when trying to refresh endpoint labels")
-		return false
+		return false, false
 	}
 
+	if expectedModifiedSeq != nil && e.labelsModifiedSeq != *expectedModifiedSeq {
+		e.unlock()
+		e.Logger(resolveLabels).Debug(
+			"Retrying metadata resolver label update because endpoint labels were concurrently modified",
+			logfields.IdentityLabels, map[string]labels.Label(identityLabels),
+		)
+		return false, false
+	}
+
+	rev := e.updateLabelsLocked(sourceFilter, identityLabels, infoLabels)
+	e.unlock()
+
+	if rev != 0 {
+		return e.runIdentityResolver(ctx, blocking, 0), true
+	}
+
+	return false, true
+}
+
+// updateLabelsLocked must be called with e.mutex held.
+func (e *Endpoint) updateLabelsLocked(sourceFilter string, identityLabels, infoLabels labels.Labels) int {
 	e.replaceInformationLabels(sourceFilter, infoLabels)
 	// replace identity labels and update the identity if labels have changed
 	// UpdateLabels keeps all generated source labels.
@@ -2244,12 +2300,7 @@ func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identi
 		rev = e.replaceIdentityLabels(labels.LabelSourceAny, idLabls)
 	}
 
-	e.unlock()
-	if rev != 0 {
-		return e.runIdentityResolver(ctx, blocking, 0)
-	}
-
-	return false
+	return rev
 }
 
 // UpdateLabelsFrom is a convenience function to update an endpoint's identity

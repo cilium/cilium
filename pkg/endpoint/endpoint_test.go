@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1661,6 +1663,276 @@ func TestMetadataResolver(t *testing.T) {
 			})
 		}
 	}
+}
+
+type blockingTestEvent struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (ev *blockingTestEvent) Handle(res chan any) {
+	close(ev.started)
+	<-ev.release
+	res <- &EndpointRegenerationResult{}
+}
+
+type hookedBuildQueue struct {
+	onQueue func()
+}
+
+func (h *hookedBuildQueue) QueueEndpointBuild(ctx context.Context, epID uint64) (func(), error) {
+	if h.onQueue != nil {
+		h.onQueue()
+	}
+	return nil, nil
+}
+
+func TestMetadataResolverConcurrentPodLabelUpdate(t *testing.T) {
+	logger := hivetest.Logger(t)
+	idmgr := identitymanager.NewIDManager(logger)
+	repo := policy.NewPolicyRepository(logger, cmtypes.DefaultClusterInfo, nil, nil, nil, idmgr, testpolicy.NewPolicyMetricsNoop())
+	fetcher := testcompute.InstantiateCellForTesting(t, logger, "endpoint", "TestMetadataResolverConcurrentPodLabelUpdate", repo, idmgr)
+	require.NoError(t, labelsfilter.ParseLabelPrefixCfg(logger, nil, nil, ""))
+
+	newTestEP := func(t *testing.T) *Endpoint {
+		t.Helper()
+		model := newTestEndpointModel(101, StateWaitingForIdentity)
+		p := createEndpointParams(t, &fakeendpoint.FakeOrchestrator{}, repo, fetcher)
+		ep, err := NewEndpointFromChangeModel(p, nil, &FakeEndpointProxy{}, model, nil)
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			ep.controllers.RemoveAllAndWait()
+			ep.Stop()
+		})
+
+		ep.K8sNamespace, ep.K8sPodName, ep.K8sUID = "bar", "foo", "uid"
+		ep.unconditionalLock()
+		ep.updateLabelsLocked(labels.LabelSourceK8s, labels.NewLabelsFromSortedList("k8s:mode=a;"), nil)
+		ep.unlock()
+		return ep
+	}
+
+	t.Run("concurrent pod label update during metadata resolution preserves newer labels and info labels", func(t *testing.T) {
+		ep := newTestEP(t)
+
+		resolveStarted := make(chan struct{})
+		podUpdated := make(chan struct{})
+		var resolveCalls atomic.Int32
+
+		resolveMetadata := func(ns, podName, uid string, newPod bool) (*corev1.Pod, *K8sMetadata, error) {
+			call := resolveCalls.Add(1)
+			if call == 1 {
+				close(resolveStarted)
+				<-podUpdated
+				return &corev1.Pod{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+						Name:      podName,
+						UID:       k8sTypes.UID(uid),
+					},
+				}, &K8sMetadata{
+					IdentityLabels: labels.NewLabelsFromSortedList("k8s:mode=a;"),
+					InfoLabels:     labels.NewLabelsFromSortedList("k8s:info=old;"),
+				}, nil
+			}
+			return &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: ns,
+					Name:      podName,
+					UID:       k8sTypes.UID(uid),
+				},
+			}, &K8sMetadata{
+				IdentityLabels: labels.NewLabelsFromSortedList("k8s:mode=b;"),
+				InfoLabels:     labels.NewLabelsFromSortedList("k8s:info=new;"),
+			}, nil
+		}
+
+		baseLabels := labels.NewLabelsFromSortedList("container:base=val;")
+		resolverErrCh := make(chan error, 1)
+		go func() {
+			_, err := ep.metadataResolver(t.Context(), true, false, baseLabels, resolveMetadata)
+			resolverErrCh <- err
+		}()
+
+		<-resolveStarted
+		err := ep.UpdateLabelsFrom(
+			map[string]string{"mode": "a"},
+			map[string]string{"mode": "b"},
+			labels.LabelSourceK8s,
+		)
+		require.NoError(t, err)
+		close(podUpdated)
+
+		require.NoError(t, <-resolverErrCh)
+		require.Equal(t, int32(2), resolveCalls.Load())
+
+		ep.unconditionalLock()
+		modeLbl, ok := ep.labels.IdentityLabels()["mode"]
+		baseLbl, baseOK := ep.labels.IdentityLabels()["base"]
+		infoLbl, infoOK := ep.labels.OrchestrationInfo["info"]
+		ep.unlock()
+		require.True(t, ok)
+		require.Equal(t, "b", modeLbl.Value)
+		require.True(t, baseOK)
+		require.Equal(t, "val", baseLbl.Value)
+		require.True(t, infoOK)
+		require.Equal(t, "new", infoLbl.Value)
+	})
+
+	t.Run("normal restore without concurrent update applies resolved labels", func(t *testing.T) {
+		ep := newTestEP(t)
+
+		resolveMetadata := func(ns, podName, uid string, newPod bool) (*corev1.Pod, *K8sMetadata, error) {
+			return &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: ns,
+					Name:      podName,
+					UID:       k8sTypes.UID(uid),
+				},
+			}, &K8sMetadata{
+				IdentityLabels: labels.NewLabelsFromSortedList("k8s:mode=b;"),
+			}, nil
+		}
+
+		_, err := ep.metadataResolver(t.Context(), true, false, nil, resolveMetadata)
+		require.NoError(t, err)
+
+		ep.unconditionalLock()
+		modeLbl, ok := ep.labels.IdentityLabels()["mode"]
+		ep.unlock()
+		require.True(t, ok)
+		require.Equal(t, "b", modeLbl.Value)
+	})
+
+	t.Run("concurrent pod label update while eventQueue is blocked preserves newer labels", func(t *testing.T) {
+		ep := newTestEP(t)
+		ep.Start(uint16(101))
+
+		ev := &blockingTestEvent{
+			started: make(chan struct{}),
+			release: make(chan struct{}),
+		}
+		_, err := ep.eventQueue.Enqueue(eventqueue.NewEvent(ev))
+		require.NoError(t, err)
+		<-ev.started
+
+		resolveDone := make(chan struct{})
+		var resolveCalls atomic.Int32
+		resolveMetadata := func(ns, podName, uid string, newPod bool) (*corev1.Pod, *K8sMetadata, error) {
+			call := resolveCalls.Add(1)
+			if call == 1 {
+				close(resolveDone)
+				return &corev1.Pod{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+						Name:      podName,
+						UID:       k8sTypes.UID(uid),
+					},
+				}, &K8sMetadata{
+					IdentityLabels: labels.NewLabelsFromSortedList("k8s:mode=a;"),
+					InfoLabels:     labels.NewLabelsFromSortedList("k8s:info=old;"),
+				}, nil
+			}
+			return &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: ns,
+					Name:      podName,
+					UID:       k8sTypes.UID(uid),
+				},
+			}, &K8sMetadata{
+				IdentityLabels: labels.NewLabelsFromSortedList("k8s:mode=b;"),
+				InfoLabels:     labels.NewLabelsFromSortedList("k8s:info=new;"),
+			}, nil
+		}
+
+		resolverErrCh := make(chan error, 1)
+		go func() {
+			_, err := ep.metadataResolver(t.Context(), true, false, nil, resolveMetadata)
+			resolverErrCh <- err
+		}()
+
+		<-resolveDone
+		err = ep.UpdateLabelsFrom(
+			map[string]string{"mode": "a"},
+			map[string]string{"mode": "b"},
+			labels.LabelSourceK8s,
+		)
+		require.NoError(t, err)
+		close(ev.release)
+
+		require.NoError(t, <-resolverErrCh)
+		require.Equal(t, int32(2), resolveCalls.Load())
+
+		ep.unconditionalLock()
+		modeLbl, ok := ep.labels.IdentityLabels()["mode"]
+		infoLbl, infoOK := ep.labels.OrchestrationInfo["info"]
+		ep.unlock()
+		require.True(t, ok)
+		require.Equal(t, "b", modeLbl.Value)
+		require.True(t, infoOK)
+		require.Equal(t, "new", infoLbl.Value)
+	})
+
+	t.Run("notrack update is applied before regeneration", func(t *testing.T) {
+		model := newTestEndpointModel(102, StateReady)
+		p := createEndpointParams(t, &fakeendpoint.FakeOrchestrator{}, repo, fetcher)
+
+		var ep *Endpoint
+		var noTrackPortAtRegen uint16
+		regenQueuedCh := make(chan struct{})
+		var once sync.Once
+		p.EPBuildQueue = &hookedBuildQueue{
+			onQueue: func() {
+				once.Do(func() {
+					if err := ep.rlockAlive(); err == nil {
+						noTrackPortAtRegen = ep.noTrackPort
+						ep.runlock()
+					}
+					close(regenQueuedCh)
+				})
+			},
+		}
+
+		var err error
+		ep, err = NewEndpointFromChangeModel(p, nil, &FakeEndpointProxy{}, model, nil)
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			ep.controllers.RemoveAllAndWait()
+			ep.Stop()
+		})
+
+		ep.K8sNamespace, ep.K8sPodName, ep.K8sUID = "bar", "foo", "uid"
+		ep.unconditionalLock()
+		ep.state = StateReady
+		ep.unlock()
+		close(ep.initialEnvoyPolicyComputed)
+		ep.Start(uint16(102))
+
+		resolveMetadata := func(ns, podName, uid string, newPod bool) (*corev1.Pod, *K8sMetadata, error) {
+			return &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: ns,
+					Name:      podName,
+					UID:       k8sTypes.UID(uid),
+					Annotations: map[string]string{
+						annotation.NoTrack: "8080",
+					},
+				},
+			}, &K8sMetadata{
+				IdentityLabels: labels.NewLabelsFromSortedList("k8s:mode=b;"),
+			}, nil
+		}
+
+		regenTriggered, err := ep.metadataResolver(t.Context(), false, true, nil, resolveMetadata)
+		require.NoError(t, err)
+		require.True(t, regenTriggered)
+		select {
+		case <-regenQueuedCh:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for regeneration build queue")
+		}
+		require.Equal(t, uint16(8080), noTrackPortAtRegen)
+	})
 }
 
 func newTestEndpointModel(id int, state State) *models.EndpointChangeRequest {
