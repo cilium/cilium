@@ -217,6 +217,7 @@ jobs:
         id: run-tests
         run: |
           cilium connectivity test \
+            --include-unsafe-tests \
             --test network-driver-dummy \
             --test-concurrency 1 \
             --junit-file "cilium-junits/${{ env.job_name }}.xml" \
