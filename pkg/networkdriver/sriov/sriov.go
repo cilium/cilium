@@ -156,6 +156,11 @@ func (d *PciDevice) Setup(allocation types.DeviceAllocation) (types.Device, erro
 		)
 	}
 
+	// make sure device is clean before we proceed
+	if err := d.Reclaim(); err != nil {
+		return nil, err
+	}
+
 	l, err := d.nl.LinkByName(d.PFName)
 	if err != nil {
 		return nil, err
@@ -199,7 +204,12 @@ func (d *PciDevice) Free(_ types.DeviceAllocation) error {
 		}
 	}
 
-	// A VF in a pod is not in the root netns: leave the rename for when it returns.
+	return d.Reclaim()
+}
+
+// Reclaim renames a VF back to its canonical kernel name, leaving VLAN
+// untouched.
+func (d *PciDevice) Reclaim() error {
 	link, err := d.FindLink()
 	if errors.Is(err, types.ErrLinkNotFound) {
 		return nil
@@ -217,6 +227,7 @@ func (d *PciDevice) Free(_ types.DeviceAllocation) error {
 	if err := d.nl.LinkSetName(link, canonical); err != nil {
 		return fmt.Errorf("failed to rename vf %s to %s: %w", link.Attrs().Name, canonical, err)
 	}
+
 	return nil
 }
 
