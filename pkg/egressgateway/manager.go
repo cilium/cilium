@@ -267,6 +267,7 @@ func newEgressGatewayManager(p Params) (*Manager, error) {
 			cancel()
 
 			wg.Wait()
+			t.Shutdown()
 			return nil
 		},
 	})
