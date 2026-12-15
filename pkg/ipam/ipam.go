@@ -85,9 +85,9 @@ type NewIPAMParams struct {
 
 	JobGroup job.Group
 
-	DB                        *statedb.DB
-	PodIPPools                statedb.Table[podippool.LocalPodIPPool]
-	OnlyMasqueradeDefaultPool bool
+	DB         *statedb.DB
+	PodIPPools statedb.Table[podippool.LocalPodIPPool]
+	Config     Config
 
 	// CloudProviders holds the registered cloud providers, keyed by the IPAM
 	// mode each one handles.
@@ -99,26 +99,26 @@ type NewIPAMParams struct {
 // NewIPAM returns a new IP address manager
 func NewIPAM(params NewIPAMParams) *IPAM {
 	return &IPAM{
-		logger:                    params.Logger,
-		config:                    params.AgentConfig,
-		nodeAddressing:            params.NodeAddressing,
-		owner:                     map[poolIP]string{},
-		expirationTimers:          map[poolIP]expirationTimer{},
-		excludedIPs:               map[poolIP]string{},
-		k8sEventReg:               params.K8sEventReg,
-		localNodeStore:            params.LocalNodeStore,
-		nodeResource:              params.NodeResource,
-		mtuConfig:                 params.MTUConfig,
-		clientset:                 params.Clientset,
-		nodeDiscovery:             params.NodeDiscovery,
-		metadata:                  params.Metadata,
-		sysctl:                    params.Sysctl,
-		jg:                        params.JobGroup,
-		db:                        params.DB,
-		podIPPools:                params.PodIPPools,
-		onlyMasqueradeDefaultPool: params.OnlyMasqueradeDefaultPool,
-		cloudProviders:            params.CloudProviders,
-		multiPoolMetrics:          params.MultiPoolMetrics,
+		logger:           params.Logger,
+		config:           params.AgentConfig,
+		nodeAddressing:   params.NodeAddressing,
+		owner:            map[poolIP]string{},
+		expirationTimers: map[poolIP]expirationTimer{},
+		excludedIPs:      map[poolIP]string{},
+		k8sEventReg:      params.K8sEventReg,
+		localNodeStore:   params.LocalNodeStore,
+		nodeResource:     params.NodeResource,
+		mtuConfig:        params.MTUConfig,
+		clientset:        params.Clientset,
+		nodeDiscovery:    params.NodeDiscovery,
+		metadata:         params.Metadata,
+		sysctl:           params.Sysctl,
+		jg:               params.JobGroup,
+		db:               params.DB,
+		podIPPools:       params.PodIPPools,
+		ipamConfig:       params.Config,
+		cloudProviders:   params.CloudProviders,
+		multiPoolMetrics: params.MultiPoolMetrics,
 	}
 }
 
@@ -144,7 +144,7 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 			Logger:               ipam.logger,
 			IPv4Enabled:          ipam.config.IPv4Enabled(),
 			IPv6Enabled:          ipam.config.IPv6Enabled(),
-			CiliumNodeUpdateRate: ipam.config.IPAMCiliumNodeUpdateRate,
+			CiliumNodeUpdateRate: ipam.ipamConfig.CiliumNodeUpdateRate,
 			Node:                 ipam.nodeResource,
 			LocalNodeStore:       ipam.localNodeStore,
 			CNClient:             ipam.clientset.CiliumV2().CiliumNodes(),
@@ -196,15 +196,15 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 			Logger:                    ipam.logger,
 			IPv4Enabled:               ipam.config.IPv4Enabled(),
 			IPv6Enabled:               ipam.config.IPv6Enabled(),
-			CiliumNodeUpdateRate:      ipam.config.IPAMCiliumNodeUpdateRate,
-			PreAllocPools:             ipam.config.IPAMMultiPoolPreAllocation,
+			CiliumNodeUpdateRate:      ipam.ipamConfig.CiliumNodeUpdateRate,
+			PreAllocPools:             ipam.ipamConfig.MultiPoolPreAllocationOrDefault(ipam.config.IPAMDefaultIPPool),
 			Node:                      ipam.nodeResource,
 			LocalNodeStore:            ipam.localNodeStore,
 			CNClient:                  ipam.clientset.CiliumV2().CiliumNodes(),
 			JobGroup:                  ipam.jg,
 			DB:                        ipam.db,
 			PodIPPools:                ipam.podIPPools,
-			OnlyMasqueradeDefaultPool: ipam.onlyMasqueradeDefaultPool,
+			OnlyMasqueradeDefaultPool: ipam.ipamConfig.OnlyMasqueradeDefaultPool,
 			Metrics:                   ipam.multiPoolMetrics,
 		})
 		if err != nil {
@@ -220,11 +220,11 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 	case ipamOption.IPAMCRD:
 		ipam.logger.Info("Initializing CRD-based IPAM")
 		if ipam.config.IPv6Enabled() {
-			ipam.ipv6Allocator = newCRDAllocator(ipam.logger, IPv6, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
+			ipam.ipv6Allocator = newCRDAllocator(ipam.logger, IPv6, ipam.config, ipam.ipamConfig.CiliumNodeUpdateRate, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
 		}
 
 		if ipam.config.IPv4Enabled() {
-			ipam.ipv4Allocator = newCRDAllocator(ipam.logger, IPv4, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
+			ipam.ipv4Allocator = newCRDAllocator(ipam.logger, IPv4, ipam.config, ipam.ipamConfig.CiliumNodeUpdateRate, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
 		}
 	case ipamOption.IPAMDelegatedPlugin:
 		ipam.logger.Info("Initializing no-op IPAM since we're using a CNI delegated plugin")

@@ -645,9 +645,9 @@ func Test_MultiPoolManager_ReleaseUnusedCIDR(t *testing.T) {
 
 	fakeConfig := testConfiguration
 	// disable debounce interval to trigger CiliumNode update at each test step
-	fakeConfig.IPAMCiliumNodeUpdateRate = 1 * time.Nanosecond
+	ciliumNodeUpdateRate := 1 * time.Nanosecond
 	// disable pre-allocation
-	fakeConfig.IPAMMultiPoolPreAllocation = map[string]string{}
+	preAllocation := map[string]string{}
 	events := make(chan string, 2)
 	cnEvents := make(chan resource.Event[*ciliumv2.CiliumNode])
 	fakeK8sAPI := &fakeK8sCiliumNodeAPIResource{
@@ -695,7 +695,7 @@ func Test_MultiPoolManager_ReleaseUnusedCIDR(t *testing.T) {
 	assert.NoError(t, h.Start(tlog, t.Context()))
 	t.Cleanup(func() { h.Stop(tlog, context.Background()) })
 
-	preallocMap, err := ParseMultiPoolPreAllocMap(fakeConfig.IPAMMultiPoolPreAllocation)
+	preallocMap, err := ParseMultiPoolPreAllocMap(preAllocation)
 	assert.NoError(t, err)
 
 	m := NewMultiPoolMetrics()
@@ -703,7 +703,7 @@ func Test_MultiPoolManager_ReleaseUnusedCIDR(t *testing.T) {
 		Logger:               logger,
 		IPv4Enabled:          fakeConfig.EnableIPv4,
 		IPv6Enabled:          fakeConfig.EnableIPv6,
-		CiliumNodeUpdateRate: fakeConfig.IPAMCiliumNodeUpdateRate,
+		CiliumNodeUpdateRate: ciliumNodeUpdateRate,
 		PreallocMap:          preallocMap,
 		Node:                 fakeK8sAPI,
 		CNClient:             fakeK8sAPI,
@@ -944,11 +944,11 @@ func Test_MultiPoolManager_ReleaseUnusedCIDR_PreAlloc(t *testing.T) {
 	// preAlloc buffer of 1 for pool "default"
 	fakeConfig := testConfiguration
 	// disable debounce interval to trigger CiliumNode update at each test step
-	fakeConfig.IPAMMultiPoolPreAllocation = map[string]string{
+	preAllocation := map[string]string{
 		"default": "1",
 	}
 	// disable debounce interval to trigger CiliumNode update at each test step
-	fakeConfig.IPAMCiliumNodeUpdateRate = 1 * time.Nanosecond
+	ciliumNodeUpdateRate := 1 * time.Nanosecond
 
 	events := make(chan string, 2)
 	cnEvents := make(chan resource.Event[*ciliumv2.CiliumNode])
@@ -1001,14 +1001,14 @@ func Test_MultiPoolManager_ReleaseUnusedCIDR_PreAlloc(t *testing.T) {
 	assert.NoError(t, h.Start(tlog, t.Context()))
 	t.Cleanup(func() { h.Stop(tlog, context.Background()) })
 
-	preallocMap, err := ParseMultiPoolPreAllocMap(fakeConfig.IPAMMultiPoolPreAllocation)
+	preallocMap, err := ParseMultiPoolPreAllocMap(preAllocation)
 	assert.NoError(t, err)
 
 	mgr := NewMultiPoolManager(MultiPoolManagerParams{
 		Logger:               logger,
 		IPv4Enabled:          fakeConfig.EnableIPv4,
 		IPv6Enabled:          fakeConfig.EnableIPv6,
-		CiliumNodeUpdateRate: fakeConfig.IPAMCiliumNodeUpdateRate,
+		CiliumNodeUpdateRate: ciliumNodeUpdateRate,
 		PreallocMap:          preallocMap,
 		Node:                 fakeK8sAPI,
 		CNClient:             fakeK8sAPI,
@@ -2008,7 +2008,7 @@ func createSkipMasqTestManager(t *testing.T, db *statedb.DB, pools statedb.Table
 	t.Helper()
 
 	fakeConfig := testConfiguration
-	fakeConfig.IPAMMultiPoolPreAllocation = map[string]string{}
+	preAllocation := map[string]string{}
 
 	initialNode := &ciliumv2.CiliumNode{
 		ObjectMeta: metav1.ObjectMeta{Name: nodeTypes.GetName()},
@@ -2063,8 +2063,7 @@ func createSkipMasqTestManager(t *testing.T, db *statedb.DB, pools statedb.Table
 		Logger:                    hivetest.Logger(t),
 		IPv4Enabled:               fakeConfig.EnableIPv4,
 		IPv6Enabled:               fakeConfig.EnableIPv6,
-		CiliumNodeUpdateRate:      fakeConfig.IPAMCiliumNodeUpdateRate,
-		PreAllocPools:             fakeConfig.IPAMMultiPoolPreAllocation,
+		PreAllocPools:             preAllocation,
 		Node:                      localNode,
 		LocalNodeStore:            localNodeStore,
 		CNClient:                  clientset.CiliumV2().CiliumNodes(),
@@ -2091,9 +2090,9 @@ func Test_MultiPoolManager_Metrics(t *testing.T) {
 
 	fakeConfig := testConfiguration
 	// disable debounce interval to trigger CiliumNode update at each test step
-	fakeConfig.IPAMCiliumNodeUpdateRate = 1 * time.Nanosecond
+	ciliumNodeUpdateRate := 1 * time.Nanosecond
 	// preAlloc buffer of 1 for pool "default"
-	fakeConfig.IPAMMultiPoolPreAllocation = map[string]string{"default": "1"}
+	preAllocation := map[string]string{"default": "1"}
 
 	events := make(chan string, 2)
 	cnEvents := make(chan resource.Event[*ciliumv2.CiliumNode])
@@ -2140,7 +2139,7 @@ func Test_MultiPoolManager_Metrics(t *testing.T) {
 	require.NoError(t, h.Start(tlog, t.Context()))
 	t.Cleanup(func() { h.Stop(tlog, context.Background()) })
 
-	preallocMap, err := ParseMultiPoolPreAllocMap(fakeConfig.IPAMMultiPoolPreAllocation)
+	preallocMap, err := ParseMultiPoolPreAllocMap(preAllocation)
 	require.NoError(t, err)
 
 	m := NewMultiPoolMetrics()
@@ -2148,7 +2147,7 @@ func Test_MultiPoolManager_Metrics(t *testing.T) {
 		Logger:               logger,
 		IPv4Enabled:          fakeConfig.EnableIPv4,
 		IPv6Enabled:          fakeConfig.EnableIPv6,
-		CiliumNodeUpdateRate: fakeConfig.IPAMCiliumNodeUpdateRate,
+		CiliumNodeUpdateRate: ciliumNodeUpdateRate,
 		PreallocMap:          preallocMap,
 		Node:                 fakeK8sAPI,
 		CNClient:             fakeK8sAPI,
