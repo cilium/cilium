@@ -14,7 +14,6 @@ import (
 	"github.com/cilium/statedb"
 
 	agentK8s "github.com/cilium/cilium/daemon/k8s"
-	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
 	"github.com/cilium/cilium/pkg/ipam/podippool"
 	"github.com/cilium/cilium/pkg/k8s/client"
@@ -61,10 +60,6 @@ type K8sEventRegister interface {
 	K8sEventProcessed(scope string, action string, status bool)
 }
 
-type MtuConfiguration interface {
-	GetDeviceMTU() int
-}
-
 type Metadata interface {
 	GetIPPoolForPod(owner string, family Family) (pool string, err error)
 }
@@ -78,10 +73,8 @@ type NewIPAMParams struct {
 	LocalNodeStore *node.LocalNodeStore
 	K8sEventReg    K8sEventRegister
 	NodeResource   agentK8s.LocalCiliumNodeResource
-	MTUConfig      MtuConfiguration
 	Clientset      client.Clientset
 	Metadata       Metadata
-	Sysctl         sysctl.Sysctl
 
 	JobGroup job.Group
 
@@ -108,11 +101,9 @@ func NewIPAM(params NewIPAMParams) *IPAM {
 		k8sEventReg:               params.K8sEventReg,
 		localNodeStore:            params.LocalNodeStore,
 		nodeResource:              params.NodeResource,
-		mtuConfig:                 params.MTUConfig,
 		clientset:                 params.Clientset,
 		nodeDiscovery:             params.NodeDiscovery,
 		metadata:                  params.Metadata,
-		sysctl:                    params.Sysctl,
 		jg:                        params.JobGroup,
 		db:                        params.DB,
 		podIPPools:                params.PodIPPools,
@@ -220,11 +211,11 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 	case ipamOption.IPAMCRD:
 		ipam.logger.Info("Initializing CRD-based IPAM")
 		if ipam.config.IPv6Enabled() {
-			ipam.ipv6Allocator = newCRDAllocator(ipam.logger, IPv6, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
+			ipam.ipv6Allocator = newCRDAllocator(ipam.logger, IPv6, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg)
 		}
 
 		if ipam.config.IPv4Enabled() {
-			ipam.ipv4Allocator = newCRDAllocator(ipam.logger, IPv4, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
+			ipam.ipv4Allocator = newCRDAllocator(ipam.logger, IPv4, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg)
 		}
 	case ipamOption.IPAMDelegatedPlugin:
 		ipam.logger.Info("Initializing no-op IPAM since we're using a CNI delegated plugin")

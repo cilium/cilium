@@ -125,7 +125,6 @@ func TestLock(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))
 
@@ -158,7 +157,6 @@ func TestExcludeIP(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))
 
@@ -199,7 +197,6 @@ func TestIsAllocatedIP(t *testing.T) {
 		LocalNodeStore: node.NewTestLocalNodeStore(node.LocalNode{}),
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))
 
@@ -239,7 +236,6 @@ func TestIPAMMetadata(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 		Metadata:       fakeMetadata,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))
@@ -308,7 +304,6 @@ func TestLegacyAllocatorIPAMMetadata(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 		Metadata:       fakeMetadata,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))

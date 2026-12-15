@@ -75,7 +75,6 @@ func TestMarkForReleaseNoAllocate(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))
 	sharedNodeStore.updateLocalNodeResource(cn)

@@ -14,7 +14,6 @@ import (
 
 	ipamrestapi "github.com/cilium/cilium/api/v1/server/restapi/ipam"
 	"github.com/cilium/cilium/daemon/k8s"
-	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/debug"
 	"github.com/cilium/cilium/pkg/endpointmanager"
 	"github.com/cilium/cilium/pkg/ipam"
@@ -25,7 +24,6 @@ import (
 	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
 	"github.com/cilium/cilium/pkg/k8s/watchers"
 	"github.com/cilium/cilium/pkg/metrics"
-	"github.com/cilium/cilium/pkg/mtu"
 	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/nodediscovery"
 	"github.com/cilium/cilium/pkg/option"
@@ -80,11 +78,9 @@ type ipamParams struct {
 	LocalNodeStore      *node.LocalNodeStore
 	K8sEventReporter    *watchers.K8sEventReporter
 	NodeResource        k8s.LocalCiliumNodeResource
-	MTU                 mtu.MTU
 	Clientset           k8sClient.Clientset
 	IPAMMetadataManager ipamMetadata.Manager
 	NodeDiscovery       *nodediscovery.NodeDiscovery
-	Sysctl              sysctl.Sysctl
 	EndpointManager     endpointmanager.EndpointManager
 
 	JobGroup   job.Group
@@ -124,10 +120,8 @@ func newIPAddressManager(params ipamParams, c ipamConfig) (*ipam.IPAM, error) {
 		LocalNodeStore:            params.LocalNodeStore,
 		K8sEventReg:               params.K8sEventReporter,
 		NodeResource:              params.NodeResource,
-		MTUConfig:                 params.MTU,
 		Clientset:                 params.Clientset,
 		Metadata:                  params.IPAMMetadataManager,
-		Sysctl:                    params.Sysctl,
 		DB:                        params.DB,
 		JobGroup:                  params.JobGroup,
 		PodIPPools:                params.PodIPPools,

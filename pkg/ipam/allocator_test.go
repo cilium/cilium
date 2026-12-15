@@ -44,18 +44,6 @@ func (rm *resourceMock) Store(context.Context) (resource.Store[*ciliumv2.CiliumN
 	return nil, errors.New("unimplemented")
 }
 
-type fakeMTU struct{}
-
-func (f *fakeMTU) GetDeviceMTU() int {
-	return 1500
-}
-
-func (f *fakeMTU) GetRouteMTU() int {
-	return 1500
-}
-
-var mtuMock = fakeMTU{}
-
 func TestAllocatedIPDump(t *testing.T) {
 	fakeAddressing := fakenode.NewAddressing()
 	localNodeStore := node.NewTestLocalNodeStore(node.LocalNode{})
@@ -67,7 +55,6 @@ func TestAllocatedIPDump(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))
 
@@ -97,7 +84,6 @@ func TestExpirationTimer(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))
 
@@ -174,7 +160,6 @@ func TestAllocateNextWithExpiration(t *testing.T) {
 		LocalNodeStore: localNodeStore,
 		K8sEventReg:    &ownerMock{},
 		NodeResource:   &resourceMock{},
-		MTUConfig:      &mtuMock,
 		Metadata:       fakeMetadata,
 	})
 	require.NoError(t, ipam.ConfigureAllocator(t.Context()))

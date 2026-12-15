@@ -22,7 +22,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/tools/cache"
 
-	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/ip"
 	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
 	ipamTypes "github.com/cilium/cilium/pkg/ipam/types"
@@ -74,15 +73,12 @@ type nodeStore struct {
 	restoreCloseOnce sync.Once
 
 	clientset client.Clientset
-
 	conf      *option.DaemonConfig
-	mtuConfig MtuConfiguration
-	sysctl    sysctl.Sysctl
 }
 
 // newNodeStore initializes a new store which reflects the CiliumNode custom
 // resource of the specified node name
-func newNodeStore(logger *slog.Logger, nodeName string, conf *option.DaemonConfig, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister, mtuConfig MtuConfiguration, sysctl sysctl.Sysctl) *nodeStore {
+func newNodeStore(logger *slog.Logger, nodeName string, conf *option.DaemonConfig, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister) *nodeStore {
 	logger.Info("Subscribed to CiliumNode custom resource", fieldName, nodeName)
 
 	store := &nodeStore{
@@ -90,9 +86,7 @@ func newNodeStore(logger *slog.Logger, nodeName string, conf *option.DaemonConfi
 		allocators:         []*crdAllocator{},
 		allocationPoolSize: map[Family]int{},
 		conf:               conf,
-		mtuConfig:          mtuConfig,
 		clientset:          clientset,
-		sysctl:             sysctl,
 	}
 	store.restoreFinished = make(chan struct{})
 
@@ -581,23 +575,18 @@ type crdAllocator struct {
 
 	// family is the address family this allocator is allocating for
 	family Family
-
-	conf   *option.DaemonConfig
-	logger *slog.Logger
 }
 
 // newCRDAllocator creates a new CRD-backed IP allocator
-func newCRDAllocator(logger *slog.Logger, family Family, c *option.DaemonConfig, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister, mtuConfig MtuConfiguration, sysctl sysctl.Sysctl) Allocator {
+func newCRDAllocator(logger *slog.Logger, family Family, c *option.DaemonConfig, owner Owner, clientset client.Clientset, k8sEventReg K8sEventRegister) Allocator {
 	initNodeStore.Do(func() {
-		sharedNodeStore = newNodeStore(logger, nodeTypes.GetName(), c, owner, clientset, k8sEventReg, mtuConfig, sysctl)
+		sharedNodeStore = newNodeStore(logger, nodeTypes.GetName(), c, owner, clientset, k8sEventReg)
 	})
 
 	allocator := &crdAllocator{
-		logger:    logger,
 		allocated: ipamTypes.AllocationMap{},
 		family:    family,
 		store:     sharedNodeStore,
-		conf:      c,
 	}
 
 	sharedNodeStore.addAllocator(allocator)

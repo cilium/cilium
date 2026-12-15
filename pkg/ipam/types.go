@@ -15,7 +15,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	agentK8s "github.com/cilium/cilium/daemon/k8s"
-	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/ipam/podippool"
 	"github.com/cilium/cilium/pkg/k8s/client"
@@ -131,10 +130,8 @@ type IPAM struct {
 	localNodeStore *node.LocalNodeStore
 	k8sEventReg    K8sEventRegister
 	nodeResource   agentK8s.LocalCiliumNodeResource
-	mtuConfig      MtuConfiguration
 	clientset      client.Clientset
 	nodeDiscovery  Owner
-	sysctl         sysctl.Sysctl
 
 	jg job.Group
 
