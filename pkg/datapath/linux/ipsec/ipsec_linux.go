@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hkdf"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -315,6 +316,15 @@ func computeNodeIPsecKey(globalKey, srcNodeIP, dstNodeIP, srcBootID, dstBootID [
 	return hash[:len(globalKey)]
 }
 
+// computeNodeIPsecKeyHKDF computes per-node-pair IPsec keys from the global,
+// pre-shared key. The per-node-pair keys are computed using HKDF.
+// No salt is generated here because we need the derived keys to be the same on
+// both ends of the tunnels.
+func computeNodeIPsecKeyHKDF(globalKey []byte, srcNodeIP, dstNodeIP net.IP, srcBootID, dstBootID string) ([]byte, error) {
+	info := srcNodeIP.String() + dstNodeIP.String() + srcBootID[:36] + dstBootID[:36]
+	return hkdf.Key(sha256.New, globalKey, nil, info, len(globalKey))
+}
+
 // canonicalIP returns a canonical IPv4 address (4 bytes)
 // in case we were dealing with a v4 mapped V6 address.
 func canonicalIP(ip net.IP) net.IP {
@@ -383,20 +393,32 @@ func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dst
 	}
 
 	if a.key.Aead != nil {
+		derivedKey, err := computeNodeIPsecKeyHKDF(a.key.Aead.Key, srcNodeIP, dstNodeIP, srcBootID, dstBootID)
+		if err != nil {
+			return nil, nil, err
+		}
 		nodeKeyNew.Aead = &netlink.XfrmStateAlgo{
 			Name:   a.key.Aead.Name,
-			Key:    computeNodeIPsecKey(a.key.Aead.Key, srcNodeIP, dstNodeIP, srcBootIDBytes, dstBootIDBytes),
+			Key:    derivedKey,
 			ICVLen: a.key.Aead.ICVLen,
 		}
 	} else {
+		derivedKey, err := computeNodeIPsecKeyHKDF(a.key.Auth.Key, srcNodeIP, dstNodeIP, srcBootID, dstBootID)
+		if err != nil {
+			return nil, nil, err
+		}
 		nodeKeyNew.Auth = &netlink.XfrmStateAlgo{
 			Name: a.key.Auth.Name,
-			Key:  computeNodeIPsecKey(a.key.Auth.Key, srcNodeIP, dstNodeIP, srcBootIDBytes, dstBootIDBytes),
+			Key:  derivedKey,
 		}
 
+		derivedKey, err = computeNodeIPsecKeyHKDF(a.key.Crypt.Key, srcNodeIP, dstNodeIP, srcBootID, dstBootID)
+		if err != nil {
+			return nil, nil, err
+		}
 		nodeKeyNew.Crypt = &netlink.XfrmStateAlgo{
 			Name: a.key.Crypt.Name,
-			Key:  computeNodeIPsecKey(a.key.Crypt.Key, srcNodeIP, dstNodeIP, srcBootIDBytes, dstBootIDBytes),
+			Key:  derivedKey,
 		}
 	}
 

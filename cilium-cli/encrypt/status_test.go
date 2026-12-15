@@ -487,7 +487,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 18,
-			expected121: 18,
+			expected121: 27,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -499,7 +499,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 36,
-			expected121: 36,
+			expected121: 54,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -512,7 +512,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 36,
-			expected121: 36,
+			expected121: 54,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -526,7 +526,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 54,
-			expected121: 54,
+			expected121: 90,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -540,7 +540,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 54,
-			expected121: 54,
+			expected121: 90,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -554,7 +554,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 72,
-			expected121: 72,
+			expected121: 108,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -569,7 +569,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 108,
-			expected121: 108,
+			expected121: 180,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -584,7 +584,7 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 			},
 			ciliumPods:  10,
 			expected118: 108,
-			expected121: 108,
+			expected121: 180,
 		},
 	}
 

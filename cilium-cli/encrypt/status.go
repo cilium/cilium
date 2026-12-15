@@ -209,6 +209,12 @@ func ipsecExpectedKeyCount(ciliumVersion semver.Version, cm *corev1.ConfigMap, n
 		// key on ingress per remote node.
 		nbIngressKeys = 2
 	}
+	if ciliumVersion.GTE(semver.MustParse("1.21.0-dev")) {
+		// With Cilium v1.21, we have twice the number of keys per remote node,
+		// on ingress, to handle the switch to the new key system on the next
+		// upgrade.
+		nbIngressKeys *= 2
+	}
 
 	// For each IP family, we have two keys per remote node on egress, plus the
 	// ingress keys.
