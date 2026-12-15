@@ -19,7 +19,6 @@ import (
 	dpdef "github.com/cilium/cilium/pkg/datapath/linux/config/defines"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/defaults"
-	endpoint "github.com/cilium/cilium/pkg/endpoint/types"
 	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/option"
@@ -41,14 +40,6 @@ type Writer interface {
 	// here will apply to base programs and not to endpoints, though
 	// endpoints may have equivalent configurable options.
 	WriteNetdevConfig(io.Writer, *option.IntOptions) error
-
-	// WriteTemplateConfig writes the implementation-specific configuration
-	// of configurable options for BPF templates to the specified writer.
-	WriteTemplateConfig(w io.Writer, cfg endpoint.Config) error
-
-	// WriteEndpointConfig writes the implementation-specific configuration
-	// of configurable options for the endpoint to the specified writer.
-	WriteEndpointConfig(w io.Writer, cfg endpoint.Config) error
 }
 
 // HeaderfileWriter is a wrapper type which implements Writer.
@@ -198,21 +189,5 @@ func (h *HeaderfileWriter) writeNetdevConfig(w io.Writer, opts *option.IntOption
 func (h *HeaderfileWriter) WriteNetdevConfig(w io.Writer, opts *option.IntOptions) error {
 	fw := bufio.NewWriter(w)
 	h.writeNetdevConfig(fw, opts)
-	return fw.Flush()
-}
-
-// WriteEndpointConfig writes the BPF configuration for the endpoint to a writer.
-func (h *HeaderfileWriter) WriteEndpointConfig(w io.Writer, e endpoint.Config) error {
-	fw := bufio.NewWriter(w)
-
-	writeIncludes(w)
-	h.writeNetdevConfig(fw, e.GetOptions())
-	return fw.Flush()
-}
-
-// WriteTemplateConfig writes the BPF configuration for the template to a writer.
-func (h *HeaderfileWriter) WriteTemplateConfig(w io.Writer, e endpoint.Config) error {
-	fw := bufio.NewWriter(w)
-	h.writeNetdevConfig(fw, e.GetOptions())
 	return fw.Flush()
 }

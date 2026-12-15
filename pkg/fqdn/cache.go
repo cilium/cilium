@@ -890,7 +890,7 @@ type DNSZombieMapping struct {
 // nameSet is the set of DNS names a zombie holds.
 //
 // It is a defined type rather than sets.Set[string] used directly so that the
-// JSON encoding can live on the field itself. The endpoint header file is a
+// JSON encoding can live on the field itself. The endpoint state file is a
 // stable format and has to keep names as an array; a plain map-typed field
 // would encode as an object instead.
 type nameSet sets.Set[string]

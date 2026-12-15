@@ -5,7 +5,6 @@ package types
 
 import (
 	"context"
-	"io"
 
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/iptables"
@@ -26,7 +25,6 @@ type Loader interface {
 	EndpointHash(cfg endpoint.Config, lnCfg *config.Config) (string, error)
 	ReinitializeHostDev(ctx context.Context, mtu int) error
 	Reinitialize(ctx context.Context, cfg *config.Config, tunnelConfig tunnel.Config, iptMgr iptables.Manager, p proxy.Proxy, bigtcp bigtcp.Config) error
-	WriteEndpointConfig(w io.Writer, cfg endpoint.Config) error
 }
 
 // CompilationLock is a interface over a mutex, it is used by both the loader, daemon

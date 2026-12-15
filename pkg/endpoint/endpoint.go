@@ -287,16 +287,16 @@ type Endpoint struct {
 	// confirm that no existing connection is using them.
 	DNSZombies *fqdn.DNSZombieMappings
 
-	// dnsHistoryTrigger is the trigger to write down the ep_config.h to make
+	// dnsHistoryTrigger is the trigger to write down the endpoint state to make
 	// sure that restores when DNS policy is in there are correct
 	dnsHistoryTrigger atomic.Pointer[trigger.Trigger]
 
 	// state is the state the endpoint is in. See setState()
 	state State
 
-	// bpfHeaderfileHash is the hash of the last BPF headerfile that has been
-	// compiled and installed.
-	bpfHeaderfileHash string
+	// endpointConfigHash is the hash of the endpoint configuration of the last
+	// BPF program that has been installed.
+	endpointConfigHash string
 
 	// K8sPodName is the Kubernetes pod name of the endpoint.
 	// Immutable after Endpoint creation.
@@ -700,16 +700,16 @@ func (e *Endpoint) initDNSHistoryTrigger() {
 
 	// Note: This can only fail if the trigger func is nil.
 	trigger, err := trigger.NewTrigger(trigger.Parameters{
-		Name:        "sync_endpoint_header_file",
+		Name:        "sync_endpoint_state_file",
 		MinInterval: 5 * time.Second,
-		TriggerFunc: e.syncEndpointHeaderFile,
+		TriggerFunc: e.syncEndpointStateFile,
 		ShutdownFunc: func() {
-			e.syncEndpointHeaderFile([]string{"Sync Endpoint DNS State on Shutdown"})
+			e.syncEndpointStateFile([]string{"Sync Endpoint DNS State on Shutdown"})
 		},
 	})
 	if err != nil {
 		e.getLogger().Error(
-			"Failed to create the endpoint header file sync trigger",
+			"Failed to create the endpoint state file sync trigger",
 			logfields.Error, err,
 		)
 		return
@@ -2712,7 +2712,7 @@ func (e *Endpoint) IsAlive() bool {
 	return !e.IsDisconnecting()
 }
 
-func (e *Endpoint) syncEndpointHeaderFile(reasons []string) {
+func (e *Endpoint) syncEndpointStateFile(reasons []string) {
 	e.buildMutex.Lock()
 	defer e.buildMutex.Unlock()
 
@@ -2734,22 +2734,22 @@ func (e *Endpoint) syncEndpointHeaderFile(reasons []string) {
 	// and those can change anytime we have identity updates in the cluster.
 	e.setDNSRulesLocked(rules)
 
-	if err := e.writeHeaderfile(e.StateDirectoryPath()); err != nil {
+	if err := e.writeEndpointState(e.StateDirectoryPath()); err != nil {
 		e.getLogger().Warn(
-			"Could not sync header file",
+			"Could not sync endpoint state",
 			logfields.Error, err,
 			logfields.Reason, reasons,
 		)
 	} else {
-		e.getLogger().Debug("Endpoint header and config file sync completed",
+		e.getLogger().Debug("Endpoint state sync completed",
 			logfields.Reason, reasons,
 			logfields.Duration, time.Since(startTime))
 	}
 }
 
-// SyncEndpointHeaderFile triggers the header file sync to the ep_config.h
-// file. This includes updating the current DNS History information.
-func (e *Endpoint) SyncEndpointHeaderFile() {
+// SyncEndpointStateFile triggers a sync of the endpoint state file. This
+// includes updating the current DNS History information.
+func (e *Endpoint) SyncEndpointStateFile() {
 	if trigger := e.dnsHistoryTrigger.Load(); trigger != nil {
 		trigger.TriggerWithReason("SyncEndpointDNSState")
 	}
