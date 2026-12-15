@@ -54,6 +54,8 @@ func TestPrivilegedScripts(t *testing.T) {
 	log := hivetest.Logger(t)
 	ctx := t.Context()
 
+	t.Cleanup(func() { testutils.GoleakVerifyNone(t) })
+
 	// Set the node name to be "localnode1" for all the tests.
 	nodeTypes.SetName("localnode1")
 
