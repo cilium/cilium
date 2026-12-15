@@ -225,6 +225,10 @@ func setupEgressGatewayTestSuite(t *testing.T) *EgressGatewayTestSuite {
 	return k
 }
 
+func TestMain(m *testing.M) {
+	testutils.GoleakVerifyTestMain(m)
+}
+
 func TestPrivilegedEgressGatewayCEGPParser(t *testing.T) {
 	setupEgressGatewayTestSuite(t)
 	// must specify name
