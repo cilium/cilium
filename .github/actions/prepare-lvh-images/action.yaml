@@ -1,5 +1,5 @@
 name: Prepare images for LVH
-description: Export images and their reference map to a temporary directory without exposing registry credentials to the VM.
+description: Pull images on the runner and optionally export them for use in LVH.
 
 inputs:
   images:
@@ -9,6 +9,10 @@ inputs:
     required: false
     description: 'Platform of the images to pull: amd64 or arm64'
     default: 'amd64'
+  export-archive:
+    required: false
+    description: 'Save prepared images to an archive for transfer to LVH'
+    default: 'true'
   dockerhub-mirror:
     required: false
     description: 'Optional registry/path prefix for docker.io images, preserving their tags and digests'
@@ -31,6 +35,9 @@ inputs:
     default: ''
 
 outputs:
+  image-map:
+    description: 'JSON map from requested image references to prepared local tags'
+    value: ${{ steps.export-images.outputs.image-map }}
   images-dir:
     description: 'Temporary directory containing the image archive and reference map'
     value: ${{ steps.export-images.outputs.images-dir }}
@@ -75,6 +82,7 @@ runs:
       env:
         IMAGES: ${{ inputs.images }}
         ARCH: ${{ inputs.arch }}
+        EXPORT_ARCHIVE: ${{ inputs.export-archive }}
         DOCKERHUB_MIRROR: ${{ inputs.dockerhub-mirror }}
         REGISTRY_CONFIG: ${{ steps.registry-config.outputs.path }}
       run: |
@@ -101,16 +109,6 @@ runs:
             exit 1
           fi
         done
-
-        # lvh-kind reads both files on the host and pipes the archive to the VM.
-        images_dir=$(mktemp -d "${RUNNER_TEMP}/lvh-images.XXXXXX")
-        exported=false
-        cleanup() {
-          if [[ "$exported" != true ]]; then
-            rm -rf -- "$images_dir"
-          fi
-        }
-        trap cleanup EXIT
 
         if [[ -n "$REGISTRY_CONFIG" ]]; then
           export DOCKER_CONFIG="$REGISTRY_CONFIG"
@@ -150,6 +148,21 @@ runs:
           image_map=$(jq -c --arg image "$image" --arg local_image "$local_image" \
             '. + {($image): $local_image}' <<< "$image_map")
         done
+
+        echo "image-map=$image_map" >> "$GITHUB_OUTPUT"
+        if [[ "$EXPORT_ARCHIVE" != true ]]; then
+          exit 0
+        fi
+
+        # LVH callers read these files on the runner and stream only image data to the VM.
+        images_dir=$(mktemp -d "${RUNNER_TEMP}/lvh-images.XXXXXX")
+        exported=false
+        cleanup() {
+          if [[ "$exported" != true ]]; then
+            rm -rf -- "$images_dir"
+          fi
+        }
+        trap cleanup EXIT
 
         # Different references can resolve to the same image. Export it once.
         local_refs=$(jq -r '[.[]] | unique[]' <<< "$image_map")

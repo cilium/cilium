@@ -14,6 +14,10 @@ inputs:
   external-target-image:
     required: true
     description: 'External-target image reference to pull on the runner host'
+  extra-images:
+    required: false
+    description: 'Space-separated references for additional images to load into the LVH Docker daemon'
+    default: ''
   arch:
     required: false
     description: 'Architecture of the LVH VM; only amd64 is supported'
@@ -54,6 +58,9 @@ inputs:
     default: ''
 
 outputs:
+  image-map:
+    description: 'JSON map from pulled image references to their local tags in LVH'
+    value: ${{ steps.prepare-images.outputs.image-map }}
   external_target_name:
     description: "Domain name of the first external target"
     value: ${{ steps.external_targets.outputs.external_target_name }}
@@ -104,6 +111,7 @@ runs:
         images: >-
           ${{ inputs.kind-image }}
           ${{ inputs.external-target-image }}
+          ${{ inputs.extra-images }}
         login-host: ${{ inputs.login-host }}
         login-username: ${{ inputs.login-username }}
         login-password: ${{ inputs.login-password }}
@@ -136,32 +144,9 @@ runs:
           git config --global --add safe.directory /host
 
     - name: Load prepared images inside LVH VM
-      id: load-images
-      shell: bash
-      env:
-        IMAGES_DIR: ${{ steps.prepare-images.outputs.images-dir }}
-        KIND_IMAGE: ${{ inputs.kind-image }}
-        EXTERNAL_TARGET_IMAGE: ${{ inputs.external-target-image }}
-      run: |
-        set -euo pipefail
-
-        KIND_IMAGE=$(jq -er --arg image "$KIND_IMAGE" '.[$image]' "$IMAGES_DIR/image-map.json")
-        EXTERNAL_TARGET_IMAGE=$(jq -er --arg image "$EXTERNAL_TARGET_IMAGE" '.[$image]' "$IMAGES_DIR/image-map.json")
-
-        ssh_args=(-p 2222 -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ForwardAgent=no)
-        # Only image data reaches the VM's Docker daemon, never registry credentials.
-        ssh "${ssh_args[@]}" root@localhost 'docker image load' < "$IMAGES_DIR/images.tar"
-        # Fail before cluster setup if either exported image was not loaded.
-        printf -v inspect_command 'docker image inspect %q %q > /dev/null' "$KIND_IMAGE" "$EXTERNAL_TARGET_IMAGE"
-        printf '%s\n' "$inspect_command" |
-          ssh "${ssh_args[@]}" root@localhost 'bash -se'
-
-        # Release host disk space once the images are available inside the VM.
-        rm -rf -- "$IMAGES_DIR"
-
-        # Make the resolved tags available to the cluster and target steps.
-        printf 'kind-image=%s\nexternal-target-image=%s\n' \
-          "$KIND_IMAGE" "$EXTERNAL_TARGET_IMAGE" >> "$GITHUB_OUTPUT"
+      uses: ./.github/actions/load-lvh-images
+      with:
+        images-dir: ${{ steps.prepare-images.outputs.images-dir }}
 
     - name: Add external docker network
       uses: ./.github/actions/kind-external-network
@@ -171,11 +156,13 @@ runs:
 
     - name: Create K8s cluster
       uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
+      env:
+        KIND_IMAGE: ${{ fromJSON(steps.prepare-images.outputs.image-map)[inputs.kind-image] }}
       with:
         provision: 'false'
         cmd: |
           cd /host
-          export IMAGE=${{ steps.load-images.outputs.kind-image }}
+          export IMAGE=${KIND_IMAGE@Q}
 
           # These commands are passed to stdin of ssh as a here-document. Env
           # vars used here are substituted by bash from GitHub's env. However,
@@ -184,7 +171,7 @@ runs:
           export KIND_EXPERIMENTAL_DOCKER_NETWORK=${KIND_EXPERIMENTAL_DOCKER_NETWORK@Q}
 
           if [ "${{ inputs.kind-config }}" != "" ]; then
-            kind create cluster --config ${{ inputs.kind-config }} --image ${{ steps.load-images.outputs.kind-image }}
+            kind create cluster --config ${{ inputs.kind-config }} --image "\$IMAGE"
           else
             ./contrib/scripts/kind.sh ${{ inputs.kind-params }} 0.0.0.0 6443
           fi
@@ -199,7 +186,7 @@ runs:
       uses: ./.github/actions/kind-external-targets
       id: external_targets
       env:
-        KIND_FAKE_EXTERNAL_TARGET_IMAGE: ${{ steps.load-images.outputs.external-target-image }}
+        KIND_FAKE_EXTERNAL_TARGET_IMAGE: ${{ fromJSON(steps.prepare-images.outputs.image-map)[inputs.external-target-image] }}
       with:
         lvh: 'true'
         host-dir: ${{ runner.temp }}/lvh-host
