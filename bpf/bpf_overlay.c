@@ -11,8 +11,7 @@
 
 #define IS_BPF_OVERLAY 1
 
-/* WORLD_IPV{4,6}_ID varies based on dualstack being enabled. Real values are
- * written into node_config.h at runtime.
+/* world_ipv{4,6}_id varies based on dualstack being enabled.
  */
 #define SECLABEL WORLD_ID
 #define SECLABEL_IPV4 world_ipv4_id()

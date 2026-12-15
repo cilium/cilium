@@ -16,9 +16,6 @@
 #include <lib/static_data.h>
 #include <lib/export_type.h>
 
-/* Legacy node config rendered at agent runtime. */
-#include <node_config.h>
-
 NODE_CONFIG(bool, enable_ipv4, "Enable IPv4 support")
 NODE_CONFIG(bool, enable_ipv6, "Enable IPv6 support")
 
