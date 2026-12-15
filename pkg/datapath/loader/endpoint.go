@@ -183,10 +183,6 @@ func (l *loader) EndpointHash(cfg endpoint.Config, lnCfg *config.Config) (string
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func (l *loader) WriteEndpointConfig(w io.Writer, e endpoint.Config) error {
-	return l.configWriter.WriteEndpointConfig(w, e)
-}
-
 // defaultEndpointMapRenames returns map rename operations for an endpoint.
 func defaultEndpointMapRenames(ep endpoint.Config, lnc *config.Config) map[string]string {
 	return map[string]string{

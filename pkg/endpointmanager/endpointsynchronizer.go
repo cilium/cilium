@@ -508,13 +508,13 @@ func (epSync *EndpointSynchronizer) updateCEPUID(ctx context.Context, scopedLog 
 
 	if cepUID := e.GetCiliumEndpointUID(); cepUID == "" {
 		scopedLog.Debug(
-			"updating CEP UID and syncing endpoint header file",
+			"updating CEP UID and syncing endpoint state file",
 			logfields.Node, types.GetName(),
 			logfields.CEPUIDOld, cepUID,
 			logfields.CEPUID, localCEP.UID,
 		)
 		e.SetCiliumEndpointUID(localCEP.UID)
-		e.SyncEndpointHeaderFile()
+		e.SyncEndpointStateFile()
 	}
 	return nil
 }

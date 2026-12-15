@@ -4,11 +4,9 @@
 package endpoint
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +17,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/cilium/cilium/api/v1/models"
-	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/common"
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/controller"
@@ -78,68 +75,11 @@ func (e *Endpoint) callsMapPath() string {
 	return e.loader.CallsMapPath(e.ID)
 }
 
-// writeInformationalComments writes annotations to the specified writer,
-// including information about the endpoint, and human-readable
-// strings describing the configuration of the datapath.
-//
-// For configuration of actual datapath behavior, see WriteEndpointConfig().
-//
-// e.mutex must be RLock()ed
-func (e *Endpoint) writeInformationalComments(w io.Writer) error {
-	fw := bufio.NewWriter(w)
-
-	fmt.Fprint(fw, "/*\n")
-	fmt.Fprintln(fw, " * This file is not using during compilation of endpoint programs.")
-
-	if cid := e.GetContainerID(); cid != "" {
-		fmt.Fprintf(fw, " * Container ID: %s\n", cid)
-		fmt.Fprintf(fw, " * Container Interface: %s\n", e.containerIfName)
-	}
-
-	if e.parentIfIndex != 0 {
-		fmt.Fprintf(fw, " * Parent Interface IfIndex: %d\n", e.parentIfIndex)
-	}
-
-	if option.Config.EnableIPv6 {
-		fmt.Fprintf(fw, " * IPv6 address: %s\n", e.IPv6.String())
-	}
-	fmt.Fprintf(fw, ""+
-		" * IPv4 address: %s\n"+
-		" * Identity: %d\n"+
-		" * PolicyMap: %s\n"+
-		" * NodeMAC: %s\n"+
-		" */\n\n",
-		e.IPv4.String(),
-		e.getIdentity(), bpf.LocalMapName(policymap.MapName, e.ID),
-		e.nodeMAC)
-
-	fw.WriteString("/*\n")
-	fw.WriteString(" * Labels:\n")
-	if e.SecurityIdentity != nil {
-		if len(e.SecurityIdentity.Labels) == 0 {
-			fmt.Fprintf(fw, " * - %s\n", "(no labels)")
-		} else {
-			for _, v := range e.SecurityIdentity.Labels {
-				fmt.Fprintf(fw, " * - %s\n", v.String())
-			}
-		}
-	}
-	fw.WriteString(" */\n\n")
-
-	return fw.Flush()
-}
-
-// writeHeaderfile writes the lxc_config.h header file of an endpoint.
+// writeEndpointState atomically writes the JSON representation of the endpoint
+// to prefix, to be read back during endpoint restore.
 //
 // e.mutex must be write-locked.
-func (e *Endpoint) writeHeaderfile(prefix string) error {
-	headerPath := filepath.Join(prefix, common.CHeaderFileName)
-	e.getLogger().Debug(
-		"writing header file",
-		logfields.Path, headerPath,
-	)
-
-	// Write state as a plain JSON.
+func (e *Endpoint) writeEndpointState(prefix string) error {
 	jsonState, err := e.MarshalJSON()
 	if err != nil {
 		return fmt.Errorf("failed to serialize state: %w", err)
@@ -155,36 +95,7 @@ func (e *Endpoint) writeHeaderfile(prefix string) error {
 		return err
 	}
 
-	if err := state.CloseAtomicallyReplace(); err != nil {
-		return err
-	}
-
-	f, err := renameio.TempFile(prefix, headerPath)
-	if err != nil {
-		return fmt.Errorf("failed to open temporary file: %w", err)
-	}
-	defer f.Cleanup()
-
-	if e.DNSRules != nil {
-		// Note: e.DNSRules is updated by syncEndpointHeaderFile and regenerateBPF
-		// before they call into writeHeaderfile, because GetDNSRules must not be
-		// called with endpoint.mutex held.
-		e.getLogger().Debug(
-			"writing header file with DNSRules",
-			logfields.Path, headerPath,
-			logfields.DNSRules, e.DNSRules,
-		)
-	}
-
-	if err = e.writeInformationalComments(f); err != nil {
-		return err
-	}
-
-	if err = e.orchestrator.WriteEndpointConfig(f, e); err != nil {
-		return err
-	}
-
-	return f.CloseAtomicallyReplace()
+	return state.CloseAtomicallyReplace()
 }
 
 // proxyPolicy implements policy.ProxyPolicy interface, and passes most of the calls
@@ -442,16 +353,16 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	// configuration hasn't changed. Hashing the endpoint configuration requires
 	// getting the security identity, which takes out a read lock on the Endpoint.
 	// Make sure to calculate the endpoint hash outside of a locked context.
-	datapathRegenCtxt.bpfHeaderfilesHash, err = e.orchestrator.EndpointHash(e)
+	datapathRegenCtxt.endpointConfigHash, err = e.orchestrator.EndpointHash(e)
 	if err != nil {
 		return 0, newRegenerationErrorf(regenerationFailureReasonDatapathOrchestrationError, "hash endpoint configuration: %w", err)
 	}
 
-	if datapathRegenCtxt.bpfHeaderfilesHash != e.bpfHeaderfileHash {
+	if datapathRegenCtxt.endpointConfigHash != e.endpointConfigHash {
 		e.getLogger().Debug(
 			"BPF endpoint configuration hashed",
-			logfields.BPFHeaderfileHashOld, e.bpfHeaderfileHash,
-			logfields.BPFHeaderfileHash, datapathRegenCtxt.bpfHeaderfilesHash,
+			logfields.EndpointConfigHashOld, e.endpointConfigHash,
+			logfields.EndpointConfigHash, datapathRegenCtxt.endpointConfigHash,
 		)
 
 		datapathRegenCtxt.regenerationLevel = regeneration.RegenerateWithDatapath
@@ -462,9 +373,9 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 	}
 	dir := datapathRegenCtxt.currentDir
 	if datapathRegenCtxt.regenerationLevel >= regeneration.RegenerateWithDatapath {
-		if err := e.writeHeaderfile(datapathRegenCtxt.nextDir); err != nil {
+		if err := e.writeEndpointState(datapathRegenCtxt.nextDir); err != nil {
 			e.unlock()
-			return 0, newRegenerationErrorf(regenerationFailureReasonDatapathOrchestrationError, "write endpoint header file: %w", err)
+			return 0, newRegenerationErrorf(regenerationFailureReasonDatapathOrchestrationError, "write endpoint state: %w", err)
 		}
 		dir = datapathRegenCtxt.nextDir
 	}
@@ -539,7 +450,7 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 		e.getLogger().Debug(
 			"Skipping BPF datapath regeneration",
 			fieldRegenLevel, datapathRegenCtxt.regenerationLevel,
-			logfields.BPFHeaderfileHash, datapathRegenCtxt.bpfHeaderfilesHash,
+			logfields.EndpointConfigHash, datapathRegenCtxt.endpointConfigHash,
 		)
 	}
 
@@ -648,7 +559,7 @@ func (e *Endpoint) realizeBPFState(regenContext *regenerationContext) (err error
 	}
 
 	e.getLogger().Info("Reloaded endpoint BPF program")
-	e.bpfHeaderfileHash = datapathRegenCtxt.bpfHeaderfilesHash
+	e.endpointConfigHash = datapathRegenCtxt.endpointConfigHash
 
 	return nil
 }
@@ -656,8 +567,6 @@ func (e *Endpoint) realizeBPFState(regenContext *regenerationContext) (err error
 // runPreCompilationSteps runs all of the regeneration steps that are necessary
 // right before compiling the BPF for the given endpoint.
 // The endpoint mutex must not be held.
-//
-// Returns whether the headerfile changed and/or an error.
 func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (preCompilationError error) {
 	stats := &regenContext.Stats
 	datapathRegenCtxt := regenContext.datapathRegenerationContext
@@ -788,8 +697,8 @@ func (e *Endpoint) runPreCompilationSteps(regenContext *regenerationContext) (pr
 		}
 
 		if e.isPropertyLocked(endpointtypes.PropertyFakeEndpoint) {
-			if err = e.writeHeaderfile(nextDir); err != nil {
-				return newRegenerationErrorf(regenerationFailureReasonDatapathOrchestrationError, "unable to write header file: %w", err)
+			if err = e.writeEndpointState(nextDir); err != nil {
+				return newRegenerationErrorf(regenerationFailureReasonDatapathOrchestrationError, "unable to write endpoint state: %w", err)
 			}
 		}
 		return nil

@@ -5,7 +5,6 @@ package fake
 
 import (
 	"context"
-	"io"
 
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/iptables"
@@ -52,9 +51,5 @@ func (f *Loader) HostDatapathInitialized() <-chan struct{} {
 }
 
 func (f *Loader) DetachXDP(ifaceName string, bpffsBase, progName string) error {
-	return nil
-}
-
-func (f *Loader) WriteEndpointConfig(w io.Writer, e endpoint.Config) error {
 	return nil
 }
