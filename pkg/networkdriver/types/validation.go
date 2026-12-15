@@ -135,5 +135,12 @@ func ValidateInterfaceName(name string) error {
 		return fmt.Errorf("interface name %q is reserved (cilium_ prefix)", name)
 	}
 
+	// do not clash with canonical sr-iov names
+	if sriovCanonicalIfNameFormat.MatchString(name) {
+		return fmt.Errorf(
+			"possible name collision detected: interface name format of %q matches sr-iov device manager's", name,
+		)
+	}
+
 	return nil
 }
