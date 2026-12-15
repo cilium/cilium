@@ -12,6 +12,7 @@ import (
 	"github.com/cilium/hive/cell"
 	"github.com/spf13/pflag"
 	corev1 "k8s.io/api/core/v1"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -127,8 +128,18 @@ func initGatewayAPIController(params gatewayAPIParams) error {
 	)
 	installedKinds, err := checkCRDs(context.Background(), params.K8sClient, params.Logger, requiredGVKs, optionalGVKs)
 	if err != nil {
-		params.Logger.Error("Required GatewayAPI resources are not found, please refer to docs for installation instructions", logfields.Error, err)
-		return nil
+		if isCRDNotFound(err) {
+			params.Logger.Error(
+				"Required GatewayAPI resources are not found, please refer to docs for installation instructions",
+				logfields.Error, err,
+			)
+			return fmt.Errorf("required Gateway API CRDs not found: %w", err)
+		}
+		params.Logger.Error(
+			"Failed to check GatewayAPI CRDs, operator will restart",
+			logfields.Error, err,
+		)
+		return fmt.Errorf("failed to check Gateway API CRDs: %w", err)
 	}
 
 	if err := registerGatewayAPITypesToScheme(params.Scheme, installedKinds); err != nil {
@@ -186,14 +197,19 @@ func initGatewayAPIController(params gatewayAPIParams) error {
 
 // registerSecretSync registers the Gateway API for secret synchronization based on TLS secrets referenced
 // by a Cilium Gateway resource.
-func registerSecretSync(params gatewayAPIParams) secretsync.SecretSyncRegistrationOut {
-	// In this case, we don't care about optional CRDs, so we ignore the second parameter.
-	if _, err := checkCRDs(context.Background(), params.K8sClient, params.Logger, requiredGVKs, optionalGVKs); err != nil {
-		return secretsync.SecretSyncRegistrationOut{}
+func registerSecretSync(params gatewayAPIParams) (secretsync.SecretSyncRegistrationOut, error) {
+	if !operatorOption.Config.EnableGatewayAPI || !params.GatewayApiConfig.EnableGatewayAPISecretsSync {
+		return secretsync.SecretSyncRegistrationOut{}, nil
 	}
 
-	if !operatorOption.Config.EnableGatewayAPI || !params.GatewayApiConfig.EnableGatewayAPISecretsSync {
-		return secretsync.SecretSyncRegistrationOut{}
+	if params.OperatorConfig.KubeProxyReplacement != option.KubeProxyReplacementTrue &&
+		!params.OperatorConfig.EnableNodePort {
+		return secretsync.SecretSyncRegistrationOut{}, nil
+	}
+
+	// Only required CRDs are needed for Gateway TLS secret synchronization.
+	if _, err := checkCRDs(context.Background(), params.K8sClient, params.Logger, requiredGVKs, nil); err != nil {
+		return secretsync.SecretSyncRegistrationOut{}, fmt.Errorf("failed to check Gateway API CRDs for secret sync: %w", err)
 	}
 
 	return secretsync.SecretSyncRegistrationOut{
@@ -203,7 +219,7 @@ func registerSecretSync(params gatewayAPIParams) secretsync.SecretSyncRegistrati
 			RefObjectCheckFunc:   IsReferencedByCiliumGateway,
 			SecretsNamespace:     params.GatewayApiConfig.GatewayAPISecretsNamespace,
 		},
-	}
+	}, nil
 }
 
 func validateExternalTrafficPolicy(params gatewayAPIParams) error {
@@ -215,6 +231,15 @@ func validateExternalTrafficPolicy(params gatewayAPIParams) error {
 		return nil
 	}
 	return fmt.Errorf("invalid externalTrafficPolicy: %s", params.GatewayApiConfig.GatewayAPIServiceExternalTrafficPolicy)
+}
+
+// errCRDVersionNotFound indicates that a required CRD version was not found.
+var errCRDVersionNotFound = errors.New("CRD version not found")
+
+// isCRDNotFound returns true if err indicates that a CRD (or its requested
+// version) is not installed in the cluster.
+func isCRDNotFound(err error) bool {
+	return k8serrors.IsNotFound(err) || errors.Is(err, errCRDVersionNotFound)
 }
 
 func checkCRD(ctx context.Context, clientset k8sClient.Clientset, gvk schema.GroupVersionKind) error {
@@ -235,15 +260,14 @@ func checkCRD(ctx context.Context, clientset k8sClient.Clientset, gvk schema.Gro
 		}
 	}
 	if !found {
-		return fmt.Errorf("CRD %q does not have version %q", gvk.GroupKind().String(), gvk.Version)
+		return fmt.Errorf("%w: %s %s", errCRDVersionNotFound, gvk.GroupKind().String(), gvk.Version)
 	}
 
 	return nil
 }
 
-// checkCRDs checks if required and optional CRDs are present in the cluster,
-// returns an error if the required CRDs are not installed, and returns the
-// schema.GroupVersionKind of any optional CRDs that are installed.
+// checkCRDs checks if required and optional CRDs are installed at their supported
+// versions. Missing optional CRDs are ignored, required CRDs will return an error.
 func checkCRDs(ctx context.Context, clientset k8sClient.Clientset, logger *slog.Logger, requiredGVKs, optionalGVKs []schema.GroupVersionKind) ([]schema.GroupVersionKind, error) {
 	var res error
 	var presentGVKs []schema.GroupVersionKind
@@ -256,7 +280,11 @@ func checkCRDs(ctx context.Context, clientset k8sClient.Clientset, logger *slog.
 
 	for _, optionalGVK := range optionalGVKs {
 		if err := checkCRD(ctx, clientset, optionalGVK); err != nil {
-			logger.Debug("CRD is not present, will not handle it", logfields.OptionalGVK, optionalGVK)
+			if isCRDNotFound(err) {
+				logger.DebugContext(ctx, "CRD is not present, will not handle it", logfields.OptionalGVK, optionalGVK)
+			} else {
+				res = errors.Join(res, err)
+			}
 			continue
 		}
 		// note that the .Kind field contains the _resource_ name -
