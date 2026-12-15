@@ -4,7 +4,6 @@
 #include <bpf/ctx/skb.h>
 #include "common.h"
 #include "pktgen.h"
-#include <node_config.h>
 
 #include <lib/ipfrag.h>
 #include <lib/ipv6.h>

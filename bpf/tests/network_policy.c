@@ -4,7 +4,6 @@
 #include <bpf/ctx/skb.h>
 #include "common.h"
 #include "pktgen.h"
-#include <node_config.h>
 
 #include <bpf/config/global.h>
 

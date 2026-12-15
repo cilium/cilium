@@ -6,7 +6,6 @@
 #include <bpf/api.h>
 #include <linux/in6.h>
 
-#include <node_config.h>
 #include <lib/static_data.h>
 
 #include "bpf/compiler.h"

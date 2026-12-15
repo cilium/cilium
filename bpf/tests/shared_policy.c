@@ -4,7 +4,6 @@
 #include <bpf/ctx/skb.h>
 #include "common.h"
 #include "pktgen.h"
-#include <node_config.h>
 
 #define EFFECTIVE_EP_ID 1
 #undef IS_BPF_HOST

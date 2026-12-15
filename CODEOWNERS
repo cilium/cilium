@@ -352,7 +352,6 @@ Makefile* @cilium/build
 /bpf/lib/trace* @cilium/datapath-monitor
 /bpf/lib/wireguard.h @cilium/wireguard @cilium/sig-datapath
 /bpf/Makefile* @cilium/loader
-/bpf/node_config.h @cilium/loader
 /bpf/tests/lib/egressgw* @cilium/sig-datapath @cilium/egress-gateway
 /bpf/tests/lib/endpoint.h @cilium/sig-datapath @cilium/endpoint
 /bpf/tests/lib/ipcache.h @cilium/sig-datapath @cilium/ipcache

@@ -5,8 +5,6 @@
 
 #include "lib/bpf_host.h"
 
-#include "node_config.h"
-
 #include "tests/lib/ipcache.h"
 #include "tests/lib/ipsec.h"
 #include "tests/lib/node.h"

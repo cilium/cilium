@@ -3,7 +3,6 @@
 
 #include <bpf/ctx/skb.h>
 #include "common.h"
-#include <node_config.h>
 
 #include "builtin_test.h"
 

@@ -41,7 +41,6 @@ volatile const __u8 mac_four[] = mac_four_addr;
 volatile const __u8 mac_five[] = mac_five_addr;
 volatile const __u8 mac_six[] = mac_six_addr;
 volatile const __u8 mac_zero[] = mac_zero_addr;
-/* this matches the default node_config.h: */
 volatile const __u8 mac_host[] = host_mac_addr;
 
 /* A collection of pre-defined IP addresses, so tests can reuse them without

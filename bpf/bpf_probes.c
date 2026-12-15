@@ -5,7 +5,6 @@
 #include <bpf/ctx/unspec.h>
 #include <bpf/api.h>
 
-#include <node_config.h>
 #include <lib/static_data.h>
 
 #include "lib/socket.h"
