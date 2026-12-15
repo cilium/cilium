@@ -446,10 +446,9 @@ func (manager *Manager) onDeleteEgressPolicy(policy *Policy) {
 	defer manager.Unlock()
 
 	if manager.policyConfigs[configID] == nil {
-		manager.logger.Warn(
-			"Can't delete CiliumEgressGatewayPolicy: policy not found",
-			logfields.CiliumEgressGatewayPolicyName, policy.Name,
-		)
+		// The policy was never added (e.g. because it was invalid, or deleted
+		// before being observed), hence there's nothing to clean up.
+		return
 	}
 
 	manager.logger.Debug(
