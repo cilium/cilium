@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 	"k8s.io/utils/ptr"
 
@@ -1058,18 +1059,22 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 		require.Equal(t, "default:backend-v1:8080", weightedClusters.GetClusters()[0].GetName())
 		require.Equal(t, "default:backend-v2:8080", weightedClusters.GetClusters()[1].GetName())
 	})
-	t.Run("gateway same-match rules remain separate", func(t *testing.T) {
+	t.Run("gateway same-match rules keep their precedence and processor", func(t *testing.T) {
+		firstFilter := model.ExtensionRefFilter{Name: "default/z"}
+		secondFilter := model.ExtensionRefFilter{Name: "default/a"}
 		httpRoutes := []model.HTTPRoute{
 			{
-				SourceRule: sourceRule(0),
-				PathMatch:  model.StringMatch{Exact: "/same-path"},
+				SourceRule:         sourceRule(0),
+				PathMatch:          model.StringMatch{Exact: "/same-path"},
+				ExtensionRefFilter: &firstFilter,
 				Backends: []model.Backend{
 					backend("backend-v1", 8080),
 				},
 			},
 			{
-				SourceRule: sourceRule(1),
-				PathMatch:  model.StringMatch{Exact: "/same-path"},
+				SourceRule:         sourceRule(1),
+				PathMatch:          model.StringMatch{Exact: "/same-path"},
+				ExtensionRefFilter: &secondFilter,
 				Backends: []model.Backend{
 					backend("backend-v2", 8080),
 				},
@@ -1077,10 +1082,16 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 		}
 
 		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		sort.Stable(SortableRoute(res))
 
 		require.Len(t, res, 2)
 		require.Equal(t, "default:backend-v1:8080", res[0].GetRoute().GetCluster())
 		require.Equal(t, "default:backend-v2:8080", res[1].GetRoute().GetCluster())
+		for idx, active := range []model.ExtensionRefFilter{firstFilter, secondFilter} {
+			config := res[idx].GetTypedPerFilterConfig()
+			require.Len(t, config, 1)
+			requireExtProcOptIn(t, config[ExtProcFilterName(active.Name)])
+		}
 	})
 	t.Run("gateway first same-match rule with missing backend returns direct response", func(t *testing.T) {
 		httpRoutes := []model.HTTPRoute{
@@ -1267,22 +1278,72 @@ func Test_envoyHTTPSRoutes_disablesExtAuthzFilters(t *testing.T) {
 	authFilters := []*model.HTTPExternalAuthFilter{
 		{Backend: model.Backend{Name: "authz", Namespace: "ns", Port: &model.BackendPort{Port: 9000}}, Protocol: model.ExternalAuthProtocolGRPC},
 	}
-	routes := []model.HTTPRoute{
-		{PathMatch: model.StringMatch{Prefix: "/"}},
-	}
+	epp := &model.EndpointPicker{Namespace: "ns", Name: "epp", Port: 9002, FailureMode: "FailClose"}
+	extProcFilter := model.ExtensionRefFilter{Name: "ns/proc"}
+	routes := []model.HTTPRoute{{
+		PathMatch:          model.StringMatch{Prefix: "/"},
+		ExternalAuth:       authFilters[0],
+		ExtensionRefFilter: &extProcFilter,
+		Backends: []model.Backend{{
+			Namespace: "ns", Name: "pool-shadow", Port: &model.BackendPort{Port: 8000}, EndpointPicker: epp,
+		}},
+	}}
 
-	result := envoyHTTPSRoutes(routes, []string{"example.com"}, false, authFilters, nil, false)
+	result := envoyHTTPSRoutes(routes, []string{"example.com"}, false, authFilters, []*model.EndpointPicker{epp}, false)
 	require.Len(t, result, 1)
 
-	// The redirect route must disable all auth filters so that redirect requests
-	// are not sent to the auth server before being redirected.
-	require.NotNil(t, result[0].TypedPerFilterConfig, "HTTPS redirect route must have TypedPerFilterConfig to disable ext_authz filters")
+	// The redirect route must disable all external filters so that redirect requests
+	// are not sent to an external service before being redirected.
+	require.NotNil(t, result[0].TypedPerFilterConfig, "HTTPS redirect route must have TypedPerFilterConfig to disable external filters")
 	filterName := ExtAuthzFilterName("GRPC:ns:authz:9000")
 	entry, ok := result[0].TypedPerFilterConfig[filterName]
 	require.True(t, ok, "expected ext_authz filter to be disabled on redirect route")
 	perRoute := &extauthzv3.ExtAuthzPerRoute{}
 	require.NoError(t, proto.Unmarshal(entry.Value, perRoute))
 	require.True(t, perRoute.GetDisabled())
+
+	require.NotContains(t, result[0].GetTypedPerFilterConfig(), ExtProcFilterName(extProcFilter.Name))
+
+	eppEntry, ok := result[0].TypedPerFilterConfig[ExtProcFilterName(getEPPClusterName(epp))]
+	require.True(t, ok, "expected EPP filter to be disabled on redirect route")
+	eppPerRoute := &extprocv3.ExtProcPerRoute{}
+	require.NoError(t, eppEntry.UnmarshalTo(eppPerRoute))
+	require.True(t, eppPerRoute.GetDisabled())
+}
+
+func Test_envoyHTTPRoutes_directResponseDisablesExternalFilters(t *testing.T) {
+	auth := &model.HTTPExternalAuthFilter{
+		Backend:  model.Backend{Name: "authz", Namespace: "ns", Port: &model.BackendPort{Port: 9000}},
+		Protocol: model.ExternalAuthProtocolGRPC,
+	}
+	extProcFilter := model.ExtensionRefFilter{Name: "ns/proc"}
+	route := model.HTTPRoute{
+		PathMatch:          model.StringMatch{Prefix: "/"},
+		ExternalAuth:       auth,
+		ExtensionRefFilter: &extProcFilter,
+		DirectResponse: &model.DirectResponse{
+			StatusCode: 500,
+		},
+		CORS: &model.HTTPCORSFilter{
+			AllowOrigins: []string{"https://example.com"},
+		},
+	}
+
+	result := envoyHTTPRoutes([]model.HTTPRoute{route}, []string{"example.com"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false)
+	require.Len(t, result, 1)
+	require.Equal(t, uint32(500), result[0].GetDirectResponse().GetStatus())
+
+	config := result[0].GetTypedPerFilterConfig()
+	require.NotNil(t, config)
+
+	authEntry, ok := config[ExtAuthzFilterName(extAuthzFilterKey(auth))]
+	require.True(t, ok, "expected ext_authz filter to be disabled on direct response route")
+	authPerRoute := &extauthzv3.ExtAuthzPerRoute{}
+	require.NoError(t, proto.Unmarshal(authEntry.Value, authPerRoute))
+	require.True(t, authPerRoute.GetDisabled())
+
+	require.NotContains(t, config, ExtProcFilterName(extProcFilter.Name))
+	require.Contains(t, config, "envoy.filters.http.cors", "direct response must retain CORS configuration")
 }
 
 // Test_envoyHTTPRoutes_differentAuthFilters verifies that two routes with identical
@@ -1574,5 +1635,89 @@ func Test_getRouteAction_inferencePool(t *testing.T) {
 
 		action := getRouteAction(route, route.Backends, nil, nil, nil)
 		require.Equal(t, getClusterName("default", "svc", "8080"), action.Route.GetCluster())
+	})
+}
+
+func requireExtProcOptIn(t *testing.T, config *anypb.Any) {
+	t.Helper()
+	require.NotNil(t, config)
+	perRoute := &envoy_config_route_v3.FilterConfig{}
+	require.NoError(t, config.UnmarshalTo(perRoute))
+	require.False(t, perRoute.GetDisabled())
+	require.True(t, proto.Equal(&anypb.Any{}, perRoute.GetConfig()), "Envoy requires a present, empty config for opt-in without overrides")
+}
+
+func Test_envoyHTTPRoutes_extProcAndExternalAuth(t *testing.T) {
+	t.Run("route with active ExternalAuth and ext_proc filter", func(t *testing.T) {
+		auth := &model.HTTPExternalAuthFilter{
+			Backend:  model.Backend{Name: "authz", Namespace: "ns", Port: &model.BackendPort{Port: 9000}},
+			Protocol: model.ExternalAuthProtocolGRPC,
+		}
+		extProcFilter := model.ExtensionRefFilter{Name: "default/my-filter"}
+
+		httpRoutes := []model.HTTPRoute{
+			{
+				PathMatch:          model.StringMatch{Prefix: "/"},
+				ExternalAuth:       auth,
+				ExtensionRefFilter: &extProcFilter,
+				Backends:           []model.Backend{{Name: "svc", Namespace: "ns", Port: &model.BackendPort{Port: 80}}},
+			},
+		}
+
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false)
+		require.Len(t, res, 1)
+
+		config := res[0].GetTypedPerFilterConfig()
+		require.Len(t, config, 1)
+		requireExtProcOptIn(t, config[ExtProcFilterName(extProcFilter.Name)])
+	})
+
+	t.Run("route with NO ExternalAuth but listener has one auth filter, plus ext_proc filter", func(t *testing.T) {
+		auth := &model.HTTPExternalAuthFilter{
+			Backend:  model.Backend{Name: "authz", Namespace: "ns", Port: &model.BackendPort{Port: 9000}},
+			Protocol: model.ExternalAuthProtocolGRPC,
+		}
+		extProcFilter := model.ExtensionRefFilter{Name: "default/my-filter"}
+
+		httpRoutes := []model.HTTPRoute{
+			{
+				PathMatch:          model.StringMatch{Prefix: "/"},
+				ExternalAuth:       nil, // no auth on this route
+				ExtensionRefFilter: &extProcFilter,
+				Backends:           []model.Backend{{Name: "svc", Namespace: "ns", Port: &model.BackendPort{Port: 80}}},
+			},
+		}
+
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false)
+		require.Len(t, res, 1)
+
+		tpfc := res[0].GetTypedPerFilterConfig()
+		require.Len(t, tpfc, 2)
+		requireExtProcOptIn(t, tpfc[ExtProcFilterName(extProcFilter.Name)])
+
+		// Auth filter must be present and disabled (route has no active auth).
+		authKey := ExtAuthzFilterName(extAuthzFilterKey(auth))
+		authAny, ok := tpfc[authKey]
+		require.True(t, ok, "expected auth entry %q in TypedPerFilterConfig", authKey)
+		var extAuthzPerRoute extauthzv3.ExtAuthzPerRoute
+		require.NoError(t, proto.Unmarshal(authAny.Value, &extAuthzPerRoute))
+		assert.True(t, extAuthzPerRoute.GetDisabled(), "auth entry should be disabled")
+	})
+
+	t.Run("route with active auth and no ext_proc", func(t *testing.T) {
+		auth := &model.HTTPExternalAuthFilter{
+			Backend:  model.Backend{Name: "authz", Namespace: "ns", Port: &model.BackendPort{Port: 9000}},
+			Protocol: model.ExternalAuthProtocolGRPC,
+		}
+
+		httpRoutes := []model.HTTPRoute{{
+			PathMatch:    model.StringMatch{Prefix: "/"},
+			ExternalAuth: auth,
+			Backends:     []model.Backend{{Name: "svc", Namespace: "ns", Port: &model.BackendPort{Port: 80}}},
+		}}
+
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false)
+		require.Len(t, res, 1)
+		require.Nil(t, res[0].GetTypedPerFilterConfig())
 	})
 }

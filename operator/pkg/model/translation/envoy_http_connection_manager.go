@@ -36,8 +36,8 @@ const (
 	// Full name: "<prefix>/<clusterName>". Used as the TypedPerFilterConfig key on routes.
 	ExtAuthzFilterNamePrefix = "envoy.filters.http.ext_authz"
 
-	// ExtProcFilterNamePrefix is the prefix for ext_proc (EPP) filter instance names
-	// Full name: "<prefix>/<eppClusterName>". Used as the TypedPerFilterConfig key on routes.
+	// ExtProcFilterNamePrefix is the prefix for ext_proc filter instance names,
+	// also used in the per-route TypedPerFilterConfig keys.
 	ExtProcFilterNamePrefix = "envoy.filters.http.ext_proc"
 )
 
@@ -52,9 +52,9 @@ func ExtAuthzFilterName(clusterName string) string {
 	return fmt.Sprintf("%s/%s", ExtAuthzFilterNamePrefix, clusterName)
 }
 
-// ExtProcFilterName returns the HCM filter instance name for a given EPP cluster
-func ExtProcFilterName(clusterName string) string {
-	return fmt.Sprintf("%s/%s", ExtProcFilterNamePrefix, clusterName)
+// ExtProcFilterName returns the Envoy name for an EPP cluster or a namespaced filter key.
+func ExtProcFilterName(key string) string {
+	return fmt.Sprintf("%s/%s", ExtProcFilterNamePrefix, key)
 }
 
 // extAuthzFilterKey returns the unique key for an ext_authz filter instance.
@@ -104,6 +104,25 @@ func (i *cecTranslator) httpConnectionManagerMutators() []HttpConnectionManagerM
 	}
 }
 
+// getUniqueExtProcFilters returns one HCM instance per referenced filter. Matches
+// and listeners may repeat a reference; the name identifies the same resource.
+func getUniqueExtProcFilters(m *model.Model) []model.ExtensionRefFilter {
+	seen := sets.New[string]()
+	var filters []model.ExtensionRefFilter
+	for _, listener := range m.HTTP {
+		for _, route := range listener.Routes {
+			filter := route.ExtensionRefFilter
+			if filter == nil || seen.Has(filter.Name) {
+				continue
+			}
+			seen.Insert(filter.Name)
+			filters = append(filters, *filter)
+		}
+	}
+	sort.Slice(filters, func(i, j int) bool { return filters[i].Name < filters[j].Name })
+	return filters
+}
+
 func (i *cecTranslator) getHTTPConnectionManagerHttpFilters(m *model.Model) []*httpConnectionManagerv3.HttpFilter {
 	hf := []*httpConnectionManagerv3.HttpFilter{}
 	if m.GRPCWebTranslationEnabled() {
@@ -136,6 +155,12 @@ func (i *cecTranslator) getHTTPConnectionManagerHttpFilters(m *model.Model) []*h
 				TypedConfig: toAny(&httpCorsv3.Cors{}),
 			},
 		})
+	}
+
+	// ExtensionRef processors run before authorization so auth sees their header
+	// mutations. Preserve the existing authorization-before-inference-EPP order.
+	for _, f := range getUniqueExtProcFilters(m) {
+		hf = append(hf, buildExtProcExtensionRefHTTPFilter(f))
 	}
 
 	for _, af := range i.getUniqueAuthFilters(m) {
@@ -378,6 +403,81 @@ func buildExtProcHTTPFilter(epp *model.EndpointPicker) *httpConnectionManagerv3.
 		ConfigType: &httpConnectionManagerv3.HttpFilter_TypedConfig{
 			TypedConfig: toAny(config),
 		},
+	}
+}
+
+func buildExtProcExtensionRefHTTPFilter(filter model.ExtensionRefFilter) *httpConnectionManagerv3.HttpFilter {
+	backend := filter.Backend
+	port := backend.Port.GetPort()
+	config := &extprocv3.ExternalProcessor{
+		// Keep the matched route even if the processor requests a cache clear.
+		// Processing errors fail closed, and processors cannot override their mode.
+		RouteCacheAction:  extprocv3.ExternalProcessor_RETAIN,
+		FailureModeAllow:  false,
+		AllowModeOverride: false,
+		StatPrefix:        extProcStatPrefix(filter.Name),
+		GrpcService: &envoy_config_core.GrpcService{
+			TargetSpecifier: &envoy_config_core.GrpcService_EnvoyGrpc_{
+				EnvoyGrpc: &envoy_config_core.GrpcService_EnvoyGrpc{
+					ClusterName: getExtProcClusterName(backend.Namespace, backend.Name, port),
+					// Qualified CEC cluster names contain slashes and cannot serve as HTTP/2 authorities.
+					Authority: backend.Name + ":" + port,
+				},
+			},
+		},
+	}
+	if mode := filter.ProcessingMode; mode != nil {
+		config.ProcessingMode = &extprocv3.ProcessingMode{
+			RequestHeaderMode:   toExtProcHeaderMode(mode.RequestHeaderMode),
+			ResponseHeaderMode:  toExtProcHeaderMode(mode.ResponseHeaderMode),
+			RequestBodyMode:     toExtProcBodyMode(mode.RequestBodyMode),
+			ResponseBodyMode:    toExtProcBodyMode(mode.ResponseBodyMode),
+			RequestTrailerMode:  toExtProcHeaderMode(mode.RequestTrailerMode),
+			ResponseTrailerMode: toExtProcHeaderMode(mode.ResponseTrailerMode),
+		}
+	}
+	if filter.MessageTimeout != nil {
+		config.MessageTimeout = durationpb.New(*filter.MessageTimeout)
+	}
+
+	return &httpConnectionManagerv3.HttpFilter{
+		Name:     ExtProcFilterName(filter.Name),
+		Disabled: true,
+		ConfigType: &httpConnectionManagerv3.HttpFilter_TypedConfig{
+			TypedConfig: toAny(config),
+		},
+	}
+}
+
+var extProcStatReplacer = strings.NewReplacer("-", "_2d", ".", "_2e", "/", ".")
+
+func extProcStatPrefix(key string) string {
+	// Escape dots and hyphens in the DNS names so the dot separator uniquely
+	// identifies the slash between namespace and name. DNS names cannot contain underscores.
+	return "ceepf." + extProcStatReplacer.Replace(key) + "."
+}
+
+func toExtProcHeaderMode(mode model.ExtProcHeaderMode) extprocv3.ProcessingMode_HeaderSendMode {
+	switch mode {
+	case model.ExtProcHeaderModeSend:
+		return extprocv3.ProcessingMode_SEND
+	case model.ExtProcHeaderModeSkip:
+		return extprocv3.ProcessingMode_SKIP
+	default:
+		return extprocv3.ProcessingMode_DEFAULT
+	}
+}
+
+func toExtProcBodyMode(mode model.ExtProcBodyMode) extprocv3.ProcessingMode_BodySendMode {
+	switch mode {
+	case model.ExtProcBodyModeStreamed:
+		return extprocv3.ProcessingMode_STREAMED
+	case model.ExtProcBodyModeBuffered:
+		return extprocv3.ProcessingMode_BUFFERED
+	case model.ExtProcBodyModeBufferedPartial:
+		return extprocv3.ProcessingMode_BUFFERED_PARTIAL
+	default:
+		return extprocv3.ProcessingMode_NONE
 	}
 }
 
