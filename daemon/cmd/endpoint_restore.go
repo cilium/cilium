@@ -20,7 +20,6 @@ import (
 
 	"github.com/cilium/cilium/daemon/cmd/legacy"
 	"github.com/cilium/cilium/pkg/datapath/connector"
-	ipsec "github.com/cilium/cilium/pkg/datapath/linux/ipsec/types"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/endpoint"
 	endpointapi "github.com/cilium/cilium/pkg/endpoint/api"
@@ -91,7 +90,6 @@ type endpointRestorerParams struct {
 	EndpointMetadata    endpointmetadata.EndpointMetadataFetcher
 	EndpointAPIFence    endpointapi.Fence
 	DNSProxyPromise     promise.Promise[bootstrap.DNSProxyInitialized]
-	IPSecAgent          ipsec.Agent
 	IPAMManager         *ipam.IPAM
 	CacheStatus         k8sSynced.CacheStatus
 	DirReadStatus       policyDirectory.DirectoryWatcherReadStatus
@@ -110,7 +108,6 @@ type endpointRestorer struct {
 	endpointRegenerator *endpoint.Regenerator
 	endpointMetadata    endpointmetadata.EndpointMetadataFetcher
 	endpointAPIFence    endpointapi.Fence
-	ipSecAgent          ipsec.Agent
 	ipamManager         *ipam.IPAM
 	lxcMap              lxcmap.Map
 	connectorConfig     connector.Config
@@ -138,7 +135,6 @@ func newEndpointRestorer(params endpointRestorerParams) *endpointRestorer {
 		endpointRegenerator: params.EndpointRegenerator,
 		endpointMetadata:    params.EndpointMetadata,
 		endpointAPIFence:    params.EndpointAPIFence,
-		ipSecAgent:          params.IPSecAgent,
 		ipamManager:         params.IPAMManager,
 		lxcMap:              params.LXCMap,
 		connectorConfig:     params.ConnectorConfig,
