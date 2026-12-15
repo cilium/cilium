@@ -603,7 +603,10 @@ nodeLoop:
 		case resource.Delete:
 			node := event.Object
 			for _, addr := range node.Spec.Addresses {
-				delete(nodeIPToName, addr.IP)
+				// The IP may have been reassigned to another node in the meantime.
+				if nodeIPToName[addr.IP] == node.Name {
+					delete(nodeIPToName, addr.IP)
+				}
 			}
 			c.manager.RemoveNodeMapping(node)
 		case resource.Sync:
