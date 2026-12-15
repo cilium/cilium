@@ -6,6 +6,7 @@ package ingestion
 import (
 	"log/slog"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -20,6 +21,27 @@ import (
 	"github.com/cilium/cilium/operator/pkg/model"
 	v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 )
+
+func TestExtractRoutesReturns500ForExtProcAfterExternalAuth(t *testing.T) {
+	filters := []v2alpha1.CiliumEnvoyExtProcFilter{extProcTestCRD("filter-a", "ext-proc", 9001)}
+	services := []corev1.Service{
+		testService("default", "backend", 8080),
+		testService("default", "auth", 9000),
+		testService("default", "ext-proc", 9001),
+	}
+	route := testHTTPRoute([]gatewayv1.HTTPRouteFilter{
+		externalAuthHTTPFilter("auth"),
+		extProcHTTPFilter("filter-a"),
+	})
+
+	routes := extractRoutes(hivetest.Logger(t), 80, []string{"*"}, route, services, nil, nil, nil, nil, true, filters)
+	require.Len(t, routes, 1)
+	assert.Equal(t, model.HTTPRoute{
+		SourceRule:     sourceHTTPRouteRule(route, 0, 0),
+		Hostnames:      []string{"*"},
+		DirectResponse: &model.DirectResponse{StatusCode: 500},
+	}, routes[0])
+}
 
 func TestGammaRoutesRejectExtProc(t *testing.T) {
 	parentService := testService("default", "frontend", 80)
@@ -71,6 +93,200 @@ func TestGammaRoutesRejectExtProc(t *testing.T) {
 			assert.Nil(t, routes[1].ExtensionRefFilter)
 			require.Len(t, routes[1].Backends, 1)
 			assert.Equal(t, "backend", routes[1].Backends[0].Name)
+		})
+	}
+}
+
+func TestExtractRoutesReturns500ForInvalidExtProcRules(t *testing.T) {
+	filters := []v2alpha1.CiliumEnvoyExtProcFilter{
+		extProcTestCRD("filter-a", "ext-proc", 9001),
+		extProcTestCRD("filter-b", "ext-proc", 9001),
+	}
+	services := []corev1.Service{
+		testService("default", "backend", 8080),
+		testService("default", "ext-proc", 9001),
+	}
+
+	tests := map[string]struct {
+		ruleRefs   []string
+		backendRef string
+	}{
+		"same name":                   {ruleRefs: []string{"filter-a", "filter-a"}},
+		"distinct names":              {ruleRefs: []string{"filter-a", "filter-b"}},
+		"unresolved duplicate":        {ruleRefs: []string{"missing", "missing"}},
+		"unresolved first reference":  {ruleRefs: []string{"missing", "filter-a"}},
+		"unresolved second reference": {ruleRefs: []string{"filter-a", "missing"}},
+		"backend-only reference":      {backendRef: "filter-a"},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			assertValidSibling := func(t *testing.T, invalid, valid model.HTTPRoute) {
+				t.Helper()
+				assert.Equal(t, invalid.PathMatch, valid.PathMatch)
+				assert.NotEqual(t, invalid.GetMatchKey(), valid.GetMatchKey())
+				assert.NotEqual(t, invalid.GetBackendAggregationKey(), valid.GetBackendAggregationKey())
+				assert.Nil(t, valid.DirectResponse)
+				require.Len(t, valid.Backends, 1)
+				assert.Equal(t, "backend", valid.Backends[0].Name)
+				require.NotNil(t, valid.ExtensionRefFilter)
+				assert.Equal(t, "default/filter-b", valid.ExtensionRefFilter.Name)
+			}
+
+			t.Run("HTTPRoute", func(t *testing.T) {
+				match := func(path string) gatewayv1.HTTPRouteMatch {
+					return gatewayv1.HTTPRouteMatch{
+						Path:        &gatewayv1.HTTPPathMatch{Type: ptr.To(gatewayv1.PathMatchExact), Value: ptr.To(path)},
+						Method:      ptr.To(gatewayv1.HTTPMethodPost),
+						Headers:     []gatewayv1.HTTPHeaderMatch{{Name: "X-Test", Value: "test"}},
+						QueryParams: []gatewayv1.HTTPQueryParamMatch{{Name: "action", Value: "write"}},
+					}
+				}
+				route := testHTTPRoute([]gatewayv1.HTTPRouteFilter{
+					{Type: gatewayv1.HTTPRouteFilterRequestRedirect, RequestRedirect: &gatewayv1.HTTPRequestRedirectFilter{Scheme: ptr.To("https")}},
+					{Type: gatewayv1.HTTPRouteFilterRequestMirror, RequestMirror: &gatewayv1.HTTPRequestMirrorFilter{BackendRef: testHTTPBackendRef().BackendObjectReference}},
+				})
+				invalid := &route.Spec.Rules[0]
+				for _, name := range tc.ruleRefs {
+					invalid.Filters = append(invalid.Filters, extProcHTTPFilter(name))
+				}
+				if tc.backendRef != "" {
+					invalid.BackendRefs[0].Filters = []gatewayv1.HTTPRouteFilter{extProcHTTPFilter(tc.backendRef)}
+				}
+				invalid.Matches = []gatewayv1.HTTPRouteMatch{match("/one"), match("/two")}
+				route.Spec.Rules = append(route.Spec.Rules, gatewayv1.HTTPRouteRule{
+					Matches:     []gatewayv1.HTTPRouteMatch{match("/one")},
+					BackendRefs: []gatewayv1.HTTPBackendRef{testHTTPBackendRef()},
+					Filters:     []gatewayv1.HTTPRouteFilter{extProcHTTPFilter("filter-b")},
+				})
+				routes := extractRoutes(hivetest.Logger(t), 80, []string{"*"}, route, services, nil, nil, nil, nil, true, filters)
+				require.Len(t, routes, 3)
+				for i, path := range []string{"/one", "/two"} {
+					assert.Equal(t, model.HTTPRoute{
+						SourceRule:       sourceHTTPRouteRule(route, 0, i),
+						Hostnames:        []string{"*"},
+						PathMatch:        model.StringMatch{Exact: path},
+						Method:           ptr.To("POST"),
+						HeadersMatch:     []model.KeyValueMatch{{Key: "X-Test", Match: model.StringMatch{Exact: "test"}}},
+						QueryParamsMatch: []model.KeyValueMatch{{Key: "action", Match: model.StringMatch{Exact: "write"}}},
+						DirectResponse:   &model.DirectResponse{StatusCode: 500},
+					}, routes[i])
+				}
+				assertValidSibling(t, routes[0], routes[2])
+				assert.Equal(t, sourceHTTPRouteRule(route, 1, 0), routes[2].SourceRule)
+			})
+
+			t.Run("GRPCRoute", func(t *testing.T) {
+				match := func(method string) gatewayv1.GRPCRouteMatch {
+					return gatewayv1.GRPCRouteMatch{
+						Method:  &gatewayv1.GRPCMethodMatch{Service: ptr.To("test.Echo"), Method: ptr.To(method)},
+						Headers: []gatewayv1.GRPCHeaderMatch{{Name: "X-Test", Value: "test"}},
+					}
+				}
+				route := testGRPCRoute([]gatewayv1.GRPCRouteFilter{{
+					Type:          gatewayv1.GRPCRouteFilterRequestMirror,
+					RequestMirror: &gatewayv1.HTTPRequestMirrorFilter{BackendRef: testGRPCBackendRef().BackendObjectReference},
+				}})
+				invalid := &route.Spec.Rules[0]
+				for _, name := range tc.ruleRefs {
+					invalid.Filters = append(invalid.Filters, extProcGRPCFilter(name))
+				}
+				if tc.backendRef != "" {
+					invalid.BackendRefs[0].Filters = []gatewayv1.GRPCRouteFilter{extProcGRPCFilter(tc.backendRef)}
+				}
+				invalid.Matches = []gatewayv1.GRPCRouteMatch{match("One"), match("Two")}
+				route.Spec.Rules = append(route.Spec.Rules, gatewayv1.GRPCRouteRule{
+					Matches:     []gatewayv1.GRPCRouteMatch{match("One")},
+					BackendRefs: []gatewayv1.GRPCBackendRef{testGRPCBackendRef()},
+					Filters:     []gatewayv1.GRPCRouteFilter{extProcGRPCFilter("filter-b")},
+				}, gatewayv1.GRPCRouteRule{
+					Matches:     []gatewayv1.GRPCRouteMatch{match("One")},
+					BackendRefs: []gatewayv1.GRPCBackendRef{testGRPCBackendRef()},
+				})
+				routes := extractGRPCRoutes(hivetest.Logger(t), []string{"*"}, route, services, nil, nil, nil, true, filters)
+				require.Len(t, routes, 4)
+				for i, method := range []string{"One", "Two"} {
+					assert.Equal(t, model.HTTPRoute{
+						SourceRule:     sourceGRPCRouteRule(route, 0, i),
+						Hostnames:      []string{"*"},
+						PathMatch:      model.StringMatch{Exact: "/test.Echo/" + method},
+						HeadersMatch:   []model.KeyValueMatch{{Key: "X-Test", Match: model.StringMatch{Exact: "test"}}},
+						IsGRPC:         true,
+						DirectResponse: &model.DirectResponse{StatusCode: 500},
+					}, routes[i])
+				}
+				assertValidSibling(t, routes[0], routes[2])
+				assert.Nil(t, routes[2].SourceRule)
+				plain := routes[3]
+				assert.Nil(t, plain.DirectResponse)
+				require.Len(t, plain.Backends, 1)
+				assert.Nil(t, plain.SourceRule)
+				assert.Equal(t, routes[0].GetMatchKey(), plain.GetMatchKey())
+				assert.NotEqual(t, routes[0].GetBackendAggregationKey(), plain.GetBackendAggregationKey())
+			})
+		})
+	}
+}
+
+func TestInvalidExtProcDefaultMatchKeepsRoutePrecedence(t *testing.T) {
+	listener := gatewayv1.Listener{Port: 80}
+	parentRefs := []gatewayv1.ParentReference{{Name: "gateway"}}
+	hostnames := []gatewayv1.Hostname{"example.com"}
+	services := []corev1.Service{
+		testService("default", "backend", 8080),
+		testService("default", "ext-proc", 9001),
+	}
+	filters := []v2alpha1.CiliumEnvoyExtProcFilter{
+		extProcTestCRD("filter-a", "ext-proc", 9001),
+		extProcTestCRD("filter-b", "ext-proc", 9001),
+	}
+	logger := hivetest.Logger(t)
+
+	tests := map[string]func(bool) []model.HTTPRoute{
+		"HTTPRoute": func(enabled bool) []model.HTTPRoute {
+			invalid := testHTTPRoute([]gatewayv1.HTTPRouteFilter{extProcHTTPFilter("filter-a"), extProcHTTPFilter("filter-b")})
+			valid := testHTTPRoute(nil)
+			invalid.Name = "z-invalid"
+			valid.Name = "a-valid"
+			invalid.CreationTimestamp = metav1.NewTime(time.Unix(1, 0))
+			valid.CreationTimestamp = metav1.NewTime(time.Unix(2, 0))
+			invalid.Spec.ParentRefs, valid.Spec.ParentRefs = parentRefs, parentRefs
+			invalid.Spec.Hostnames, valid.Spec.Hostnames = hostnames, hostnames
+			return toHTTPRoutes(logger, listener, nil, []gatewayv1.HTTPRoute{valid, invalid}, services, nil, nil, nil, nil, enabled, filters)
+		},
+		"GRPCRoute": func(enabled bool) []model.HTTPRoute {
+			invalid := testGRPCRoute([]gatewayv1.GRPCRouteFilter{extProcGRPCFilter("filter-a"), extProcGRPCFilter("filter-b")})
+			valid := testGRPCRoute(nil)
+			invalid.Name = "z-invalid"
+			valid.Name = "a-valid"
+			invalid.CreationTimestamp = metav1.NewTime(time.Unix(1, 0))
+			valid.CreationTimestamp = metav1.NewTime(time.Unix(2, 0))
+			invalid.Spec.ParentRefs, valid.Spec.ParentRefs = parentRefs, parentRefs
+			invalid.Spec.Hostnames, valid.Spec.Hostnames = hostnames, hostnames
+			return toGRPCRoutes(logger, listener, nil, []gatewayv1.GRPCRoute{valid, invalid}, services, nil, nil, nil, enabled, filters)
+		},
+	}
+
+	for kind, ingest := range tests {
+		t.Run(kind, func(t *testing.T) {
+			routes := ingest(true)
+			require.Len(t, routes, 2)
+			invalid, valid := routes[0], routes[1]
+			assert.Equal(t, &model.DirectResponse{StatusCode: 500}, invalid.DirectResponse)
+			assert.Empty(t, invalid.Backends)
+			assert.Empty(t, invalid.PathMatch)
+			assert.Equal(t, []string{"example.com"}, invalid.Hostnames)
+			assert.Equal(t, []string{"example.com"}, invalid.SourceHostnames)
+			require.NotNil(t, invalid.SourceRule)
+			assert.Equal(t, "z-invalid", invalid.SourceRule.Source.Name)
+			assert.Equal(t, kind, invalid.SourceRule.Source.Kind)
+			assert.Equal(t, 0, invalid.SourceRule.RuleIndex)
+			assert.Equal(t, 0, invalid.SourceRule.MatchIndex)
+			assert.Nil(t, valid.DirectResponse)
+			require.Len(t, valid.Backends, 1)
+			assert.Equal(t, invalid.GetMatchKey(), valid.GetMatchKey())
+			assert.NotEqual(t, invalid.GetBackendAggregationKey(), valid.GetBackendAggregationKey())
+			assert.Equal(t, routes, ingest(false), "disabling ext_proc must not make an invalid match fall through")
 		})
 	}
 }

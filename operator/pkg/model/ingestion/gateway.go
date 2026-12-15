@@ -387,6 +387,25 @@ func extractRoutes(logger *slog.Logger,
 ) []model.HTTPRoute {
 	var httpRoutes []model.HTTPRoute
 	for ruleIndex, rule := range hr.Spec.Rules {
+		if helpers.HTTPRouteRuleExtProcError(rule) != "" {
+			// Keep the match eligible to win, but never forward without its processor.
+			matches := rule.Matches
+			if len(matches) == 0 {
+				matches = []gatewayv1.HTTPRouteMatch{{}}
+			}
+			for matchIndex, match := range matches {
+				httpRoutes = append(httpRoutes, model.HTTPRoute{
+					SourceRule:       sourceHTTPRouteRule(hr, ruleIndex, matchIndex),
+					Hostnames:        hostnames,
+					PathMatch:        toPathMatch(match),
+					HeadersMatch:     toHeaderMatch(match),
+					QueryParamsMatch: toQueryMatch(match),
+					Method:           (*string)(match.Method),
+					DirectResponse:   &model.DirectResponse{StatusCode: 500},
+				})
+			}
+			continue
+		}
 		var backendHTTPFilters []*model.BackendHTTPFilter
 		var backendRewrite *model.HTTPURLRewriteFilter
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
@@ -659,14 +678,14 @@ func sourceGRPCRouteRule(grpcr gatewayv1.GRPCRoute, ruleIndex, matchIndex int) *
 	}
 }
 
-// retainDuplicateRuleSources keeps rule identity only when one Gateway API Route has
-// identical request matches in multiple rules. Other routes keep the existing
-// match-key backend aggregation behavior.
-func retainDuplicateRuleSources(routes []model.HTTPRoute) {
+// retainDuplicateRuleSources keeps rule identity for identical matches across rules
+// and for rules denied by static validation. Other routes keep match-key backend
+// aggregation.
+func retainDuplicateRuleSources(routes []model.HTTPRoute, deniedRuleIndexes ...int) {
 	ruleIndexesByMatch := map[string]map[int]struct{}{}
-	// First, record which rule indexes produced each request match.
+	// Keep static 500s separate from forwarding routes with the same match.
 	for i := range routes {
-		if routes[i].SourceRule == nil {
+		if routes[i].SourceRule == nil || slices.Contains(deniedRuleIndexes, routes[i].SourceRule.RuleIndex) {
 			continue
 		}
 		key := routes[i].GetMatchKey()
@@ -676,9 +695,9 @@ func retainDuplicateRuleSources(routes []model.HTTPRoute) {
 		ruleIndexesByMatch[key][routes[i].SourceRule.RuleIndex] = struct{}{}
 	}
 
-	// Then, clear rule identity unless the same match came from multiple rules.
+	// For other rules, keep rule identity only when the match spans multiple rules.
 	for i := range routes {
-		if routes[i].SourceRule == nil {
+		if routes[i].SourceRule == nil || slices.Contains(deniedRuleIndexes, routes[i].SourceRule.RuleIndex) {
 			continue
 		}
 		key := routes[i].GetMatchKey()
@@ -870,7 +889,26 @@ func toGRPCRoutes(log *slog.Logger,
 
 func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant, btlspMap helpers.BackendTLSPolicyServiceMap, enableExtensionRefFilters bool, extProcFilters []v2alpha1.CiliumEnvoyExtProcFilter) []model.HTTPRoute {
 	var grpcRoutes []model.HTTPRoute
+	var deniedRuleIndexes []int
 	for ruleIndex, rule := range grpcr.Spec.Rules {
+		if helpers.GRPCRouteRuleExtProcError(rule) != "" {
+			deniedRuleIndexes = append(deniedRuleIndexes, ruleIndex)
+			matches := rule.Matches
+			if len(matches) == 0 {
+				matches = []gatewayv1.GRPCRouteMatch{{}}
+			}
+			for matchIndex, match := range matches {
+				grpcRoutes = append(grpcRoutes, model.HTTPRoute{
+					SourceRule:     sourceGRPCRouteRule(grpcr, ruleIndex, matchIndex),
+					Hostnames:      hostnames,
+					PathMatch:      toGRPCPathMatch(match),
+					HeadersMatch:   toGRPCHeaderMatch(match),
+					IsGRPC:         true,
+					DirectResponse: &model.DirectResponse{StatusCode: 500},
+				})
+			}
+			continue
+		}
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
 			backend, svc, ok := resolveBackendRef(grpcr.GetNamespace(), be.BackendRef, gatewayv1.SchemeGroupVersion.WithKind("GRPCRoute"), services, serviceImports, grants)
@@ -990,7 +1028,7 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 			})
 		}
 	}
-	retainDuplicateRuleSources(grpcRoutes)
+	retainDuplicateRuleSources(grpcRoutes, deniedRuleIndexes...)
 	return grpcRoutes
 }
 
