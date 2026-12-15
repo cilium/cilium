@@ -643,11 +643,12 @@ func xfrmMaskOnes(n *net.IPNet) int {
 	return ones
 }
 
-func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint8, error) {
+func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint32, error) {
 	key, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.RemoteBootID, params.LocalBootID)
 	if err != nil {
 		return 0, err
 	}
+
 	state := ipSecNewState(key)
 	state.Reqid = params.ReqID
 	state.Src = *params.SourceTunnelIP
@@ -668,10 +669,10 @@ func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint8, error) {
 	// value is never needed after decryption.
 	state.OutputMark.Mask |= linux_defaults.IPsecMarkMaskNodeID
 
-	return key.Spi, a.xfrmStateReplace(state, params.RemoteRebooted)
+	return uint32(state.Spi), a.xfrmStateReplace(state, params.RemoteRebooted)
 }
 
-func (a *agent) ipSecReplaceStateOut(params *types.Parameters) (uint8, error) {
+func (a *agent) ipSecReplaceStateOut(params *types.Parameters) (uint32, error) {
 	key, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.LocalBootID, params.RemoteBootID)
 	if err != nil {
 		return 0, err
@@ -685,7 +686,7 @@ func (a *agent) ipSecReplaceStateOut(params *types.Parameters) (uint8, error) {
 		Value: linux_defaults.RouteMarkEncrypt,
 		Mask:  linux_defaults.OutputMarkMask,
 	}
-	return key.Spi, a.xfrmStateReplace(state, params.RemoteRebooted)
+	return uint32(state.Spi), a.xfrmStateReplace(state, params.RemoteRebooted)
 }
 
 func (a *agent) ipSecReplacePolicyIn(params *types.Parameters) error {
@@ -960,8 +961,8 @@ func (a *agent) ipsecDeleteXfrmPolicy(nodeID uint16) error {
  * state space. Basic idea would be to reference a state using any key generated
  * from BPF program allowing for a single state per security ctx.
  */
-func (a *agent) UpsertIPsecEndpoint(params *types.Parameters) (uint8, error) {
-	var spi uint8
+func (a *agent) UpsertIPsecEndpoint(params *types.Parameters) (uint32, error) {
+	var spi uint32
 	var err error
 
 	a.RLock()

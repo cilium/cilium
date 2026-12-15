@@ -15,7 +15,7 @@ type Agent interface {
 	Enabled() bool
 	AuthKeySize() int
 	StartBackgroundJobs(<-chan struct{}) error
-	UpsertIPsecEndpoint(params *Parameters) (uint8, error)
+	UpsertIPsecEndpoint(params *Parameters) (uint32, error)
 	DeleteIPsecEndpoint(nodeID uint16) error
 	DeleteXFRM(reqID int) error
 	DeleteXfrmPolicyOut(nodeID uint16, dst *net.IPNet) error

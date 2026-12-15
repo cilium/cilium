@@ -409,7 +409,7 @@ type recordingIPsecAgent struct {
 	upserted []*ipsecTypes.Parameters
 }
 
-func (r *recordingIPsecAgent) UpsertIPsecEndpoint(params *ipsecTypes.Parameters) (uint8, error) {
+func (r *recordingIPsecAgent) UpsertIPsecEndpoint(params *ipsecTypes.Parameters) (uint32, error) {
 	r.upserted = append(r.upserted, ipsecTypes.NewParameters(params))
 	return 1, nil
 }
