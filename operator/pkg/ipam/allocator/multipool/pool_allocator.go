@@ -482,14 +482,15 @@ func (p *PoolAllocator) UpsertPool(poolName string, ipv4CIDRs []poolCIDRConfig, 
 // DeletePool deletes a pool from p. No new allocations to nodes will be made
 // from the pool and all internal bookkeeping is removed. However, nodes will
 // still retain their in-flight CIDRs until next time the respective CiliumNode
-// is updated.
+// is updated. Deleting a non-existing pool (e.g. one which failed to be
+// upserted) is a no-op.
 func (p *PoolAllocator) DeletePool(poolName string) error {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 	defer p.metrics.deletePool(poolName)
 
 	if _, exists := p.pools[poolName]; !exists {
-		return fmt.Errorf("pool %q requested for deletion doesn't exist", poolName)
+		return nil
 	}
 
 	for node, pools := range p.nodes {
