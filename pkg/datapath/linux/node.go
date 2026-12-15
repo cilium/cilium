@@ -618,7 +618,7 @@ func (n *linuxNodeHandler) createNodeRouteSpec(prefix netip.Prefix, isLocalNode 
 		Device:   n.datapathConfig.HostDevice,
 		Prefix:   *netipx.PrefixIPNet(prefix),
 		MTU:      mtu,
-		Priority: option.Config.RouteMetric,
+		Priority: int(option.Config.RouteMetric),
 		Proto:    linux_defaults.RTProto,
 	}, nil
 }
