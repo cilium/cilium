@@ -4,12 +4,14 @@
 package gateway_api
 
 import (
+	"context"
 	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -262,6 +264,72 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRouteStatusChecksExtensionRefsWithBackendValidator(t *testing.T) {
+	const namespace = "default"
+	gwClass := &gatewayv1.GatewayClass{
+		ObjectMeta: metav1.ObjectMeta{Name: "cilium"},
+		Spec:       gatewayv1.GatewayClassSpec{ControllerName: defaultControllerName},
+	}
+	gw := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "gateway", Namespace: namespace},
+		Spec: gatewayv1.GatewaySpec{
+			GatewayClassName: "cilium",
+			Listeners:        []gatewayv1.Listener{{Name: "http", Protocol: gatewayv1.HTTPProtocolType, Port: 80}},
+		},
+	}
+	parent := gatewayv1.ParentReference{Name: "gateway"}
+	route := &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "route", Namespace: namespace, Generation: 2},
+		Spec: gatewayv1.HTTPRouteSpec{
+			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{parent}},
+			Rules: []gatewayv1.HTTPRouteRule{{
+				BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
+					BackendObjectReference: gatewayv1.BackendObjectReference{
+						Group: new(gatewayv1.Group("example.com")), Kind: new(gatewayv1.Kind("Backend")), Name: "custom",
+					},
+				}}},
+				Filters: []gatewayv1.HTTPRouteFilter{{
+					Type: gatewayv1.HTTPRouteFilterExtensionRef,
+					ExtensionRef: &gatewayv1.LocalObjectReference{
+						Group: "cilium.io", Kind: "CiliumEnvoyExtProcFilter", Name: "missing",
+					},
+				}},
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithStatusSubresource(route).
+		WithObjects(gwClass, gw, route).
+		Build()
+	validator := &routeStatusBackendValidator{}
+	m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{IncludeExtProcFilters: true}, validator)
+	require.NoError(t, m.SetRouteStatuses(t.Context(), slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}}))
+	require.True(t, validator.called)
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), route))
+	require.Len(t, route.Status.Parents, 1)
+	require.Equal(t, parent, route.Status.Parents[0].ParentRef)
+	conditions := route.Status.Parents[0].Conditions
+	require.True(t, meta.IsStatusConditionTrue(conditions, string(gatewayv1.RouteConditionAccepted)))
+	resolved := meta.FindStatusCondition(conditions, string(gatewayv1.RouteConditionResolvedRefs))
+	require.NotNil(t, resolved)
+	require.Equal(t, metav1.ConditionFalse, resolved.Status)
+	require.Equal(t, string(gatewayv1.RouteReasonBackendNotFound), resolved.Reason)
+	require.Equal(t, "Referenced CiliumEnvoyExtProcFilter default/missing does not exist", resolved.Message)
+	require.Equal(t, route.Generation, resolved.ObservedGeneration)
+}
+
+type routeStatusBackendValidator struct{ called bool }
+
+func (*routeStatusBackendValidator) Supports(kind schema.GroupKind) bool {
+	return kind == (schema.GroupKind{Group: "example.com", Kind: "Backend"})
+}
+
+func (v *routeStatusBackendValidator) Validate(context.Context, string, gatewayv1.BackendObjectReference) (*routechecks.BackendValidationFailure, error) {
+	v.called = true
+	return nil, nil
 }
 
 func TestHTTPRouteStatusRejectsNamespaceOnIneligibleListeners(t *testing.T) {
