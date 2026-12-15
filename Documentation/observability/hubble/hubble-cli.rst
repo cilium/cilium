@@ -127,15 +127,14 @@ Inspecting Flows with an AI Agent
 
 ``hubble observe --output json`` prints one JSON object per flow, so flows can
 be piped into an AI agent. For example, the `Nodecode <https://nodecode.ai>`_
-CLI reads text piped to its standard input as the start of its first prompt:
+CLI lets text piped to its standard input lead its first prompt:
 
 .. code-block:: shell-session
 
     $ hubble observe --since 15m --verdict DROPPED --output json | nodecode -- "Which workloads are being dropped, and by which policy?"
 
-This opens a Nodecode session on the flows dropped in the last fifteen
-minutes, with the question above as the prompt. Use ``--last`` to bound the
-number of flows handed to the agent:
+The flows dropped in the last fifteen minutes lead the first prompt, ahead of
+the question. Use ``--last`` to bound the number of flows handed to the agent:
 
 .. code-block:: shell-session
 
