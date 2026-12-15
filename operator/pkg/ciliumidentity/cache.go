@@ -254,8 +254,9 @@ func (c *CIDUsageInCES) ProcessCESUpsert(cesName string, endpoints []v2alpha1.Co
 	return cidsWithNoCESUsage
 }
 
-// ProcessCESDelete reduces the CID usage in CES, based on the provided CES.
-func (c *CIDUsageInCES) ProcessCESDelete(cesName string, endpoints []v2alpha1.CoreCiliumEndpoint) []int64 {
+// ProcessCESDelete reduces the CID usage in CES, based on the CID usage it
+// tracks for the given CES. Deleting a CES which was never upserted is a no-op.
+func (c *CIDUsageInCES) ProcessCESDelete(cesName string) []int64 {
 	if cesName == "" {
 		return nil
 	}
@@ -265,10 +266,10 @@ func (c *CIDUsageInCES) ProcessCESDelete(cesName string, endpoints []v2alpha1.Co
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for _, cep := range endpoints {
-		count := c.decrementUsage(cep.IdentityID)
+	for _, cid := range c.prevCIDsUsedInCES[cesName] {
+		count := c.decrementUsage(cid)
 		if count == 0 {
-			cidsWithNoCESUsage = append(cidsWithNoCESUsage, cep.IdentityID)
+			cidsWithNoCESUsage = append(cidsWithNoCESUsage, cid)
 		}
 	}
 

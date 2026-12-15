@@ -308,13 +308,19 @@ func TestCIDUsageInCES(t *testing.T) {
 	assert.Equal(t, 0, state.CIDUsageCount("3000"), assertTxt)
 
 	assertTxt = "CES 1 is removed"
-	unusedCIDs = state.ProcessCESDelete(ces1.Name, ces1.Endpoints)
+	unusedCIDs = state.ProcessCESDelete(ces1.Name)
+	assert.Empty(t, unusedCIDs, assertTxt)
+	assert.Equal(t, 2, state.CIDUsageCount("1000"), assertTxt)
+	assert.Equal(t, 1, state.CIDUsageCount("2000"), assertTxt)
+
+	assertTxt = "Unknown CES is removed"
+	unusedCIDs = state.ProcessCESDelete("ces3")
 	assert.Empty(t, unusedCIDs, assertTxt)
 	assert.Equal(t, 2, state.CIDUsageCount("1000"), assertTxt)
 	assert.Equal(t, 1, state.CIDUsageCount("2000"), assertTxt)
 
 	assertTxt = "CES 2 is removed"
-	unusedCIDs = state.ProcessCESDelete(ces1.Name, ces1.Endpoints)
+	unusedCIDs = state.ProcessCESDelete(ces2.Name)
 	assert.Len(t, unusedCIDs, 2, assertTxt)
 	assert.Equal(t, 0, state.CIDUsageCount("1000"), assertTxt)
 	assert.Equal(t, 0, state.CIDUsageCount("2000"), assertTxt)

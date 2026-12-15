@@ -32,7 +32,7 @@ func (c *Controller) processCiliumEndpointSliceEvents(ctx context.Context, wg *s
 			idsWithNoCESUsage = c.reconciler.cidUsageInCES.ProcessCESUpsert(event.Object.Name, event.Object.Endpoints)
 		case resource.Delete:
 			c.logger.DebugContext(ctx, "Got Delete CES event", logfields.CESName, event.Key)
-			idsWithNoCESUsage = c.reconciler.cidUsageInCES.ProcessCESDelete(event.Object.Name, event.Object.Endpoints)
+			idsWithNoCESUsage = c.reconciler.cidUsageInCES.ProcessCESDelete(event.Object.Name)
 		}
 
 		for _, cid := range idsWithNoCESUsage {
