@@ -34,12 +34,6 @@ type Writer interface {
 	// WriteNodeConfigForHash writes what WriteNodeConfig writes, minus the
 	// comment holding the node addresses.
 	WriteNodeConfigForHash(io.Writer, *config.Config) error
-
-	// WriteNetdevConfig writes the implementation-specific configuration
-	// of configurable options to the specified writer. Options specified
-	// here will apply to base programs and not to endpoints, though
-	// endpoints may have equivalent configurable options.
-	WriteNetdevConfig(io.Writer, *option.IntOptions) error
 }
 
 // HeaderfileWriter is a wrapper type which implements Writer.
@@ -178,16 +172,5 @@ func (h *HeaderfileWriter) writeNodeConfig(w io.Writer, cfg *config.Config, with
 		fmt.Fprintf(fw, "\n// JSON_OUTPUT: %s\n", encodedConfig)
 	}
 
-	return fw.Flush()
-}
-
-func (h *HeaderfileWriter) writeNetdevConfig(w io.Writer, opts *option.IntOptions) {
-	fmt.Fprint(w, opts.GetFmtList())
-}
-
-// WriteNetdevConfig writes the BPF configuration for the endpoint to a writer.
-func (h *HeaderfileWriter) WriteNetdevConfig(w io.Writer, opts *option.IntOptions) error {
-	fw := bufio.NewWriter(w)
-	h.writeNetdevConfig(fw, opts)
 	return fw.Flush()
 }
