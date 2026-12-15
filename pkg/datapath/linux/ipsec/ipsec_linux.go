@@ -52,6 +52,11 @@ const (
 	aeadKeyFields    = 4
 	authEncKeyFields = 5
 
+	// Set a priority that is neither the highest nor the lowest so we have
+	// some space to add higher priority XFRM policies if needed.
+	defaultPriority = 10
+	// The default drop policy should have a lower priority than the other
+	// policies, to act as a catch-all fallback policy.
 	defaultDropPriority = 100
 
 	// The request ID which signifies all Cilium managed policies and states.
@@ -691,6 +696,7 @@ func (a *agent) ipSecReplacePolicyIn(params *types.Parameters) error {
 	}
 
 	policy := &netlink.XfrmPolicy{}
+	policy.Priority = defaultPriority
 	policy.Src = params.SourceSubnet
 	policy.Dst = params.DestSubnet
 	policy.Dir = netlink.XFRM_DIR_IN
@@ -789,6 +795,7 @@ func (a *agent) ipSecReplacePolicyOut(params *types.Parameters) error {
 	}
 
 	policy := &netlink.XfrmPolicy{}
+	policy.Priority = defaultPriority
 	policy.Src = params.SourceSubnet
 	policy.Dst = params.DestSubnet
 	policy.Dir = netlink.XFRM_DIR_OUT
