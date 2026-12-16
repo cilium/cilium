@@ -690,7 +690,7 @@ gateway-api-conformance-report: ## Run Gateway API conformance tests with a conf
 		--cleanup-base-resources=true \
 		--organization cilium \
 		--project cilium \
-		--url github.com/cilium/cilium \
+		--url https://github.com/cilium/cilium \
 		--version $(CILIUM_VERSION) \
 		--contact https://github.com/cilium/community/blob/main/roles/Maintainers.md \
 		--conformance-profiles GATEWAY-HTTP,GATEWAY-TLS,GATEWAY-GRPC,GATEWAY-TCP,GATEWAY-UDP,MESH-HTTP,MESH-GRPC \
