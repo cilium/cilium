@@ -297,7 +297,12 @@ Added Metrics
 Changed Metrics
 ###############
 
-* TODO
+* The ``cilium_endpoint_regeneration_time_stats_seconds`` metric no longer
+  emits the ``bpfCompilation`` and ``bpfWaitForELF`` values of the ``scope``
+  label. Datapath programs are now loaded from embedded objects rather than
+  compiled at runtime. These label values were already absent when their
+  recorded duration was zero. Update any dashboards or queries that rely on
+  them.
 
 Deprecated Metrics
 ##################
