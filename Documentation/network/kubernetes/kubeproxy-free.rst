@@ -395,6 +395,28 @@ corresponding ``NodePort`` and ``ClusterIP`` services. If the annotation
 would be set to e.g. ``service.cilium.io/type: NodePort``, then only the
 ``NodePort`` service would be installed.
 
+.. warning::
+
+   Two ``LoadBalancer`` services must not share the same VIP and service port.
+   A frontend address is owned by exactly one service. If a second service
+   claims an address and port that another service already owns, the whole
+   service update is rejected, none of its frontends are installed (including
+   its ``NodePort`` frontend), and the load-balancing reflector reports a
+   degraded state and does not retry the rejected service.
+
+   This situation arises when an external load balancer controller assigns the
+   same address to several services by writing it into their
+   ``status.loadBalancer.ingress``, for example when clients are expected to
+   reach one node port per service behind a shared VIP. In that setup, set
+   ``service.cilium.io/type: NodePort`` on each of those services, so that
+   Cilium installs only the node port frontend and never claims the shared
+   address.
+
+   The rejection is logged by the agent as ``Failure processing services``
+   with ``frontend already owned by another service: <ip>:<port>/<proto> is
+   owned by <namespace>/<service>``, and is reported in the
+   ``cilium_hive_status{status="degraded"}`` metric.
+
 Host Proxy Delegation
 *********************
 
