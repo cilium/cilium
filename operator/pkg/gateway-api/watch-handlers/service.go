@@ -20,6 +20,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
@@ -129,6 +130,56 @@ func EnqueueRequestForBackendService(c client.Client, scheme *runtime.Scheme, lo
 		// return the keys of the set, since that's the actual reconcile.Requests.
 		return slices.Collect(maps.Keys(reconcileRequests))
 	})
+}
+
+// EnqueueRequestForExtProcFilterBackendService enqueues Gateways for routes using
+// an ext_proc filter whose backend Service changed.
+func EnqueueRequestForExtProcFilterBackendService(c client.Client, logger *slog.Logger, controllerName string) handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
+		if _, ok := o.(*corev1.Service); !ok {
+			return nil
+		}
+
+		scopedLog := logger.With(logfields.LogSubsys, "queue-gw-from-ext-proc-backend-svc")
+		httpRoutes, grpcRoutes, err := getExtProcFilterUsersForService(ctx, c, client.ObjectKeyFromObject(o), scopedLog)
+		if err != nil {
+			return nil
+		}
+
+		return gatewayRequestsForExtProcRoutes(ctx, c, httpRoutes, grpcRoutes, scopedLog, controllerName)
+	})
+}
+
+func getExtProcFilterUsersForService(ctx context.Context, c client.Client, serviceKey client.ObjectKey, logger *slog.Logger) ([]gatewayv1.HTTPRoute, []gatewayv1.GRPCRoute, error) {
+	// Filters can reference Services in other namespaces. Scan all filters rather
+	// than adding a filter index that would require the CRD during setup.
+	var filterList v2alpha1.CiliumEnvoyExtProcFilterList
+	if err := c.List(ctx, &filterList); err != nil {
+		logger.ErrorContext(ctx, "Failed to get ext_proc filters for backend Service", logfields.Error, err)
+		return nil, nil, err
+	}
+
+	var httpRoutes []gatewayv1.HTTPRoute
+	var grpcRoutes []gatewayv1.GRPCRoute
+	for i := range filterList.Items {
+		filter := &filterList.Items[i]
+		backendNamespace := helpers.NamespaceDerefOr(
+			helpers.ExtProcBackendRefNamespace(filter.Spec.BackendRef),
+			filter.Namespace,
+		)
+		if (client.ObjectKey{Namespace: backendNamespace, Name: filter.Spec.BackendRef.Name}) != serviceKey {
+			continue
+		}
+
+		httpUsers, grpcUsers, err := getExtProcFilterUsers(ctx, c, client.ObjectKeyFromObject(filter), logger)
+		if err != nil {
+			return nil, nil, err
+		}
+		httpRoutes = append(httpRoutes, httpUsers...)
+		grpcRoutes = append(grpcRoutes, grpcUsers...)
+	}
+
+	return httpRoutes, grpcRoutes, nil
 }
 
 // EnqueueRequestForBackendServiceImport makes sure that Gateways are reconciled

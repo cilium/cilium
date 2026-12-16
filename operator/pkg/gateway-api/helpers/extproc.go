@@ -6,6 +6,7 @@ package helpers
 import (
 	"fmt"
 
+	"k8s.io/apimachinery/pkg/types"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
@@ -25,6 +26,32 @@ func FindExtProcFilter(filters []v2alpha1.CiliumEnvoyExtProcFilter, namespace, n
 // IsExtProcExtensionRef reports whether ref identifies a Cilium ext_proc filter.
 func IsExtProcExtensionRef(ref *gatewayv1.LocalObjectReference) bool {
 	return ref != nil && ref.Group == v2alpha1.CustomResourceDefinitionGroup && ref.Kind == v2alpha1.CEEPFKindDefinition
+}
+
+// HTTPRouteExtProcFilterKeys returns the local filters referenced by HTTPRoute rules.
+func HTTPRouteExtProcFilterKeys(route *gatewayv1.HTTPRoute) []types.NamespacedName {
+	var keys []types.NamespacedName
+	for _, rule := range route.Spec.Rules {
+		for _, filter := range rule.Filters {
+			if filter.Type == gatewayv1.HTTPRouteFilterExtensionRef && IsExtProcExtensionRef(filter.ExtensionRef) {
+				keys = append(keys, types.NamespacedName{Namespace: route.Namespace, Name: string(filter.ExtensionRef.Name)})
+			}
+		}
+	}
+	return keys
+}
+
+// GRPCRouteExtProcFilterKeys returns the local filters referenced by GRPCRoute rules.
+func GRPCRouteExtProcFilterKeys(route *gatewayv1.GRPCRoute) []types.NamespacedName {
+	var keys []types.NamespacedName
+	for _, rule := range route.Spec.Rules {
+		for _, filter := range rule.Filters {
+			if filter.Type == gatewayv1.GRPCRouteFilterExtensionRef && IsExtProcExtensionRef(filter.ExtensionRef) {
+				keys = append(keys, types.NamespacedName{Namespace: route.Namespace, Name: string(filter.ExtensionRef.Name)})
+			}
+		}
+	}
+	return keys
 }
 
 const (

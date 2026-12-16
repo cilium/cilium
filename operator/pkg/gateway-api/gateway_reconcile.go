@@ -114,14 +114,15 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	routeStatusResult, err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
-		Gateway:         gw,
-		ListenerSets:    slices.Concat(inputs.AttachedListenerSets, inputs.DisallowedListenerSets),
-		HTTPRoutes:      inputs.HTTPRoutes,
-		TLSRoutes:       inputs.TLSRoutes,
-		GRPCRoutes:      inputs.GRPCRoutes,
-		TCPRoutes:       inputs.TCPRoutes,
-		UDPRoutes:       inputs.UDPRoutes,
-		ReferenceGrants: inputs.ReferenceGrants,
+		Gateway:             gw,
+		ListenerSets:        slices.Concat(inputs.AttachedListenerSets, inputs.DisallowedListenerSets),
+		HTTPRoutes:          inputs.HTTPRoutes,
+		TLSRoutes:           inputs.TLSRoutes,
+		GRPCRoutes:          inputs.GRPCRoutes,
+		TCPRoutes:           inputs.TCPRoutes,
+		UDPRoutes:           inputs.UDPRoutes,
+		ReferenceGrants:     inputs.ReferenceGrants,
+		ExtensionRefFilters: inputs.ExtProcFilters,
 	})
 	if err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to update route status: %w", err))
@@ -235,20 +236,22 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 	m := ingestion.GatewayAPI(scopedLog, ingestion.Input{
-		GatewayClass:        *gwc,
-		GatewayClassConfig:  inputs.GatewayClassConfig,
-		Gateway:             *gw,
-		HTTPRoutes:          httpRoutes,
-		TLSRoutes:           attachedTLSRoutes,
-		GRPCRoutes:          grpcRoutes,
-		TCPRoutes:           inputs.AttachedTCPRoutes(gw),
-		UDPRoutes:           inputs.AttachedUDPRoutes(gw),
-		Services:            inputs.Services,
-		ServiceImports:      inputs.ServiceImports,
-		ReferenceGrants:     inputs.ReferenceGrants,
-		BackendTLSPolicyMap: btlspStatusMap,
-		MergedListeners:     listenerStatusResult.MergedAndValidListeners,
-		InferencePools:      inputs.InferencePools,
+		GatewayClass:              *gwc,
+		GatewayClassConfig:        inputs.GatewayClassConfig,
+		Gateway:                   *gw,
+		HTTPRoutes:                httpRoutes,
+		TLSRoutes:                 attachedTLSRoutes,
+		GRPCRoutes:                grpcRoutes,
+		TCPRoutes:                 inputs.AttachedTCPRoutes(gw),
+		UDPRoutes:                 inputs.AttachedUDPRoutes(gw),
+		Services:                  inputs.Services,
+		ServiceImports:            inputs.ServiceImports,
+		ReferenceGrants:           inputs.ReferenceGrants,
+		BackendTLSPolicyMap:       btlspStatusMap,
+		MergedListeners:           listenerStatusResult.MergedAndValidListeners,
+		InferencePools:            inputs.InferencePools,
+		EnableExtensionRefFilters: r.enableExtensionRefFilters,
+		CiliumEnvoyExtProcFilters: inputs.ExtProcFilters,
 	})
 
 	// Step 4: Translate the listeners into Cilium model

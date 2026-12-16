@@ -220,6 +220,98 @@ func TestGatewayReconcileScopesStaticExtProcErrors(t *testing.T) {
 	}
 }
 
+func TestGatewayReconcileExtProcActivation(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		name := "disabled"
+		if enabled {
+			name = "enabled"
+		}
+		t.Run(name, func(t *testing.T) {
+			gw, class, backend := extProcStatusTestObjects()
+			parent := extProcStatusParentRef(gw.Name, "Gateway", "http", 80)
+			httpRoute := extProcStatusHTTPRoute(parent)
+			httpRoute.Spec.Rules[0].Matches = extProcStatusExactPath("/filtered")
+			httpRoute.Spec.Rules[0].Filters = httpRoute.Spec.Rules[0].Filters[:1]
+			grpcRoute := extProcStatusGRPCRoute(parent)
+			grpcRoute.Spec.Rules[0].Matches[0].Method.Method = ptr.To("Filtered")
+			grpcRoute.Spec.Rules[0].Filters = grpcRoute.Spec.Rules[0].Filters[:1]
+			processor := backend.DeepCopy()
+			processor.Name = "processor"
+			processor.Spec.ClusterIP = "10.0.0.12"
+			processor.Spec.Ports[0].Port = 9000
+			filter := &v2alpha1.CiliumEnvoyExtProcFilter{
+				ObjectMeta: metav1.ObjectMeta{Name: "alpha", Namespace: gw.Namespace},
+				Spec: v2alpha1.CiliumEnvoyExtProcFilterSpec{
+					BackendRef: v2alpha1.ExtProcBackendRef{Name: processor.Name, Port: 9000},
+				},
+			}
+			filterName := translation.ExtProcFilterName(client.ObjectKeyFromObject(filter).String())
+
+			logger := hivetest.Logger(t)
+			scheme := testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)
+			resourceConfig := helpers.ResourceConfig{IncludeExtProcFilters: enabled}
+			registry := resource.NewGatewayRegistry(resourceConfig)
+			builder := fake.NewClientBuilder().WithScheme(scheme).
+				WithObjects(gw, class, backend, processor, httpRoute, grpcRoute).
+				WithStatusSubresource(gw).
+				WithInterceptorFuncs(typeMetaInterceptor(scheme))
+			if !enabled {
+				builder.WithObjects(filter)
+			}
+			addStatusAndIndexersToClient(logger, builder, registry)
+			c := builder.Build()
+			config := translation.Config{}
+			r := &gatewayReconciler{
+				client: c, scheme: scheme, logger: logger, controllerName: defaultControllerName,
+				inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, resourceConfig),
+				translator:                    gatewayApiTranslation.NewTranslator(translation.NewCECTranslator(config), config),
+				gatewayStatusManager:          NewGatewayStatusManager(c, logger),
+				listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
+				routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
+				backendTLSPolicyStatusManager: NewBackendTLSPolicyStatusManager(c, defaultControllerName),
+				resourceRegistry:              registry,
+				enableExtensionRefFilters:     enabled,
+			}
+			check := func(status metav1.ConditionStatus, reason gatewayv1.RouteConditionReason) {
+				t.Helper()
+				result, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(gw)})
+				require.NoError(t, err)
+				require.Equal(t, ctrl.Result{}, result)
+				require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(httpRoute), httpRoute))
+				require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(grpcRoute), grpcRoute))
+				requireExtProcStatusCondition(t, extProcStatusParentConditions(t, httpRoute.Status.Parents, parent), gatewayv1.RouteConditionResolvedRefs, status, reason, httpRoute.Generation)
+				requireExtProcStatusCondition(t, extProcStatusParentConditions(t, grpcRoute.Status.Parents, parent), gatewayv1.RouteConditionResolvedRefs, status, reason, grpcRoute.Generation)
+
+				routes := extProcStatusCECRoutes(t, c, gw)["listener-insecure"]
+				for _, path := range []string{"/filtered", "/test.Echo/Filtered"} {
+					route := routes[path]
+					require.NotNil(t, route, path)
+					perRoute := route.GetTypedPerFilterConfig()[filterName]
+					if status == metav1.ConditionFalse {
+						require.Equal(t, uint32(500), route.GetDirectResponse().GetStatus(), path)
+						require.Nil(t, perRoute, path)
+					} else {
+						require.NotNil(t, route.GetRoute(), path)
+						var optIn envoy_config_route_v3.FilterConfig
+						require.NotNil(t, perRoute, path)
+						require.NoError(t, perRoute.UnmarshalTo(&optIn), path)
+						require.NotNil(t, optIn.GetConfig(), path)
+						require.False(t, optIn.GetDisabled(), path)
+					}
+				}
+			}
+
+			if !enabled {
+				check(metav1.ConditionFalse, gatewayv1.RouteReasonInvalidKind)
+				return
+			}
+			check(metav1.ConditionFalse, gatewayv1.RouteReasonBackendNotFound)
+			require.NoError(t, c.Create(t.Context(), filter))
+			check(metav1.ConditionTrue, gatewayv1.RouteReasonResolvedRefs)
+		})
+	}
+}
+
 func requireExtProcStatusCondition(t *testing.T, conditions []metav1.Condition, kind gatewayv1.RouteConditionType, status metav1.ConditionStatus, reason gatewayv1.RouteConditionReason, generation int64) *metav1.Condition {
 	t.Helper()
 	condition := meta.FindStatusCondition(conditions, string(kind))

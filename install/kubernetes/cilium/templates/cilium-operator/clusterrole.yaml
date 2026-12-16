@@ -430,7 +430,17 @@ rules:
   verbs:
   - get
   - list
-  - watch  
+  - watch
+{{- end }}
+{{- if and .Values.gatewayAPI.enabled .Values.gatewayAPI.enableExtensionRefFilters }}
+- apiGroups:
+  - cilium.io
+  resources:
+  - ciliumenvoyextprocfilters
+  verbs:
+  - get
+  - list
+  - watch
 {{- end }}
 {{- if and .Values.gatewayAPI.enabled .Values.gatewayAPI.inferenceExtension.enabled }}
 - apiGroups:
