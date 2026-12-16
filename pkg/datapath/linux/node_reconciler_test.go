@@ -16,7 +16,6 @@ import (
 	fakeipsec "github.com/cilium/cilium/pkg/datapath/linux/ipsec/fake"
 	"github.com/cilium/cilium/pkg/idpool"
 	iputil "github.com/cilium/cilium/pkg/ip"
-	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/maps/nodemap"
 	nodemapfake "github.com/cilium/cilium/pkg/maps/nodemap/fake"
 	"github.com/cilium/cilium/pkg/node"
@@ -57,7 +56,6 @@ func newTestLinuxNodeOps(t *testing.T) (*linuxNodeHandler, *linuxNodeOps) {
 		hivetest.Logger(t),
 		DatapathConfiguration{},
 		nodemapfake.NewFakeNodeMapV2(),
-		kpr.KPRConfig{},
 		&fakeipsec.Agent{},
 		fakeipsec.Config{},
 		node.NewTestLocalNodeStore(node.LocalNode{}),

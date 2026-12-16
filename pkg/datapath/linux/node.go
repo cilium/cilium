@@ -37,7 +37,6 @@ import (
 	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/idpool"
 	"github.com/cilium/cilium/pkg/ip"
-	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/nodemap"
@@ -97,8 +96,6 @@ type linuxNodeHandler struct {
 	db          *statedb.DB
 	subnetTable statedb.RWTable[subnetmap.SubnetTableEntry]
 
-	kprCfg kpr.KPRConfig
-
 	ipsecCfg ipsecTypes.Config
 
 	// configReady is closed after the first NodeConfigurationChanged call. Node
@@ -131,7 +128,6 @@ func NewNodeHandler(
 	tunnelConfig dpTunnel.Config,
 	nodeMap nodemap.MapV2,
 	nodeConfigNotifier *config.NodeConfigNotifier,
-	kprCfg kpr.KPRConfig,
 	ipsecAgent ipsecTypes.Agent,
 	ipsecCfg ipsecTypes.Config,
 	localNodeStore *node.LocalNodeStore,
@@ -156,7 +152,6 @@ func NewNodeHandler(
 		log,
 		datapathConfig,
 		nodeMap,
-		kprCfg,
 		ipsecAgent,
 		ipsecCfg,
 		localNodeStore,
@@ -381,7 +376,6 @@ func newNodeHandler(
 	log *slog.Logger,
 	datapathConfig DatapathConfiguration,
 	nodeMap nodemap.MapV2,
-	kprCfg kpr.KPRConfig,
 	ipsecAgent ipsecTypes.Agent,
 	ipsecCfg ipsecTypes.Config,
 	localNodeStore *node.LocalNodeStore,
@@ -403,7 +397,6 @@ func newNodeHandler(
 		nodeIPsByIDs:         map[uint16]sets.Set[string]{},
 		ipsecMetricCollector: ipsec.NewXFRMCollector(log),
 		ipsecUpdateNeeded:    map[nodeTypes.Identity]bool{},
-		kprCfg:               kprCfg,
 		ipsecAgent:           ipsecAgent,
 		ipsecCfg:             ipsecCfg,
 		nodePolicy:           nodePolicy,
