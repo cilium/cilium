@@ -32,7 +32,7 @@ endif
 # renovate: datasource=docker
 export BUSYBOX_REPO?=docker.io/library/busybox
 export BUSYBOX_VERSION?=1.38.0
-export BUSYBOX_DIGEST?=sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+export BUSYBOX_DIGEST?=sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
 
 # renovate: datasource=docker
 export CERTGEN_REPO?=quay.io/cilium/certgen
@@ -46,8 +46,8 @@ export CILIUM_NODEINIT_DIGEST?=sha256:0fcf9cd4cfa81366dd2c967c8482bf0a80d4fdc05a
 
 # renovate: datasource=docker
 export CILIUM_ENVOY_REPO?=quay.io/cilium/cilium-envoy
-export CILIUM_ENVOY_VERSION?=v1.40.2-1796867808-38ff25f51e3e6a1e152284e1a3af52471d391613
-export CILIUM_ENVOY_DIGEST?=sha256:e96edd1fc85b9a94c97776b5379d1356584c16be9a31718907eb8bef5177123d
+export CILIUM_ENVOY_VERSION?=v1.40.2-1797390185-8846066ec1a2db8408032c06bd19be292ade49a7
+export CILIUM_ENVOY_DIGEST?=sha256:dc5d9091e07e5fe639fd4bb5dc696034fd1f0c89c270233d0eda73ea7ba6ee3e
 
 # renovate: datasource=docker
 export HUBBLE_UI_BACKEND_REPO?=quay.io/cilium/hubble-ui-backend
@@ -61,13 +61,13 @@ export HUBBLE_UI_FRONTEND_DIGEST?=sha256:1773bca237e3fc3d922b50f6d0e40ef17f8eca3
 
 # renovate: datasource=docker
 export SPIRE_SERVER_REPO?=ghcr.io/spiffe/spire-server
-export SPIRE_SERVER_VERSION?=1.16.0
-export SPIRE_SERVER_DIGEST?=sha256:ff546f4c62dafc479a0cd79eae9a7b6df2975754d75efd31706098e0d7548837
+export SPIRE_SERVER_VERSION?=1.16.1
+export SPIRE_SERVER_DIGEST?=sha256:8b10b89e4bde50ffb6ea9c0881e0a9de43d44cbfab597ef438c864801a2bafff
 
 # renovate: datasource=docker
 export SPIRE_AGENT_REPO?=ghcr.io/spiffe/spire-agent
-export SPIRE_AGENT_VERSION?=1.16.0
-export SPIRE_AGENT_DIGEST?=sha256:ab3a8ce70435374cc5d84c81eabf0278dc046ddbc0a736d59694ba9e5975b1b6
+export SPIRE_AGENT_VERSION?=1.16.1
+export SPIRE_AGENT_DIGEST?=sha256:9b3cc5ecf69dfb4ae942a5910614600d5ec6aff4a86e1eb71662949bf9a80c7a
 
 # renovate: datasource=docker
 export ZTUNNEL_REPO?=quay.io/cilium/ztunnel

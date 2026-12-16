@@ -65,7 +65,7 @@ env:
   # renovate: datasource=docker depName=google/cloud-sdk
   gcloud_version: 595.0.0
   # renovate: datasource=git-refs depName=https://github.com/cilium/scaffolding branch=main
-  cmapisrv_mock_ref: 9c117baeba33e7ee53fe237e98718caf242375eb
+  cmapisrv_mock_ref: cbd095a53f49c2dbe3e6cd7313058bdc6f6ea2db
 
   test_name: scale-clustermesh
   cluster_name: ${{ github.run_id }}-${{ github.run_attempt }}
