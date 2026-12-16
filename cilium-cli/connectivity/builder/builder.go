@@ -350,7 +350,6 @@ func concurrentTests(connTests []*check.ConnectivityTest) error {
 		noFragmentation{},
 		bgpControlPlane{},
 		multicast{},
-		strictModeEncryption{},
 		ipsecKeyDerivation{},
 		ztunnelPodToPodEncryption{},
 		multiPoolSkipMasquerade{},
@@ -369,6 +368,7 @@ func sequentialTests(ct *check.ConnectivityTest) error {
 		egresstoSpecificNamespace{},
 		ingressfromSpecificNamespace{},
 		networkDriverDummy{},
+		strictModeEncryption{},
 	}
 	return injectTests(tests, ct)
 }
