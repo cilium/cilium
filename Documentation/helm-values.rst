@@ -1235,7 +1235,7 @@
    * - :spelling:ignore:`encryption.ztunnel`
      - ztunnel encryption configuration. ztunnel is Istio's purpose-built, per-node proxy for handling L4 traffic in ambient mesh mode. These settings only apply when encryption.type is set to "ztunnel".
      - object
-     - ``{"affinity":{},"annotations":{},"ca":{"type":"internal"},"caAddress":"https://localhost:15012","extraEnv":[],"extraVolumeMounts":[],"extraVolumes":[],"healthPort":15021,"image":{"digest":"sha256:f712b1b809b9888b410629bd6b4c36f5e91978771de8991d82d8792840f477d5","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/ztunnel","tag":"v1.1.0","useDigest":true},"minReadySeconds":0,"nodeSelector":{"kubernetes.io/os":"linux"},"podAnnotations":{},"podLabels":{},"priorityClassName":null,"readinessProbe":{"failureThreshold":3,"initialDelaySeconds":0,"periodSeconds":10},"resources":{"requests":{"cpu":"200m","memory":"512Mi"}},"secrets":{"bootstrapRootCert":null},"spire":{"adminSocketPath":"/run/spire/sockets/admin.sock","agentSocketPath":"/run/spire/sockets/agent/agent.sock","annotations":{},"connectionTimeout":"30s","install":{"agent":{"affinity":{},"annotations":{},"image":{"digest":"sha256:ab3a8ce70435374cc5d84c81eabf0278dc046ddbc0a736d59694ba9e5975b1b6","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-agent","tag":"1.16.0","useDigest":true},"labels":{},"nodeSelector":{},"podSecurityContext":{},"priorityClassName":"","resources":{},"securityContext":{},"serviceAccount":{"create":true,"name":"spire-agent"},"skipKubeletVerification":true,"tolerations":[{"effect":"NoSchedule","key":"node.kubernetes.io/not-ready"},{"effect":"NoSchedule","key":"node-role.kubernetes.io/master"},{"effect":"NoSchedule","key":"node-role.kubernetes.io/control-plane"},{"key":"node-role.kubernetes.io/etcd","operator":"Exists"},{"effect":"NoSchedule","key":"node.cloudprovider.kubernetes.io/uninitialized","value":"true"},{"key":"CriticalAddonsOnly","operator":"Exists"}]},"enabled":true,"existingNamespace":false,"initImage":{"digest":"sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4","override":null,"pullPolicy":"Always","repository":"docker.io/library/busybox","tag":"1.38.0","useDigest":true},"namespace":"cilium-spire","server":{"affinity":{},"annotations":{},"ca":{"keyType":"rsa-4096","subject":{"commonName":"Cilium SPIRE CA","country":"US","organization":"SPIRE"}},"dataStorage":{"accessMode":"ReadWriteOnce","enabled":true,"size":"1Gi","storageClass":null},"image":{"digest":"sha256:ff546f4c62dafc479a0cd79eae9a7b6df2975754d75efd31706098e0d7548837","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-server","tag":"1.16.0","useDigest":true},"initContainers":[],"labels":{},"nodeSelector":{},"podSecurityContext":{},"priorityClassName":"","resources":{},"securityContext":{},"service":{"annotations":{},"labels":{},"type":"ClusterIP"},"serviceAccount":{"create":true,"name":"spire-server"},"tolerations":[]}},"serverAddress":null,"trustDomain":"spiffe.cilium"},"terminationGracePeriodSeconds":30,"tolerations":[{"effect":"NoSchedule","operator":"Exists"},{"key":"CriticalAddonsOnly","operator":"Exists"},{"effect":"NoExecute","operator":"Exists"}],"updateStrategy":{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0},"type":"RollingUpdate"}}``\
+     - ``{"affinity":{},"annotations":{},"ca":{"type":"internal"},"caAddress":"https://localhost:15012","extraEnv":[],"extraVolumeMounts":[],"extraVolumes":[],"healthPort":15021,"image":{"digest":"sha256:f712b1b809b9888b410629bd6b4c36f5e91978771de8991d82d8792840f477d5","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/ztunnel","tag":"v1.1.0","useDigest":true},"minReadySeconds":0,"nodeSelector":{"kubernetes.io/os":"linux"},"podAnnotations":{},"podLabels":{},"priorityClassName":null,"readinessProbe":{"failureThreshold":3,"initialDelaySeconds":0,"periodSeconds":10},"resources":{"requests":{"cpu":"200m","memory":"512Mi"}},"secrets":{"bootstrapRootCert":null},"spire":{"adminSocketPath":"/run/spire/sockets/admin.sock","agentSocketPath":"/run/spire/sockets/agent/agent.sock","annotations":{},"connectionTimeout":"30s","install":{"agent":{"affinity":{},"annotations":{},"image":{"digest":"sha256:9b3cc5ecf69dfb4ae942a5910614600d5ec6aff4a86e1eb71662949bf9a80c7a","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-agent","tag":"1.16.1","useDigest":true},"labels":{},"nodeSelector":{},"podSecurityContext":{},"priorityClassName":"","resources":{},"securityContext":{},"serviceAccount":{"create":true,"name":"spire-agent"},"skipKubeletVerification":true,"tolerations":[{"effect":"NoSchedule","key":"node.kubernetes.io/not-ready"},{"effect":"NoSchedule","key":"node-role.kubernetes.io/master"},{"effect":"NoSchedule","key":"node-role.kubernetes.io/control-plane"},{"key":"node-role.kubernetes.io/etcd","operator":"Exists"},{"effect":"NoSchedule","key":"node.cloudprovider.kubernetes.io/uninitialized","value":"true"},{"key":"CriticalAddonsOnly","operator":"Exists"}]},"enabled":true,"existingNamespace":false,"initImage":{"digest":"sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5","override":null,"pullPolicy":"Always","repository":"docker.io/library/busybox","tag":"1.38.0","useDigest":true},"namespace":"cilium-spire","server":{"affinity":{},"annotations":{},"ca":{"keyType":"rsa-4096","subject":{"commonName":"Cilium SPIRE CA","country":"US","organization":"SPIRE"}},"dataStorage":{"accessMode":"ReadWriteOnce","enabled":true,"size":"1Gi","storageClass":null},"image":{"digest":"sha256:8b10b89e4bde50ffb6ea9c0881e0a9de43d44cbfab597ef438c864801a2bafff","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-server","tag":"1.16.1","useDigest":true},"initContainers":[],"labels":{},"nodeSelector":{},"podSecurityContext":{},"priorityClassName":"","resources":{},"securityContext":{},"service":{"annotations":{},"labels":{},"type":"ClusterIP"},"serviceAccount":{"create":true,"name":"spire-server"},"tolerations":[]}},"serverAddress":null,"trustDomain":"spiffe.cilium"},"terminationGracePeriodSeconds":30,"tolerations":[{"effect":"NoSchedule","operator":"Exists"},{"key":"CriticalAddonsOnly","operator":"Exists"},{"effect":"NoExecute","operator":"Exists"}],"updateStrategy":{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0},"type":"RollingUpdate"}}``\
    * - :spelling:ignore:`encryption.ztunnel.affinity`
      - Affinity for ztunnel pods.
      - object
@@ -1339,7 +1339,7 @@
    * - :spelling:ignore:`encryption.ztunnel.spire.install.agent.image`
      - SPIRE agent image
      - object
-     - ``{"digest":"sha256:ab3a8ce70435374cc5d84c81eabf0278dc046ddbc0a736d59694ba9e5975b1b6","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-agent","tag":"1.16.0","useDigest":true}``\
+     - ``{"digest":"sha256:9b3cc5ecf69dfb4ae942a5910614600d5ec6aff4a86e1eb71662949bf9a80c7a","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-agent","tag":"1.16.1","useDigest":true}``\
    * - :spelling:ignore:`encryption.ztunnel.spire.install.agent.labels`
      - SPIRE agent labels
      - object
@@ -1387,7 +1387,7 @@
    * - :spelling:ignore:`encryption.ztunnel.spire.install.initImage`
      - init container image of SPIRE agent and server
      - object
-     - ``{"digest":"sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4","override":null,"pullPolicy":"Always","repository":"docker.io/library/busybox","tag":"1.38.0","useDigest":true}``\
+     - ``{"digest":"sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5","override":null,"pullPolicy":"Always","repository":"docker.io/library/busybox","tag":"1.38.0","useDigest":true}``\
    * - :spelling:ignore:`encryption.ztunnel.spire.install.namespace`
      - SPIRE namespace to install into
      - string
@@ -1427,7 +1427,7 @@
    * - :spelling:ignore:`encryption.ztunnel.spire.install.server.image`
      - SPIRE server image
      - object
-     - ``{"digest":"sha256:ff546f4c62dafc479a0cd79eae9a7b6df2975754d75efd31706098e0d7548837","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-server","tag":"1.16.0","useDigest":true}``\
+     - ``{"digest":"sha256:8b10b89e4bde50ffb6ea9c0881e0a9de43d44cbfab597ef438c864801a2bafff","override":null,"pullPolicy":"Always","repository":"ghcr.io/spiffe/spire-server","tag":"1.16.1","useDigest":true}``\
    * - :spelling:ignore:`encryption.ztunnel.spire.install.server.initContainers`
      - SPIRE server init containers
      - list
@@ -1699,7 +1699,7 @@
    * - :spelling:ignore:`envoy.image`
      - Envoy container image.
      - object
-     - ``{"digest":"sha256:e96edd1fc85b9a94c97776b5379d1356584c16be9a31718907eb8bef5177123d","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1796867808-38ff25f51e3e6a1e152284e1a3af52471d391613","useDigest":true}``\
+     - ``{"digest":"sha256:dc5d9091e07e5fe639fd4bb5dc696034fd1f0c89c270233d0eda73ea7ba6ee3e","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1797390185-8846066ec1a2db8408032c06bd19be292ade49a7","useDigest":true}``\
    * - :spelling:ignore:`envoy.initContainers`
      - Init containers added to the cilium Envoy DaemonSet.
      - list
@@ -3819,7 +3819,7 @@
    * - :spelling:ignore:`preflight.envoy.image`
      - Envoy pre-flight image.
      - object
-     - ``{"digest":"sha256:e96edd1fc85b9a94c97776b5379d1356584c16be9a31718907eb8bef5177123d","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1796867808-38ff25f51e3e6a1e152284e1a3af52471d391613","useDigest":true}``\
+     - ``{"digest":"sha256:dc5d9091e07e5fe639fd4bb5dc696034fd1f0c89c270233d0eda73ea7ba6ee3e","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1797390185-8846066ec1a2db8408032c06bd19be292ade49a7","useDigest":true}``\
    * - :spelling:ignore:`preflight.extraEnv`
      - Additional preflight environment variables.
      - list

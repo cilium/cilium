@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 ARG UBUNTU_IMAGE=docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
-ARG TESTER_IMAGE=quay.io/cilium/image-tester:1796919893-ba3b633@sha256:0f5bcb2b3d28ce0540f605eba201e64f0d306cae2fce367573dc3bcbb76539ad
+ARG TESTER_IMAGE=quay.io/cilium/image-tester:1797201874-cd005e1@sha256:d4e7de52049e0b1b7dcd40107ab8fbf9d81ee91e765124a6e8da5c463b5516f3
 ARG GOLANG_IMAGE=docker.io/library/golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 ARG CILIUM_LLVM_IMAGE=quay.io/cilium/cilium-llvm:21.1.8-1788778131-5dd7297@sha256:a310143ff6f8b953f09112e923fa8f7ae407de545339630652a9048032cf3225
 
