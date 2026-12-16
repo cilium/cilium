@@ -107,6 +107,11 @@ The KCNP API uses tiers as top-level groupings for policy evaluation. Policy rul
 
 A Kubernetes ClusterNetworkPolicy can be assigned to either the Admin or Baseline tier. Rules in the Admin tier take precedence over all policies at the NetworkPolicy tier level, including CiliumClusterwideNetworkPolicy, CiliumNetworkPolicy, and standard NetworkPolicy resources and cannot be overridden by them. Keep this in mind when migrating from CiliumClusterwideNetworkPolicy to Kubernetes ClusterNetworkPolicy.
 
+ClusterMesh
+-----------
+
+When ``clustermesh.policyDefaultLocalCluster`` is ``true`` (the default), ``pods``, ``namespaces``, and ``nodes`` peers match only pods and nodes in the local cluster unless a cluster is explicitly targeted. To select pods in other clusters, use a ``pods`` peer whose ``podSelector`` matches the ``io.cilium.k8s.policy.cluster`` label. ``namespaces`` peers cannot target specific clusters.
+
 .. _CiliumNetworkPolicy:
 
 CiliumNetworkPolicy
