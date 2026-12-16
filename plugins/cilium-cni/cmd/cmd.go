@@ -1490,7 +1490,7 @@ func configurePacketizationLayerPMTUD(logger *slog.Logger, conf *models.DaemonCo
 	})
 	if err != nil {
 		logger.Warn("could not apply net.ipv4.tcp_base_mss setting for plmtud "+
-			"(note: this flag was only added in kernel version 5.11): %w", logfields.Error, err)
+			"(note: this flag was only added in kernel version 5.11)", logfields.Error, err)
 	}
 	// Note: These setting apply to both IPv4 and IPv6.
 	if err = sysctl.ApplySettings([]tables.Sysctl{
