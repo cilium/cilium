@@ -4,6 +4,10 @@
 package filters
 
 import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,13 +64,13 @@ func TestCompileRegexps(t *testing.T) {
 	}
 }
 
-func TestCompileFQDNPattern(t *testing.T) {
+func TestParseFQDNPatterns(t *testing.T) {
 	tests := []struct {
 		name            string
 		fqdnPatterns    []string
 		wantErr         bool
 		wantErrContains string
-		want            string
+		want            wildcardPatterns
 	}{
 		{
 			name:            "empty",
@@ -77,42 +81,52 @@ func TestCompileFQDNPattern(t *testing.T) {
 		{
 			name:         "simple",
 			fqdnPatterns: []string{"cilium.io"},
-			want:         `\A(?:cilium\.io)\z`,
+			want:         wildcardPatterns{{"cilium.io"}},
 		},
 		{
 			name:         "multiple",
 			fqdnPatterns: []string{"cilium.io", "ebpf.io"},
-			want:         `\A(?:cilium\.io|ebpf\.io)\z`,
+			want:         wildcardPatterns{{"cilium.io"}, {"ebpf.io"}},
 		},
 		{
 			name:         "star",
 			fqdnPatterns: []string{"*.cilium.io"},
-			want:         `\A(?:[-.0-9a-z]*\.cilium\.io)\z`,
+			want:         wildcardPatterns{{"", ".cilium.io"}},
+		},
+		{
+			name:         "consecutive_stars",
+			fqdnPatterns: []string{"api**.eu-***.cilium.io"},
+			want:         wildcardPatterns{{"api", ".eu-", ".cilium.io"}},
+		},
+		{
+			name:         "only_stars",
+			fqdnPatterns: []string{"***"},
+			want:         wildcardPatterns{{"", ""}},
 		},
 		{
 			name:         "trailing_dot",
 			fqdnPatterns: []string{"cilium.io."},
-			want:         `\A(?:cilium\.io)\z`,
+			want:         wildcardPatterns{{"cilium.io"}},
 		},
 		{
 			name:         "spaces",
 			fqdnPatterns: []string{"  cilium.io  "},
-			want:         `\A(?:cilium\.io)\z`,
+			want:         wildcardPatterns{{"cilium.io"}},
 		},
 		{
 			name:         "upper_case",
 			fqdnPatterns: []string{"CILIUM.IO"},
-			want:         `\A(?:cilium\.io)\z`,
+			want:         wildcardPatterns{{"cilium.io"}},
 		},
 		{
 			name:         "spaces_trailing_dot_upper_case",
 			fqdnPatterns: []string{"  CILIUM.IO.  "},
-			want:         `\A(?:cilium\.io)\z`,
+			want:         wildcardPatterns{{"cilium.io"}},
 		},
 		{
 			name:         "underscores",
 			fqdnPatterns: []string{"_ldap._tcp.example.com"},
-			want:         `\A(?:_ldap\._tcp\.example\.com)\z`,
+			want:         wildcardPatterns{{"_ldap._tcp.example.com"}},
 		},
 		{
 			name:            "empty_after_trim",
@@ -136,7 +150,7 @@ func TestCompileFQDNPattern(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := compileFQDNPattern(tt.fqdnPatterns)
+			got, err := parseFQDNPatterns(tt.fqdnPatterns)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErrContains)
@@ -144,7 +158,7 @@ func TestCompileFQDNPattern(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, got.String())
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -220,6 +234,215 @@ func TestCompileNodeNamePatterns(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got.String())
+		})
+	}
+}
+
+// compileFQDNPatternRegexp returns the regular expression the FQDN patterns
+// were compiled to before wildcardPatterns matched them: the reference
+// wildcardPatterns must agree with.
+func compileFQDNPatternRegexp(patterns []string) (*regexp.Regexp, error) {
+	var sb strings.Builder
+	sb.WriteString(`\A(?:`)
+	for i, pattern := range patterns {
+		if i > 0 {
+			sb.WriteByte('|')
+		}
+		if err := appendFQDNPatternRegexp(&sb, pattern); err != nil {
+			return nil, err
+		}
+	}
+	sb.WriteString(`)\z`)
+	return regexp.Compile(sb.String())
+}
+
+func TestWildcardPatternsMatches(t *testing.T) {
+	tests := []struct {
+		pattern string
+		name    string
+		want    bool
+	}{
+		// Without a '*', the pattern is the whole name.
+		{pattern: "cilium.io", name: "cilium.io", want: true},
+		{pattern: "cilium.io", name: "www.cilium.io", want: false},
+
+		// A '*' matches any run of dots, digits, lowercase letters and '-',
+		// the empty run included, across labels.
+		{pattern: "*.cilium.io", name: "www.cilium.io", want: true},
+		{pattern: "*.cilium.io", name: "a.b.cilium.io", want: true},
+		{pattern: "*.cilium.io", name: ".cilium.io", want: true},
+		{pattern: "*.cilium.io", name: "cilium.io", want: false},
+		{pattern: "www.*", name: "www.cilium.io", want: true},
+		{pattern: "*", name: "", want: true},
+		{pattern: "**", name: "cilium.io", want: true},
+
+		// A '*' doesn't match '_' or uppercase letters, which a literal
+		// segment may hold.
+		{pattern: "*.cilium.io", name: "a_b.cilium.io", want: false},
+		{pattern: "*.cilium.io", name: "WWW.cilium.io", want: false},
+		{pattern: "*", name: "_", want: false},
+		{pattern: "_ldap._tcp.*", name: "_ldap._tcp.example.com", want: true},
+
+		// The middle segments must all be found, in order.
+		{pattern: "a*b*c", name: "abc", want: true},
+		{pattern: "a*b*c", name: "acb", want: false},
+		{pattern: "a*b*c", name: "ab", want: false},
+		{pattern: "x*_*y", name: "x_y", want: true},
+		// The pattern's literal '_' matches one of the name's two, and a '*'
+		// would have to match the other.
+		{pattern: "x*_*y", name: "xa_b_y", want: false},
+		// The example of wildcardPattern.matches.
+		{pattern: "api-*.eu-*.example.com", name: "api-v2.eu-west-1.example.com", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.pattern+"/"+tt.name, func(t *testing.T) {
+			patterns, err := parseFQDNPatterns([]string{tt.pattern})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, patterns.matches(tt.name), "whether %q matches %q", tt.name, tt.pattern)
+		})
+	}
+}
+
+// wildcardRunRegexp is the regular expression of a run that a '*' matches, as
+// appendFQDNPatternRegexp translates a '*'.
+var wildcardRunRegexp = regexp.MustCompile(`\A[-.0-9a-z]*\z`)
+
+// TestIsWildcardRun checks isWildcardRun against wildcardRunRegexp on every
+// byte value, which covers each edge of its ranges, such as '/' and ':'
+// around the digits.
+func TestIsWildcardRun(t *testing.T) {
+	for b := range 256 {
+		run := string([]byte{byte(b)})
+		assert.Equal(t, wildcardRunRegexp.MatchString(run), isWildcardRun(run), "whether a '*' matches %q", run)
+	}
+}
+
+// Every pattern of up to agreementPatternLength characters of
+// agreementPatternAlphabet, and every name of up to agreementNameLength
+// characters of agreementNameAlphabet, which TestWildcardPatternsMatchRegexp
+// matches against each other. The alphabets have a literal, a dot, a '*' and
+// '_', which a '*' doesn't match, and in names an uppercase letter, which no
+// pattern matches. TestIsWildcardRun covers the other characters.
+const (
+	agreementPatternAlphabet = "a_.*"
+	agreementPatternLength   = 4
+	agreementNameAlphabet    = "a_.A"
+	agreementNameLength      = 5
+)
+
+// TestWildcardPatternsMatchRegexp checks that wildcardPatterns matches the
+// same names as compileFQDNPatternRegexp, the regular expression it replaces,
+// on every short pattern and name: the leftmost search of the middle segments
+// is right whenever they agree.
+func TestWildcardPatternsMatchRegexp(t *testing.T) {
+	names := stringsUpTo(agreementNameAlphabet, agreementNameLength)
+	patterns := stringsUpTo(agreementPatternAlphabet, agreementPatternLength)
+	for _, pattern := range patterns {
+		reference, referenceErr := compileFQDNPatternRegexp([]string{pattern})
+		pp, err := parseFQDNPatterns([]string{pattern})
+		// Both reject the same patterns, with the same error.
+		if !assert.Equal(t, referenceErr, err, "error compiling %q", pattern) || err != nil {
+			continue
+		}
+		for _, name := range names {
+			want := reference.MatchString(name)
+			if got := pp.matches(name); got != want {
+				t.Errorf("pattern %q, name %q: matches returns %v, the regular expression %v", pattern, name, got, want)
+			}
+		}
+	}
+}
+
+// stringsUpTo returns every string of up to maxLength characters of alphabet,
+// the empty string included.
+func stringsUpTo(alphabet string, maxLength int) []string {
+	if maxLength == 0 {
+		return []string{""}
+	}
+	shorter := stringsUpTo(alphabet, maxLength-1)
+	// shorter has every string up to maxLength-1 characters: add those of
+	// maxLength characters, each a string of maxLength-1 and one more.
+	upToMaxLength := shorter
+	for _, s := range shorter {
+		if len(s) == maxLength-1 {
+			for _, c := range alphabet {
+				upToMaxLength = append(upToMaxLength, s+string(c))
+			}
+		}
+	}
+	return upToMaxLength
+}
+
+// BenchmarkWildcardPatterns measures wildcardPatterns and
+// compileFQDNPatternRegexp against a name of 128 characters that none of the
+// patterns matches. For 1, 10 and 100 patterns, the number of entries of an
+// FQDN filter, it measures a name that ends like none of them, the best case
+// of wildcardPatterns, and one that ends like all of them, its worst case. It
+// also measures a pattern with middle segments.
+func BenchmarkWildcardPatterns(b *testing.B) {
+	type benchmark struct {
+		name     string
+		patterns []string
+		fqdn     string
+	}
+	// suffixPatterns returns n patterns that each match the names of a
+	// different domain, for example *.example00.com, *.example01.com and
+	// *.example02.com for 3.
+	suffixPatterns := func(n int) []string {
+		patterns := make([]string, n)
+		for i := range patterns {
+			patterns[i] = fmt.Sprintf("*.example%02d.com", i)
+		}
+		return patterns
+	}
+	// sameSuffixPatterns returns n copies of *.example.com, which each end
+	// like unmatchedRun and fail only at the end of its run. Copies cost the
+	// same as distinct patterns that all end like the name.
+	sameSuffixPatterns := func(n int) []string {
+		return slices.Repeat([]string{"*.example.com"}, n)
+	}
+	// The name ends with x, unlike any of suffixPatterns: each pattern fails
+	// at its suffix check, after comparing a few bytes.
+	unmatchedSuffix := strings.Repeat("abcdefg.", 16)[:127] + "x"
+	// For run-to-the-end. *.example.com has a single '*', so two segments, ""
+	// and ".example.com", and no middle segment. The name ends with
+	// .example.com, so matches checks the whole run before it, 115
+	// characters, which fails only at its last one, the '_'. This measures
+	// the run check alone. 115 + len("_.example.com") = 128.
+	unmatchedRun := strings.Repeat("abcdefg.", 16)[:115] + "_.example.com"
+	// For middle-segments. *.a*.b*.c*.example.com has four '*', so five
+	// segments, "", ".a", ".b", ".c" and ".example.com", the middle three
+	// between the first and the last. The name has them only after a run of
+	// 109 characters without them, so matches searches that whole run for
+	// ".a" and checks it, finds ".b" and ".c" right after, and fails on the
+	// last run, the '_'. This measures the search of the middle segments,
+	// which run-to-the-end doesn't. 109 + len(".a.b.c_.example.com") = 128.
+	unmatchedMiddleRun := strings.Repeat("defghij.", 14)[:109] + ".a.b.c_.example.com"
+	benchmarks := []benchmark{
+		{name: "other-suffix/patterns=1", patterns: suffixPatterns(1), fqdn: unmatchedSuffix},
+		{name: "other-suffix/patterns=10", patterns: suffixPatterns(10), fqdn: unmatchedSuffix},
+		{name: "other-suffix/patterns=100", patterns: suffixPatterns(100), fqdn: unmatchedSuffix},
+		{name: "run-to-the-end/patterns=1", patterns: sameSuffixPatterns(1), fqdn: unmatchedRun},
+		{name: "run-to-the-end/patterns=10", patterns: sameSuffixPatterns(10), fqdn: unmatchedRun},
+		{name: "run-to-the-end/patterns=100", patterns: sameSuffixPatterns(100), fqdn: unmatchedRun},
+		{name: "middle-segments", patterns: []string{"*.a*.b*.c*.example.com"}, fqdn: unmatchedMiddleRun},
+	}
+	for _, bm := range benchmarks {
+		re, err := compileFQDNPatternRegexp(bm.patterns)
+		require.NoError(b, err)
+		compiled, err := parseFQDNPatterns(bm.patterns)
+		require.NoError(b, err)
+		require.False(b, re.MatchString(bm.fqdn), "the regular expression matches %q", bm.fqdn)
+		require.False(b, compiled.matches(bm.fqdn), "wildcardPatterns matches %q", bm.fqdn)
+		b.Run(bm.name+"/regexp", func(b *testing.B) {
+			for b.Loop() {
+				re.MatchString(bm.fqdn)
+			}
+		})
+		b.Run(bm.name+"/wildcardPatterns", func(b *testing.B) {
+			for b.Loop() {
+				compiled.matches(bm.fqdn)
+			}
 		})
 	}
 }
