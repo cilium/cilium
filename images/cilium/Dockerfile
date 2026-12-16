@@ -12,6 +12,17 @@ ARG CILIUM_ENVOY_IMAGE=quay.io/cilium/cilium-envoy:v1.40.2-1796867808-38ff25f51e
 
 FROM ${CILIUM_ENVOY_IMAGE} AS cilium-envoy
 
+# The BPF objects do not depend on TARGETARCH, so all platforms and build variants share this stage.
+FROM --platform=${BUILDPLATFORM} ${CILIUM_BUILDER_IMAGE} AS bpf-objects
+WORKDIR /go/src/github.com/cilium/cilium
+RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium \
+    --mount=type=cache,target=/root/.cache \
+    --mount=type=cache,target=/go/pkg \
+    make -C bpf -j"$(nproc)" all && \
+    mkdir -p /out/bpf /out/pkg/alignchecker && \
+    cp -p bpf/*.o /out/bpf/ && \
+    cp -p pkg/alignchecker/bpf_alignchecker.o /out/pkg/alignchecker/
+
 #
 # Cilium incremental build. Should be fast given builder-deps is up-to-date!
 #
@@ -39,8 +50,11 @@ WORKDIR /go/src/github.com/cilium/cilium
 # We must override NOSTRIP=1 to ensure binaries include debug symbols for extraction. They will be stripped subsequently
 # in accordance with the supplied/default NOSTRIP setting. See "Extract debug symbols" below.
 RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium \
+    --mount=type=bind,from=bpf-objects,source=/out,target=/tmp/bpf-objects \
     --mount=type=cache,target=/root/.cache \
     --mount=type=cache,target=/go/pkg \
+    cp -p /tmp/bpf-objects/bpf/*.o bpf/ && \
+    cp -p /tmp/bpf-objects/pkg/alignchecker/bpf_alignchecker.o pkg/alignchecker/ && \
     make GOARCH=${TARGETARCH} DESTDIR=/tmp/install/${TARGETOS}/${TARGETARCH} PKG_BUILD=1 $(echo $MODIFIERS | tr -d '"') NOSTRIP=1 \
     build-container install-container-binary && \
     # Keep both make commands in the same RUN: generated BPF objects in the
