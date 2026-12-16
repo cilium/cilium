@@ -188,6 +188,13 @@
       "minimumReleaseAge": "0 days",
     },
     {
+      // Cilium maintainers manage cilium-envoy releases, so no need to apply a cooldown here.
+      "matchDepNames": [
+        "quay.io/cilium/cilium-envoy"
+      ],
+      "minimumReleaseAge": "0 days"
+    },
+    {
       // Do not pin or update digests for self-referenced cilium/cilium GitHub
       // Actions and reusable workflows (e.g.,
       // cilium/cilium/.github/actions/set-commit-status@<sha> # main or
