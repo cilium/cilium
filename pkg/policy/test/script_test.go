@@ -34,10 +34,12 @@ var debug = flag.Bool("debug", false, "Enable debug logging")
 func TestScript(t *testing.T) {
 	// trigger.waiter and SelectorCache.handleUserNotifications do not shut
 	// down on hive.Stop in production either.
-	defer testutils.GoleakVerifyNone(t,
-		testutils.GoleakIgnoreAnyFunction("github.com/cilium/cilium/pkg/trigger.(*Trigger).waiter"),
-		testutils.GoleakIgnoreAnyFunction("github.com/cilium/cilium/pkg/policy.(*SelectorCache).handleUserNotifications"),
-	)
+	t.Cleanup(func() {
+		testutils.GoleakVerifyNone(t,
+			testutils.GoleakIgnoreAnyFunction("github.com/cilium/cilium/pkg/trigger.(*Trigger).waiter"),
+			testutils.GoleakIgnoreAnyFunction("github.com/cilium/cilium/pkg/policy.(*SelectorCache).handleUserNotifications"),
+		)
+	})
 
 	version.Force(testk8s.DefaultVersion)
 

@@ -83,6 +83,7 @@ func (c *desiredNeighborCalculator) Run(ctx context.Context, health cell.Health)
 	// Limit the rate of reconciliation. Interval was fairly arbitrarily chosen,
 	// it seems a good balance between frequent updates and resource usage.
 	limit := rate.NewLimiter(15*time.Second, c.Config.NeighborCalculatorRatelimit)
+	defer limit.Stop()
 
 	for {
 		// Block until the rate limiter allows us to proceed
