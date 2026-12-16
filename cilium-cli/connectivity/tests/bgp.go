@@ -111,7 +111,7 @@ func (s *bgpAdvertisements) Run(ctx context.Context, t *check.Test) {
 			//  curl from external echo pods to ClusterIP service IPs
 			i = 0
 			if status, ok := ct.Feature(features.BPFLBExternalClusterIP); ok && status.Enabled {
-				for _, echo := range ct.EchoServices() {
+				for echo := range ct.EchoServices() {
 					t.NewAction(s, fmt.Sprintf("curl-echo-service-%s-%d", ipFamily, i), &client, echo, ipFamily).Run(func(a *check.Action) {
 						a.ExecInPod(ctx, a.CurlCommand(echo))
 					})

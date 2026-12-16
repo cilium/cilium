@@ -50,7 +50,7 @@ func (s *podToService) Run(ctx context.Context, t *check.Test) {
 		if !hasAllLabels(pod, s.sourceLabels) {
 			continue
 		}
-		for _, svc := range ct.EchoServices() {
+		for svc := range ct.EchoServices() {
 			if !hasAllLabels(svc, s.destinationLabels) {
 				continue
 			}
@@ -159,7 +159,7 @@ func (s *podToRemoteNodePort) Run(ctx context.Context, t *check.Test) {
 	var i int
 
 	for _, pod := range t.Context().ClientPods() {
-		for _, svc := range t.Context().EchoServices() {
+		for svc := range t.Context().EchoServices() {
 			for _, node := range t.Context().Nodes() {
 				remote := true
 				for _, addr := range node.Status.Addresses {
@@ -204,7 +204,7 @@ func (s *podToLocalNodePort) Run(ctx context.Context, t *check.Test) {
 	var i int
 
 	for _, pod := range t.Context().ClientPods() {
-		for _, svc := range t.Context().EchoServices() {
+		for svc := range t.Context().EchoServices() {
 			for _, node := range t.Context().Nodes() {
 				for _, addr := range node.Status.Addresses {
 					if pod.Pod.Status.HostIP == addr.Address {
@@ -306,7 +306,7 @@ func (s *outsideToNodePort) Run(ctx context.Context, t *check.Test) {
 	status, ok := t.Context().Feature(features.KPR)
 	validateFlows := ok && status.Enabled
 
-	for _, svc := range t.Context().EchoServices() {
+	for svc := range t.Context().EchoServices() {
 		for _, node := range t.Context().Nodes() {
 			curlNodePort(ctx, s, t, fmt.Sprintf("curl-%d", i), &clientPod, svc, node, validateFlows, t.Context().Params().SecondaryNetworkIface != "")
 			i++
