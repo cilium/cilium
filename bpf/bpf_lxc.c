@@ -1399,6 +1399,17 @@ static __always_inline int handle_ipv4_from_lxc(struct __ctx_buff *ctx, __u32 *d
 	if (!revalidate_data(ctx, &data, &data_end, &ip4))
 		return DROP_INVALID;
 
+	/* In IPv4 egress-only mode the SNAT exclusion is the egress pool.
+	 * Reject traffic to it. Pod to pod communication should be done via
+	 * IPv6
+	 */
+	if (CONFIG(enable_ipv4_egress_only) &&
+	    CONFIG(ipv4_snat_exclusion).enabled &&
+	    ipv4_is_in_subnet(ip4->daddr,
+			      CONFIG(ipv4_snat_exclusion).dst_addr.be32,
+			      CONFIG(ipv4_snat_exclusion).bits))
+		return DROP_POLICY_DENY;
+
 	if (ENABLE_PER_PACKET_LB) {
 		struct nodeport_nat_info *nat_info = AUX_REUSE(nodeport_nat_info);
 

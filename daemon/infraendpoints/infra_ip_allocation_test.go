@@ -60,13 +60,14 @@ func (m *mockIPAllocator) ReleaseIP(ip netip.Addr, pool ipam.Pool) error {
 var _ ipamAllocator = &mockIPAllocator{}
 
 type retryMockAllocator struct {
-	failCount int32        // how many ErrPoolNotReadyYet to return before succeeding
-	attempts  atomic.Int32 // total allocation attempts made
-	resultIP  netip.Addr   // IP to return on success
+	failCount       int32        // how many ErrPoolNotReadyYet to return before succeeding
+	attempts        atomic.Int32 // total allocation attempts made
+	resultIP        netip.Addr   // IP to return on success
+	interfaceNumber string       // interfaceNumber to return if any
 }
 
 func (m *retryMockAllocator) AllocateIPWithoutSyncUpstream(ip netip.Addr, owner string, pool ipam.Pool) (*ipam.AllocationResult, error) {
-	return &ipam.AllocationResult{IP: ip}, nil
+	return &ipam.AllocationResult{IP: ip, InterfaceNumber: m.interfaceNumber}, nil
 }
 
 func (m *retryMockAllocator) AllocateNextFamilyWithoutSyncUpstream(family ipam.Family, owner string, pool ipam.Pool) (*ipam.AllocationResult, error) {
@@ -74,7 +75,7 @@ func (m *retryMockAllocator) AllocateNextFamilyWithoutSyncUpstream(family ipam.F
 	if n <= m.failCount {
 		return nil, &ipam.ErrPoolNotReadyYet{}
 	}
-	return &ipam.AllocationResult{IP: m.resultIP}, nil
+	return &ipam.AllocationResult{IP: m.resultIP, InterfaceNumber: m.interfaceNumber}, nil
 }
 
 func (m *retryMockAllocator) AllocateNextFamily(family ipam.Family, owner string, pool ipam.Pool) (*ipam.AllocationResult, error) {
@@ -82,7 +83,7 @@ func (m *retryMockAllocator) AllocateNextFamily(family ipam.Family, owner string
 	if n <= m.failCount {
 		return nil, &ipam.ErrPoolNotReadyYet{}
 	}
-	return &ipam.AllocationResult{IP: m.resultIP}, nil
+	return &ipam.AllocationResult{IP: m.resultIP, InterfaceNumber: m.interfaceNumber}, nil
 }
 
 func (m *retryMockAllocator) ExcludeIP(ip netip.Addr, owner string, pool ipam.Pool) {}
@@ -195,6 +196,41 @@ func TestDaemon_allocateNextFromPool_NonPoolErrorInBackoff_StopsImmediately(t *t
 	assert.Contains(t, err.Error(), "something unrelated went wrong")
 	assert.Equal(t, int32(1), mock.poolNotReady.Load())
 	assert.Equal(t, int32(1), mock.allocateCalls.Load())
+}
+
+func TestNodeLocalIPv4RouterWithoutENI(t *testing.T) {
+	router := netip.MustParseAddr("192.168.254.88")
+	infra := &infraIPAllocator{
+		logger:      hivetest.Logger(t),
+		ipAllocator: &retryMockAllocator{resultIP: router},
+		daemonConfig: &option.DaemonConfig{
+			IPAM:                ipamOption.IPAMENI,
+			IPv4EgressLocalCIDR: netip.MustParsePrefix("192.168.254.0/24"),
+		},
+	}
+	family := nodeaddressing.NewIPv4OnlyAddressing().IPv4()
+	for _, restored := range []net.IP{nil, router.AsSlice()} {
+		ip, err := infra.reallocateRouterIPs(t.Context(), family, nil, restored)
+		require.NoError(t, err)
+		require.Equal(t, net.IP(router.AsSlice()).To16(), ip)
+	}
+}
+
+func TestCloudIPv4RouterRequiresGateway(t *testing.T) {
+	router := netip.MustParseAddr("10.0.0.5")
+	infra := &infraIPAllocator{
+		logger: hivetest.Logger(t),
+		ipAllocator: &retryMockAllocator{
+			resultIP:        router,
+			interfaceNumber: "0",
+		},
+		daemonConfig: &option.DaemonConfig{IPAM: ipamOption.IPAMENI},
+	}
+	family := nodeaddressing.NewIPv4OnlyAddressing().IPv4()
+	for _, restored := range []net.IP{nil, router.AsSlice()} {
+		_, err := infra.reallocateRouterIPs(t.Context(), family, nil, restored)
+		require.ErrorContains(t, err, "failed to create router info: invalid gateway")
+	}
 }
 
 func TestDaemon_reallocateRouterIPs_PoolNotReady(t *testing.T) {

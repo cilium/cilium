@@ -35,6 +35,55 @@ Kubernetes, an empty LabelSelector (e.g. ``{}``) selects all nodes.
     until pods are deleted and re-created (or their node is restarted).
 
 
+Example: node-local IPv4 egress
+-------------------------------
+
+An IPv6 pod network running Cilium as its standalone CNI can give pods a
+node-local IPv4 address for outbound connections. Each selected node allocates
+from its own copy of the configured block, so nodes can reuse the same CIDR.
+The configured IPAM backend continues to supply IPv6 addresses. Cilium
+masquerades outbound IPv4 traffic behind the node's egress interface address.
+Pods use IPv6 for Kubernetes Services and inter-node traffic, and Kubernetes
+and Cilium publish only their IPv6 addresses.
+
+Set ``ipv4-egress-local-cidr`` on nodes that have IPv4 connectivity. Choose a
+block that does not overlap the underlay, any routable IPv4 pod or service
+CIDRs, or other IPv4 destinations the pods need to reach. The block doubles
+as the IPv4 masquerade exclusion and is blocked as a destination for workloads.
+
+.. code-block:: yaml
+
+    apiVersion: cilium.io/v2
+    kind: CiliumNodeConfig
+    metadata:
+      namespace: kube-system
+      name: node-local-ipv4-egress
+    spec:
+      nodeSelector: {}
+      defaults:
+        ipv4-egress-local-cidr: "192.168.0.0/24"
+        enable-ipv4: "true"
+        enable-ipv6: "true"
+        enable-ipv4-masquerade: "true"
+        enable-bpf-masquerade: "true"
+
+Use Kubernetes, cluster-pool, multi-pool, CRD-backed, or AWS ENI IPAM and run
+matching versions of the Cilium agent and CNI plugin. Configure the upstream
+IPAM backend to supply IPv6 addresses only where the installation allows it.
+With multi-pool IPAM, pod pool selection applies to IPv6 and node-local IPv4
+always comes from the configured block. With AWS ENI IPAM, the block must be
+outside the VPC IPv4 CIDRs. Node-local IPv4 traffic follows the host's routing
+rules. Each selected egress interface needs an IPv4 address and BPF
+masquerading. IPv6 continues to use per-ENI routing.
+
+Leave ``ipv4-native-routing-cidr``, ``ipv4-service-range``, and
+``local-router-ipv4`` unset when using ``ipv4-egress-local-cidr``. Cilium
+allocates the router address from the local pool. To avoid address conflicts,
+keep ``ipv4-service-loopback-address`` (default ``169.254.42.1``) outside the pool.
+Use node label selectors to configure a different block on a subset of nodes.
+Recreate the selected Cilium agent pods and workloads so the CNI configures
+their interfaces and kubelet publishes their IPv6 addresses.
+
 Example: selective XDP enablement
 ---------------------------------
 

@@ -2530,6 +2530,9 @@ definitions:
       ipam-mode:
         description: Configured IPAM mode
         type: string
+      ipv4EgressOnly:
+        description: Whether workload IPv4 addresses are allocated locally for egress only.
+        type: boolean
       masquerade:
         type: boolean
       masqueradeProtocols:

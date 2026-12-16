@@ -17,6 +17,7 @@ import (
 	"github.com/cilium/cilium/pkg/controller"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
+	"github.com/cilium/cilium/pkg/option"
 )
 
 type nodeAnnotation = map[string]string
@@ -25,14 +26,16 @@ var nodeAnnotationControllerGroup = controller.NewGroup("update-k8s-node-annotat
 
 func (n *NodeDiscovery) prepareNodeAnnotations(localNode nodeTypes.Node) nodeAnnotation {
 	annotations := map[string]string{}
-	if ip := localNode.GetCiliumInternalIPv4(); ip.IsValid() {
-		annotations[annotation.CiliumHostIP] = ip.String()
+	if !option.Config.IPv4EgressLocalCIDR.IsValid() {
+		if ip := localNode.GetCiliumInternalIPv4(); ip.IsValid() {
+			annotations[annotation.CiliumHostIP] = ip.String()
+		}
+		if localNode.IPv4AllocCIDR.IsValid() {
+			annotations[annotation.V4CIDRName] = localNode.IPv4AllocCIDR.String()
+		}
 	}
 	if ip := localNode.GetCiliumInternalIPv6(); ip.IsValid() {
 		annotations[annotation.CiliumHostIPv6] = ip.String()
-	}
-	if localNode.IPv4AllocCIDR.IsValid() {
-		annotations[annotation.V4CIDRName] = localNode.IPv4AllocCIDR.String()
 	}
 	if localNode.IPv6AllocCIDR.IsValid() {
 		annotations[annotation.V6CIDRName] = localNode.IPv6AllocCIDR.String()

@@ -11,8 +11,36 @@ import (
 	"k8s.io/utils/ptr"
 
 	iputil "github.com/cilium/cilium/pkg/ip"
+	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
 	"github.com/cilium/cilium/pkg/node/types"
+	"github.com/cilium/cilium/pkg/option"
 )
+
+func TestCopyForRemoteNodesWithLocalIPv4Egress(t *testing.T) {
+	previousIPAM, previousCIDR := option.Config.IPAM, option.Config.IPv4EgressLocalCIDR
+	t.Cleanup(func() {
+		option.Config.IPAM, option.Config.IPv4EgressLocalCIDR = previousIPAM, previousCIDR
+	})
+	option.Config.IPAM = ipamOption.IPAMKubernetes
+	option.Config.IPv4EgressLocalCIDR = netip.MustParsePrefix("192.168.254.0/24")
+
+	want := &types.Node{
+		IPv6AllocCIDR: types.PrefixFrom(netip.MustParsePrefix("fd00::/96")),
+		IPv6HealthIP:  iputil.AddrFrom(netip.MustParseAddr("fd00::2")),
+		IPv6IngressIP: iputil.AddrFrom(netip.MustParseAddr("fd00::3")),
+	}
+	want.SetCiliumInternalIP(netip.MustParseAddr("fd00::1"))
+	want.SetNodeInternalIP(netip.MustParseAddr("10.0.0.1"))
+
+	local := want.DeepCopy()
+	local.IPv4AllocCIDR = types.PrefixFrom(option.Config.IPv4EgressLocalCIDR)
+	local.IPv4SecondaryAllocCIDRs = []types.Prefix{types.PrefixFrom(netip.MustParsePrefix("192.168.253.0/24"))}
+	local.SetCiliumInternalIP(netip.MustParseAddr("192.168.254.1"))
+	original := local.DeepCopy()
+
+	require.Equal(t, want, copyForRemoteNodes(local))
+	require.Equal(t, original, local)
+}
 
 func TestValidatingNode(t *testing.T) {
 	tests := []struct {

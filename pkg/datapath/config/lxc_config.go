@@ -25,6 +25,8 @@ type BPFLXC struct {
 	EnableExtendedIPProtocols bool `config:"enable_extended_ip_protocols"`
 	// Apply Network Policy for ICMP packets.
 	EnableICMPRule bool `config:"enable_icmp_rule"`
+	// Block workload egress to the IPv4 egress-only pool.
+	EnableIPv4EgressOnly bool `config:"enable_ipv4_egress_only"`
 	// Enable IPv4 fragments tracking.
 	EnableIPv4Fragments bool `config:"enable_ipv4_fragments"`
 	// Enable IPv6 fragments tracking.
@@ -102,7 +104,7 @@ type BPFLXC struct {
 func NewBPFLXC(node Node) *BPFLXC {
 	return &BPFLXC{false, 0x0, false, false, false, false, false, false, false, false,
 		false, false, false, false, false, false, false, false, false,
-		false, false, 0x0, cast[types.V4Addr]([]byte{0x0, 0x0, 0x0, 0x0}),
+		false, false, false, 0x0, cast[types.V4Addr]([]byte{0x0, 0x0, 0x0, 0x0}),
 		cast[types.V6Addr]([]byte{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}),
 		0x0, 0x0, 0x0, false, 0x0,
 		cast[types.MACAddr]([]byte{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}),

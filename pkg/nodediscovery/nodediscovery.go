@@ -321,6 +321,8 @@ func (n *NodeDiscovery) updateCiliumNodeResource(ctx context.Context, ln *node.L
 }
 
 func (n *NodeDiscovery) mutateNodeResource(ctx context.Context, nodeResource *ciliumv2.CiliumNode, ln *node.LocalNode) error {
+	publishIPv4 := !option.Config.IPv4EgressLocalCIDR.IsValid()
+
 	nodeResource.ObjectMeta.OwnerReferences = []metav1.OwnerReference{{
 		APIVersion: "v1",
 		Kind:       "Node",
@@ -344,7 +346,7 @@ func (n *NodeDiscovery) mutateNodeResource(ctx context.Context, nodeResource *ci
 			// b) the LocalNode store contains an IP address which we can use instead
 			switch net.IPFamilyOfString(address.IP) {
 			case net.IPv4:
-				return !option.Config.EnableIPv4 || ln.GetCiliumInternalIPv4().IsValid()
+				return !option.Config.IPv4InboundEnabled() || ln.GetCiliumInternalIPv4().IsValid()
 			case net.IPv6:
 				return !option.Config.EnableIPv6 || ln.GetCiliumInternalIPv6().IsValid()
 			}
@@ -354,10 +356,12 @@ func (n *NodeDiscovery) mutateNodeResource(ctx context.Context, nodeResource *ci
 	})
 
 	for _, address := range ln.IPAddresses {
-		ip := address.IP.String()
+		if !publishIPv4 && address.Type == nodeAddressing.NodeCiliumInternalIP && address.IP.Is4() {
+			continue
+		}
 		nodeResource.Spec.Addresses = append(nodeResource.Spec.Addresses, ciliumv2.NodeAddress{
 			Type: address.Type,
-			IP:   ip,
+			IP:   address.IP.String(),
 		})
 	}
 
@@ -373,7 +377,7 @@ func (n *NodeDiscovery) mutateNodeResource(ctx context.Context, nodeResource *ci
 		// make sense to copy it into the CiliumNode it either.
 		// See NodeRegistrar.RegisterNode() for the equivalent kvstore mode logic.
 		nodeResource.Spec.IPAM.PodCIDRs = []iputil.Prefix{}
-		if ln.IPv4AllocCIDR.IsValid() {
+		if publishIPv4 && ln.IPv4AllocCIDR.IsValid() {
 			nodeResource.Spec.IPAM.PodCIDRs = append(nodeResource.Spec.IPAM.PodCIDRs, ln.IPv4AllocCIDR.Prefix)
 		}
 

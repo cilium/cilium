@@ -131,6 +131,10 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 			return fmt.Errorf("unable to initialize address release hook: %w", err)
 		}
 	}
+	if localCIDR := ipam.config.IPv4EgressLocalCIDR; localCIDR.IsValid() {
+		ipam.ipv4Allocator = newHostScopeAllocator(localCIDR)
+	}
+
 	// Cloud-provider backed modes are dispatched by the provider registered for
 	// the configured mode, ahead of the switch below: which modes those are is a
 	// property of the registered providers, not of this package.
@@ -142,7 +146,7 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 
 		v4Allocator, v6Allocator, err := newCloudMultiPoolAllocators(ctx, cloudMultiPoolParams{
 			Logger:               ipam.logger,
-			IPv4Enabled:          ipam.config.IPv4Enabled(),
+			IPv4Enabled:          ipam.config.IPv4InboundEnabled(),
 			IPv6Enabled:          ipam.config.IPv6Enabled(),
 			CiliumNodeUpdateRate: ipam.config.IPAMCiliumNodeUpdateRate,
 			Node:                 ipam.nodeResource,
@@ -158,7 +162,7 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 			ipam.ipv6Allocator = v6Allocator
 			ipam.ipv6RoutingMetadataResolver = v6Allocator
 		}
-		if ipam.config.IPv4Enabled() {
+		if ipam.config.IPv4InboundEnabled() {
 			ipam.ipv4Allocator = v4Allocator
 			ipam.ipv4RoutingMetadataResolver = v4Allocator
 		}
@@ -183,7 +187,7 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 			ipam.ipv6Allocator = newHostScopeAllocator(prefix)
 		}
 
-		if ipam.config.IPv4Enabled() {
+		if ipam.config.IPv4InboundEnabled() {
 			prefix := ipam.nodeAddressing.IPv4().AllocationCIDR()
 			if !prefix.IsValid() {
 				return errors.New("invalid IPv4 allocation CIDR")
@@ -194,7 +198,7 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 		ipam.logger.Info("Initializing MultiPool IPAM")
 		v4Allocator, v6Allocator, err := newMultiPoolAllocators(ctx, MultiPoolAllocatorParams{
 			Logger:                    ipam.logger,
-			IPv4Enabled:               ipam.config.IPv4Enabled(),
+			IPv4Enabled:               ipam.config.IPv4InboundEnabled(),
 			IPv6Enabled:               ipam.config.IPv6Enabled(),
 			CiliumNodeUpdateRate:      ipam.config.IPAMCiliumNodeUpdateRate,
 			PreAllocPools:             ipam.config.IPAMMultiPoolPreAllocation,
@@ -214,7 +218,7 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 		if ipam.config.IPv6Enabled() {
 			ipam.ipv6Allocator = v6Allocator
 		}
-		if ipam.config.IPv4Enabled() {
+		if ipam.config.IPv4InboundEnabled() {
 			ipam.ipv4Allocator = v4Allocator
 		}
 	case ipamOption.IPAMCRD:
@@ -223,7 +227,7 @@ func (ipam *IPAM) ConfigureAllocator(ctx context.Context) error {
 			ipam.ipv6Allocator = newCRDAllocator(ipam.logger, IPv6, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
 		}
 
-		if ipam.config.IPv4Enabled() {
+		if ipam.config.IPv4InboundEnabled() {
 			ipam.ipv4Allocator = newCRDAllocator(ipam.logger, IPv4, ipam.config, ipam.nodeDiscovery, ipam.clientset, ipam.k8sEventReg, ipam.mtuConfig, ipam.sysctl)
 		}
 	case ipamOption.IPAMDelegatedPlugin:

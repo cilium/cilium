@@ -323,9 +323,7 @@ func (r *infraIPAllocator) reallocateRouterIPs(ctx context.Context, family node.
 	masq := (ipfamily == ipam.IPv4 && r.daemonConfig.EnableIPv4Masquerade) ||
 		(ipfamily == ipam.IPv6 && r.daemonConfig.EnableIPv6Masquerade)
 
-	if (r.daemonConfig.IPAM == ipamOption.IPAMENI ||
-		r.daemonConfig.IPAM == ipamOption.IPAMAlibabaCloud ||
-		r.daemonConfig.IPAM == ipamOption.IPAMAzure) && result != nil {
+	if result != nil && result.HasRoutingRules() {
 		var routingInfo *linuxrouting.RoutingInfo
 		routingInfo, err = r.newRoutingInfo(result, masq)
 		if err != nil {
@@ -396,7 +394,7 @@ func (r *infraIPAllocator) allocateHealthIPs(ctx context.Context, oldV4HealthIP 
 		return nil
 	}
 	var healthIPv4, healthIPv6 netip.Addr
-	if r.daemonConfig.EnableIPv4 {
+	if r.daemonConfig.IPv4InboundEnabled() {
 		var result *ipam.AllocationResult
 		var err error
 		healthIPv4 = oldV4HealthIP
@@ -498,7 +496,7 @@ func (r *infraIPAllocator) allocateIngressIPs(ctx context.Context, oldV4IngressI
 	}
 
 	ingressIPv4 := oldV4IngressIP
-	if r.daemonConfig.EnableIPv4 {
+	if r.daemonConfig.IPv4InboundEnabled() {
 		var result *ipam.AllocationResult
 		var err error
 

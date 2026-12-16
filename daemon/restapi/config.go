@@ -412,6 +412,7 @@ func (h *getConfigHandler) Handle(params daemonapi.GetConfigParams) middleware.R
 		DatapathMode:                 models.DatapathMode(h.connectorConfig.GetOperationalMode().String()),
 		ConfiguredDatapathMode:       models.ConfiguredDatapathMode(h.connectorConfig.GetConfiguredMode().String()),
 		IpamMode:                     option.Config.IPAM,
+		IPv4EgressOnly:               option.Config.IPv4EgressLocalCIDR.IsValid(),
 		Masquerade:                   option.Config.MasqueradingEnabled(),
 		MasqueradeProtocols: &models.DaemonConfigurationStatusMasqueradeProtocols{
 			IPv4: option.Config.EnableIPv4Masquerade,

@@ -283,6 +283,9 @@ const (
 	// EnableBPFMasquerade masquerades packets from endpoints leaving the host with BPF instead of iptables
 	EnableBPFMasquerade = "enable-bpf-masquerade"
 
+	// IPv4EgressLocalCIDR is the node-local IPv4 egress-only address block.
+	IPv4EgressLocalCIDR = "ipv4-egress-local-cidr"
+
 	// EnableMasqueradeRouteSource masquerades to the source route IP address instead of the interface one
 	EnableMasqueradeRouteSource = "enable-masquerade-to-route-source"
 
@@ -1635,6 +1638,9 @@ type DaemonConfig struct {
 	// IPv4NativeRoutingCIDR describes a CIDR in which pod IPs are routable
 	IPv4NativeRoutingCIDR netip.Prefix
 
+	// IPv4EgressLocalCIDR is the node-local pool for egress-only IPv4 addresses.
+	IPv4EgressLocalCIDR netip.Prefix
+
 	// IPv6NativeRoutingCIDR describes a CIDR in which pod IPs are routable
 	IPv6NativeRoutingCIDR netip.Prefix
 
@@ -2009,6 +2015,12 @@ func (c *DaemonConfig) IPv4Enabled() bool {
 	return c.EnableIPv4
 }
 
+// IPv4InboundEnabled reports whether IPv4 is enabled for inbound connections.
+// Node-local IPv4 addresses are for egress only.
+func (c *DaemonConfig) IPv4InboundEnabled() bool {
+	return c.EnableIPv4 && !c.IPv4EgressLocalCIDR.IsValid()
+}
+
 // IPv6Enabled returns true if IPv6 is enabled
 func (c *DaemonConfig) IPv6Enabled() bool {
 	return c.EnableIPv6
@@ -2174,6 +2186,10 @@ func (c *DaemonConfig) Validate(vp *viper.Viper) error {
 	}
 
 	if err := c.checkMapSizeLimits(); err != nil {
+		return err
+	}
+
+	if err := c.checkIPv4EgressLocalCIDR(); err != nil {
 		return err
 	}
 
@@ -2581,6 +2597,16 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 		}
 	}
 
+	if ipv4EgressLocalCIDR := vp.GetString(IPv4EgressLocalCIDR); ipv4EgressLocalCIDR != "" {
+		prefix, err := netip.ParsePrefix(ipv4EgressLocalCIDR)
+		if err != nil {
+			logging.Fatal(logger, fmt.Sprintf("Unable to parse CIDR '%s'", ipv4EgressLocalCIDR), logfields.Error, err)
+		}
+		c.IPv4EgressLocalCIDR = prefix.Masked()
+	} else {
+		c.IPv4EgressLocalCIDR = netip.Prefix{}
+	}
+
 	ipv6NativeRoutingCIDR := vp.GetString(IPv6NativeRoutingCIDR)
 
 	if ipv6NativeRoutingCIDR != "" {
@@ -2753,7 +2779,7 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 
 	switch c.IPAM {
 	case ipamOption.IPAMKubernetes, ipamOption.IPAMClusterPool:
-		if c.EnableIPv4 {
+		if c.IPv4InboundEnabled() {
 			c.K8sRequireIPv4PodCIDR = true
 		}
 
@@ -2898,7 +2924,38 @@ func (c *DaemonConfig) checkMapSizeLimits() error {
 	return nil
 }
 
+func (c *DaemonConfig) checkIPv4EgressLocalCIDR() error {
+	prefix := c.IPv4EgressLocalCIDR
+	if !prefix.IsValid() {
+		return nil
+	}
+	switch {
+	case !prefix.Addr().Is4() || prefix.Bits() < 2 || prefix.Bits() > 31:
+		return fmt.Errorf("--%s requires an IPv4 block between /2 and /31 with room for the router and pods", IPv4EgressLocalCIDR)
+	case !c.EnableIPv4 || !c.EnableIPv6:
+		return fmt.Errorf("--%s requires IPv4 and IPv6 to be enabled", IPv4EgressLocalCIDR)
+	case !c.EnableIPv4Masquerade || !c.EnableBPFMasquerade || c.EnableIPMasqAgent || c.EnableMasqueradeRouteSource:
+		return fmt.Errorf("--%s requires BPF IPv4 masquerading with --%s and --%s disabled",
+			IPv4EgressLocalCIDR, EnableIPMasqAgent, EnableMasqueradeRouteSource)
+	case c.IPv4NativeRoutingCIDR.IsValid():
+		return fmt.Errorf("--%s must be unset when --%s is configured", IPv4NativeRoutingCIDR, IPv4EgressLocalCIDR)
+	case c.IPv4ServiceRange.IsValid():
+		return fmt.Errorf("--%s must be unset when --%s is configured", IPv4ServiceRange, IPv4EgressLocalCIDR)
+	case c.LocalRouterIPv4 != "":
+		return fmt.Errorf("--%s must be unset when --%s is configured", LocalRouterIPv4, IPv4EgressLocalCIDR)
+	}
+	switch c.IPAMMode() {
+	case ipamOption.IPAMKubernetes, ipamOption.IPAMClusterPool, ipamOption.IPAMMultiPool, ipamOption.IPAMCRD, ipamOption.IPAMENI:
+		return nil
+	default:
+		return fmt.Errorf("--%s is unsupported in IPAM mode %q", IPv4EgressLocalCIDR, c.IPAMMode())
+	}
+}
+
 func (c *DaemonConfig) checkIPv4NativeRoutingCIDR() error {
+	if c.IPv4EgressLocalCIDR.IsValid() {
+		return nil
+	}
 	if c.IPv4NativeRoutingCIDR.IsValid() {
 		return nil
 	}

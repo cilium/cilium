@@ -6,6 +6,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 
 	"github.com/cilium/cilium/pkg/annotation"
 	fakeipsec "github.com/cilium/cilium/pkg/datapath/linux/ipsec/fake"
+	iputil "github.com/cilium/cilium/pkg/ip"
+	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
 	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
@@ -167,6 +170,58 @@ func TestLocalNodeSync(t *testing.T) {
 	n, err := store.Get(t.Context())
 	require.NoError(t, err)
 	require.True(t, n.DeepEqual(&update))
+}
+
+func TestNodeLocalIPv4EgressWithIPv6OnlyPodCIDR(t *testing.T) {
+	ipv4 := netip.MustParsePrefix("100.64.0.0/24")
+	ipv6 := netip.MustParsePrefix("fd00::/96")
+	ready := false
+	ipv6OnlyNode := &v2.CiliumNode{ObjectMeta: metav1.ObjectMeta{Name: types.GetName()}}
+	ipv6OnlyNode.Spec.IPAM.PodCIDRs = []iputil.Prefix{iputil.PrefixFrom(ipv6)}
+	syncer := &localNodeSynchronizer{
+		localNodeSynchronizerParams: localNodeSynchronizerParams{
+			Logger: hivetest.Logger(t),
+			Config: &option.DaemonConfig{
+				IPAM:                  ipamOption.IPAMClusterPool,
+				EnableIPv4:            true,
+				EnableIPv6:            true,
+				IPv4NodeAddr:          "auto",
+				IPv6NodeAddr:          "auto",
+				IPv4EgressLocalCIDR:   ipv4,
+				K8sRequireIPv4PodCIDR: true,
+				K8sRequireIPv6PodCIDR: true,
+			},
+			K8sCiliumLocalNode: &mockResource[*v2.CiliumNode]{
+				items: []resource.Event[*v2.CiliumNode]{
+					{
+						Kind: resource.Upsert,
+						Object: &v2.CiliumNode{
+							ObjectMeta: metav1.ObjectMeta{Name: types.GetName()},
+						},
+						Done: func(err error) { require.NoError(t, err) },
+					},
+					{
+						Kind:   resource.Upsert,
+						Object: ipv6OnlyNode,
+						Done: func(err error) {
+							require.NoError(t, err)
+							ready = true
+						},
+					},
+				},
+			},
+		},
+	}
+	local := node.LocalNode{Local: &node.LocalNodeInfo{}}
+	require.NoError(t, syncer.initFromConfig(&local))
+	store := node.NewTestLocalNodeStore(local)
+
+	require.NoError(t, syncer.WaitForNodeInformation(t.Context(), store))
+	require.True(t, ready)
+	local, err := store.Get(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, ipv6, local.IPv6AllocCIDR.Prefix.Prefix)
+	require.Equal(t, ipv4, local.RemoteSNATDstAddrExclusionCIDRv4())
 }
 
 func TestInitLocalNode_initFromK8s(t *testing.T) {

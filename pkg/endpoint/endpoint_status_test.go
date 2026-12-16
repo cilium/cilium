@@ -6,6 +6,7 @@ package endpoint
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"testing"
 	"testing/synctest"
 
@@ -17,6 +18,7 @@ import (
 	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
 	proxytypes "github.com/cilium/cilium/pkg/proxy/types"
 	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
@@ -60,6 +62,16 @@ func TestGetCiliumEndpointStatus(t *testing.T) {
 	// ServiceAccount should be empty when no pod is set
 	require.Empty(t, status.ServiceAccount)
 	require.Nil(t, status.Workload)
+
+	t.Run("publish only the routable address for node-local IPv4 egress", func(t *testing.T) {
+		old := option.Config.IPv4EgressLocalCIDR
+		t.Cleanup(func() { option.Config.IPv4EgressLocalCIDR = old })
+		option.Config.IPv4EgressLocalCIDR = netip.MustParsePrefix("192.168.1.0/24")
+
+		require.Equal(t, "192.168.1.100", e.GetIPv4Address())
+		require.Equal(t, v2.AddressPairList{{IPV6: "f00d::a10:0:0:abcd"}},
+			e.GetCiliumEndpointStatus().Networking.Addressing)
+	})
 }
 
 func TestCiliumEndpointStatusProxyNACK(t *testing.T) {

@@ -114,6 +114,41 @@ func (f fakePoolAllocator) Capacity() uint64 {
 
 func (f fakePoolAllocator) RestoreFinished() {}
 
+func TestNodeLocalIPv4EgressWithoutIPv4PodCIDR(t *testing.T) {
+	prefix := netip.MustParsePrefix("100.64.0.0/24")
+	addressing := fakenode.NewIPv6OnlyAddressing()
+	allocator := NewIPAM(NewIPAMParams{
+		Logger:         hivetest.Logger(t),
+		NodeAddressing: addressing,
+		AgentConfig: &option.DaemonConfig{
+			IPAM:                ipamOption.IPAMClusterPool,
+			EnableIPv4:          true,
+			EnableIPv6:          true,
+			IPv4EgressLocalCIDR: prefix,
+		},
+		Metadata: fakeMetadataFunc(func(_ string, family Family) (string, error) {
+			require.Equal(t, IPv6, family)
+			return string(PoolDefault()), nil
+		}),
+	})
+	require.NoError(t, allocator.ConfigureAllocator(t.Context()))
+
+	v4, v6, err := allocator.AllocateNext("", "ns/pod", "")
+	require.NoError(t, err)
+	require.True(t, prefix.Contains(v4.IP))
+	require.Equal(t, PoolDefault(), v4.IPPoolName)
+	require.True(t, addressing.IPv6().AllocationCIDR().Contains(v6.IP))
+	require.NoError(t, allocator.ReleaseIP(v4.IP, v4.IPPoolName))
+	require.NoError(t, allocator.AllocateIP(v4.IP, "ns/pod", v4.IPPoolName))
+
+	local, err := allocator.AllocateNextFamily(IPv4, "ns/pod", Pool("workload-pool"))
+	require.NoError(t, err)
+	require.Equal(t, PoolDefault(), local.IPPoolName)
+	require.Equal(t, "ns/pod", allocator.getIPOwner(local.IP, local.IPPoolName))
+	require.NoError(t, allocator.ReleaseIP(local.IP, local.IPPoolName))
+	require.False(t, allocator.IsAllocatedIP(local.IP))
+}
+
 func TestLock(t *testing.T) {
 	fakeAddressing := fakenode.NewAddressing()
 	localNodeStore := node.NewTestLocalNodeStore(node.LocalNode{})

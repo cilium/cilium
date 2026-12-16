@@ -216,7 +216,9 @@ func (ipam *IPAM) allocateNextFamily(family Family, owner string, pool Pool, nee
 		return
 	}
 
-	if pool == "" {
+	if family == IPv4 && ipam.config.IPv4EgressLocalCIDR.IsValid() {
+		pool = PoolDefault()
+	} else if pool == "" {
 		pool, err = ipam.determineIPAMPool(owner, family)
 		if err != nil {
 			return

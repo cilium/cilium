@@ -67,6 +67,27 @@ func TestDeriveVPCCIDRs(t *testing.T) {
 }
 
 func TestAutoDetectNativeRoutingCIDR(t *testing.T) {
+	t.Run("node-local IPv4 block must be outside the VPC", func(t *testing.T) {
+		logger := hivetest.Logger(t)
+		store := node.NewTestLocalNodeStore(node.LocalNode{})
+		vpc := netip.MustParsePrefix("10.0.0.0/16")
+		localCIDR := netip.MustParsePrefix("100.64.0.0/24")
+		ipv6CIDR := netip.MustParsePrefix("fd00::/64")
+		conf := &option.DaemonConfig{
+			IPv4EgressLocalCIDR:   localCIDR,
+			IPv6NativeRoutingCIDR: ipv6CIDR,
+		}
+
+		require.NoError(t, autoDetectNativeRoutingCIDR(logger, vpc, nil, store, conf))
+		local, err := store.Get(t.Context())
+		require.NoError(t, err)
+		require.Equal(t, &node.LocalNodeInfo{
+			IPv6PodSubnets: []iputil.Prefix{iputil.PrefixFrom(ipv6CIDR)},
+		}, local.Local)
+		require.ErrorContains(t, autoDetectNativeRoutingCIDR(logger, localCIDR, nil, store, conf), "overlaps a VPC")
+		require.ErrorContains(t, autoDetectNativeRoutingCIDR(logger, vpc, []netip.Prefix{localCIDR}, store, conf), "overlaps a VPC")
+	})
+
 	t.Run("auto-detects VPC CIDR when not configured", func(t *testing.T) {
 		logger := hivetest.Logger(t)
 		localNodeStore := node.NewTestLocalNodeStore(node.LocalNode{})

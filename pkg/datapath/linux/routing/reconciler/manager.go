@@ -30,8 +30,9 @@ import (
 const internalEndpointOwner = "internal"
 
 type endpointRulesManager struct {
-	enabled  bool
-	ipamMode string
+	enabled         bool
+	ipamMode        string
+	localEgressCIDR netip.Prefix
 
 	logger          *slog.Logger
 	db              *statedb.DB
@@ -70,6 +71,7 @@ type endpointRulesManagerParams struct {
 func newEndpointRulesManager(p endpointRulesManagerParams) *endpointRulesManager {
 	manager := &endpointRulesManager{
 		ipamMode:        p.DaemonConfig.IPAMMode(),
+		localEgressCIDR: p.DaemonConfig.IPv4EgressLocalCIDR,
 		logger:          p.Logger,
 		db:              p.DB,
 		table:           p.Table,
@@ -192,6 +194,9 @@ func (mgr *endpointRulesManager) WaitForEndpointRouting(ctx context.Context, ep 
 
 	owner := endpointRulesOwner(ep)
 	for _, address := range endpointAddrs(ep) {
+		if mgr.localEgressCIDR.Contains(address) {
+			continue
+		}
 		if mgr.ipamMode == ipamOption.IPAMAlibabaCloud && address.Is6() {
 			return fmt.Errorf("AlibabaCloud IPAM does not support IPv6 endpoint routing for %s", address)
 		}
@@ -248,6 +253,17 @@ func (mgr *endpointRulesManager) handleEvent(
 		filtered := make([]netip.Addr, 0, len(addresses))
 		for _, address := range addresses {
 			if address.Is4() {
+				filtered = append(filtered, address)
+			}
+		}
+		addresses = filtered
+	}
+
+	// Node-local IPv4 uses the host routes, independent of the pod's IPv6 ENI.
+	if mgr.localEgressCIDR.IsValid() {
+		filtered := make([]netip.Addr, 0, len(addresses))
+		for _, address := range addresses {
+			if !mgr.localEgressCIDR.Contains(address) {
 				filtered = append(filtered, address)
 			}
 		}

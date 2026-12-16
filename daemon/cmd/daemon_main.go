@@ -491,6 +491,9 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.Bool(option.EnableBPFMasquerade, true, "Masquerade packets from endpoints leaving the host with BPF instead of iptables")
 	option.BindEnv(vp, option.EnableBPFMasquerade)
 
+	flags.String(option.IPv4EgressLocalCIDR, "", "Allocate node-local IPv4 addresses from this CIDR for outbound traffic.")
+	option.BindEnv(vp, option.IPv4EgressLocalCIDR)
+
 	flags.Bool(option.EnableMasqueradeRouteSource, false, "Masquerade packets to the source IP provided from the routing layer rather than interface address")
 	option.BindEnv(vp, option.EnableMasqueradeRouteSource)
 

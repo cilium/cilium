@@ -1328,7 +1328,7 @@ func (e *Endpoint) SetIdentity(identity *identityPkg.Identity) (identityToReleas
 
 	// Whenever the identity is updated, propagate change to key-value store
 	// of IP to identity mapping.
-	if option.Config.EnableIPv4 {
+	if option.Config.IPv4InboundEnabled() {
 		e.runIPIdentitySync(e.IPv4)
 	}
 	if option.Config.EnableIPv6 {

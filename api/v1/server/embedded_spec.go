@@ -2481,6 +2481,10 @@ func init() {
           "description": "Configured IPAM mode",
           "type": "string"
         },
+        "ipv4EgressOnly": {
+          "description": "Whether workload IPv4 addresses are allocated locally for egress only.",
+          "type": "boolean"
+        },
         "k8s-configuration": {
           "type": "string"
         },
@@ -7916,6 +7920,10 @@ func init() {
         "ipam-mode": {
           "description": "Configured IPAM mode",
           "type": "string"
+        },
+        "ipv4EgressOnly": {
+          "description": "Whether workload IPv4 addresses are allocated locally for egress only.",
+          "type": "boolean"
         },
         "k8s-configuration": {
           "type": "string"

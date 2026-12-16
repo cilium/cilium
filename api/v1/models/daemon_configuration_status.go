@@ -75,6 +75,9 @@ type DaemonConfigurationStatus struct {
 	// Configured IPAM mode
 	IpamMode string `json:"ipam-mode,omitempty"`
 
+	// Whether workload IPv4 addresses are allocated locally for egress only.
+	IPv4EgressOnly bool `json:"ipv4EgressOnly,omitempty"`
+
 	// k8s configuration
 	K8sConfiguration string `json:"k8s-configuration,omitempty"`
 

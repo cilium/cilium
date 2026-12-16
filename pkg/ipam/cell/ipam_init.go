@@ -73,7 +73,8 @@ func (r *IPAMInitializer) ConfigureAndStartIPAM(ctx context.Context) error {
 	//
 	// Then, we will calculate the IPv4 or IPv6 alloc prefix based on the IPv6
 	// or IPv4 alloc prefix, respectively, retrieved by k8s node annotations.
-	if r.daemonConfig.IPv4Range != autoCIDR {
+	localCIDR := r.daemonConfig.IPv4EgressLocalCIDR
+	if !localCIDR.IsValid() && r.daemonConfig.IPv4Range != autoCIDR {
 		allocCIDR, err := netip.ParsePrefix(r.daemonConfig.IPv4Range)
 		if err != nil {
 			return fmt.Errorf("invalid IPv4 allocation prefix --%s %q: %w",
@@ -99,6 +100,15 @@ func (r *IPAMInitializer) ConfigureAndStartIPAM(ctx context.Context) error {
 
 	if err := r.AutoComplete(ctx); err != nil {
 		return fmt.Errorf("cannot autocomplete node addresses: %w", err)
+	}
+
+	// Set the reusable IPv4 range after autocompletion, which may use the
+	// existing IPv4 range to derive a node-specific IPv6 prefix.
+	if localCIDR.IsValid() {
+		r.localNodeStore.Update(func(n *node.LocalNode) {
+			n.IPv4AllocCIDR = nodeTypes.PrefixFrom(localCIDR)
+			n.IPv4SecondaryAllocCIDRs = nil
+		})
 	}
 
 	// start

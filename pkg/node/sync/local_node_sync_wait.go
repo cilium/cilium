@@ -129,7 +129,7 @@ func (ini *localNodeSynchronizer) WaitForNodeInformation(ctx context.Context, st
 		}
 
 		// Set allocation CIDRs
-		if n.IPv4AllocCIDR.IsValid() && option.Config.EnableIPv4 {
+		if n.IPv4AllocCIDR.IsValid() && option.Config.IPv4InboundEnabled() {
 			store.Update(func(ln *node.LocalNode) {
 				ln.IPv4AllocCIDR = n.IPv4AllocCIDR
 			})

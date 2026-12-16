@@ -614,6 +614,9 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 	if err != nil {
 		return err
 	}
+	if conf.IPv4EgressOnly && len(n.NetConf.RawPrevResult) != 0 {
+		return errors.New("node-local IPv4 egress requires standalone Cilium CNI")
+	}
 	if err := validateHostPortNodePortOverlap(n.RuntimeConfig.PortMappings, conf.DaemonConfigurationMap); err != nil {
 		return err
 	}
@@ -764,10 +767,10 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 	case ipamOption.IPAMENI:
 		// ParentInterfaceIndex is only consumed by the IPv4 masquerade
 		// datapath (to redirect reply traffic out the endpoint's ENI), so
-		// there is nothing to set when IPv4 is disabled.
+		// there is nothing to set when IPv4 is disabled or only used for egress.
 		//
 		// See nodeport_snat_fwd_ipv4 in bpf/lib/nodeport_egress.h
-		if ipv4IsEnabled(ipam) {
+		if !conf.IPv4EgressOnly && ipv4IsEnabled(ipam) {
 			ifindex, err := ifindexFromMac(ipam.IPv4.MasterMac)
 			if err == nil {
 				ep.ParentInterfaceIndex = ifindex
@@ -877,10 +880,12 @@ func (cmd *Cmd) Add(args *skel.CmdArgs) (err error) {
 		if err != nil {
 			return fmt.Errorf("unable to prepare IP addressing for %s: %w", ep.Addressing.IPv4, err)
 		}
-		// set the addresses interface index to that of the container-side interface
-		ipConfig.Interface = cniTypesV1.Int(len(res.Interfaces))
-		res.IPs = append(res.IPs, ipConfig)
-		res.Routes = append(res.Routes, routes...)
+		// Keep IPv4 configured for NAT44 and publish only IPv6 in egress-only mode.
+		if !conf.IPv4EgressOnly {
+			ipConfig.Interface = cniTypesV1.Int(len(res.Interfaces))
+			res.IPs = append(res.IPs, ipConfig)
+			res.Routes = append(res.Routes, routes...)
+		}
 	}
 
 	// Keep parent-interface MTU and up-state preparation synchronous for cloud

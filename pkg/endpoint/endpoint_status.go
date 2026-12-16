@@ -6,6 +6,7 @@ package endpoint
 import (
 	"context"
 	"log/slog"
+	"net/netip"
 	"slices"
 
 	"github.com/cilium/cilium/api/v1/models"
@@ -15,6 +16,7 @@ import (
 	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/node"
+	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/time"
 )
 
@@ -48,8 +50,12 @@ func (e *Endpoint) getEndpointNetworking(logger *slog.Logger, mdlNetworking *mod
 	networking.NodeIP = node.GetCiliumEndpointNodeIP(ln)
 
 	for i, pair := range mdlNetworking.Addressing {
+		ipv4 := pair.IPv4
+		if addr, err := netip.ParseAddr(ipv4); err == nil && option.Config.IPv4EgressLocalCIDR.Contains(addr) {
+			ipv4 = ""
+		}
 		networking.Addressing[i] = &cilium_v2.AddressPair{
-			IPV4: pair.IPv4,
+			IPV4: ipv4,
 			IPV6: pair.IPv6,
 		}
 	}

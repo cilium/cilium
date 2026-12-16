@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/cilium/statedb"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/cilium/cilium/pkg/kvstore"
 	"github.com/cilium/cilium/pkg/kvstore/store"
 	"github.com/cilium/cilium/pkg/node"
+	nodeAddressing "github.com/cilium/cilium/pkg/node/addressing"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/source"
@@ -181,6 +183,14 @@ func (nr *NodeRegistrar) UpdateLocalKeySync(ctx context.Context, n *nodeTypes.No
 
 func copyForRemoteNodes(n *nodeTypes.Node) *nodeTypes.Node {
 	node := n.DeepCopy()
+	if option.Config.IPv4EgressLocalCIDR.IsValid() {
+		// The IPv4 router and egress CIDR are local to this node.
+		node.IPAddresses = slices.DeleteFunc(node.IPAddresses, func(address nodeTypes.Address) bool {
+			return address.Type == nodeAddressing.NodeCiliumInternalIP && address.IP.Is4()
+		})
+		node.IPv4AllocCIDR = nodeTypes.Prefix{}
+		node.IPv4SecondaryAllocCIDRs = nil
+	}
 	switch option.Config.IPAM {
 	case ipamOption.IPAMKubernetes, ipamOption.IPAMClusterPool, ipamOption.IPAMMultiPool:
 		// Keep the PodCIDRs as they are valid.

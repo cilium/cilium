@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
@@ -70,6 +71,37 @@ func TestEndpointRulesManager(t *testing.T) {
 	require.False(t, found)
 	_, _, found = table.Get(db.ReadTxn(), endpointRulesAddressIndex.Query(netip.MustParseAddr("2001:db8::10")))
 	require.False(t, found)
+}
+
+func TestEndpointRulesManagerNodeLocalIPv4(t *testing.T) {
+	db := statedb.New()
+	table, err := newEndpointRulesTable(db)
+	require.NoError(t, err)
+	manager := &endpointRulesManager{
+		enabled:         true,
+		ipamMode:        ipamOption.IPAMENI,
+		localEgressCIDR: netip.MustParsePrefix("192.168.254.0/24"),
+		logger:          slog.Default(),
+		db:              db,
+		table:           table,
+	}
+	ep := newTestEndpoint(t, "container-a", "192.168.254.23", "2001:db8::23")
+	manager.EndpointCreated(ep)
+	manager.EndpointRestored(ep)
+	require.Equal(t, 1, table.NumObjects(db.ReadTxn()))
+	v6, _, found := table.Get(db.ReadTxn(), endpointRulesAddressIndex.Query(ep.IPv6Address()))
+	require.True(t, found)
+
+	txn := db.WriteTxn(table)
+	_, _, err = table.Insert(txn, v6.Clone().SetStatus(statedbReconciler.StatusDone()))
+	require.NoError(t, err)
+	txn.Commit()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	require.NoError(t, manager.WaitForEndpointRouting(ctx, ep))
+
+	manager.EndpointDeleted(ep, endpoint.DeleteConfig{})
+	require.Zero(t, table.NumObjects(db.ReadTxn()))
 }
 
 func TestEndpointRulesManagerAlibabaCloudIPv6(t *testing.T) {

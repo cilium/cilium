@@ -99,7 +99,8 @@ func startNativeRoutingCIDRSync(
 // allocated from: under ENI there is no node PodCIDR, so this is what IPsec
 // uses to build its XFRM policies.
 //
-// Returns an error if the configured native routing CIDR overlaps no VPC CIDR:
+// Returns an error if the configured native routing CIDR overlaps no VPC CIDR or
+// if using EgressLocalCIDR and it overlaps the VPC:
 // see the masquerading note on startNativeRoutingCIDRSync.
 func autoDetectNativeRoutingCIDR(
 	logger *slog.Logger,
@@ -111,7 +112,14 @@ func autoDetectNativeRoutingCIDR(
 	podSubnets := append([]netip.Prefix{primaryCIDR}, secondaryCIDRs...)
 	autodetected := false
 
-	if nativeCIDR := conf.IPv4NativeRoutingCIDR; nativeCIDR.IsValid() {
+	if localCIDR := conf.IPv4EgressLocalCIDR; localCIDR.IsValid() {
+		for _, vpcCIDR := range podSubnets {
+			if iputil.LaminarCIDRsOverlap(localCIDR, vpcCIDR) {
+				return fmt.Errorf("configured --%s %s overlaps a VPC CIDR %s", option.IPv4EgressLocalCIDR, localCIDR, vpcCIDR)
+			}
+		}
+		podSubnets = nil
+	} else if nativeCIDR := conf.IPv4NativeRoutingCIDR; nativeCIDR.IsValid() {
 		// Accept the configured native routing CIDR as long as it overlaps the
 		// VPC primary CIDR or one of the secondary CIDR associations, i.e. it is
 		// a VPC CIDR, a subnet of one (e.g. a single availability-zone subnet,

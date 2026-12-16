@@ -63,6 +63,13 @@ type AllocationResult struct {
 	SkipMasquerade bool
 }
 
+// HasRoutingRules reports whether the allocation requires interface-specific
+// routing rules. Cloud allocators set an interface number even when other
+// routing metadata is missing.
+func (r *AllocationResult) HasRoutingRules() bool {
+	return r.InterfaceNumber != ""
+}
+
 // Allocator is the interface for an IP allocator implementation
 type Allocator interface {
 	// Allocate allocates a specific IP or fails

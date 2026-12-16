@@ -140,6 +140,9 @@ func (ini *localNodeSynchronizer) initFromConfig(n *node.LocalNode) error {
 	n.Name = nodeTypes.GetName()
 
 	n.Local.IPv4NativeRoutingCIDR = ini.Config.IPv4NativeRoutingCIDR
+	if localCIDR := ini.Config.IPv4EgressLocalCIDR; localCIDR.IsValid() {
+		n.Local.IPv4NativeRoutingCIDR = localCIDR
+	}
 	n.Local.IPv6NativeRoutingCIDR = ini.Config.IPv6NativeRoutingCIDR
 
 	// Initialize node IP addresses from configuration.
