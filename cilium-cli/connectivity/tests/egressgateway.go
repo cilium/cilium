@@ -67,7 +67,7 @@ func testIngressNoSNAT(ctx context.Context, t *check.Test, ct *check.Connectivit
 	i := 0
 	for _, client := range ct.ExternalEchoPods() {
 		for _, node := range ct.Nodes() {
-			for _, echo := range ct.EchoServices() {
+			for echo := range ct.EchoServices() {
 				// convert the service to a ServiceExternalIP as we want to access it through its external IP
 				echo := echo.ToNodeportService(node)
 

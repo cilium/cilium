@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"net"
 	"net/netip"
@@ -1275,16 +1276,18 @@ func (ct *ConnectivityTest) CCNPTestPods() map[string]Pod {
 	return ct.ccnpTestPods
 }
 
-// EchoServices returns all the non headless services
-func (ct *ConnectivityTest) EchoServices() map[string]Service {
-	svcs := map[string]Service{}
-	for name, svc := range ct.echoServices {
-		if svc.Service.Spec.ClusterIP == corev1.ClusterIPNone {
-			continue
+// EchoServices returns an iterator over all non-headless services.
+func (ct *ConnectivityTest) EchoServices() iter.Seq[Service] {
+	return func(yield func(Service) bool) {
+		for _, svc := range ct.echoServices {
+			if svc.Service.Spec.ClusterIP == corev1.ClusterIPNone {
+				continue
+			}
+			if !yield(svc) {
+				return
+			}
 		}
-		svcs[name] = svc
 	}
-	return svcs
 }
 
 func (ct *ConnectivityTest) EchoServicesAll() map[string]Service {
@@ -1393,7 +1396,7 @@ func (ct *ConnectivityTest) PodCIDRPrefixes(ipFamily features.IPFamily) []netip.
 
 func (ct *ConnectivityTest) EchoServicePrefixes(ipFamily features.IPFamily) []netip.Prefix {
 	var res []netip.Prefix
-	for _, svc := range ct.EchoServices() {
+	for svc := range ct.EchoServices() {
 		addr, err := netip.ParseAddr(svc.Address(ipFamily))
 		if err == nil {
 			res = append(res, netip.PrefixFrom(addr, addr.BitLen()))
