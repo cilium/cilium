@@ -537,6 +537,16 @@ func (m *Map) purgeCtEntry(key CtKey, tupleKey tupleKeyAccessor, scratch *CtEntr
 		return err
 	}
 
+	// Delete the corresponding stats entry if it exists.
+	if m.stats != nil {
+		if _, err := m.stats.SilentDelete(key); err != nil {
+			m.Logger.Debug("Unable to delete CT stats entry",
+				logfields.Error, err,
+				logfields.Key, key.ToHost(),
+			)
+		}
+	}
+
 	t := key.GetTupleKey()
 	tupleType := t.GetFlags()
 

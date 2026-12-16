@@ -1236,3 +1236,50 @@ func benchmarkCtGc(t *testing.B, size int, expireAll bool) {
 		ctMap.doGCForFamily(filter, func(g GCEvent) {}, nil, false)
 	}
 }
+
+// TestPrivilegedCtGcStatsEntry verifies that both the GC and a flush delete the
+// stats entry along with the expired CT entry.
+func TestPrivilegedCtGcStatsEntry(t *testing.T) {
+	setupCTMap(t)
+
+	ctMap := newMap(MapNameTCP4Global+"_test", mapTypeIPv4TCPGlobal)
+	ctMap.stats = newStatsMap(MapNameTCP4Global+"_stats_test", statsMapType(mapTypeIPv4TCPGlobal))
+	require.NoError(t, ctMap.OpenOrCreate())
+	require.NoError(t, ctMap.stats.OpenOrCreate())
+	defer ctMap.Map.Unpin()
+	defer ctMap.stats.Unpin()
+
+	key := &CtKey4Global{
+		tuple.TupleKey4Global{
+			SourceAddr: types.IPv4{192, 168, 61, 12},
+			DestAddr:   types.IPv4{192, 168, 61, 11},
+			SourcePort: 0x3195,
+			DestPort:   0x50,
+			NextHeader: u8proto.TCP,
+			Flags:      tuple.TUPLE_F_OUT,
+		},
+	}
+	seed := func(t *testing.T) {
+		require.NoError(t, ctMap.Map.Update(key, &CtEntry{Packets: 1, Bytes: 216, Lifetime: 38000}))
+		require.NoError(t, ctMap.stats.Update(key, &CtStats{RxPackets: 1, RxBytes: 216}))
+	}
+
+	t.Run("gc", func(t *testing.T) {
+		seed(t)
+		err := ctMap.purgeCtEntry(key, key, &CtEntry{}, GCFilter{RemoveExpired: true, Time: 40000}, nil, func(GCEvent) {}, nil)
+		require.NoError(t, err)
+		_, err = ctMap.Map.Lookup(key)
+		require.Error(t, err, "CT entry must be deleted")
+		_, err = ctMap.stats.Lookup(key)
+		require.Error(t, err, "stats entry must be deleted")
+	})
+
+	t.Run("flush", func(t *testing.T) {
+		seed(t)
+		require.Equal(t, 1, ctMap.Flush(func(GCEvent) {}, func(GCEvent) {}))
+		_, err := ctMap.Map.Lookup(key)
+		require.Error(t, err, "CT entry must be deleted")
+		_, err = ctMap.stats.Lookup(key)
+		require.Error(t, err, "stats entry must be deleted")
+	})
+}
