@@ -1,0 +1,48 @@
+name: Assert no L7 traffic
+description: Fails if an Envoy proxy added a listener beyond its infrastructure listeners or a Cilium proxy received an L7 request
+
+runs:
+  using: composite
+  steps:
+    - name: Check Envoy listeners and L7 proxy counters
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        INFRA_LISTENERS='envoy-(admin|health|prometheus-metrics)-listener'
+        pods=$(kubectl -n kube-system get pods -l k8s-app=cilium -o jsonpath='{.items[*].metadata.name}')
+        if [ -z "${pods}" ]; then
+          echo "::error::Found no Cilium agent pods to check"
+          exit 1
+        fi
+        failed=0
+        for pod in ${pods}; do
+          stats=$(kubectl -n kube-system exec "${pod}" -c cilium-agent -- cilium-dbg envoy admin metrics)
+          listeners=$(kubectl -n kube-system exec "${pod}" -c cilium-agent -- cilium-dbg envoy admin listeners | sed -e 's/::.*//' -e '/^$/d' | sort -u)
+          l7_metrics=$(kubectl -n kube-system exec "${pod}" -c cilium-agent -- cilium-dbg metrics list -p cilium_policy_l7_total -o json)
+
+          # listener_added also counts listeners that Envoy has since removed.
+          added=$(awk '$1 ~ /^envoy_listener_manager_listener_added(\{\})?$/ {print $2}' <<< "${stats}")
+          infra=$(grep -cxE "${INFRA_LISTENERS}" <<< "${listeners}" || true)
+          if [ -z "${added}" ]; then
+            echo "::error::${pod}: Envoy stats lack the listener_added counter"
+            failed=1
+          elif [ "${added}" -gt "${infra}" ]; then
+            echo "::error::${pod}: Envoy added $((added - infra)) listener(s) beyond its ${infra} infrastructure listeners"
+            grep -vxE "${INFRA_LISTENERS}" <<< "${listeners}" || true
+            failed=1
+          fi
+
+          if [ -z "${l7_metrics}" ]; then
+            echo "::error::${pod}: cilium-dbg metrics list printed nothing"
+            failed=1
+            continue
+          fi
+          received=$(jq '[(. // [])[] | select(.labels.rule == "received") | .value // 0] | add // 0' <<< "${l7_metrics}")
+          if [ "${received}" != "0" ]; then
+            echo "::error::${pod}: Cilium proxies received ${received} L7 requests"
+            jq -c '(. // [])[] | select(.labels.rule == "received")' <<< "${l7_metrics}"
+            failed=1
+          fi
+        done
+        exit "${failed}"
