@@ -159,6 +159,7 @@ func etcdDbgEndpoint(ctx context.Context, ep string, tlscfg *tls.Config, dialer 
 	// InsecureSkipVerify is not set is the lack of the FIPS allowed chains
 	// check, which looks a reasonable tradeoff in this context.
 	var certs []*x509.Certificate
+	//nolint:gosec // skip lint as this is needed for troubleshooting tooling
 	tlscfg.InsecureSkipVerify = true
 	tlscfg.VerifyPeerCertificate = func(certificates [][]byte, _ [][]*x509.Certificate) error {
 		if len(certificates) == 0 {
