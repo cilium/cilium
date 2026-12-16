@@ -1876,38 +1876,36 @@ lb4_extract_icmp4_error_tuple(struct __ctx_buff *ctx,
 }
 
 /* lb4_icmp4_error_calc_outer_l4_csum_diff - outer ICMP (L4) csum contribution of
- * rewriting the embedded inner packet's daddr/dport. Does not touch ctx.
+ * rewriting the embedded inner packet's daddr/dport. With scalar arguments,
+ * the verifier can check this separately while the caller keeps its packet bounds.
  *
  * Edits paired with a matching checksum update cancel out and need no outer
  * accounting; only the unpaired one does, which is what this computes.
  */
-static __always_inline void
+__noinline __weak __wsum
 lb4_icmp4_error_calc_outer_l4_csum_diff(__be32 old_daddr, __be32 new_daddr,
 					__be16 old_port, __be16 new_port,
-					bool icmp_has_inner_l4_csum,
-					__wsum *outer_l4_csum_diff)
+					bool icmp_has_inner_l4_csum)
 {
-	*outer_l4_csum_diff = 0;
-
 	if (icmp_has_inner_l4_csum) {
 		/* The inner L4 checksum's pseudo-header update for daddr is the
 		 * only unpaired change; dport and the inner IP update cancel out.
 		 */
 		if (old_daddr != new_daddr)
-			*outer_l4_csum_diff = csum_diff(&new_daddr, sizeof(new_daddr),
-							&old_daddr, sizeof(old_daddr), 0);
-	} else {
+			return csum_diff(&new_daddr, sizeof(new_daddr),
+					 &old_daddr, sizeof(old_daddr), 0);
+	} else if (old_port != new_port) {
 		/* No inner L4 checksum to pair dport's change against, so it
 		 * leaks into the outer checksum directly.
 		 */
-		if (old_port != new_port) {
-			__be32 old_port32 = (__be32)old_port;
-			__be32 new_port32 = (__be32)new_port;
+		__be32 old_port32 = (__be32)old_port;
+		__be32 new_port32 = (__be32)new_port;
 
-			*outer_l4_csum_diff = csum_diff(&old_port32, sizeof(old_port32),
-							&new_port32, sizeof(new_port32), 0);
-		}
+		return csum_diff(&old_port32, sizeof(old_port32),
+				 &new_port32, sizeof(new_port32), 0);
 	}
+
+	return 0;
 }
 
 /* lb4_icmp4_error_rewrite_headers - rewrite the L3 address at addr_off (if changed)
@@ -2030,10 +2028,10 @@ lb4_rev_nat_icmp4_error(struct __ctx_buff *ctx,
 	}
 
 	/* Work out the outer ICMP csum impact before rewriting anything. */
-	lb4_icmp4_error_calc_outer_l4_csum_diff(inner_ip4->daddr, nat->address,
-						old_port, new_port,
-						icmp_has_inner_l4_csum,
-						&outer_l4_csum_diff);
+	outer_l4_csum_diff =
+		lb4_icmp4_error_calc_outer_l4_csum_diff(inner_ip4->daddr, nat->address,
+							old_port, new_port,
+							icmp_has_inner_l4_csum);
 
 	/* Rewrite the embedded packet's daddr/dport to the backend's. */
 	ret = lb4_icmp4_error_rewrite_headers(ctx, inner_ip4->protocol,
