@@ -127,6 +127,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	// update helpers above, so it must only be used after route status has been
 	// computed for this reconciliation.
 
+	attachedTLSRoutes := inputs.AttachedTLSRoutes(gw)
 	btlspStatusMap, err := r.backendTLSPolicyStatusManager.SetBackendTLSPolicyStatuses(
 		ctx,
 		scopedLog,
@@ -134,6 +135,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		inputs.BackendTLSPolicies,
 		inputs.AttachedHTTPRoutes(gw),
 		inputs.AttachedGRPCRoutes(gw),
+		inputs.AttachedTerminatingTLSRoutes(attachedTLSRoutes),
 	)
 	if err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to update BackendTLSPolicy status: %w", err))
@@ -211,7 +213,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		GatewayClassConfig:  inputs.GatewayClassConfig,
 		Gateway:             *gw,
 		HTTPRoutes:          inputs.AttachedHTTPRoutes(gw),
-		TLSRoutes:           inputs.AttachedTLSRoutes(gw),
+		TLSRoutes:           attachedTLSRoutes,
 		GRPCRoutes:          inputs.AttachedGRPCRoutes(gw),
 		TCPRoutes:           inputs.AttachedTCPRoutes(gw),
 		UDPRoutes:           inputs.AttachedUDPRoutes(gw),
