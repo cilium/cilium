@@ -210,6 +210,11 @@ jobs:
       - name: Set Environment Variables
         uses: ./.github/actions/set-env-variables
 
+      - name: Cleanup Disk space in runner
+        uses: ./.github/actions/disk-cleanup
+        with:
+          min-free-gb: 25
+
       - name: Get Cilium's default values
         id: default_vars
         uses: ./.github/actions/helm-default
