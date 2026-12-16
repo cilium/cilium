@@ -358,6 +358,7 @@ func testAllocator(t *testing.T, maxID idpool.ID) {
 	}
 
 	rateLimiter := rate.NewLimiter(10*time.Second, 100)
+	t.Cleanup(rateLimiter.Stop)
 
 	// running the GC should not evict any entries
 	allocator.RunGC(context.Background(), rateLimiter, nil)

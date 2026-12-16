@@ -93,6 +93,7 @@ func TestProcessFlowRateLimitChargedOnlyToEvents(t *testing.T) {
 		reasons:     []flowpb.DropReason{flowpb.DropReason_POLICY_DENIED},
 		rateLimiter: rate.NewLimiter(time.Second, 1),
 	}
+	t.Cleanup(e.rateLimiter.Stop)
 
 	forwarded := &flowpb.Flow{Verdict: flowpb.Verdict_FORWARDED}
 	for range 100 {

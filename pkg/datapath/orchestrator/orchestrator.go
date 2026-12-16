@@ -163,6 +163,7 @@ func (o *orchestrator) reconcileDatapathDevices(ctx context.Context, health cell
 	}
 
 	limiter := rate.NewLimiter(5*time.Second, 1)
+	defer limiter.Stop()
 
 	for {
 		var err error
@@ -283,6 +284,7 @@ func (o *orchestrator) reconciler(ctx context.Context, health cell.Health) error
 
 	health.OK("Waiting for datapath devices")
 	limiter := rate.NewLimiter(minReinitInterval, 1)
+	defer limiter.Stop()
 	if err := o.waitForDatapathDevices(ctx, health, agentConfig); err != nil {
 		return err
 	}
