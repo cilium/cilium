@@ -1009,7 +1009,7 @@ func GetHttpFilterChainProto(clusterName string, tls bool, isIngress bool, acces
 			{UpgradeType: "websocket"},
 			{UpgradeType: "CONNECT"},
 		},
-		UseRemoteAddress:  &wrapperspb.BoolValue{Value: true},
+		UseRemoteAddress:  &wrapperspb.BoolValue{Value: false},
 		SkipXffAppend:     true,
 		XffNumTrustedHops: xffNumTrustedHops,
 		HttpFilters: []*envoy_config_http.HttpFilter{
