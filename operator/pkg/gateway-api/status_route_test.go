@@ -4,15 +4,19 @@
 package gateway_api
 
 import (
+	"context"
 	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
@@ -452,4 +456,44 @@ func Test_setUDPRouteStatusesPrunesDetachedParents(t *testing.T) {
 	updated := &gatewayv1.UDPRoute{}
 	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), updated))
 	require.Empty(t, updated.Status.Parents)
+}
+
+func Test_setHTTPRouteStatusesIgnoresNotFoundOnOrphanedRoute(t *testing.T) {
+	orphaned := &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "orphaned-route", Namespace: "deleted-ns"},
+		Status: gatewayv1.HTTPRouteStatus{RouteStatus: gatewayv1.RouteStatus{Parents: []gatewayv1.RouteParentStatus{{
+			ParentRef:      gatewayv1.ParentReference{Name: "detached-gateway"},
+			ControllerName: gatewayv1.GatewayController(defaultControllerName),
+		}}}},
+	}
+	healthy := &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "healthy-route", Namespace: "default"},
+		Status: gatewayv1.HTTPRouteStatus{RouteStatus: gatewayv1.RouteStatus{Parents: []gatewayv1.RouteParentStatus{{
+			ParentRef:      gatewayv1.ParentReference{Name: "detached-gateway"},
+			ControllerName: gatewayv1.GatewayController(defaultControllerName),
+		}}}},
+	}
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithStatusSubresource(&gatewayv1.HTTPRoute{}).
+		WithObjects(orphaned, healthy).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourceUpdate: func(ctx context.Context, cl client.Client, subResourceName string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+				if obj.GetNamespace() == "deleted-ns" {
+					return k8serrors.NewNotFound(corev1.Resource("namespaces"), "deleted-ns")
+				}
+				return cl.Status().Update(ctx, obj, opts...)
+			},
+		}).
+		Build()
+
+	routes := &gatewayv1.HTTPRouteList{}
+	require.NoError(t, c.List(t.Context(), routes))
+
+	m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{}, nil)
+	require.NoError(t, m.setHTTPRouteStatuses(t.Context(), slog.Default(), routes.Items, nil))
+
+	updatedHealthy := &gatewayv1.HTTPRoute{}
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(healthy), updatedHealthy))
+	require.Empty(t, updatedHealthy.Status.Parents)
 }
