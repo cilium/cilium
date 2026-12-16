@@ -202,9 +202,13 @@ func (n *linuxNodeHandler) deallocateIDForNode(oldNode *nodeTypes.Node) error {
 
 func (n *linuxNodeHandler) deallocateNodeIDLocked(nodeID uint16, nodeIPs map[string]bool, nodeName string) error {
 	var errs error
+	foreignIPCount := 0
+	var lastForeignIP string
 	for ip := range n.nodeIPsByIDs[nodeID] {
 		// Check that only IPs of this node had this node ID.
 		if _, isIPOfOldNode := nodeIPs[ip]; !isIPOfOldNode {
+			foreignIPCount++
+			lastForeignIP = ip
 			n.log.Debug("Found a foreign IP address with the ID of the current node",
 				logfields.NodeName, nodeName,
 				logfields.IPAddr, ip,
@@ -219,6 +223,14 @@ func (n *linuxNodeHandler) deallocateNodeIDLocked(nodeID uint16, nodeIPs map[str
 				logfields.IPAddr, ip,
 			)
 		}
+	}
+	if foreignIPCount > 0 {
+		n.log.Error("Found foreign IP addresses with the ID of the current node",
+			logfields.Count, foreignIPCount,
+			logfields.NodeName, nodeName,
+			logfields.NodeID, nodeID,
+			logfields.IPAddr, lastForeignIP,
+		)
 	}
 
 	if !n.nodeIDs.Insert(idpool.ID(nodeID)) {
