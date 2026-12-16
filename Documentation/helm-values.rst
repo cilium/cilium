@@ -156,6 +156,10 @@
      - Configure the maximum number of entries in the TCP connection tracking table.
      - int
      - ``524288``\
+   * - :spelling:ignore:`bpf.ctTelemetry`
+     - Enable CT telemetry (per-direction packets and bytes of each flow) in side maps, sized like the CT maps (extra memory). Connections established before enabling it are not covered
+     - bool
+     - ``false``\
    * - :spelling:ignore:`bpf.datapathMode`
      - Mode for Pod devices for the core datapath (auto, veth, netkit, netkit-l2). Note netkit is incompatible with TPROXY (\ ``bpf.tproxy``\ ).
      - string

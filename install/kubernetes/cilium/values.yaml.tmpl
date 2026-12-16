@@ -589,6 +589,8 @@ bpf:
     enabled: false
   # -- Enable CT accounting for packets and bytes
   ctAccounting: false
+  # -- Enable CT telemetry (per-direction packets and bytes of each flow) in side maps, sized like the CT maps (extra memory). Connections established before enabling it are not covered
+  ctTelemetry: false
   # @schema
   # type: [null, integer]
   # @schema
