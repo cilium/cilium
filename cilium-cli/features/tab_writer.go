@@ -28,12 +28,11 @@ func (t *tabWriter) printHeader(nodesSorted []string) error {
 	return nil
 }
 
-func (t *tabWriter) printNode(metricName, labels string, isBinary bool, values map[float64]struct{}, key string, nodesSorted []string, metricsPerNode map[string]map[string]float64) {
+func (t *tabWriter) printNode(metricName, labels string, isBinary, isUniform bool, key string, nodesSorted []string, metricsPerNode map[string]map[string]float64) {
 	// Determine if "Yes" should be placed in "Uniform" column
-	// if len(values) <= 1 then it means that all nodes have a value of
-	// either 0 or 1.
+	// Uniform means that all nodes have the same value.
 	if isBinary {
-		if len(values) <= 1 {
+		if isUniform {
 			fmt.Fprintf(t.tb, "Yes\t")
 		} else {
 			fmt.Fprintf(t.tb, "No\t")

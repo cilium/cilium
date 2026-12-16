@@ -34,9 +34,9 @@ func (mw *markdownWriter) printHeader(nodesSorted []string) error {
 	return nil
 }
 
-func (mw *markdownWriter) printNode(metricName, labels string, isBinary bool, values map[float64]struct{}, key string, nodesSorted []string, metricsPerNode map[string]map[string]float64) {
+func (mw *markdownWriter) printNode(metricName, labels string, isBinary, isUniform bool, key string, nodesSorted []string, metricsPerNode map[string]map[string]float64) {
 	if isBinary {
-		if len(values) <= 1 {
+		if isUniform {
 			mw.builder.WriteString("| :heavy_check_mark: ")
 		} else {
 			mw.builder.WriteString("| :warning: ")

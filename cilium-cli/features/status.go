@@ -371,7 +371,7 @@ func nodeStatusFromOutput(output string) ([]*models.Metric, error) {
 
 type statusPrinter interface {
 	printHeader(sorted []string) error
-	printNode(metricName, labels string, isBinary bool, values map[float64]struct{}, key string, nodesSorted []string, metricsPerNode map[string]map[string]float64)
+	printNode(metricName, labels string, isBinary, isUniform bool, key string, nodesSorted []string, metricsPerNode map[string]map[string]float64)
 	end() error
 }
 
@@ -424,12 +424,18 @@ func printPerNodeFeatureStatus(nodeMap perNodeMetrics, sp statusPrinter) error {
 	var previousMetricName string
 	var firstMetric bool
 	for _, key := range metricNamesLabelsSorted {
-
-		values := make(map[float64]struct{})
+		var firstValue float64
+		isUniform := true
+		hasValue := false
 		isBinary := true
 		for _, node := range nodesSorted {
 			value := metrics[key][node]
-			values[value] = struct{}{}
+			if !hasValue {
+				firstValue = value
+				hasValue = true
+			} else if value != firstValue {
+				isUniform = false
+			}
 			if value != 0 && value != 1 {
 				isBinary = false
 			}
@@ -443,7 +449,7 @@ func printPerNodeFeatureStatus(nodeMap perNodeMetrics, sp statusPrinter) error {
 		} else {
 			previousMetricName = ""
 		}
-		sp.printNode(previousMetricName, labels, isBinary, values, key, nodesSorted, metrics)
+		sp.printNode(previousMetricName, labels, isBinary, isUniform, key, nodesSorted, metrics)
 
 		previousMetricName = metricName
 	}
