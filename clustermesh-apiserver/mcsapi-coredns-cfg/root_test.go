@@ -251,6 +251,36 @@ func TestValideCoreDNSVersion(t *testing.T) {
 			expectedError:   false,
 			expectedWarning: true,
 		},
+		{
+			name:            "Image without tag",
+			image:           "registry.k8s.io/coredns/coredns",
+			expectedError:   false,
+			expectedWarning: true,
+		},
+		{
+			name:            "Image with digest only",
+			image:           "registry.k8s.io/coredns/coredns@sha256:af8c8d35a5d184b386c4a6d1a012c8b218d40d1376474c7d071bb6c07201f47d",
+			expectedError:   false,
+			expectedWarning: true,
+		},
+		{
+			name:            "Registry with port and supported version",
+			image:           "registry.example.com:5000/coredns/coredns:v1.12.2",
+			expectedError:   false,
+			expectedWarning: false,
+		},
+		{
+			name:            "Registry with port and version not supported",
+			image:           "registry.example.com:5000/coredns/coredns:v1.12.0",
+			expectedError:   true,
+			expectedWarning: false,
+		},
+		{
+			name:            "Registry with port and without tag",
+			image:           "registry.example.com:5000/coredns/coredns",
+			expectedError:   false,
+			expectedWarning: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err, warn := validateCoreDNSVersion(tc.image)

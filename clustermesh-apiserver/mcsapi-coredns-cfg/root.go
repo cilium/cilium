@@ -189,12 +189,17 @@ func restartCoreDNS(ctx context.Context, client client.Clientset, deployment *ap
 }
 
 func validateCoreDNSVersion(image string) (error, error) {
-	imageTag := strings.SplitN(image, ":", 2)[1]
-	imageTag = strings.SplitN(imageTag, "@", 2)[0]
+	imageTag, _, _ := strings.Cut(image, "@")
+	// A registry port without a tag leaves a "/" in imageTag, which fails
+	// semver parsing below.
+	_, imageTag, found := strings.CutLast(imageTag, ":")
+	if !found {
+		return nil, fmt.Errorf("Can't find a tag in image %s", image)
+	}
 	// CoreDNS doesn't do pre-release or things like that so we can
 	// assume that image tag containing a dash would be some additional info
 	// related to a custom build that we can get rid of
-	imageTag = strings.SplitN(imageTag, "-", 2)[0]
+	imageTag, _, _ = strings.Cut(imageTag, "-")
 	version, err := semver.Parse(strings.TrimLeft(imageTag, "v"))
 	if err != nil {
 		return nil, fmt.Errorf("Can't parse version from image tag %s: %w", imageTag, err)
