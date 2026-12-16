@@ -7,7 +7,7 @@
 # $ cosign verify $IMAGE_NAME --certificate-oidc-issuer https://accounts.google.com --certificate-identity keyless@distroless.iam.gserviceaccount.com
 ARG BASE_IMAGE=gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG GOLANG_IMAGE=docker.io/library/golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
-ARG CILIUM_BUILDER_IMAGE=quay.io/cilium/cilium-builder:cc69cf35075a7f59830c5fe3984f734352f5d067@sha256:bc20662143a39d5c825592125d439b9e2631e56fd8829fb668ef8cffb8ca78c8
+ARG CILIUM_BUILDER_IMAGE=quay.io/cilium/cilium-builder:f9dca87e4da5f879816f4915bdaac592f6aa1a83@sha256:fa396be55ee2bc55ae72e6d07a7610d6023b1557d54b4f3ee064e82543452ca8
 
 # BUILDPLATFORM is an automatic platform ARG enabled by Docker BuildKit.
 # Represents the plataform where the build is happening, do not mix with
