@@ -22,16 +22,18 @@ import (
 )
 
 type GatewayStatusManager struct {
-	client           client.Client
-	logger           *slog.Logger
-	hostNetworkLabel []metav1.LabelSelector
+	client            client.Client
+	logger            *slog.Logger
+	hostNetworkLabel  []metav1.LabelSelector
+	nodePortAddresses []netip.Prefix
 }
 
-func NewGatewayStatusManager(client client.Client, logger *slog.Logger, hostNetworkLabel ...metav1.LabelSelector) *GatewayStatusManager {
+func NewGatewayStatusManager(client client.Client, logger *slog.Logger, nodePortAddresses []netip.Prefix, hostNetworkLabel ...metav1.LabelSelector) *GatewayStatusManager {
 	return &GatewayStatusManager{
-		client:           client,
-		logger:           logger,
-		hostNetworkLabel: hostNetworkLabel,
+		client:            client,
+		logger:            logger,
+		hostNetworkLabel:  hostNetworkLabel,
+		nodePortAddresses: nodePortAddresses,
 	}
 }
 
@@ -171,6 +173,9 @@ func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gateway
 					}
 					addr, err := netip.ParseAddr(a.Address)
 					if err != nil {
+						continue
+					}
+					if len(m.nodePortAddresses) > 0 && !slices.ContainsFunc(m.nodePortAddresses, func(p netip.Prefix) bool { return p.Contains(addr.Unmap()) }) {
 						continue
 					}
 					if a.Type == corev1.NodeExternalIP {

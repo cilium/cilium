@@ -111,6 +111,8 @@ Informational Notes
   falls back to its first ``InternalIP`` only when the node has no
   ``ExternalIP``. Previously Cilium used the node's first ``InternalIP`` or
   ``ExternalIP``, whichever appeared first in its address list.
+  If ``nodePort.addresses`` is set, only node addresses within those CIDRs
+  are used, except in host network mode.
 
 Changes to Features
 ~~~~~~~~~~~~~~~~~~~

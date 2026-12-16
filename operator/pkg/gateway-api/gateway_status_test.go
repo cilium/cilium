@@ -325,7 +325,7 @@ func TestGatewayStatusManager_validateStaticAddresses(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := NewGatewayStatusManager(nil, hivetest.Logger(t))
+			m := NewGatewayStatusManager(nil, hivetest.Logger(t), nil)
 			gw := &gatewayv1.Gateway{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-gw",
