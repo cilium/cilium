@@ -1,0 +1,102 @@
+hive/start
+
+# Namespace selectors that only use negative requirements (NotIn,
+# DoesNotExist) must only select pods. Without an implicit namespace label
+# requirement they would also select reserved and CIDR identities, which have
+# no namespace labels.
+
+identity/allocate reserved:world
+env --from-stdout world_id
+
+identity/allocate reserved:host
+env --from-stdout host_id
+
+env source_labels=k8s:io.kubernetes.pod.namespace=client,k8s:app=client,k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name=client
+identity/allocate ${source_labels}
+env --from-stdout source_id
+
+env trusted_labels=k8s:io.kubernetes.pod.namespace=trusted,k8s:app=server,k8s:io.cilium.k8s.namespace.labels.env=prod
+identity/allocate ${trusted_labels}
+env --from-stdout trusted_id
+
+env untrusted_labels=k8s:io.kubernetes.pod.namespace=untrusted,k8s:app=server,k8s:io.cilium.k8s.namespace.labels.env=untrusted
+identity/allocate ${untrusted_labels}
+env --from-stdout untrusted_id
+
+# Default deny egress for the client namespace.
+policy/import knp-default-deny.yaml
+
+# Kubernetes ClusterNetworkPolicy: Admin tier Accept to namespaces NotIn.
+policy/import kcnp.yaml
+policy/lookup-flow --egress ${source_id} ${trusted_id} tcp 80
+stdout allowed
+policy/lookup-flow --egress ${source_id} ${untrusted_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${world_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${host_id} tcp 80
+stdout denied
+policy/remove kcnp.yaml
+
+# Kubernetes NetworkPolicy: allow egress to namespaceSelector NotIn.
+policy/import knp.yaml
+policy/lookup-flow --egress ${source_id} ${trusted_id} tcp 80
+stdout allowed
+policy/lookup-flow --egress ${source_id} ${untrusted_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${world_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${host_id} tcp 80
+stdout denied
+
+-- knp-default-deny.yaml --
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: client
+spec:
+  podSelector: {}
+  policyTypes:
+  - Egress
+
+-- kcnp.yaml --
+apiVersion: policy.networking.k8s.io/v1beta1
+kind: ClusterNetworkPolicy
+metadata:
+  name: namespace-selector-negative
+spec:
+  tier: Admin
+  priority: 1
+  subject:
+    namespaces:
+      matchLabels:
+        kubernetes.io/metadata.name: client
+  egress:
+  - action: Accept
+    to:
+    - namespaces:
+        matchExpressions:
+        - key: env
+          operator: NotIn
+          values:
+          - untrusted
+
+-- knp.yaml --
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: namespace-selector-negative
+  namespace: client
+spec:
+  podSelector: {}
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - namespaceSelector:
+        matchExpressions:
+        - key: env
+          operator: NotIn
+          values:
+          - untrusted

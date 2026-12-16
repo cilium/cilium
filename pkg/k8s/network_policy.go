@@ -98,10 +98,17 @@ func processNamespaceSelector(ns *slim_metav1.LabelSelector) *slim_metav1.LabelS
 			append(namespaceSelector.MatchExpressions, lsr)
 	}
 
-	// Empty namespace selector selects all namespaces (i.e., a namespace
-	// label exists).
-	if len(namespaceSelector.MatchLabels) == 0 && len(namespaceSelector.MatchExpressions) == 0 {
-		namespaceSelector.MatchExpressions = []slim_metav1.LabelSelectorRequirement{allowAllNamespacesRequirement}
+	// When the namespace selector is empty or contains only negative match
+	// expressions (NotIn / DoesNotExist), require that the endpoint has a
+	// Kubernetes namespace label so that non-pod identities (such as
+	// reserved:world, reserved:host, reserved:remote-node, or CIDR identities)
+	// cannot match.
+	hasPositiveMatch := len(namespaceSelector.MatchLabels) > 0 ||
+		slices.ContainsFunc(namespaceSelector.MatchExpressions, func(r slim_metav1.LabelSelectorRequirement) bool {
+			return r.Operator == slim_metav1.LabelSelectorOpIn || r.Operator == slim_metav1.LabelSelectorOpExists
+		})
+	if !hasPositiveMatch {
+		namespaceSelector.MatchExpressions = append(namespaceSelector.MatchExpressions, allowAllNamespacesRequirement)
 	}
 
 	return namespaceSelector

@@ -1375,6 +1375,60 @@ func TestNetworkPolicyExamples(t *testing.T) {
 		udpFlow(redisCacheDevOther, redisCacheDev, 8080),
 		udpFlow(redisCacheProd, redisCacheDev, 8080),
 	})
+
+	// Example 6: Allow traffic to redis cache prod pods from all namespaces
+	// that are not labeled environment=dev. A namespace selector with only
+	// negative requirements must still only select pods, not reserved
+	// identities that have no namespace labels.
+	ex6 := []byte(`
+	{
+		  "kind": "NetworkPolicy",
+		  "apiVersion": "networking.k8s.io/v1",
+		  "metadata": {
+		    "name": "allow-from-non-dev-namespaces",
+		    "namespace": "expressions"
+		  },
+		  "spec": {
+		    "podSelector": {
+		      "matchLabels": {
+		        "environment": "prod"
+		      }
+		    },
+		    "ingress": [
+		      {
+		        "from": [
+		          {
+		            "namespaceSelector": {
+		              "matchExpressions": [
+		                {
+		                  "key": "environment",
+		                  "operator": "NotIn",
+		                  "values": [
+		                    "dev"
+		                  ]
+		                }
+		              ]
+		            }
+		          }
+		        ]
+		      }
+		    ]
+		  }
+		}`)
+
+	world := identity.LookupReservedIdentity(identity.ReservedIdentityWorld)
+	remoteNode := identity.LookupReservedIdentity(identity.ReservedIdentityRemoteNode)
+	allIDs = append(allIDs, world, remoteNode)
+
+	idManager, repo = makeRepo(defaultDeny, ex6)
+
+	validateNetworkPolicy(t, repo, idManager, []policytypes.Flow{
+		udpFlow(redisCacheProdOther, redisCacheProd, 8080),
+	}, []policytypes.Flow{
+		udpFlow(redisCacheDevOther, redisCacheProd, 8080),
+		udpFlow(world, redisCacheProd, 8080),
+		udpFlow(remoteNode, redisCacheProd, 8080),
+	})
 }
 
 func TestCIDRPolicyExamples(t *testing.T) {
@@ -1735,6 +1789,83 @@ func Test_parseNetworkPolicyPeer(t *testing.T) {
 				api.NewESFromMatchRequirements(
 					map[string]string{},
 					[]slim_metav1.LabelSelectorRequirement{
+						{
+							Key:      fmt.Sprintf("%s:%s", labels.LabelSourceK8s, k8sConst.PodNamespaceLabel),
+							Operator: slim_metav1.LabelSelectorOpExists,
+						},
+					},
+				),
+			)},
+		},
+		{
+			name: "peer-with-negative-only-ns-selector",
+			args: args{
+				namespace: "foo-namespace",
+				peer: &slim_networkingv1.NetworkPolicyPeer{
+					NamespaceSelector: &slim_metav1.LabelSelector{
+						MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+							{
+								Key:      "ns-foo",
+								Operator: slim_metav1.LabelSelectorOpNotIn,
+								Values:   []string{"ns-bar"},
+							},
+							{
+								Key:      "ns-baz",
+								Operator: slim_metav1.LabelSelectorOpDoesNotExist,
+							},
+						},
+					},
+				},
+			},
+			want: policytypes.Selectors{getSelectorPointer(
+				api.NewESFromMatchRequirements(
+					map[string]string{},
+					[]slim_metav1.LabelSelectorRequirement{
+						{
+							Key:      "k8s:io.cilium.k8s.namespace.labels.ns-foo",
+							Operator: slim_metav1.LabelSelectorOpNotIn,
+							Values:   []string{"ns-bar"},
+						},
+						{
+							Key:      "k8s:io.cilium.k8s.namespace.labels.ns-baz",
+							Operator: slim_metav1.LabelSelectorOpDoesNotExist,
+						},
+						{
+							Key:      fmt.Sprintf("%s:%s", labels.LabelSourceK8s, k8sConst.PodNamespaceLabel),
+							Operator: slim_metav1.LabelSelectorOpExists,
+						},
+					},
+				),
+			)},
+		},
+		{
+			name: "peer-with-negative-only-ns-selector-and-default-cluster",
+			args: args{
+				namespace:   "foo-namespace",
+				clusterName: "cluster1",
+				peer: &slim_networkingv1.NetworkPolicyPeer{
+					NamespaceSelector: &slim_metav1.LabelSelector{
+						MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+							{
+								Key:      "ns-foo",
+								Operator: slim_metav1.LabelSelectorOpNotIn,
+								Values:   []string{"ns-bar"},
+							},
+						},
+					},
+				},
+			},
+			want: policytypes.Selectors{getSelectorPointer(
+				api.NewESFromMatchRequirements(
+					map[string]string{
+						"k8s:io.cilium.k8s.policy.cluster": "cluster1",
+					},
+					[]slim_metav1.LabelSelectorRequirement{
+						{
+							Key:      "k8s:io.cilium.k8s.namespace.labels.ns-foo",
+							Operator: slim_metav1.LabelSelectorOpNotIn,
+							Values:   []string{"ns-bar"},
+						},
 						{
 							Key:      fmt.Sprintf("%s:%s", labels.LabelSourceK8s, k8sConst.PodNamespaceLabel),
 							Operator: slim_metav1.LabelSelectorOpExists,

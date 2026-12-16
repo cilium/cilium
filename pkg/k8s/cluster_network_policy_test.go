@@ -4,6 +4,7 @@
 package k8s
 
 import (
+	"fmt"
 	"log/slog"
 	"testing"
 
@@ -11,6 +12,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	policyv1beta1 "sigs.k8s.io/network-policy-api/apis/v1beta1"
 
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
+	"github.com/cilium/cilium/pkg/identity"
+	k8sConst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/option"
@@ -34,8 +38,15 @@ var (
 	subjectNamespacesAppSubject = policyv1beta1.ClusterNetworkPolicySubject{
 		Namespaces: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "subject"}},
 	}
-	envProdSelector          = &metav1.LabelSelector{MatchLabels: map[string]string{"env": "prod"}}
-	envDevSelector           = &metav1.LabelSelector{MatchLabels: map[string]string{"env": "dev"}}
+	envProdSelector           = &metav1.LabelSelector{MatchLabels: map[string]string{"env": "prod"}}
+	envDevSelector            = &metav1.LabelSelector{MatchLabels: map[string]string{"env": "dev"}}
+	envNotInUntrustedSelector = &metav1.LabelSelector{
+		MatchExpressions: []metav1.LabelSelectorRequirement{{
+			Key:      "env",
+			Operator: metav1.LabelSelectorOpNotIn,
+			Values:   []string{"untrusted"},
+		}},
+	}
 	subjectNamespacesAppTest = policyv1beta1.ClusterNetworkPolicySubject{
 		Namespaces: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "test"}},
 	}
@@ -81,6 +92,17 @@ func portRule(port string, protocol api.L4Proto) []api.PortRule {
 }
 
 func TestParseClusterNetworkPolicy(t *testing.T) {
+	negativeOnlyNamespaceSelector := &slim_metav1.LabelSelector{
+		MatchLabels: map[string]string{},
+		MatchExpressions: []slim_metav1.LabelSelectorRequirement{{
+			Key:      namespaceLabelPrefix + "env",
+			Operator: slim_metav1.LabelSelectorOpNotIn,
+			Values:   []string{"untrusted"},
+		}, {
+			Key:      k8sConst.PodNamespaceLabel,
+			Operator: slim_metav1.LabelSelectorOpExists,
+		}},
+	}
 	logger := slog.Default()
 	clusterName := "testCluster"
 
@@ -110,6 +132,23 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 			Ingress: true,
 			Subject: subjectAppSubjectSelector,
 			L3:      l3EnvProdSelector,
+			Labels:  commonPolicyLabels,
+		}},
+	}, {
+		name: "ingress rule with negative-only namespace selectors",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: policyv1beta1.ClusterNetworkPolicySubject{Namespaces: envNotInUntrustedSelector},
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: []policyv1beta1.ClusterNetworkPolicyIngressPeer{{Namespaces: envNotInUntrustedSelector}},
+				}},
+			},
+		},
+		want: types.PolicyEntries{{
+			Tier:    types.Admin,
+			Ingress: true,
+			Subject: types.NewLabelSelector(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, negativeOnlyNamespaceSelector)),
+			L3:      types.ToSelectors(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, negativeOnlyNamespaceSelector)),
 			Labels:  commonPolicyLabels,
 		}},
 	}, {
@@ -603,4 +642,143 @@ func TestToSlimLabelSelectorMatchExpressionsValues(t *testing.T) {
 			require.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestParseClusterNetworkPolicyNegativeNamespaceSelectorExcludesNonPods(t *testing.T) {
+	logger := slog.Default()
+
+	untrustedDoesNotExistSelector := &metav1.LabelSelector{
+		MatchExpressions: []metav1.LabelSelectorRequirement{{
+			Key:      "untrusted",
+			Operator: metav1.LabelSelectorOpDoesNotExist,
+		}},
+	}
+
+	allowedLocalPod := podTestLabels("prod-ns", map[string]string{"env": "prod"}, "cluster-a")
+	deniedLocalPod := podTestLabels("untrusted-ns", map[string]string{"env": "untrusted", "untrusted": "true"}, "cluster-a")
+	nonPodIdentities := nonPodTestIdentities()
+
+	tests := []struct {
+		name string
+		cnp  *policyv1beta1.ClusterNetworkPolicy
+		// negativeSubject is set when the subject also uses the negative-only
+		// namespace selector, so the subject is checked as well.
+		negativeSubject bool
+	}{{
+		name: "ingress namespaces NotIn",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: policyv1beta1.ClusterNetworkPolicySubject{Namespaces: envNotInUntrustedSelector},
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: []policyv1beta1.ClusterNetworkPolicyIngressPeer{{Namespaces: envNotInUntrustedSelector}},
+				}},
+			},
+		},
+		negativeSubject: true,
+	}, {
+		name: "ingress namespaces DoesNotExist",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: policyv1beta1.ClusterNetworkPolicySubject{Namespaces: untrustedDoesNotExistSelector},
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: []policyv1beta1.ClusterNetworkPolicyIngressPeer{{Namespaces: untrustedDoesNotExistSelector}},
+				}},
+			},
+		},
+		negativeSubject: true,
+	}, {
+		name: "egress namespaces NotIn",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Egress: []policyv1beta1.ClusterNetworkPolicyEgressRule{{
+					To: []policyv1beta1.ClusterNetworkPolicyEgressPeer{{Namespaces: envNotInUntrustedSelector}},
+				}},
+			},
+		},
+	}, {
+		name: "ingress pods NotIn namespace selector in any cluster",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: []policyv1beta1.ClusterNetworkPolicyIngressPeer{{
+						Pods: &policyv1beta1.NamespacedPod{
+							NamespaceSelector: *envNotInUntrustedSelector,
+							PodSelector: metav1.LabelSelector{
+								MatchExpressions: []metav1.LabelSelectorRequirement{{
+									Key:      k8sConst.PolicyLabelCluster,
+									Operator: metav1.LabelSelectorOpExists,
+								}},
+							},
+						},
+					}},
+				}},
+			},
+		},
+	}}
+
+	for _, tt := range tests {
+		for _, clusterName := range []string{"cluster-a", cmtypes.PolicyAnyCluster} {
+			t.Run(fmt.Sprintf("%s/cluster=%q", tt.name, clusterName), func(t *testing.T) {
+				entries, err := ParseClusterNetworkPolicy(logger, clusterName, tt.cnp)
+				require.NoError(t, err)
+				require.Len(t, entries, 1)
+
+				require.True(t, entries[0].L3.Matches(allowedLocalPod))
+				require.False(t, entries[0].L3.Matches(deniedLocalPod))
+				for name, lbls := range nonPodIdentities {
+					require.False(t, entries[0].L3.Matches(lbls), "peer matched non-pod identity %s", name)
+				}
+
+				if tt.negativeSubject {
+					require.True(t, entries[0].Subject.Matches(allowedLocalPod))
+					require.False(t, entries[0].Subject.Matches(deniedLocalPod))
+					for name, lbls := range nonPodIdentities {
+						require.False(t, entries[0].Subject.Matches(lbls), "subject matched non-pod identity %s", name)
+					}
+				}
+			})
+		}
+	}
+}
+
+// podTestLabels returns the identity labels of a pod in the given namespace,
+// with the given namespace labels and cluster name.
+func podTestLabels(namespace string, namespaceLabels map[string]string, cluster string) labels.Labels {
+	lbls := map[string]string{
+		k8sConst.PodNamespaceLabel:  namespace,
+		k8sConst.PolicyLabelCluster: cluster,
+	}
+	for k, v := range namespaceLabels {
+		lbls[k8sConst.PodNamespaceMetaLabelsPrefix+k] = v
+	}
+	return labels.Map2Labels(lbls, labels.LabelSourceK8s)
+}
+
+// nonPodTestIdentities returns the labels of identities that do not belong to
+// pods: all reserved identities, a CIDR identity, and host and remote-node
+// identities carrying a cluster label (as with node selector labels enabled).
+func nonPodTestIdentities() map[string]labels.Labels {
+	clusterLabels := labels.Map2Labels(map[string]string{k8sConst.PolicyLabelCluster: "cluster-a"}, labels.LabelSourceK8s)
+	ids := map[string]labels.Labels{
+		"cidr": labels.NewFrom(
+			labels.LabelWorld,
+			labels.Map2Labels(map[string]string{"1.2.3.4/32": ""}, labels.LabelSourceCIDR),
+		),
+		"host with cluster label": labels.NewFrom(
+			labels.LabelHost,
+			clusterLabels,
+			labels.Map2Labels(map[string]string{"kubernetes.io/hostname": "node1"}, labels.LabelSourceNode),
+		),
+		"remote-node with cluster label": labels.NewFrom(
+			labels.LabelRemoteNode,
+			clusterLabels,
+			labels.Map2Labels(map[string]string{"kubernetes.io/hostname": "node2"}, labels.LabelSourceNode),
+		),
+	}
+	for ni, lbls := range identity.ListReservedIdentities() {
+		ids[ni.String()] = lbls
+	}
+	return ids
 }
