@@ -148,6 +148,7 @@ func updateReconcileRequestsForBackendTLSPolicy(ctx context.Context,
 	}
 	httpRoutes := []gatewayv1.HTTPRoute{}
 	grpcRoutes := []gatewayv1.GRPCRoute{}
+	tlsRoutes := []gatewayv1.TLSRoute{}
 
 	for _, svcName := range serviceRefs {
 		// Then, fetch all HTTPRoutes that reference this service, using the backendServiceIndex
@@ -171,11 +172,23 @@ func updateReconcileRequestsForBackendTLSPolicy(ctx context.Context,
 		}
 
 		grpcRoutes = append(grpcRoutes, grpcRouteList.Items...)
+
+		tlsRouteList := &gatewayv1.TLSRouteList{}
+		if err := c.List(ctx, tlsRouteList, &client.ListOptions{
+			FieldSelector: fields.OneTermEqualSelector(indexers.BackendServiceTLSRouteIndex, svcName),
+		}); err != nil {
+			scopedLog.ErrorContext(ctx, "Failed to get related TLSRoutes", logfields.Error, err)
+			return
+		}
+		tlsRoutes = append(tlsRoutes, tlsRouteList.Items...)
 	}
 	for _, hr := range httpRoutes {
 		helpers.UpdateReconcileRequestsForParentRefs(ctx, c, hr.Spec.ParentRefs, hr.Namespace, allGatewaysSet, rrSet)
 	}
 	for _, grpcRoute := range grpcRoutes {
 		helpers.UpdateReconcileRequestsForParentRefs(ctx, c, grpcRoute.Spec.ParentRefs, grpcRoute.Namespace, allGatewaysSet, rrSet)
+	}
+	for _, tlsRoute := range tlsRoutes {
+		helpers.UpdateReconcileRequestsForParentRefs(ctx, c, tlsRoute.Spec.ParentRefs, tlsRoute.Namespace, allGatewaysSet, rrSet)
 	}
 }

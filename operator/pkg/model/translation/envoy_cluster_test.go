@@ -134,13 +134,16 @@ func Test_desiredEnvoyCluster_sharedHTTPAndTLSRouteBackend(t *testing.T) {
 	tcpBackend := model.Backend{Namespace: "default", Name: "shared", Port: &model.BackendPort{Port: 8080}}
 	m := &model.Model{
 		HTTP: []model.HTTPListener{{Routes: []model.HTTPRoute{{Backends: []model.Backend{httpBackend}}}}},
-		TLS:  []model.TLSListener{{Routes: []model.TLSRoute{{Backends: []model.Backend{tcpBackend}}}}},
+		TLS: []model.TLSListener{
+			{Mode: model.TLSModePassthrough, Routes: []model.TLSRoute{{Backends: []model.Backend{tcpBackend}}}},
+			{Mode: model.TLSModeTerminate, Routes: []model.TLSRoute{{Backends: []model.Backend{httpBackend}}}},
+		},
 	}
 
 	c := &cecTranslator{}
 	resources, err := c.desiredEnvoyCluster(m)
 	require.NoError(t, err)
-	require.Len(t, resources, 2)
+	require.Len(t, resources, 3)
 	clusters := map[string]*envoy_config_cluster_v3.Cluster{}
 	for _, resource := range resources {
 		cluster := &envoy_config_cluster_v3.Cluster{}
@@ -157,6 +160,15 @@ func Test_desiredEnvoyCluster_sharedHTTPAndTLSRouteBackend(t *testing.T) {
 	require.NotNil(t, httpCluster.TransportSocket)
 	require.Empty(t, tcpCluster.TypedExtensionProtocolOptions)
 	require.Nil(t, tcpCluster.TransportSocket)
+
+	terminatedRoute := m.TLS[1].Routes[0]
+	tlsCluster := clusters[tcpProxyForTLSRoute(model.TLSModeTerminate, terminatedRoute, terminatedRoute.Backends).GetCluster()]
+	require.NotNil(t, tlsCluster)
+	require.Equal(t, "tcp:default:shared:8080:tls", tlsCluster.Name)
+	require.Equal(t, tcpCluster.GetEdsClusterConfig().GetServiceName(), tlsCluster.GetEdsClusterConfig().GetServiceName())
+	require.Empty(t, tlsCluster.TypedExtensionProtocolOptions)
+	require.NotNil(t, tlsCluster.TransportSocket)
+	require.Equal(t, httpCluster.TransportSocket, tlsCluster.TransportSocket)
 }
 
 func Test_withTLSOrigination(t *testing.T) {

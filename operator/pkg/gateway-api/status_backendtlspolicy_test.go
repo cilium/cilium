@@ -22,7 +22,13 @@ import (
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
 )
 
-func TestBackendTLSPolicyStatusForGRPCRoute(t *testing.T) {
+func TestBackendTLSPolicyStatusForNonHTTPRoutes(t *testing.T) {
+	for _, kind := range []string{"GRPCRoute", "TLSRoute"} {
+		t.Run(kind, func(t *testing.T) { testBackendTLSPolicyStatusForRoute(t, kind) })
+	}
+}
+
+func testBackendTLSPolicyStatusForRoute(t *testing.T, kind string) {
 	policy := &gatewayv1.BackendTLSPolicy{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       "backend-tls",
@@ -86,9 +92,25 @@ func TestBackendTLSPolicyStatusForGRPCRoute(t *testing.T) {
 	resourceRegistry := resource.NewGatewayRegistry(resourceConfig)
 	logger := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
 
+	var grpcRoutes []gatewayv1.GRPCRoute
+	var tlsRoutes []gatewayv1.TLSRoute
+	var route client.Object
+	if kind == "GRPCRoute" {
+		grpcRoutes = []gatewayv1.GRPCRoute{*grpcRoute}
+		route = grpcRoute
+	} else {
+		tlsRoute := &gatewayv1.TLSRoute{
+			ObjectMeta: grpcRoute.ObjectMeta,
+			Spec: gatewayv1.TLSRouteSpec{Rules: []gatewayv1.TLSRouteRule{{
+				BackendRefs: []gatewayv1.BackendRef{grpcRoute.Spec.Rules[0].BackendRefs[0].BackendRef},
+			}}},
+		}
+		tlsRoutes = []gatewayv1.TLSRoute{*tlsRoute}
+		route = tlsRoute
+	}
 	clientBuilder := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithObjects(policy, service, grpcRoute).
+		WithObjects(policy, service, route).
 		WithStatusSubresource(&gatewayv1.BackendTLSPolicy{}).
 		WithInterceptorFuncs(typeMetaInterceptor(scheme))
 
@@ -111,7 +133,8 @@ func TestBackendTLSPolicyStatusForGRPCRoute(t *testing.T) {
 		types.NamespacedName{Namespace: "default", Name: "gateway"},
 		[]gatewayv1.BackendTLSPolicy{*policy},
 		nil,
-		[]gatewayv1.GRPCRoute{*grpcRoute},
+		grpcRoutes,
+		tlsRoutes,
 	)
 	require.NoError(t, err)
 	collection := btlspMap[types.NamespacedName{Namespace: "default", Name: "backend"}]

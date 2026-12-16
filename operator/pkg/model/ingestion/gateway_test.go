@@ -29,6 +29,71 @@ const (
 	basedGatewayTestdataDir = "testdata/gateway"
 )
 
+func TestTLSRouteBackendTLSPolicy(t *testing.T) {
+	service := corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "backend"},
+		Spec:       corev1.ServiceSpec{Ports: []corev1.ServicePort{{Name: "tls", Port: 8443}}},
+	}
+	route := gatewayv1.TLSRoute{
+		ObjectMeta: metav1.ObjectMeta{Namespace: service.Namespace},
+		Spec: gatewayv1.TLSRouteSpec{
+			Hostnames: []gatewayv1.Hostname{"route.example.com"},
+			Rules: []gatewayv1.TLSRouteRule{{BackendRefs: []gatewayv1.BackendRef{{
+				BackendObjectReference: gatewayv1.BackendObjectReference{
+					Name: gatewayv1.ObjectName(service.Name),
+					Port: ptr.To[gatewayv1.PortNumber](8443),
+				},
+			}}}},
+		},
+	}
+	policy := &gatewayv1.BackendTLSPolicy{
+		ObjectMeta: metav1.ObjectMeta{Namespace: service.Namespace},
+		Spec: gatewayv1.BackendTLSPolicySpec{Validation: gatewayv1.BackendTLSPolicyValidation{
+			Hostname:          "backend.example.com",
+			CACertificateRefs: []gatewayv1.LocalObjectReference{{Kind: "ConfigMap", Name: "backend-ca"}},
+		}},
+	}
+	for _, tt := range []struct {
+		name    string
+		mode    gatewayv1.TLSModeType
+		valid   bool
+		wantTLS bool
+		reject  bool
+	}{
+		{name: "terminate with valid policy", mode: gatewayv1.TLSModeTerminate, valid: true, wantTLS: true},
+		{name: "terminate with invalid policy", mode: gatewayv1.TLSModeTerminate, reject: true},
+		{name: "passthrough ignores valid policy", mode: gatewayv1.TLSModePassthrough, valid: true},
+		{name: "passthrough ignores invalid policy", mode: gatewayv1.TLSModePassthrough},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			collection := &helpers.BackendTLSPolicyTargetServiceCollection{}
+			if tt.valid {
+				collection.Valid = map[gatewayv1.SectionName]*gatewayv1.BackendTLSPolicy{"tls": policy}
+			} else {
+				collection.Invalid = map[gatewayv1.SectionName]*gatewayv1.BackendTLSPolicy{"tls": policy}
+			}
+			policies := helpers.BackendTLSPolicyServiceMap{{Namespace: service.Namespace, Name: service.Name}: collection}
+			listener := gatewayv1.Listener{Protocol: gatewayv1.TLSProtocolType, TLS: &gatewayv1.ListenerTLSConfig{Mode: &tt.mode}}
+			routes := toTLSRoutes(hivetest.Logger(t), listener, nil, []gatewayv1.TLSRoute{route}, []corev1.Service{service}, nil, nil, policies)
+			require.Len(t, routes, 1)
+			require.Equal(t, []string{"route.example.com"}, routes[0].Hostnames)
+			if tt.reject {
+				require.Empty(t, routes[0].Backends)
+				return
+			}
+			require.Len(t, routes[0].Backends, 1)
+			tls := routes[0].Backends[0].TLS
+			if tt.wantTLS {
+				require.NotNil(t, tls)
+				require.Equal(t, "backend.example.com", tls.SNI)
+				require.Equal(t, "backend-ca", tls.CACertRef.Name)
+			} else {
+				require.Nil(t, tls)
+			}
+		})
+	}
+}
+
 func TestToTLSModeDefault(t *testing.T) {
 	assert.Equal(t, model.TLSModeTerminate, toTLSMode(nil))
 	assert.Equal(t, model.TLSModeTerminate, toTLSMode(&gatewayv1.ListenerTLSConfig{}))

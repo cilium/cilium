@@ -123,13 +123,24 @@ func (i *cecTranslator) desiredEnvoyCluster(m *model.Model) ([]ciliumv2.XDSResou
 		}
 	}
 
-	for ns, v := range getNamespaceNamePortsMapForTLS(m) {
-		for name, ports := range v {
-			for _, port := range ports {
-				clusterName := getTLSRouteClusterName(ns, name, port)
-				clusterServiceName := getClusterServiceName(ns, name, port)
+	for _, listener := range m.TLS {
+		for _, route := range listener.Routes {
+			for _, backend := range route.Backends {
+				clusterName := tlsClusterName(listener.Mode, backend)
+				if _, exists := envoyClusters[clusterName]; exists {
+					continue
+				}
+				var mutators []ClusterMutator
+				if listener.Mode == model.TLSModeTerminate && backend.TLS != nil {
+					mutators = append(mutators, withTLSOrigination(i.Config.SecretsNamespace, backend.TLS))
+				}
+				serviceName := getClusterServiceName(backend.Namespace, backend.Name, backend.Port.GetPort())
+				cluster, err := i.tcpCluster(clusterName, serviceName, mutators...)
+				if err != nil {
+					return nil, err
+				}
 				sortedClusterNames = append(sortedClusterNames, clusterName)
-				envoyClusters[clusterName], _ = i.tcpCluster(clusterName, clusterServiceName)
+				envoyClusters[clusterName] = cluster
 			}
 		}
 	}
@@ -174,8 +185,7 @@ func (i *cecTranslator) httpCluster(clusterName string, clusterServiceName strin
 	return toXdsResource(cluster, envoy.ClusterTypeURL)
 }
 
-// tcpCluster same as NewTCPCluster but has default mutation functions applied.
-// currently this is only used for TLSRoutes to create a passthrough proxy
+// tcpCluster creates an upstream cluster for a TLSRoute's TCP proxy.
 func (i *cecTranslator) tcpCluster(clusterName string, clusterServiceName string, mutationFunc ...ClusterMutator) (ciliumv2.XDSResource, error) {
 	cluster := &envoy_config_cluster_v3.Cluster{
 		Name: clusterName,
@@ -368,18 +378,6 @@ func getGRPCExtAuthBackends(m *model.Model) []model.Backend {
 		}
 	}
 	return result
-}
-
-// getNamespaceNamePortsMapFroTLS returns a map of namespace -> name -> ports.
-// The ports are sorted and unique.
-func getNamespaceNamePortsMapForTLS(m *model.Model) map[string]map[string][]string {
-	namespaceNamePortMap := map[string]map[string][]string{}
-	for _, l := range m.TLS {
-		for _, r := range l.Routes {
-			mergeBackendsInNamespaceNamePortMap(r.Backends, namespaceNamePortMap)
-		}
-	}
-	return namespaceNamePortMap
 }
 
 // getUniqueEPPs returns a deduplicated list of Endpoint Pickers (EPPs) from the routes.

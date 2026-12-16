@@ -81,6 +81,33 @@ func (r *TranslationInputs) AttachedTLSRoutes(gw *gatewayv1.Gateway) []gatewayv1
 	return filtered
 }
 
+// AttachedTerminatingTLSRoutes selects routes attached to at least one TLS listener in Terminate mode.
+func (r *TranslationInputs) AttachedTerminatingTLSRoutes(attached []gatewayv1.TLSRoute) []gatewayv1.TLSRoute {
+	var filtered []gatewayv1.TLSRoute
+	seen := map[types.NamespacedName]struct{}{}
+	for _, listener := range r.MergedListeners {
+		if !listener.TerminatesTLS() {
+			continue
+		}
+		for _, route := range listener.FilterTLSRoutes(attached) {
+			key := client.ObjectKeyFromObject(&route)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			hostnames := make([]string, 0, len(route.Spec.Hostnames))
+			for _, hostname := range route.Spec.Hostnames {
+				hostnames = append(hostnames, string(hostname))
+			}
+			if len(model.ComputeHosts(hostnames, (*string)(listener.Hostname), nil)) == 0 {
+				continue
+			}
+			seen[key] = struct{}{}
+			filtered = append(filtered, route)
+		}
+	}
+	return filtered
+}
+
 func (r *TranslationInputs) AttachedTCPRoutes(gw *gatewayv1.Gateway) []gatewayv1.TCPRoute {
 	var filtered []gatewayv1.TCPRoute
 	for _, route := range r.TCPRoutes {

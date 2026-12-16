@@ -917,7 +917,7 @@ func tcpProxyForTLSRoute(mode model.TLSMode, route model.TLSRoute, backends []mo
 
 	if len(backends) == 1 {
 		tcpProxy.ClusterSpecifier = &envoy_extensions_filters_network_tcp_v3.TcpProxy_Cluster{
-			Cluster: tlsClusterName(backends[0]),
+			Cluster: tlsClusterName(mode, backends[0]),
 		}
 		return tcpProxy
 	}
@@ -925,7 +925,7 @@ func tcpProxyForTLSRoute(mode model.TLSMode, route model.TLSRoute, backends []mo
 	weightedClusters := make([]*envoy_extensions_filters_network_tcp_v3.TcpProxy_WeightedCluster_ClusterWeight, 0, len(backends))
 	for _, backend := range backends {
 		weightedClusters = append(weightedClusters, &envoy_extensions_filters_network_tcp_v3.TcpProxy_WeightedCluster_ClusterWeight{
-			Name:   tlsClusterName(backend),
+			Name:   tlsClusterName(mode, backend),
 			Weight: tlsBackendWeight(backend),
 		})
 	}
@@ -939,8 +939,13 @@ func tcpProxyForTLSRoute(mode model.TLSMode, route model.TLSRoute, backends []mo
 	return tcpProxy
 }
 
-func tlsClusterName(backend model.Backend) string {
-	return getTLSRouteClusterName(backend.Namespace, backend.Name, backend.Port.GetPort())
+func tlsClusterName(mode model.TLSMode, backend model.Backend) string {
+	name := getTLSRouteClusterName(backend.Namespace, backend.Name, backend.Port.GetPort())
+	if mode == model.TLSModeTerminate && backend.TLS != nil {
+		// A passthrough route may use the same backend without origination.
+		return name + ":tls"
+	}
+	return name
 }
 
 func tlsFilterChainStatPrefix(mode model.TLSMode, route model.TLSRoute) string {
