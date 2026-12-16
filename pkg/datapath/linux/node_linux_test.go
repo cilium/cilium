@@ -30,7 +30,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/ip"
 	iputil "github.com/cilium/cilium/pkg/ip"
-	"github.com/cilium/cilium/pkg/kpr"
 	nodemapfake "github.com/cilium/cilium/pkg/maps/nodemap/fake"
 	subnetmap "github.com/cilium/cilium/pkg/maps/subnet"
 	"github.com/cilium/cilium/pkg/mtu"
@@ -67,7 +66,6 @@ func newTestNodeHandler(t testing.TB) *linuxNodeHandler {
 		hivetest.Logger(t),
 		DatapathConfiguration{HostDevice: hostDevice},
 		nodemapfake.NewFakeNodeMapV2(),
-		kpr.KPRConfig{},
 		ipsecAgent,
 		fakeipsec.Config{},
 		node.NewTestLocalNodeStore(node.LocalNode{}),

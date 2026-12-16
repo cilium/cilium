@@ -23,7 +23,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/linux/linux_defaults"
 	"github.com/cilium/cilium/pkg/datapath/linux/route"
 	iputil "github.com/cilium/cilium/pkg/ip"
-	"github.com/cilium/cilium/pkg/kpr"
 	subnetmap "github.com/cilium/cilium/pkg/maps/subnet"
 	"github.com/cilium/cilium/pkg/mtu"
 	"github.com/cilium/cilium/pkg/node"
@@ -394,7 +393,7 @@ func TestClassifyRemoteCIDRs(t *testing.T) {
 			}
 			lns := node.NewTestLocalNodeStore(localNode)
 
-			handler := newNodeHandler(log, DatapathConfiguration{}, nil, kpr.KPRConfig{}, &fakeipsec.Agent{}, fakeipsec.Config{}, lns, newNodePolicy(), db, table, nil)
+			handler := newNodeHandler(log, DatapathConfiguration{}, nil, &fakeipsec.Agent{}, fakeipsec.Config{}, lns, newNodePolicy(), db, table, nil)
 			handler.nodeConfig.EnableAutoDirectRouting = tt.autoDirect
 
 			localGroups := handler.localSubnetGroups()
@@ -420,7 +419,7 @@ func TestEnableIPSecIPv6DoEncryptedOverlay(t *testing.T) {
 	lns := node.NewTestLocalNodeStore(node.LocalNode{})
 	recAgent := &recordingIPsecAgent{}
 
-	handler := newNodeHandler(log, DatapathConfiguration{}, nil, kpr.KPRConfig{}, recAgent, fakeipsec.Config{}, lns, newNodePolicy(), nil, nil, nil)
+	handler := newNodeHandler(log, DatapathConfiguration{}, nil, recAgent, fakeipsec.Config{}, lns, newNodePolicy(), nil, nil, nil)
 	handler.nodeConfig = config.Config{
 		EnableIPv6:          true,
 		EnableIPSec:         true,
