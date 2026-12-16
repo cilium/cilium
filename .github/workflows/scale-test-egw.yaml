@@ -166,6 +166,11 @@ jobs:
       - name: Set Environment Variables
         uses: ./.github/actions/set-env-variables
 
+      - name: Cleanup Disk space in runner
+        uses: ./.github/actions/disk-cleanup
+        with:
+          min-free-gb: 25
+
       - name: Set up job variables
         id: vars
         run: |
