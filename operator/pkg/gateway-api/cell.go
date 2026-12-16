@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"slices"
 
 	"github.com/cilium/hive/cell"
@@ -227,6 +228,7 @@ type gatewayApiConfig struct {
 	GatewayAPIHostnetworkNodelabelselector string
 	GatewayAPIUseRemoteAddress             bool
 	GatewayAPIInferenceExtensionEnabled    bool
+	NodePortAddresses                      []netip.Prefix
 
 	// GatewayAPIInstallCRDs installs and upgrades the Gateway API standard
 	// channel CRDs bundled with Cilium. Only applicable if Gateway API
@@ -255,6 +257,7 @@ func (r gatewayApiConfig) Flags(flags *pflag.FlagSet) {
 	flags.Bool("gateway-api-use-remote-address", r.GatewayAPIUseRemoteAddress, "Use the immediate client's IP address as the origin client's IP address")
 	flags.String("gateway-api-hostnetwork-nodelabelselector", r.GatewayAPIHostnetworkNodelabelselector, "Label selector that matches the nodes where the gateway listeners should be exposed. It's a list of comma-separated key-value label pairs. e.g. 'kubernetes.io/os=linux,kubernetes.io/hostname=kind-worker'")
 	flags.Bool("gateway-api-inference-extension-enabled", r.GatewayAPIInferenceExtensionEnabled, "Enables the use Gateway API Inference Extension")
+	flags.StringSlice("nodeport-addresses", nil, "A whitelist of CIDRs to limit which IPs are used for NodePort. Gateway status addresses of NodePort Gateways are limited to node addresses within these CIDRs.")
 	flags.Bool("gateway-api-install-crds", r.GatewayAPIInstallCRDs, "Install and upgrade the Gateway API standard channel CRDs bundled with Cilium. Externally managed CRDs are never modified. Only applicable if Gateway API support is enabled.")
 	flags.Bool("gateway-api-create-gateway-class", r.GatewayAPICreateGatewayClass, "Create the default Cilium GatewayClass if it doesn't exist. An existing GatewayClass is never modified.")
 	flags.String("gateway-api-gateway-class-helm-release", r.GatewayAPIGatewayClassHelmRelease, "Helm release (<namespace>/<name>) set as owner of the default GatewayClass created by the operator, so that Helm can adopt it.")
@@ -356,6 +359,7 @@ func initGatewayAPIController(params gatewayAPIParams) error {
 		cfg.HostNetworkConfig.Enabled,
 		nodeLabelSelector,
 		params.GatewayApiConfig.GatewayAPIInferenceExtensionEnabled,
+		params.GatewayApiConfig.NodePortAddresses,
 		params.TranslationExtensions,
 		params.AdditionalResources,
 	); err != nil {
@@ -500,6 +504,7 @@ func registerReconcilers(
 	hostNetworkEnabled bool,
 	hostNetworkLabel v1.LabelSelector,
 	inferenceExtensionEnabled bool,
+	nodePortAddresses []netip.Prefix,
 	translationExtensions []TranslationExtension,
 	additionalResources []resource.Resource,
 ) error {
@@ -512,7 +517,7 @@ func registerReconcilers(
 		SetupWithManager(mgr ctrlRuntime.Manager) error
 	}{
 		newGatewayClassReconciler(mgr, logger, controllerName),
-		newGatewayReconciler(mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel, inferenceExtensionEnabled, translationExtensions, additionalResources),
+		newGatewayReconciler(mgr, translator, logger, controllerName, hostNetworkEnabled, hostNetworkLabel, inferenceExtensionEnabled, nodePortAddresses, translationExtensions, additionalResources),
 		newGammaReconciler(mgr, translator, logger, controllerName),
 		newGatewayClassConfigReconciler(mgr, logger),
 		newEndpointSliceReconciler(mgr, logger),

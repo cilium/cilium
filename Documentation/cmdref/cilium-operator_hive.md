@@ -142,6 +142,7 @@ cilium-operator hive [flags]
       --mesh-auth-spire-server-connection-timeout duration         SPIRE server connection timeout. (default 10s)
       --metrics-sampling-interval duration                         Set the internal metrics sampling interval (default 5m0s)
       --multi-pool-migration-workers int                           Number of workers to use for migrating nodes from cluster-pool IPAM to multi-pool IPAM (default 16)
+      --nodeport-addresses strings                                 A whitelist of CIDRs to limit which IPs are used for NodePort. Gateway status addresses of NodePort Gateways are limited to node addresses within these CIDRs.
       --nodes-gc-interval duration                                 GC interval for CiliumNodes (default 5m0s)
       --operator-api-serve-addr string                             Address to serve API requests (default "localhost:9234")
       --operator-k8s-client-burst int                              Burst value allowed for the K8s client (default 200)
