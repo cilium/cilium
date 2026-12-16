@@ -14,7 +14,7 @@ SPHINX_OPTS := "-j=auto"
 
 .PHONY: default clean help cilium-build cmdref epub latex html
 
-DOCS_BUILDER_IMG ?= quay.io/cilium/docs-builder:a12ad5b93cf91a4559e43c3c6cde827f634d56ee@sha256:f510fe7f0a831c7ab9cd2883947f74c11a8a9797112cadee1d73c9a2e44a879b
+DOCS_BUILDER_IMG ?= quay.io/cilium/docs-builder:5daa80898961f030f6c0b8453277d2c9ac07eb16@sha256:14922b229391c2c06a36a9a3768a581bb3f43b2a3b792b55b365f44f9ed06b3c
 
 .PHONY: update-docs-builder-image
 update-docs-builder-image: DOCS_BUILDER_TAG=$(word 3,$(shell git ls-tree --full-tree HEAD -- $(DOCS_BUILDER_DIR)))
