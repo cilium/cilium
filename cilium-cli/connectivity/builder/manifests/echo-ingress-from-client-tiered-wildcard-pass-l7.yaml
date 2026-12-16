@@ -43,9 +43,15 @@ spec:
             name: client
           matchExpressions:
           - { key: io.cilium.k8s.policy.cluster, operator: Exists }
+  # namespaces peers only match the local cluster, so use a pods peer
+  # explicitly selecting any cluster to deny traffic from all clusters.
   - action: Deny
     from:
-    - namespaces: {}
+    - pods:
+        namespaceSelector: {}
+        podSelector:
+          matchExpressions:
+          - { key: io.cilium.k8s.policy.cluster, operator: Exists }
 ---
 apiVersion: "cilium.io/v2"
 kind: CiliumNetworkPolicy

@@ -4,6 +4,7 @@
 package k8s
 
 import (
+	"fmt"
 	"log/slog"
 	"testing"
 
@@ -11,6 +12,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	policyv1beta1 "sigs.k8s.io/network-policy-api/apis/v1beta1"
 
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
+	k8sConst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/option"
@@ -22,6 +25,8 @@ import (
 
 const (
 	namespaceLabelPrefix = "io.cilium.k8s.namespace.labels."
+	kcnpTestClusterName  = "testCluster"
+	clusterLabel         = "k8s:io.cilium.k8s.policy.cluster"
 )
 
 var (
@@ -51,13 +56,19 @@ var (
 		MatchLabels: map[string]string{namespaceLabelPrefix + "app": "test"},
 	}))
 	l3EnvProdSelector = types.ToSelectors(
-		api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, &slim_metav1.LabelSelector{
-			MatchLabels: map[string]string{namespaceLabelPrefix + "env": "prod"},
+		api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
+			MatchLabels: map[string]string{
+				"k8s:" + namespaceLabelPrefix + "env": "prod",
+				clusterLabel:                          kcnpTestClusterName,
+			},
 		}),
 	)
 	l3EnvDevSelector = types.ToSelectors(
-		api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, &slim_metav1.LabelSelector{
-			MatchLabels: map[string]string{namespaceLabelPrefix + "env": "dev"},
+		api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
+			MatchLabels: map[string]string{
+				"k8s:" + namespaceLabelPrefix + "env": "dev",
+				clusterLabel:                          kcnpTestClusterName,
+			},
 		}),
 	)
 )
@@ -82,11 +93,11 @@ func portRule(port string, protocol api.L4Proto) []api.PortRule {
 
 func TestParseClusterNetworkPolicy(t *testing.T) {
 	logger := slog.Default()
-	clusterName := "testCluster"
 
 	tests := []struct {
 		name                     string
 		cnp                      *policyv1beta1.ClusterNetworkPolicy
+		anyCluster               bool
 		enableNodeSelectorLabels bool
 		enableL7Proxy            bool
 		want                     types.PolicyEntries
@@ -111,6 +122,75 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 			Subject: subjectAppSubjectSelector,
 			L3:      l3EnvProdSelector,
 			Labels:  commonPolicyLabels,
+		}},
+	}, {
+		name: "ingress rule with empty namespace selector",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: []policyv1beta1.ClusterNetworkPolicyIngressPeer{{Namespaces: &metav1.LabelSelector{}}},
+				}},
+			},
+		},
+		want: types.PolicyEntries{{
+			Tier:    types.Admin,
+			Ingress: true,
+			Subject: subjectAppSubjectSelector,
+			L3: types.ToSelectors(
+				api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
+					MatchLabels: map[string]string{clusterLabel: kcnpTestClusterName},
+					MatchExpressions: []slim_metav1.LabelSelectorRequirement{{
+						Key:      "k8s:io.kubernetes.pod.namespace",
+						Operator: slim_metav1.LabelSelectorOpExists,
+					}},
+				}),
+			),
+			Labels: commonPolicyLabels,
+		}},
+	}, {
+		name:       "ingress rule with namespace selector and policy-default-local-cluster disabled",
+		anyCluster: true,
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: fromNamespacesEnvProd,
+				}},
+			},
+		},
+		want: types.PolicyEntries{{
+			Tier:    types.Admin,
+			Ingress: true,
+			Subject: subjectAppSubjectSelector,
+			L3: types.ToSelectors(
+				api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, &slim_metav1.LabelSelector{
+					MatchLabels: map[string]string{namespaceLabelPrefix + "env": "prod"},
+				}),
+			),
+			Labels: commonPolicyLabels,
+		}},
+	}, {
+		name:       "egress rule with namespace selector and policy-default-local-cluster disabled",
+		anyCluster: true,
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Egress: []policyv1beta1.ClusterNetworkPolicyEgressRule{{
+					To: toNamespacesEnvProd,
+				}},
+			},
+		},
+		want: types.PolicyEntries{{
+			Tier:    types.Admin,
+			Ingress: false,
+			Subject: subjectAppSubjectSelector,
+			L3: types.ToSelectors(
+				api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, &slim_metav1.LabelSelector{
+					MatchLabels: map[string]string{namespaceLabelPrefix + "env": "prod"},
+				}),
+			),
+			Labels: commonPolicyLabels,
 		}},
 	}, {
 		name: "ingress rule with pod selector",
@@ -153,7 +233,7 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 					MatchLabels: map[string]string{
 						"k8s:" + namespaceLabelPrefix + "ns": "from-ns",
 						"k8s:app":                            "from-pod",
-						"k8s:io.cilium.k8s.policy.cluster":   clusterName,
+						clusterLabel:                         kcnpTestClusterName,
 					},
 				}),
 			),
@@ -265,6 +345,31 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 			Labels:  commonPolicyLabels,
 		}},
 	}, {
+		name: "egress rule with empty namespace selector",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Egress: []policyv1beta1.ClusterNetworkPolicyEgressRule{{
+					To: []policyv1beta1.ClusterNetworkPolicyEgressPeer{{Namespaces: &metav1.LabelSelector{}}},
+				}},
+			},
+		},
+		want: types.PolicyEntries{{
+			Tier:    types.Admin,
+			Ingress: false,
+			Subject: subjectAppSubjectSelector,
+			L3: types.ToSelectors(
+				api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
+					MatchLabels: map[string]string{clusterLabel: kcnpTestClusterName},
+					MatchExpressions: []slim_metav1.LabelSelectorRequirement{{
+						Key:      "k8s:io.kubernetes.pod.namespace",
+						Operator: slim_metav1.LabelSelectorOpExists,
+					}},
+				}),
+			),
+			Labels: commonPolicyLabels,
+		}},
+	}, {
 		name: "egress rule with node selector",
 		cnp: &policyv1beta1.ClusterNetworkPolicy{
 			Spec: policyv1beta1.ClusterNetworkPolicySpec{
@@ -286,8 +391,8 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 			L3: types.ToSelectors(
 				api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
 					MatchLabels: map[string]string{
-						"node:kubernetes.io/hostname":      "node1",
-						"k8s:io.cilium.k8s.policy.cluster": clusterName,
+						"node:kubernetes.io/hostname": "node1",
+						clusterLabel:                  kcnpTestClusterName,
 					},
 					MatchExpressions: []slim_metav1.LabelSelectorRequirement{{
 						Key:      "reserved:host",
@@ -297,8 +402,8 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 				}),
 				api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
 					MatchLabels: map[string]string{
-						"node:kubernetes.io/hostname":      "node1",
-						"k8s:io.cilium.k8s.policy.cluster": clusterName,
+						"node:kubernetes.io/hostname": "node1",
+						clusterLabel:                  kcnpTestClusterName,
 					},
 					MatchExpressions: []slim_metav1.LabelSelectorRequirement{{
 						Key:      "reserved:remote-node",
@@ -453,8 +558,11 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 				MatchLabels: map[string]string{namespaceLabelPrefix + "app": "main"},
 			})),
 			L3: types.ToSelectors(
-				api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, &slim_metav1.LabelSelector{
-					MatchLabels: map[string]string{namespaceLabelPrefix + "role": "ingress-source"},
+				api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
+					MatchLabels: map[string]string{
+						"k8s:" + namespaceLabelPrefix + "role": "ingress-source",
+						clusterLabel:                           kcnpTestClusterName,
+					},
 				}),
 			),
 			L4:     portRule("80", api.ProtoTCP),
@@ -466,8 +574,11 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 				MatchLabels: map[string]string{namespaceLabelPrefix + "app": "main"},
 			})),
 			L3: types.ToSelectors(
-				api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, &slim_metav1.LabelSelector{
-					MatchLabels: map[string]string{namespaceLabelPrefix + "role": "egress-dest"},
+				api.NewESFromK8sLabelSelector("", &slim_metav1.LabelSelector{
+					MatchLabels: map[string]string{
+						"k8s:" + namespaceLabelPrefix + "role": "egress-dest",
+						clusterLabel:                           kcnpTestClusterName,
+					},
 				}),
 			),
 			L4:     portRule("53", api.ProtoUDP),
@@ -479,6 +590,10 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			option.Config.EnableNodeSelectorLabels = tt.enableNodeSelectorLabels
 			option.Config.EnableL7Proxy = tt.enableL7Proxy
+			clusterName := kcnpTestClusterName
+			if tt.anyCluster {
+				clusterName = cmtypes.PolicyAnyCluster
+			}
 			got, err := ParseClusterNetworkPolicy(logger, clusterName, tt.cnp)
 			if tt.wantErr {
 				require.Error(t, err)
@@ -602,5 +717,77 @@ func TestToSlimLabelSelectorMatchExpressionsValues(t *testing.T) {
 			got := toSlimLabelSelector(tt.in)
 			require.Equal(t, tt.want, got)
 		})
+	}
+}
+
+func TestParseClusterNetworkPolicyNamespacePeerClusterScope(t *testing.T) {
+	logger := slog.Default()
+
+	podLabels := func(cluster string) labels.Labels {
+		return labels.Map2Labels(map[string]string{
+			k8sConst.PodNamespaceLabel:   "prod-ns",
+			namespaceLabelPrefix + "env": "prod",
+			k8sConst.PolicyLabelCluster:  cluster,
+		}, labels.LabelSourceK8s)
+	}
+	localPod := podLabels("cluster-a")
+	remotePod := podLabels("cluster-b")
+
+	tests := []struct {
+		name string
+		cnp  *policyv1beta1.ClusterNetworkPolicy
+	}{{
+		name: "ingress namespaces match",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: fromNamespacesEnvProd,
+				}},
+			},
+		},
+	}, {
+		name: "ingress namespaces empty",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Ingress: []policyv1beta1.ClusterNetworkPolicyIngressRule{{
+					From: []policyv1beta1.ClusterNetworkPolicyIngressPeer{{Namespaces: &metav1.LabelSelector{}}},
+				}},
+			},
+		},
+	}, {
+		name: "egress namespaces match",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Egress: []policyv1beta1.ClusterNetworkPolicyEgressRule{{
+					To: toNamespacesEnvProd,
+				}},
+			},
+		},
+	}, {
+		name: "egress namespaces empty",
+		cnp: &policyv1beta1.ClusterNetworkPolicy{
+			Spec: policyv1beta1.ClusterNetworkPolicySpec{
+				Subject: subjectNamespacesAppSubject,
+				Egress: []policyv1beta1.ClusterNetworkPolicyEgressRule{{
+					To: []policyv1beta1.ClusterNetworkPolicyEgressPeer{{Namespaces: &metav1.LabelSelector{}}},
+				}},
+			},
+		},
+	}}
+
+	for _, tt := range tests {
+		for _, clusterName := range []string{"cluster-a", cmtypes.PolicyAnyCluster} {
+			t.Run(fmt.Sprintf("%s/cluster=%q", tt.name, clusterName), func(t *testing.T) {
+				entries, err := ParseClusterNetworkPolicy(logger, clusterName, tt.cnp)
+				require.NoError(t, err)
+				require.Len(t, entries, 1)
+				require.True(t, entries[0].L3.Matches(localPod))
+				// Remote pods are only matched when no local cluster name is set.
+				require.Equal(t, clusterName == cmtypes.PolicyAnyCluster, entries[0].L3.Matches(remotePod))
+			})
+		}
 	}
 }
