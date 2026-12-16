@@ -42,7 +42,7 @@ var debug = flag.Bool("debug", false, "Enable debug logging")
 func TestPrivilegedScript(t *testing.T) {
 	testutils.PrivilegedTest(t)
 
-	defer testutils.GoleakVerifyNone(t)
+	t.Cleanup(func() { testutils.GoleakVerifyNone(t) })
 
 	var opts []hivetest.LogOption
 	if *debug {
@@ -112,6 +112,10 @@ func TestPrivilegedScript(t *testing.T) {
 
 					// Set some defaults
 					require.NoError(t, flags.Parse(args), "flags.Parse")
+
+					t.Cleanup(func() {
+						assert.NoError(t, newHive.Stop(log, context.TODO()))
+					})
 
 					newHiveCmds, err := newHive.ScriptCommands(log)
 					if err != nil {
