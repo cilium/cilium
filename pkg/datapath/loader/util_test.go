@@ -19,7 +19,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/linux/bigtcp"
 	fakebigtcp "github.com/cilium/cilium/pkg/datapath/linux/bigtcp/fake"
-	linuxConfig "github.com/cilium/cilium/pkg/datapath/linux/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/datapath/loader/types"
@@ -89,7 +88,6 @@ func newTestLoader(tb testing.TB) *loader {
 		registry.Cell,
 		cell.Provide(func() (
 			sysctl.Sysctl,
-			linuxConfig.Writer,
 			*config.NodeConfigNotifier,
 			promise.Promise[endpointstate.Restorer],
 			prefilter.PreFilter,
@@ -97,7 +95,6 @@ func newTestLoader(tb testing.TB) *loader {
 			resolver, promise := promise.New[endpointstate.Restorer]()
 			resolver.Resolve(&FakeRestorer{})
 			return sysctl.NewDirectSysctl(afero.NewOsFs(), "/proc"),
-				configWriterForTest(tb),
 				&config.NodeConfigNotifier{},
 				promise,
 				&FakePreFilter{}

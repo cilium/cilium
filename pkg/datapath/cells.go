@@ -21,7 +21,6 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/linux/adnr"
 	"github.com/cilium/cilium/pkg/datapath/linux/bandwidth"
 	"github.com/cilium/cilium/pkg/datapath/linux/bigtcp"
-	dpcfg "github.com/cilium/cilium/pkg/datapath/linux/config"
 	deviceReconciler "github.com/cilium/cilium/pkg/datapath/linux/device"
 	"github.com/cilium/cilium/pkg/datapath/linux/ipsec"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
@@ -101,9 +100,6 @@ var Cell = cell.Module(
 
 	// Gratuitous ARP event processor emits GNeigh packets on k8s pod creation events.
 	gneigh.Cell,
-
-	// This cell provides the object used to write the headers for datapath program types.
-	dpcfg.Cell,
 
 	// BIG TCP increases GSO/GRO limits when enabled.
 	bigtcp.Cell,
