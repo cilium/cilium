@@ -354,6 +354,7 @@ func (r *infraIPAllocator) reallocateRouterIPs(ctx context.Context, family node.
 			// table is very busy. Once every 30 seconds seems reasonable as a
 			// worst case scenario.
 			limiter := rate.NewLimiter(30*time.Second, 1)
+			defer limiter.Stop()
 
 			for {
 				// The ENI device configurator owns ENI MTU; other modes still rely on RoutingInfo.

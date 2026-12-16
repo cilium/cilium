@@ -90,6 +90,7 @@ func (gp *processor) deviceUpdater(ctx context.Context, health cell.Health) erro
 	// Do not process device changes more than once every 5 seconds.
 	// Based on nothing, seems a reasonable rate.
 	rate := rate.NewLimiter(5*time.Second, 1)
+	defer rate.Stop()
 	for {
 		watch, err := gp.updateInterfaces()
 		if err != nil {

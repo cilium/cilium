@@ -222,6 +222,7 @@ func BenchmarkGC(b *testing.B) {
 	require.NoError(b, err)
 
 	rateLimiter := rate.NewLimiter(10*time.Second, 100)
+	b.Cleanup(rateLimiter.Stop)
 
 	keysToDelete := map[string]uint64{}
 	keysToDelete, _, err = allocator.RunGC(context.Background(), rateLimiter, keysToDelete)
@@ -291,6 +292,7 @@ func BenchmarkGCShouldSkipOutOfRangeIdentities(b *testing.B) {
 
 	// Perform GC with allocator1: there are two entries in kvstore currently
 	rateLimiter := rate.NewLimiter(10*time.Second, 100)
+	b.Cleanup(rateLimiter.Stop)
 
 	keysToDelete := map[string]uint64{}
 	keysToDelete, _, err = allocator1.RunGC(context.Background(), rateLimiter, keysToDelete)
@@ -380,6 +382,7 @@ func TestAllocateCached(t *testing.T) {
 
 	staleKeysPreviousRound := map[string]uint64{}
 	rateLimiter := rate.NewLimiter(10*time.Second, 100)
+	t.Cleanup(rateLimiter.Stop)
 	// running the GC should not evict any entries
 	staleKeysPreviousRound, _, err = a.RunGC(context.Background(), rateLimiter, staleKeysPreviousRound)
 	require.NoError(t, err)
@@ -625,6 +628,7 @@ func TestRunGC(t *testing.T) {
 		base   = randomTestName()
 		rl     = rate.NewLimiter(1*time.Millisecond, 1000)
 	)
+	t.Cleanup(rl.Stop)
 
 	backend, err := NewKVStoreBackend(log, KVStoreBackendConfiguration{base, "", TestAllocatorKey(""), client})
 	require.NoError(t, err, "NewKVStoreBackend")
