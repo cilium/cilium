@@ -14,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -71,19 +72,16 @@ func (udpr *UDPRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-var UDPRoutesResult = NewResultKey[[]gatewayv1.UDPRoute]()
-
 var _ Loadable = (*UDPRouteResource)(nil)
 
-func (r *UDPRouteResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadParentRoutes && r.registryConfig.IncludeUDPRoutes
+func (udpr *UDPRouteResource) Priority() int {
+	return udpRoutePriority
 }
 
-func (r *UDPRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	var list gatewayv1.UDPRouteList
-	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayUDPRouteIndex, indexers.UDPRouteListenerSetIndex, "UDPRoutes"); err != nil {
-		return err
-	}
-	UDPRoutesResult.Set(out, list.Items)
-	return nil
+func (udpr *UDPRouteResource) ShouldLoad(*loading.LoadState) bool {
+	return udpr.registryConfig.IncludeUDPRoutes
+}
+
+func (udpr *UDPRouteResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadUDPRoutes(ctx, reader, state)
 }

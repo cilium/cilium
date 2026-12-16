@@ -14,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -71,19 +72,16 @@ func (tcpr *TCPRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-var TCPRoutesResult = NewResultKey[[]gatewayv1.TCPRoute]()
-
 var _ Loadable = (*TCPRouteResource)(nil)
 
-func (r *TCPRouteResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadParentRoutes && r.registryConfig.IncludeTCPRoutes
+func (tcpr *TCPRouteResource) Priority() int {
+	return tcpRoutePriority
 }
 
-func (r *TCPRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	var list gatewayv1.TCPRouteList
-	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayTCPRouteIndex, indexers.TCPRouteListenerSetIndex, "TCPRoutes"); err != nil {
-		return err
-	}
-	TCPRoutesResult.Set(out, list.Items)
-	return nil
+func (tcpr *TCPRouteResource) ShouldLoad(*loading.LoadState) bool {
+	return tcpr.registryConfig.IncludeTCPRoutes
+}
+
+func (tcpr *TCPRouteResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadTCPRoutes(ctx, reader, state)
 }

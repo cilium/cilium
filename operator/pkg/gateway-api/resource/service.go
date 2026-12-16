@@ -13,6 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -64,26 +65,16 @@ func (s *ServiceResource) HasStatusSubresource() bool {
 	return false
 }
 
-var ServicesResult = NewResultKey[[]corev1.Service]()
-
 var _ Loadable = (*ServiceResource)(nil)
 
-func (r *ServiceResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadServices
+func (s *ServiceResource) Priority() int {
+	return servicePriority
 }
 
-func (r *ServiceResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	services := make([]corev1.Service, 0, len(req.BackendKeys))
-	if err := loadReferencedBackends(req.BackendKeys, func(key client.ObjectKey) error {
-		var service corev1.Service
-		if err := reader.Get(ctx, key, &service); err != nil {
-			return err
-		}
-		services = append(services, service)
-		return nil
-	}); err != nil {
-		return err
-	}
-	ServicesResult.Set(out, services)
-	return nil
+func (s *ServiceResource) ShouldLoad(*loading.LoadState) bool {
+	return true
+}
+
+func (s *ServiceResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadServices(ctx, reader, state)
 }

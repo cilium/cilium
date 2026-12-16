@@ -14,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -71,19 +72,16 @@ func (tr *TLSRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-var TLSRoutesResult = NewResultKey[[]gatewayv1.TLSRoute]()
-
 var _ Loadable = (*TLSRouteResource)(nil)
 
-func (r *TLSRouteResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadParentRoutes
+func (tr *TLSRouteResource) Priority() int {
+	return tlsRoutePriority
 }
 
-func (r *TLSRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	var list gatewayv1.TLSRouteList
-	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayTLSRouteIndex, indexers.TLSRouteListenerSetIndex, "TLSRoutes"); err != nil {
-		return err
-	}
-	TLSRoutesResult.Set(out, list.Items)
-	return nil
+func (tr *TLSRouteResource) ShouldLoad(*loading.LoadState) bool {
+	return true
+}
+
+func (tr *TLSRouteResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadTLSRoutes(ctx, reader, state)
 }

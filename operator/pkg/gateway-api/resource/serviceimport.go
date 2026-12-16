@@ -13,6 +13,7 @@ import (
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -63,26 +64,16 @@ func (si *ServiceImportResource) HasStatusSubresource() bool {
 	return false
 }
 
-var ServiceImportsResult = NewResultKey[[]mcsapiv1beta1.ServiceImport]()
-
 var _ Loadable = (*ServiceImportResource)(nil)
 
-func (r *ServiceImportResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadServiceImports && r.registryConfig.IncludeServiceImports
+func (si *ServiceImportResource) Priority() int {
+	return serviceImportPriority
 }
 
-func (r *ServiceImportResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	serviceImports := make([]mcsapiv1beta1.ServiceImport, 0, len(req.BackendKeys))
-	if err := loadReferencedBackends(req.BackendKeys, func(key client.ObjectKey) error {
-		var serviceImport mcsapiv1beta1.ServiceImport
-		if err := reader.Get(ctx, key, &serviceImport); err != nil {
-			return err
-		}
-		serviceImports = append(serviceImports, serviceImport)
-		return nil
-	}); err != nil {
-		return err
-	}
-	ServiceImportsResult.Set(out, serviceImports)
-	return nil
+func (si *ServiceImportResource) ShouldLoad(*loading.LoadState) bool {
+	return si.registryConfig.IncludeServiceImports
+}
+
+func (si *ServiceImportResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadServiceImports(ctx, reader, state)
 }

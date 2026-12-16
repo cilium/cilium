@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
 
-package loading
+package loading_test
 
 import (
 	"log/slog"
@@ -169,7 +169,7 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 		WithIndex(&gatewayv1.TLSRoute{}, indexers.GatewayTLSRouteIndex, indexers.IndexTLSRouteByGateway).
 		Build()
 
-	loader := NewTranslationInputLoader(c, resource.NewGatewayRegistry(helpers.ResourceConfig{
+	loader := resource.NewTranslationInputLoader(c, resource.NewGatewayRegistry(helpers.ResourceConfig{
 		IncludeServiceImports: true,
 	}).GetLoaders())
 
@@ -191,6 +191,7 @@ func serviceKeys(services []corev1.Service) []client.ObjectKey {
 	for _, svc := range services {
 		keys = append(keys, client.ObjectKeyFromObject(&svc))
 	}
+
 	return keys
 }
 
@@ -199,5 +200,6 @@ func serviceImportKeys(serviceImports []mcsapiv1beta1.ServiceImport) []client.Ob
 	for _, svcImport := range serviceImports {
 		keys = append(keys, client.ObjectKeyFromObject(&svcImport))
 	}
+
 	return keys
 }

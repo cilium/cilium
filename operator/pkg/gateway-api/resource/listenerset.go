@@ -5,7 +5,6 @@ package resource
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -64,20 +64,16 @@ func (lsr *ListenerSetResource) HasStatusSubresource() bool {
 	return true
 }
 
-var ListenerSetsResult = NewResultKey[[]gatewayv1.ListenerSet]()
-
 var _ Loadable = (*ListenerSetResource)(nil)
 
-func (lsr *ListenerSetResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadListenerSets && lsr.registryConfig.IncludeListenerSets
+func (lsr *ListenerSetResource) Priority() int {
+	return listenerSetPriority
 }
 
-func (lsr *ListenerSetResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	var list gatewayv1.ListenerSetList
-	key := client.ObjectKeyFromObject(req.Parent)
-	if err := reader.List(ctx, &list, client.MatchingFields{indexers.ListenerSetGatewayIndex: key.String()}); err != nil {
-		return fmt.Errorf("failed to list ListenerSets: %w", err)
-	}
-	ListenerSetsResult.Set(out, list.Items)
-	return nil
+func (lsr *ListenerSetResource) ShouldLoad(*loading.LoadState) bool {
+	return lsr.registryConfig.IncludeListenerSets
+}
+
+func (lsr *ListenerSetResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadListenerSets(ctx, reader, state)
 }

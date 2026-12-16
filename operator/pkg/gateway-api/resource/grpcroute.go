@@ -14,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -71,19 +72,16 @@ func (grpcr *GRPCRouteResource) HasStatusSubresource() bool {
 	return true
 }
 
-var GRPCRoutesResult = NewResultKey[[]gatewayv1.GRPCRoute]()
-
 var _ Loadable = (*GRPCRouteResource)(nil)
 
-func (r *GRPCRouteResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadParentRoutes
+func (grpcr *GRPCRouteResource) Priority() int {
+	return grpcRoutePriority
 }
 
-func (r *GRPCRouteResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	var list gatewayv1.GRPCRouteList
-	if err := listRoutesForParent(ctx, reader, req.Parent, &list, indexers.GatewayGRPCRouteIndex, indexers.GRPCRouteListenerSetIndex, "GRPCRoutes"); err != nil {
-		return err
-	}
-	GRPCRoutesResult.Set(out, list.Items)
-	return nil
+func (grpcr *GRPCRouteResource) ShouldLoad(*loading.LoadState) bool {
+	return true
+}
+
+func (grpcr *GRPCRouteResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadGRPCRoutes(ctx, reader, state)
 }

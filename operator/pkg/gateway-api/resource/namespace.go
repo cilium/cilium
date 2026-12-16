@@ -5,15 +5,16 @@ package resource
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -61,29 +62,30 @@ func (ns *NamespaceResource) HasStatusSubresource() bool {
 	return false
 }
 
-var (
-	ListenerSetNamespacesResult = NewResultKey[[]corev1.Namespace]()
-	RouteNamespacesResult       = NewResultKey[[]corev1.Namespace]()
-)
-
 var _ Loadable = (*NamespaceResource)(nil)
 
-func (ns *NamespaceResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadListenerSetNamespaces || (req.Phase == LoadGatewayInputs && req.NeedNamespaceLabels)
+func (ns *NamespaceResource) Priority() int {
+	return namespacePriority
 }
 
-func (ns *NamespaceResource) Load(ctx context.Context, reader client.Reader, req LoadRequest, out *LoadResults) error {
-	var list corev1.NamespaceList
-	if req.Phase == LoadListenerSetNamespaces {
-		if err := reader.List(ctx, &list, client.MatchingLabelsSelector{Selector: req.NamespaceSelector}); err != nil {
-			return err
+func (ns *NamespaceResource) ShouldLoad(state *loading.LoadState) bool {
+	for _, listener := range state.Inputs.MergedListeners {
+		allowed := listener.Listener.AllowedRoutes
+		if allowed == nil || allowed.Namespaces == nil {
+			continue
 		}
-		ListenerSetNamespacesResult.Set(out, list.Items)
-		return nil
+		namespaces := allowed.Namespaces
+		if namespaces.From != nil && *namespaces.From == gatewayv1.NamespacesFromSelector {
+			return true
+		}
+		if namespaces.From == nil && namespaces.Selector != nil {
+			return true
+		}
 	}
-	if err := reader.List(ctx, &list); err != nil {
-		return fmt.Errorf("failed to list Namespaces: %w", err)
-	}
-	RouteNamespacesResult.Set(out, list.Items)
-	return nil
+
+	return false
+}
+
+func (ns *NamespaceResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadNamespaceLabels(ctx, reader, state)
 }

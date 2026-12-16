@@ -5,7 +5,6 @@ package resource
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -62,19 +62,16 @@ func (btlsp *BackendTLSPolicyResource) HasStatusSubresource() bool {
 	return true
 }
 
-var BackendTLSPoliciesResult = NewResultKey[[]gatewayv1.BackendTLSPolicy]()
-
 var _ Loadable = (*BackendTLSPolicyResource)(nil)
 
-func (r *BackendTLSPolicyResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadGatewayInputs
+func (btlsp *BackendTLSPolicyResource) Priority() int {
+	return backendTLSPolicyPriority
 }
 
-func (r *BackendTLSPolicyResource) Load(ctx context.Context, reader client.Reader, _ LoadRequest, out *LoadResults) error {
-	var list gatewayv1.BackendTLSPolicyList
-	if err := reader.List(ctx, &list); err != nil {
-		return fmt.Errorf("failed to list BackendTLSPolicies: %w", err)
-	}
-	BackendTLSPoliciesResult.Set(out, list.Items)
-	return nil
+func (btlsp *BackendTLSPolicyResource) ShouldLoad(*loading.LoadState) bool {
+	return true
+}
+
+func (btlsp *BackendTLSPolicyResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadBackendTLSPolicies(ctx, reader, state)
 }

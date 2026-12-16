@@ -5,7 +5,6 @@ package resource
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -14,6 +13,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -56,19 +56,16 @@ func (rg *ReferenceGrantResource) HasStatusSubresource() bool {
 	return true
 }
 
-var ReferenceGrantsResult = NewResultKey[[]gatewayv1.ReferenceGrant]()
-
 var _ Loadable = (*ReferenceGrantResource)(nil)
 
-func (r *ReferenceGrantResource) ShouldLoad(req LoadRequest) bool {
-	return req.Phase == LoadGatewayInputs
+func (rg *ReferenceGrantResource) Priority() int {
+	return referenceGrantPriority
 }
 
-func (r *ReferenceGrantResource) Load(ctx context.Context, reader client.Reader, _ LoadRequest, out *LoadResults) error {
-	var list gatewayv1.ReferenceGrantList
-	if err := reader.List(ctx, &list); err != nil {
-		return fmt.Errorf("failed to list ReferenceGrants: %w", err)
-	}
-	ReferenceGrantsResult.Set(out, list.Items)
-	return nil
+func (rg *ReferenceGrantResource) ShouldLoad(*loading.LoadState) bool {
+	return true
+}
+
+func (rg *ReferenceGrantResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadReferenceGrants(ctx, reader, state)
 }

@@ -19,7 +19,6 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
-	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
@@ -44,7 +43,7 @@ type gatewayReconciler struct {
 	scheme     *runtime.Scheme
 	translator translation.Translator
 
-	inputLoader                         *loading.TranslationInputLoader
+	inputLoader                         *resource.TranslationInputLoader
 	gatewayStatusManager                *GatewayStatusManager
 	listenerStatusManager               *ListenerStatusManager
 	routeStatusManager                  *RouteStatusManager
@@ -86,7 +85,7 @@ func newGatewayReconciler(
 		client:               mgr.GetClient(),
 		scheme:               mgr.GetScheme(),
 		translator:           translator,
-		inputLoader:          loading.NewTranslationInputLoader(mgr.GetClient(), registry.GetLoaders()),
+		inputLoader:          resource.NewTranslationInputLoader(mgr.GetClient(), registry.GetLoaders()),
 		gatewayStatusManager: NewGatewayStatusManager(mgr.GetClient(), scopedLog, hostNetworkLabel),
 		listenerStatusManager: NewListenerStatusManager(
 			mgr.GetClient(),

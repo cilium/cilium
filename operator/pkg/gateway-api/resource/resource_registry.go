@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -11,6 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 )
 
 // IndexerFuncMap allows iterating over all the required indexers, and adding them
@@ -26,6 +28,13 @@ type Indexable interface {
 type Watchable interface {
 	ShouldWatch() bool
 	GetWatchHandlers(client.Client, *slog.Logger, *runtime.Scheme, string) []handler.EventHandler
+}
+
+type Loadable interface {
+	// Priority controls execution order. Lower values run first.
+	Priority() int
+	ShouldLoad(state *loading.LoadState) bool
+	Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error
 }
 
 type TrackStatus interface {
@@ -48,7 +57,6 @@ type Registry interface {
 
 type GatewayRegistry struct {
 	resources      []Resource
-	loaders        []Loadable
 	registryConfig helpers.ResourceConfig
 }
 
@@ -59,11 +67,7 @@ type GatewayRegistry struct {
 // So, addition of Resources must be gated by if the resource is present
 // in the cluster. Use the registryConfig to determine this.
 func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resource) *GatewayRegistry {
-	gr := &GatewayRegistry{
-		// The GatewayClass controller handles watches for its configuration.
-		loaders:        []Loadable{gatewayClassConfigLoader{}},
-		registryConfig: r,
-	}
+	gr := &GatewayRegistry{registryConfig: r}
 
 	gr.AddResource(NewHTTPRouteResource(gr.registryConfig))
 	gr.AddResource(NewGRPCRouteResource(gr.registryConfig))
@@ -97,16 +101,10 @@ func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resourc
 		gr.AddResource(NewEndpointSliceResource(gr.registryConfig))
 	}
 
-	for _, r := range gr.resources {
-		if loader, ok := r.(Loadable); ok {
-			gr.loaders = append(gr.loaders, loader)
-		}
-	}
 	gr.resources = append(gr.resources, additionalResources...)
 	return gr
 }
 
-// AddResource registers a resource for watches and indexes.
 func (gr *GatewayRegistry) AddResource(r Resource) {
 	gr.resources = append(gr.resources, r)
 }
@@ -116,5 +114,11 @@ func (gr *GatewayRegistry) GetResources() []Resource {
 }
 
 func (gr *GatewayRegistry) GetLoaders() []Loadable {
-	return gr.loaders
+	loaders := []Loadable{gatewayClassConfigLoader{}, gatewayLoader{}}
+	for _, r := range gr.resources {
+		if loader, ok := r.(Loadable); ok {
+			loaders = append(loaders, loader)
+		}
+	}
+	return loaders
 }
