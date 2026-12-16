@@ -1893,15 +1893,6 @@ func (c *DaemonConfig) IsExcludedLocalAddress(addr netip.Addr) bool {
 	return false
 }
 
-// NodeConfigFile is the name of the C header which contains the node's
-// network parameters.
-const nodeConfigFile = "node_config.h"
-
-// GetNodeConfigPath returns the full path of the NodeConfigFile.
-func (c *DaemonConfig) GetNodeConfigPath() string {
-	return filepath.Join(c.GetGlobalsDir(), nodeConfigFile)
-}
-
 // GetGlobalsDir returns the path for the globals directory.
 func (c *DaemonConfig) GetGlobalsDir() string {
 	return filepath.Join(c.StateDir, "globals")
