@@ -117,6 +117,37 @@ you can delete the cilium-preflight and proceed with the upgrade.
 
       helm delete cilium-preflight --namespace=kube-system
 
+.. _upgrade_lb_frontend_conflict:
+
+Check for conflicting LoadBalancer frontend addresses
+=====================================================
+
+Cilium keeps a single owner per frontend address and port. If two
+``LoadBalancer`` services declare the same IP and the same service port (the
+address is present in both ``status.loadBalancer.ingress``, which is normally
+written by an external load balancer controller), the service that loses the
+frontend is rejected as a whole: none of its frontends are installed, including
+its ``NodePort`` frontend, and the rejection is not retried. Client traffic to
+that service stops working while the rest of the cluster stays healthy, and
+nothing in the Kubernetes API reports it.
+
+Check for duplicate IP and port pairs before upgrading:
+
+.. code-block:: shell-session
+
+    $ kubectl get svc -A -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{range .status.loadBalancer.ingress[*]}{.ip}{end}{" "}{range .spec.ports[*]}{.port}{end}{" "}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' | sort
+
+Every line must have a unique ``<ip> <port>`` prefix. If two or more services
+share one, resolve it before upgrading: either give each service its own IP or
+its own port, or, when clients only need one node port per service behind a
+shared VIP, set ``service.cilium.io/type: NodePort`` on those services so that
+Cilium does not claim the shared address. See :ref:`kubeproxy-free`.
+
+After the upgrade, the same condition shows up in the agent log as ``Failure
+processing services`` with ``frontend already owned by another service:
+<ip>:<port>/<proto> is owned by <namespace>/<service>``, and in the
+``cilium_hive_status{status="degraded"}`` metric.
+
 .. _upgrade_minor:
 
 Upgrading Cilium
