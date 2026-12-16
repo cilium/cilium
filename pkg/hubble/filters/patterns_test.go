@@ -163,40 +163,69 @@ func TestParseFQDNPatterns(t *testing.T) {
 	}
 }
 
-func TestCompileNodeNamePatterns(t *testing.T) {
+func TestParseNodeNamePatterns(t *testing.T) {
 	type test struct {
 		name             string
 		nodeNamePatterns []string
 		wantErr          bool
 		wantErrContains  string
-		want             string
+		want             nodeNamePatterns
 	}
 
 	tests := []test{
 		{
 			name:             "all",
 			nodeNamePatterns: []string{"/"},
-			want:             `\A(?:(?:[-0-9_a-z]+(?:\.[-0-9_a-z]+)*)/(?:[-0-9_a-z]+(?:\.[-0-9_a-z]+)*))\z`,
+			want: nodeNamePatterns{
+				{
+					cluster: nodeNameElement{anyFQDN: true},
+					node:    nodeNameElement{anyFQDN: true},
+				},
+			},
 		},
 		{
 			name:             "node_pattern_only",
 			nodeNamePatterns: []string{"runtime1"},
-			want:             `\A(?:(?:[-0-9_a-z]+(?:\.[-0-9_a-z]+)*)/runtime1)\z`,
+			want: nodeNamePatterns{
+				{
+					cluster: nodeNameElement{anyFQDN: true},
+					node:    nodeNameElement{pattern: wildcardPattern{"runtime1"}},
+				},
+			},
 		},
 		{
 			name:             "cluster_pattern_only",
 			nodeNamePatterns: []string{"cluster-name/"},
-			want:             `\A(?:cluster-name/(?:[-0-9_a-z]+(?:\.[-0-9_a-z]+)*))\z`,
+			want: nodeNamePatterns{
+				{
+					cluster: nodeNameElement{pattern: wildcardPattern{"cluster-name"}},
+					node:    nodeNameElement{anyFQDN: true},
+				},
+			},
 		},
 		{
 			name:             "wildcard_node_pattern",
 			nodeNamePatterns: []string{"k8s*"},
-			want:             `\A(?:(?:[-0-9_a-z]+(?:\.[-0-9_a-z]+)*)/k8s[-.0-9a-z]*)\z`,
+			want: nodeNamePatterns{
+				{
+					cluster: nodeNameElement{anyFQDN: true},
+					node:    nodeNameElement{pattern: wildcardPattern{"k8s", ""}},
+				},
+			},
 		},
 		{
 			name:             "multiple_patterns",
 			nodeNamePatterns: []string{"runtime1", "test-cluster/k8s1"},
-			want:             `\A(?:(?:[-0-9_a-z]+(?:\.[-0-9_a-z]+)*)/runtime1|test-cluster/k8s1)\z`,
+			want: nodeNamePatterns{
+				{
+					cluster: nodeNameElement{anyFQDN: true},
+					node:    nodeNameElement{pattern: wildcardPattern{"runtime1"}},
+				},
+				{
+					cluster: nodeNameElement{pattern: wildcardPattern{"test-cluster"}},
+					node:    nodeNameElement{pattern: wildcardPattern{"k8s1"}},
+				},
+			},
 		},
 		{
 			name:             "empty_pattern",
@@ -226,16 +255,96 @@ func TestCompileNodeNamePatterns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := compileNodeNamePattern(tt.nodeNamePatterns)
+			got, err := parseNodeNamePatterns(tt.nodeNamePatterns)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErrContains)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, got.String())
+			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// fqdnRegexpStr matches an FQDN, inluding underscores: how an empty element
+// of a node name pattern was matched before isFQDN, and the reference the
+// tests check it against.
+const fqdnRegexpStr = `(?:[-0-9_a-z]+(?:\.[-0-9_a-z]+)*)`
+
+// appendFQDNPatternRegexp appends the regular expression equivalent to
+// fqdnPattern to sb, in which a '*' matches [-.0-9a-z]*: how FQDN patterns
+// were matched before wildcardPattern, and the reference the tests check it
+// against.
+func appendFQDNPatternRegexp(sb *strings.Builder, fqdnPattern string) error {
+	fqdnPattern = canonicalizeFQDNPattern(fqdnPattern)
+	if err := validateFQDNPattern(fqdnPattern); err != nil {
+		return err
+	}
+	for _, r := range fqdnPattern {
+		switch r {
+		case '.':
+			sb.WriteString(`\.`)
+		case '*':
+			sb.WriteString(`[-.0-9a-z]*`)
+		default:
+			sb.WriteRune(r)
+		}
+	}
+	return nil
+}
+
+// appendNodeNamePatternRegexp appends the regular expression equivalent to
+// nodeNamePattern to sb: how node name patterns were matched before
+// nodeNamePattern, and the reference the tests check it against. It matches
+// node names that include a cluster name.
+func appendNodeNamePatternRegexp(sb *strings.Builder, nodeNamePattern string) error {
+	if nodeNamePattern == "" {
+		return errEmptyPattern
+	}
+	clusterPattern := ""
+	nodePattern := ""
+	elems := strings.Split(nodeNamePattern, "/")
+	switch len(elems) {
+	case 1:
+		nodePattern = elems[0]
+	case 2:
+		clusterPattern = elems[0]
+		nodePattern = elems[1]
+	default:
+		return errTooManySlashesInPattern
+	}
+
+	if clusterPattern == "" {
+		sb.WriteString(fqdnRegexpStr)
+	} else if err := appendFQDNPatternRegexp(sb, clusterPattern); err != nil {
+		return err
+	}
+	sb.WriteByte('/')
+	if nodePattern == "" {
+		sb.WriteString(fqdnRegexpStr)
+	} else if err := appendFQDNPatternRegexp(sb, nodePattern); err != nil {
+		return err
+	}
+	return nil
+}
+
+// compileNodeNamePatternRegexp returns the regular expression the node name
+// patterns were compiled to before nodeNamePatterns matched them: the
+// reference nodeNamePatterns must agree with.
+func compileNodeNamePatternRegexp(patterns []string) (*regexp.Regexp, error) {
+	var sb strings.Builder
+	sb.WriteString(`\A(?:`)
+	for i, pattern := range patterns {
+		if i > 0 {
+			sb.WriteByte('|')
+		}
+		if err := appendNodeNamePatternRegexp(&sb, pattern); err != nil {
+			return nil, err
+		}
+	}
+	sb.WriteString(`)\z`)
+	return regexp.Compile(sb.String())
 }
 
 // compileFQDNPatternRegexp returns the regular expression the FQDN patterns
@@ -371,6 +480,93 @@ func stringsUpTo(alphabet string, maxLength int) []string {
 		}
 	}
 	return upToMaxLength
+}
+
+// fqdnRegexp is the regular expression of a name that an empty element of a
+// node name pattern matches.
+var fqdnRegexp = regexp.MustCompile(`\A` + fqdnRegexpStr + `\z`)
+
+// TestIsFQDN checks isFQDN against fqdnRegexp on every byte value, which covers
+// each edge of its ranges, and on every name of up to 4 characters of
+// "a_.A", which covers how its labels and dots are arranged.
+func TestIsFQDN(t *testing.T) {
+	var names []string
+	for b := range 256 {
+		names = append(names, string([]byte{byte(b)}))
+	}
+	names = append(names, stringsUpTo("a_.A", 4)...)
+	for _, name := range names {
+		assert.Equal(t, fqdnRegexp.MatchString(name), isFQDN(name), "whether %q is an FQDN", name)
+	}
+}
+
+// TestNodeNamePatternsMatchRegexp checks that nodeNamePatterns matches the
+// same node names as compileNodeNamePatternRegexp, the regular expression it
+// replaces, and rejects the same patterns, on every short pattern and name.
+// Patterns and names are those of TestWildcardPatternsMatchRegexp, with the
+// '/' between the cluster and node elements.
+func TestNodeNamePatternsMatchRegexp(t *testing.T) {
+	names := stringsUpTo(agreementNameAlphabet+"/", agreementNameLength)
+	patterns := stringsUpTo(agreementPatternAlphabet+"/", agreementPatternLength)
+	for _, pattern := range patterns {
+		reference, referenceErr := compileNodeNamePatternRegexp([]string{pattern})
+		compiled, err := parseNodeNamePatterns([]string{pattern})
+		// Both reject the same patterns, with the same error.
+		if !assert.Equal(t, referenceErr, err, "error compiling %q", pattern) || err != nil {
+			continue
+		}
+		for _, name := range names {
+			want := reference.MatchString(name)
+			if got := compiled.matches(name); got != want {
+				t.Errorf("pattern %q, name %q: matches returns %v, the regular expression %v", pattern, name, got, want)
+			}
+		}
+	}
+}
+
+// BenchmarkNodeNamePatterns measures nodeNamePatterns and
+// compileNodeNamePatternRegexp against a node name that none of the patterns
+// matches, for 1, 10 and 100 patterns, the number of entries of a node name
+// filter. Each pattern fails at the name's last character, after checking
+// all the rest: the worst case of nodeNamePatterns, for a wildcard node
+// element and for an empty one, which matches any FQDN.
+func BenchmarkNodeNamePatterns(b *testing.B) {
+	type benchmark struct {
+		name     string
+		patterns []string
+		nodeName string
+	}
+	// The node element *.compute.internal ends like the node name, so its run
+	// is checked to its end, where a '_' makes it fail.
+	unmatchedRun := "default/ip-10-0-1-23.eu-west-1_.compute.internal"
+	// The empty node element matches any FQDN, and the node name only stops
+	// being one at its last character, an uppercase letter.
+	unmatchedFQDN := "default/ip-10-0-1-23.eu-west-1.compute.internaL"
+	var benchmarks []benchmark
+	for _, n := range []int{1, 10, 100} {
+		benchmarks = append(benchmarks,
+			benchmark{name: fmt.Sprintf("wildcard/patterns=%d", n), patterns: slices.Repeat([]string{"*/*.compute.internal"}, n), nodeName: unmatchedRun},
+			benchmark{name: fmt.Sprintf("any-fqdn/patterns=%d", n), patterns: slices.Repeat([]string{"default/"}, n), nodeName: unmatchedFQDN},
+		)
+	}
+	for _, bm := range benchmarks {
+		re, err := compileNodeNamePatternRegexp(bm.patterns)
+		require.NoError(b, err)
+		compiled, err := parseNodeNamePatterns(bm.patterns)
+		require.NoError(b, err)
+		require.False(b, re.MatchString(bm.nodeName), "the regular expression matches %q", bm.nodeName)
+		require.False(b, compiled.matches(bm.nodeName), "nodeNamePatterns matches %q", bm.nodeName)
+		b.Run(bm.name+"/regexp", func(b *testing.B) {
+			for b.Loop() {
+				re.MatchString(bm.nodeName)
+			}
+		})
+		b.Run(bm.name+"/nodeNamePatterns", func(b *testing.B) {
+			for b.Loop() {
+				compiled.matches(bm.nodeName)
+			}
+		})
+	}
 }
 
 // BenchmarkWildcardPatterns measures wildcardPatterns and
