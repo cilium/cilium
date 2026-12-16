@@ -2236,8 +2236,10 @@ func (ct *ConnectivityTest) createTestConnDisruptClientDeploymentForNSTraffic(ct
 		return err
 	}
 
+	clients := ct.Clients()
 	for _, n := range nodes {
-		for _, client := range ct.Clients() {
+		addrs := n.node.Status.Addresses
+		for _, client := range clients {
 			svc, err := client.GetService(ctx, ct.params.TestNamespace, testConnDisruptNSTrafficServiceName, metav1.GetOptions{})
 			if err != nil {
 				return fmt.Errorf("unable to get service %s: %w", testConnDisruptNSTrafficServiceName, err)
@@ -2245,7 +2247,6 @@ func (ct *ConnectivityTest) createTestConnDisruptClientDeploymentForNSTraffic(ct
 
 			var errs error
 			np := uint16(svc.Spec.Ports[0].NodePort)
-			addrs := slices.Clone(n.node.Status.Addresses)
 			ct.ForEachIPFamily(func(family features.IPFamily) {
 				for _, addr := range addrs {
 					if features.GetIPFamily(addr.Address) != family {
