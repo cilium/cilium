@@ -104,14 +104,6 @@ type Manager struct {
 	// nodesAddresses2Labels store the labels of each node so that the endpoint can match the node labels
 	// key is the IP address of the node, and value is the labels of the node.
 	nodesAddresses2Labels map[string]map[string]string
-	// policies allows reading policy CRD from k8s.
-	policies resource.Resource[*Policy]
-
-	// nodesResource allows reading node CRD from k8s.
-	ciliumNodes resource.Resource[*cilium_api_v2.CiliumNode]
-
-	// endpoints allows reading endpoint CRD from k8s.
-	endpoints resource.Resource[*k8sTypes.CiliumEndpoint]
 
 	// policyConfigs stores policy configs indexed by policyID
 	policyConfigs map[policyID]*PolicyConfig
@@ -224,9 +216,6 @@ func newEgressGatewayManager(p Params) (*Manager, error) {
 		reconciliationTriggerInterval: p.Config.EgressGatewayReconciliationTriggerInterval,
 		policyMap4V2:                  p.PolicyMap4V2,
 		policyMap6:                    p.PolicyMap6,
-		policies:                      p.Policies,
-		ciliumNodes:                   p.Nodes,
-		endpoints:                     p.Endpoints,
 		sysctl:                        p.Sysctl,
 		db:                            p.DB,
 		deviceTable:                   p.DeviceTable,
@@ -258,7 +247,7 @@ func newEgressGatewayManager(p Params) (*Manager, error) {
 	p.Lifecycle.Append(cell.Hook{
 		OnStart: func(hc cell.HookContext) error {
 			wg.Go(func() {
-				manager.processEvents(ctx)
+				manager.processEvents(ctx, p.Policies, p.Nodes, p.Endpoints)
 			})
 
 			return nil
@@ -307,7 +296,10 @@ func (manager *Manager) getIdentityLabels(ctx context.Context, securityIdentity 
 
 // processEvents spawns a goroutine that waits for the agent to
 // sync with k8s and then runs the first reconciliation.
-func (manager *Manager) processEvents(ctx context.Context) {
+func (manager *Manager) processEvents(ctx context.Context,
+	policies resource.Resource[*Policy],
+	ciliumNodes resource.Resource[*cilium_api_v2.CiliumNode],
+	endpoints resource.Resource[*k8sTypes.CiliumEndpoint]) {
 	var policySync, nodeSync, endpointSync bool
 	maybeTriggerReconcile := func() {
 		if !policySync || !nodeSync || !endpointSync {
@@ -335,9 +327,9 @@ func (manager *Manager) processEvents(ctx context.Context) {
 		time.Minute*20,
 	)
 
-	policyEvents := manager.policies.Events(ctx)
-	nodeEvents := manager.ciliumNodes.Events(ctx)
-	endpointEvents := manager.endpoints.Events(ctx, resource.WithRateLimiter(endpointsRateLimit))
+	policyEvents := policies.Events(ctx)
+	nodeEvents := ciliumNodes.Events(ctx)
+	endpointEvents := endpoints.Events(ctx, resource.WithRateLimiter(endpointsRateLimit))
 
 	for {
 		select {
