@@ -208,7 +208,8 @@ static __always_inline int egressgw_snat_check(const struct __ctx_buff *ctx,
 			.nexthdr = IPPROTO_TCP,
 			.flags = TUPLE_F_OUT,
 		};
-		struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+		struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 		if (!ct_entry)
 			test_fatal("no CT entry found");
@@ -273,7 +274,7 @@ static __always_inline int create_ct_entry(struct __ctx_buff *ctx, __be16 client
 	tuple.dport = client_port;
 	__ipv4_ct_tuple_reverse(&tuple);
 
-	return ct_create4(get_ct_map4(&tuple), &cilium_ct_any4_global, &tuple, ctx,
+	return ct_create4(CT_CLUSTER_LOCAL, true, &tuple, ctx,
 			 CT_EGRESS, &ct_state, NULL);
 }
 
@@ -436,7 +437,8 @@ static __always_inline int egressgw_snat_check_v6(const struct __ctx_buff *ctx,
 			.nexthdr = IPPROTO_TCP,
 			.flags = TUPLE_F_OUT,
 		};
-		struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+		struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 		if (!ct_entry)
 			test_fatal("no CT entry found");
@@ -485,6 +487,6 @@ static __always_inline int create_ct_entry_v6(struct __ctx_buff *ctx, __be16 cli
 	tuple.dport = client_port;
 	__ipv6_ct_tuple_reverse(&tuple);
 
-	return ct_create6(get_ct_map6(&tuple), &cilium_ct_any6_global, &tuple, ctx,
+	return ct_create6(CT_CLUSTER_LOCAL, true, &tuple, ctx,
 			  CT_EGRESS, &ct_state, NULL);
 }

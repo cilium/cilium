@@ -259,7 +259,8 @@ int nodeport_dsr_backend_check(struct __ctx_buff *ctx)
 	tuple.flags = TUPLE_F_IN;
 	ipv4_ct_tuple_reverse(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR found");
 	if (!ct_entry->dsr_internal)
@@ -526,7 +527,8 @@ int nodeport_dsr_backend_redirect_check(struct __ctx_buff *ctx)
 	tuple.flags = TUPLE_F_IN;
 	ipv4_ct_tuple_reverse(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR found");
 	if (!ct_entry->dsr_internal)

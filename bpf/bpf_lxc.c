@@ -82,17 +82,17 @@ lxc_redirect_to_host(struct __ctx_buff *ctx, __u32 src_sec_identity,
 	return ctx_redirect(ctx, CONFIG(cilium_net_ifindex), BPF_F_INGRESS);
 }
 
-static __always_inline void *
-select_ct_map4(struct __ctx_buff *ctx, int dir, struct ipv4_ct_tuple *tuple)
+static __always_inline __u32
+select_cluster_id(struct __ctx_buff *ctx, int dir)
 {
-	__u32 cluster_id = 0;
+	__u32 cluster_id = CT_CLUSTER_LOCAL;
 	if (ENABLE_CLUSTER_AWARE_ADDRESSING) {
 		if (dir == CT_EGRESS)
 			cluster_id = ctx_load_meta(ctx, CB_CLUSTER_ID_EGRESS);
 		else if (dir == CT_INGRESS)
 			cluster_id = ctx_load_meta(ctx, CB_CLUSTER_ID_INGRESS);
 	}
-	return get_cluster_ct_map4(tuple, cluster_id);
+	return cluster_id;
 }
 
 static __always_inline int drop_for_direction(struct __ctx_buff *ctx,
@@ -151,7 +151,7 @@ int NAME(struct __ctx_buff *ctx)						\
 	int ret = CTX_ACT_OK;							\
 	struct iphdr *ip4;							\
 	__s8 ext_err = 0;							\
-	void *map;								\
+	__u32 cluster_id;							\
 										\
 	ct_buffer = AUX(cilium_tail_call_buffer4);				\
 	ct_state = (struct ct_state *)&ct_buffer->ct_state;			\
@@ -165,21 +165,18 @@ int NAME(struct __ctx_buff *ctx)						\
 	tuple->saddr = ip4->saddr;						\
 	ct_buffer->l4_off = ETH_HLEN + ipv4_hdrlen(ip4);			\
 										\
-	map = select_ct_map4(ctx, DIR, tuple);					\
-	if (!map)								\
-		return drop_for_direction(ctx, DIR, DROP_CT_NO_MAP_FOUND,	\
-					  ext_err);				\
+	cluster_id = select_cluster_id(ctx, DIR);				\
 										\
 	/* After a per-packet LB action, we only want the CT lookup to match	\
 	 * in forward direction.						\
 	 */									\
 	if (ENABLE_PER_PACKET_LB && DIR == CT_EGRESS) {				\
 		struct ct_state ct_state_new = {};				\
-		__u32 cluster_id;						\
+		__u32 lb_cluster_id;						\
 		__u16 proxy_port;						\
 										\
 		lb4_ctx_restore_state(ctx, &ct_state_new, &proxy_port,		\
-				      &cluster_id, false);			\
+				      &lb_cluster_id, false);			\
 		if (ct_state_new.rev_nat_index)					\
 			scope = SCOPE_FORWARD;					\
 		if (CONFIG(enable_l7_lb) && proxy_port)				\
@@ -189,7 +186,7 @@ int NAME(struct __ctx_buff *ctx)						\
 			scope = SCOPE_FORWARD;					\
 	}									\
 										\
-	ct_buffer->ret = ct_lookup4(map, tuple, ctx, ip4, ct_buffer->l4_off,	\
+	ct_buffer->ret = ct_lookup4(cluster_id, tuple, ctx, ip4, ct_buffer->l4_off,\
 				    DIR, scope, ct_state,			\
 				    &ct_buffer->monitor);			\
 	if (ct_buffer->ret < 0)							\
@@ -252,7 +249,7 @@ int NAME(struct __ctx_buff *ctx)						\
 			scope = SCOPE_FORWARD;					\
 	}									\
 										\
-	ct_buffer->ret = ct_lookup6(get_ct_map6(tuple), tuple, ctx, ip6,	\
+	ct_buffer->ret = ct_lookup6(CT_CLUSTER_LOCAL, tuple, ctx, ip6,	\
 				    ct_buffer->fraginfo, ct_buffer->l4_off, DIR,\
 				    scope, ct_state, &ct_buffer->monitor);	\
 	if (ct_buffer->ret < 0)							\
@@ -626,7 +623,7 @@ ct_recreate6:
 		ct_state_new.proxy_redirect = proxy_port > 0;
 		ct_state_new.from_l7lb = from_l7lb;
 
-		ret = ct_create6(get_ct_map6(tuple), &cilium_ct_any6_global, tuple, ctx,
+		ret = ct_create6(CT_CLUSTER_LOCAL, true, tuple, ctx,
 				 CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -1054,7 +1051,6 @@ static __always_inline int handle_ipv4_from_lxc(struct __ctx_buff *ctx, __u32 *d
 	__u32 cookie = 0;
 	bool from_l7lb = false;
 	__u32 cluster_id = 0;
-	void *ct_map, *ct_related_map = NULL;
 
 	if (!revalidate_data(ctx, &data, &data_end, &ip4))
 		return DROP_INVALID;
@@ -1186,21 +1182,13 @@ ct_recreate4:
 		 */
 		ct_state_new.src_sec_id = SECLABEL_IPV4;
 
-		ct_map = get_cluster_ct_map4(tuple, cluster_id);
-		if (!ct_map)
-			return DROP_CT_NO_MAP_FOUND;
-
-		ct_related_map = get_cluster_ct_any_map4(cluster_id);
-		if (!ct_related_map)
-			return DROP_CT_NO_MAP_FOUND;
-
 		/* We could avoid creating related entries for legacy ClusterIP
 		 * handling here, but turns out that verifier cannot handle it.
 		 */
 		ct_state_new.proxy_redirect = proxy_port > 0;
 		ct_state_new.from_l7lb = from_l7lb;
 
-		ret = ct_create4(ct_map, ct_related_map, tuple, ctx,
+		ret = ct_create4(cluster_id, true, tuple, ctx,
 				 CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -1545,7 +1533,7 @@ ipv6_policy(struct __ctx_buff *ctx, struct ipv6hdr *ip6, __u32 src_label,
 			loopback_addr = CONFIG(service_loopback_ipv6);
 			if (ret == CT_NEW &&
 			    ipv6_addr_equals((union v6addr *)&ip6->saddr, &loopback_addr) &&
-			    ct_has_loopback_egress_entry6(get_ct_map6(tuple), tuple)) {
+			    ct_has_loopback_egress_entry6(tuple)) {
 				ct_state_new.loopback = true;
 				break;
 			}
@@ -1582,7 +1570,7 @@ ipv6_policy(struct __ctx_buff *ctx, struct ipv6hdr *ip6, __u32 src_label,
 		ct_state_new.from_tunnel = from_tunnel;
 		ct_state_new.proxy_redirect = *proxy_port > 0;
 
-		ret = ct_create6(get_ct_map6(tuple), &cilium_ct_any6_global, tuple, ctx, CT_INGRESS,
+		ret = ct_create6(CT_CLUSTER_LOCAL, true, tuple, ctx, CT_INGRESS,
 				 &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -1844,7 +1832,7 @@ ipv4_policy(struct __ctx_buff *ctx, struct iphdr *ip4, __u32 src_label,
 			 * is bypassed.
 			 */
 			if (ret == CT_NEW && ip4->saddr == CONFIG(service_loopback_ipv4).be32 &&
-			    ct_has_loopback_egress_entry4(get_ct_map4(tuple), tuple)) {
+			    ct_has_loopback_egress_entry4(tuple)) {
 				ct_state_new.loopback = true;
 				break;
 			}
@@ -1879,13 +1867,12 @@ ipv4_policy(struct __ctx_buff *ctx, struct iphdr *ip4, __u32 src_label,
 	if (ret == CT_NEW) {
 		if (NODEPORT_ENABLED && CONFIG(srv6_cfg).enable)
 			ct_state_new.node_port =
-				ct_has_nodeport_egress_entry4(get_ct_map4(tuple),
-							      tuple, NULL, false);
+				ct_has_nodeport_egress_entry4(tuple, NULL, false);
 		ct_state_new.src_sec_id = src_label;
 		ct_state_new.from_tunnel = from_tunnel;
 		ct_state_new.proxy_redirect = *proxy_port > 0;
 
-		ret = ct_create4(get_ct_map4(tuple), &cilium_ct_any4_global, tuple, ctx, CT_INGRESS,
+		ret = ct_create4(CT_CLUSTER_LOCAL, true, tuple, ctx, CT_INGRESS,
 				 &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;

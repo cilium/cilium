@@ -68,7 +68,7 @@ ipv6_host_policy_egress_lookup(const struct __ctx_buff *ctx, __u32 src_sec_ident
 		return true;
 	}
 	ct_buffer->l4_off = l3_off + hdrlen;
-	ct_buffer->ret = ct_lookup6(get_ct_map6(tuple), tuple, ctx, ip6,
+	ct_buffer->ret = ct_lookup6(CT_CLUSTER_LOCAL, tuple, ctx, ip6,
 				    ct_buffer->fraginfo, ct_buffer->l4_off,
 				    CT_EGRESS, SCOPE_BIDIR, NULL,
 				    &ct_buffer->monitor);
@@ -121,7 +121,7 @@ __ipv6_host_policy_egress(struct __ctx_buff *ctx, bool is_host_id, bool is_from_
 		ct_state_new.src_sec_id = is_host_id ? HOST_ID : 0;
 		ct_state_new.proxy_redirect = proxy_port > 0;
 
-		ret = ct_create6(get_ct_map6(tuple), &cilium_ct_any6_global, tuple,
+		ret = ct_create6(CT_CLUSTER_LOCAL, true, tuple,
 				 ctx, CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -208,7 +208,7 @@ ipv6_host_policy_ingress_lookup(const struct __ctx_buff *ctx, struct ipv6hdr *ip
 		return true;
 	}
 	ct_buffer->l4_off = ETH_HLEN + hdrlen;
-	ct_buffer->ret = ct_lookup6(get_ct_map6(tuple), tuple, ctx, ip6,
+	ct_buffer->ret = ct_lookup6(CT_CLUSTER_LOCAL, tuple, ctx, ip6,
 				    ct_buffer->fraginfo, ct_buffer->l4_off,
 				    CT_INGRESS, SCOPE_BIDIR, NULL,
 				    &ct_buffer->monitor);
@@ -264,7 +264,7 @@ __ipv6_host_policy_ingress(struct __ctx_buff *ctx, const struct ipv6hdr *ip6,
 		ct_state_new.src_sec_id = *src_sec_identity;
 		ct_state_new.proxy_redirect = proxy_port > 0;
 
-		ret = ct_create6(get_ct_map6(tuple), &cilium_ct_any6_global, tuple,
+		ret = ct_create6(CT_CLUSTER_LOCAL, true, tuple,
 				 ctx, CT_INGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -330,7 +330,7 @@ ipv4_host_policy_egress_lookup(const struct __ctx_buff *ctx, __u32 src_sec_ident
 	tuple->daddr = ip4->daddr;
 	tuple->saddr = ip4->saddr;
 	ct_buffer->l4_off = l3_off + ipv4_hdrlen(ip4);
-	ct_buffer->ret = ct_lookup4(get_ct_map4(tuple), tuple, ctx, ip4, ct_buffer->l4_off,
+	ct_buffer->ret = ct_lookup4(CT_CLUSTER_LOCAL, tuple, ctx, ip4, ct_buffer->l4_off,
 				    CT_EGRESS, SCOPE_BIDIR, NULL, &ct_buffer->monitor);
 	return true;
 }
@@ -381,7 +381,7 @@ __ipv4_host_policy_egress(struct __ctx_buff *ctx, bool is_host_id, bool is_from_
 		ct_state_new.src_sec_id = is_host_id ? HOST_ID : 0;
 		ct_state_new.proxy_redirect = proxy_port > 0;
 
-		ret = ct_create4(get_ct_map4(tuple), &cilium_ct_any4_global, tuple,
+		ret = ct_create4(CT_CLUSTER_LOCAL, true, tuple,
 				 ctx, CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -462,7 +462,7 @@ ipv4_host_policy_ingress_lookup(const struct __ctx_buff *ctx, const struct iphdr
 	tuple->daddr = ip4->daddr;
 	tuple->saddr = ip4->saddr;
 	ct_buffer->l4_off = l3_off + ipv4_hdrlen(ip4);
-	ct_buffer->ret = ct_lookup4(get_ct_map4(tuple), tuple, ctx, ip4, ct_buffer->l4_off,
+	ct_buffer->ret = ct_lookup4(CT_CLUSTER_LOCAL, tuple, ctx, ip4, ct_buffer->l4_off,
 				    CT_INGRESS, SCOPE_BIDIR, NULL, &ct_buffer->monitor);
 
 	return true;
@@ -519,7 +519,7 @@ __ipv4_host_policy_ingress(struct __ctx_buff *ctx, const struct iphdr *ip4,
 		ct_state_new.src_sec_id = *src_sec_identity;
 		ct_state_new.proxy_redirect = proxy_port > 0;
 
-		ret = ct_create4(get_ct_map4(tuple), &cilium_ct_any4_global, tuple,
+		ret = ct_create4(CT_CLUSTER_LOCAL, true, tuple,
 				 ctx, CT_INGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;

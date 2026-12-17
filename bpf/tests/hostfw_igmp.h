@@ -99,7 +99,8 @@ int hostfw_igmp_egress_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_IGMP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 #ifdef TEST_EXTENDED_PROTOCOLS
 	if (!ct_entry)
@@ -185,7 +186,8 @@ int hostfw_igmp_ingress_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_IGMP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 #ifdef TEST_EXTENDED_PROTOCOLS
 	if (!ct_entry)
@@ -278,7 +280,8 @@ int hostfw_igmp_egress_policy_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_IGMP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 #ifdef TEST_EXTENDED_PROTOCOLS
 	if (!ct_entry)

@@ -441,7 +441,7 @@ setup_reply_tunnel(struct __ctx_buff *ctx, __be32 tunnel_ip, bool remote_cluster
 		.from_tunnel = true,
 	};
 
-	if (ct_create4(&cilium_ct4_global, NULL, &tuple, ctx, CT_INGRESS, &state, NULL) < 0)
+	if (ct_create4(CT_CLUSTER_LOCAL, false, &tuple, ctx, CT_INGRESS, &state, NULL) < 0)
 		return TEST_ERROR;
 
 	tunnel_remote_ipv4 = 0;

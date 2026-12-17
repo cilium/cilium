@@ -103,7 +103,8 @@ check_redirect(struct __ctx_buff *ctx, bool to_pod)
 		.nexthdr = IPPROTO_UDP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -163,7 +164,8 @@ check_passthrough(const struct __ctx_buff *ctx, bool to_pod)
 		.nexthdr = IPPROTO_UDP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -173,7 +175,8 @@ check_passthrough(const struct __ctx_buff *ctx, bool to_pod)
 
 	/* Check that the original CT entry was not hit */
 	tuple.sport = NODE_PORT;
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");

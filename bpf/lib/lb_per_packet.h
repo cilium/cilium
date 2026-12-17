@@ -109,7 +109,7 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 			 * wildcard lookup) to maintain consistency for existing flows.
 			 * Wildcard lookup is applied only for new connections.
 			 */
-			if (!ct_has_egress_entry4(get_ct_map4(&tmp), &tmp))
+			if (!ct_has_egress_entry4(&tmp))
 				svc = lb4_lookup_wildcard_service(&key);
 		}
 	}
@@ -143,7 +143,7 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 		    unlikely(lb4_svc_is_localredirect(svc)))
 			goto skip_service_lookup;
 
-		ret = lb4_local(get_ct_map4(&tuple), ctx, fraginfo,
+		ret = lb4_local(CT_CLUSTER_LOCAL, ctx, fraginfo,
 				l4_off, &key, &tuple, svc, &ct_state_new,
 				&backend, NULL, ext_err, NULL);
 
@@ -283,7 +283,7 @@ static __always_inline int __per_packet_lb_svc_xlate_6(void *ctx, struct ipv6hdr
 			 * wildcard lookup) to maintain consistency for existing flows.
 			 * Wildcard lookup is applied only for new connections.
 			 */
-			if (!ct_has_egress_entry6(get_ct_map6(&tmp), &tmp))
+			if (!ct_has_egress_entry6(&tmp))
 				svc = lb6_lookup_wildcard_service(&key);
 		}
 	}
@@ -310,7 +310,7 @@ static __always_inline int __per_packet_lb_svc_xlate_6(void *ctx, struct ipv6hdr
 		    unlikely(lb6_svc_is_localredirect(svc)))
 			goto skip_service_lookup;
 
-		ret = lb6_local(get_ct_map6(&tuple), ctx, fraginfo,
+		ret = lb6_local(CT_CLUSTER_LOCAL, ctx, fraginfo,
 				l4_off, &key, &tuple, svc, &ct_state_new,
 				&backend, NULL, ext_err, NULL);
 

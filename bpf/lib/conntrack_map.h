@@ -73,37 +73,6 @@ struct {
 	});
 } cilium_per_cluster_ct_any6 __section_maps_btf;
 
-static __always_inline void *
-get_ct_map6(const struct ipv6_ct_tuple *tuple)
-{
-	if (tuple->nexthdr == IPPROTO_TCP)
-		return &cilium_ct6_global;
-
-	return &cilium_ct_any6_global;
-}
-
-static __always_inline void *
-get_cluster_ct_map6(const struct ipv6_ct_tuple *tuple, __u32 cluster_id)
-{
-	if (ENABLE_CLUSTER_AWARE_ADDRESSING && cluster_id != 0 &&
-	    cluster_id != CONFIG(cluster_id)) {
-		if (tuple->nexthdr == IPPROTO_TCP)
-			return map_lookup_elem(&cilium_per_cluster_ct_tcp6, &cluster_id);
-
-		return map_lookup_elem(&cilium_per_cluster_ct_any6, &cluster_id);
-	}
-
-	return get_ct_map6(tuple);
-}
-
-static __always_inline void *
-get_cluster_ct_any_map6(__u32 cluster_id)
-{
-	if (ENABLE_CLUSTER_AWARE_ADDRESSING && cluster_id != 0 && cluster_id != CONFIG(cluster_id))
-		return map_lookup_elem(&cilium_per_cluster_ct_any6, &cluster_id);
-	return &cilium_ct_any6_global;
-}
-
 struct {
 	__uint(type, BPF_MAP_TYPE_LRU_HASH);
 	__type(key, struct ipv4_ct_tuple);
@@ -173,33 +142,42 @@ struct {
 };
 #endif
 
+/**
+ * Get the CT map for the given IP version, L4 protocol and cluster.
+ *
+ * The map is resolved by the CT helpers right where they use it, instead of
+ * being passed around by the callers: carrying a map pointer, which depends on
+ * the L4 protocol, through the whole CT lookup/create path makes the verifier
+ * unable to prune states, and it increases the complexity significantly in
+ * older kernels.
+ *
+ * @is_ipv6: Whether the connection is IPv6.
+ * @is_tcp: Whether the connection is TCP, otherwise the "any" map is used.
+ * @cluster_id: Cluster ID of the per-cluster map, or CT_CLUSTER_LOCAL for the
+ *	global one. It may return NULL if the per-cluster map is missing.
+ */
 static __always_inline void *
-get_ct_map4(const struct ipv4_ct_tuple *tuple)
+get_ct_map(bool is_ipv6, bool is_tcp, __u32 cluster_id)
 {
-	if (tuple->nexthdr == IPPROTO_TCP)
-		return &cilium_ct4_global;
-
-	return &cilium_ct_any4_global;
-}
-
-static __always_inline void *
-get_cluster_ct_map4(const struct ipv4_ct_tuple *tuple, __u32 cluster_id)
-{
-	if (ENABLE_CLUSTER_AWARE_ADDRESSING && cluster_id != 0 &&
+	if (ENABLE_CLUSTER_AWARE_ADDRESSING &&
+	    cluster_id != CT_CLUSTER_LOCAL &&
 	    cluster_id != CONFIG(cluster_id)) {
-		if (tuple->nexthdr == IPPROTO_TCP)
+		if (is_ipv6) {
+			if (is_tcp)
+				return map_lookup_elem(&cilium_per_cluster_ct_tcp6, &cluster_id);
+			return map_lookup_elem(&cilium_per_cluster_ct_any6, &cluster_id);
+		}
+		if (is_tcp)
 			return map_lookup_elem(&cilium_per_cluster_ct_tcp4, &cluster_id);
-
 		return map_lookup_elem(&cilium_per_cluster_ct_any4, &cluster_id);
 	}
 
-	return get_ct_map4(tuple);
-}
-
-static __always_inline void *
-get_cluster_ct_any_map4(__u32 cluster_id)
-{
-	if (ENABLE_CLUSTER_AWARE_ADDRESSING && cluster_id != 0 && cluster_id != CONFIG(cluster_id))
-		return map_lookup_elem(&cilium_per_cluster_ct_any4, &cluster_id);
+	if (is_ipv6) {
+		if (is_tcp)
+			return &cilium_ct6_global;
+		return &cilium_ct_any6_global;
+	}
+	if (is_tcp)
+		return &cilium_ct4_global;
 	return &cilium_ct_any4_global;
 }
