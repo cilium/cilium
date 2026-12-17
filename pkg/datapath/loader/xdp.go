@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"iter"
 	"log/slog"
 	"os"
@@ -19,7 +18,6 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
@@ -147,21 +145,10 @@ func maybeUnloadObsoleteXDPPrograms(logger *slog.Logger, keep []string, xdpMode 
 // loadXDPProg attaches the XDP object to the given device.
 func loadXDPProg(ctx context.Context, logger *slog.Logger,
 	reg *registry.MapRegistry, collLoader *bpfCollectionLoader,
-	lnc *config.Config, xdpDev string, xdpMode xdp.Mode) error {
+	lnc *config.Config, xdpDev string, xdpMode xdp.Mode, spec *ebpf.CollectionSpec) error {
 	iface, err := safenetlink.LinkByName(xdpDev)
 	if err != nil {
 		return fmt.Errorf("retrieving device %s: %w", xdpDev, err)
-	}
-
-	objFile, err := dpbpf.Collections.Open(xdpObj)
-	if err != nil {
-		return fmt.Errorf("opening eBPF ELF %s: %w", xdpObj, err)
-	}
-	defer objFile.Close()
-
-	spec, err := ebpf.LoadCollectionSpecFromReader(objFile.(io.ReaderAt))
-	if err != nil {
-		return fmt.Errorf("loading eBPF ELF %s: %w", xdpObj, err)
 	}
 
 	if err := loadAssignAttach(ctx, logger, reg, collLoader, xdpMode, iface, spec, lnc); err != nil {
