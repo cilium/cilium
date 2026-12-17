@@ -25,7 +25,9 @@ func (hostPortCNIConflict) build(ct *check.ConnectivityTest, _ map[string]string
 			defer cancel()
 			cm, err := ct.K8sClient().GetConfigMap(ctx, ct.Params().CiliumNamespace,
 				defaults.ConfigMapName, metav1.GetOptions{})
-			if err != nil || cm.Data["kube-proxy-replacement"] != "true" ||
+			if err != nil || cm.Data["write-cni-conf-when-ready"] == "" ||
+				cm.Data["read-cni-conf"] != "" ||
+				cm.Data["kube-proxy-replacement"] != "true" ||
 				cm.Data["cni-check-host-port-conflict"] != "true" {
 				return false
 			}
