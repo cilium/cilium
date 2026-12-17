@@ -335,6 +335,11 @@ func (p *Repository) resolvePolicyLocked(securityIdentity *identity.Identity) (*
 		calculatedPolicy.L4Policy.Egress.PortRules = newL4EgressPolicy
 	}
 
+	// Register FQDN selectors here only once the resolveL4*Policy calls above have
+	// succeeded. This is to avoid walking back the FQDN selectors that were
+	// registered upon an error from them.
+	calculatedPolicy.SelectorCache.registerFQDNSelectors(&calculatedPolicy.L4Policy)
+
 	// Make the calculated policy ready for incremental updates
 	calculatedPolicy.Attach(&policyCtx)
 
