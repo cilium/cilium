@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"slices"
 
+	corev1 "k8s.io/api/core/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -677,15 +678,22 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 			egressIPv6 = egressGatewayNodeInternalIPv6.String()
 		}
 
-		for _, client := range ct.ClientPods() {
-			targetEntries = append(targetEntries,
-				check.BPFEgressGatewayPolicyEntry{
-					SourceIP:  client.Pod.Status.PodIP,
-					DestCIDR:  "0.0.0.0/0",
-					EgressIP:  egressIP,
-					GatewayIP: egressGatewayNodeInternalIP.String(),
-				})
+		nodeWithoutCiliumNames := t.NodesWithoutCilium()
+		nodesWithoutCilium := make([]*corev1.Node, 0, len(nodeWithoutCiliumNames))
+		for _, nodeWithoutCiliumName := range nodeWithoutCiliumNames {
+			nodeWithoutCilium, err := ciliumPod.K8sClient.GetNode(ctx, nodeWithoutCiliumName, metav1.GetOptions{})
+			if err != nil {
+				if k8sErrors.IsNotFound(err) {
+					continue
+				}
 
+				t.Fatalf("Cannot retrieve external node")
+			}
+
+			nodesWithoutCilium = append(nodesWithoutCilium, nodeWithoutCilium)
+		}
+
+		for _, client := range ct.ClientPods() {
 			var clientIPv6 string
 			if ipv6Enabled && len(client.Pod.Status.PodIPs) > 1 {
 				for _, podIP := range client.Pod.Status.PodIPs {
@@ -694,28 +702,27 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 						break
 					}
 				}
-
-				if clientIPv6 != "" {
-					targetEntries = append(targetEntries,
-						check.BPFEgressGatewayPolicyEntry{
-							SourceIP:  clientIPv6,
-							DestCIDR:  "::/0",
-							EgressIP:  egressIPv6,
-							GatewayIP: egressGatewayNodeInternalIP.String(),
-						})
-				}
 			}
 
-			for _, nodeWithoutCiliumName := range t.NodesWithoutCilium() {
-				nodeWithoutCilium, err := ciliumPod.K8sClient.GetNode(ctx, nodeWithoutCiliumName, metav1.GetOptions{})
-				if err != nil {
-					if k8sErrors.IsNotFound(err) {
-						continue
-					}
+			targetEntries = append(targetEntries,
+				check.BPFEgressGatewayPolicyEntry{
+					SourceIP:  client.Pod.Status.PodIP,
+					DestCIDR:  "0.0.0.0/0",
+					EgressIP:  egressIP,
+					GatewayIP: egressGatewayNodeInternalIP.String(),
+				})
 
-					t.Fatalf("Cannot retrieve external node")
-				}
+			if clientIPv6 != "" {
+				targetEntries = append(targetEntries,
+					check.BPFEgressGatewayPolicyEntry{
+						SourceIP:  clientIPv6,
+						DestCIDR:  "::/0",
+						EgressIP:  egressIPv6,
+						GatewayIP: egressGatewayNodeInternalIP.String(),
+					})
+			}
 
+			for _, nodeWithoutCilium := range nodesWithoutCilium {
 				targetEntries = append(targetEntries,
 					check.BPFEgressGatewayPolicyEntry{
 						SourceIP:  client.Pod.Status.PodIP,
