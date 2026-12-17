@@ -7,6 +7,7 @@ package bandwidth
 
 import (
 	"testing"
+	"time"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/cilium/statedb"
@@ -16,6 +17,47 @@ import (
 	"github.com/cilium/cilium/pkg/maps/bwmap"
 	"github.com/cilium/cilium/pkg/node"
 )
+
+func TestGetEgressPacingHorizon(t *testing.T) {
+	tests := []struct {
+		value string
+		want  uint32
+	}{
+		{value: ""},
+		{value: "10ms", want: uint32(10 * time.Millisecond)},
+		{value: "2s", want: uint32(bwmap.DefaultDropHorizon)},
+	}
+
+	for _, tt := range tests {
+		horizon, err := GetEgressPacingHorizon(tt.value)
+		require.NoError(t, err, "%q", tt.value)
+		require.Equal(t, tt.want, horizon, "%q", tt.value)
+	}
+	for _, value := range []string{"10", "0s", "-1ms", "2000000001ns"} {
+		horizon, err := GetEgressPacingHorizon(value)
+		require.Error(t, err, "%q", value)
+		require.Zero(t, horizon, "%q", value)
+	}
+}
+
+func TestEgressPacingHorizonUpdate(t *testing.T) {
+	db, edtTable := setupTestDB(t)
+	m := newTestManager(t, db, edtTable)
+	query := bwmap.EDTByID(bwmap.EdtIDKey{
+		EndpointID: 100,
+		Direction:  DirectionEgress,
+	})
+
+	for _, horizon := range []uint32{0, uint32(10 * time.Millisecond), 0} {
+		m.UpdateBandwidthLimit(100, 12500000, 0, horizon)
+
+		edt, _, found := edtTable.Get(db.ReadTxn(), query)
+		require.True(t, found)
+		require.Equal(t, uint64(12500000), edt.BytesPerSecond)
+		require.Equal(t, uint64(bwmap.DefaultDropHorizon), edt.TimeHorizonDrop)
+		require.Equal(t, horizon, edt.PacingHorizon)
+	}
+}
 
 // TestEnsureHostEndpointQoS tests the lazy one-time setup of host endpoint
 // with Guaranteed QoS priority.
@@ -34,7 +76,7 @@ func TestEnsureHostEndpointQoS(t *testing.T) {
 		m := newTestManager(t, db, edtTable)
 
 		// Call UpdateBandwidthLimit for a pod
-		m.UpdateBandwidthLimit(100, 1000000, 0)
+		m.UpdateBandwidthLimit(100, 1000000, 0, 0)
 
 		// Verify host endpoint was NOT inserted (template ID should be skipped)
 		txn := db.ReadTxn()
@@ -63,7 +105,7 @@ func TestEnsureHostEndpointQoS(t *testing.T) {
 		m := newTestManager(t, db, edtTable)
 
 		// Call UpdateBandwidthLimit for a pod
-		m.UpdateBandwidthLimit(100, 1000000, 0)
+		m.UpdateBandwidthLimit(100, 1000000, 0, 0)
 
 		// Verify host endpoint was inserted with Guaranteed QoS
 		txn := db.ReadTxn()
@@ -95,7 +137,7 @@ func TestEnsureHostEndpointQoS(t *testing.T) {
 		m := newTestManager(t, db, edtTable)
 
 		// First call - sets up host endpoint
-		m.UpdateBandwidthLimit(100, 1000000, 0)
+		m.UpdateBandwidthLimit(100, 1000000, 0, 0)
 		assert.True(t, m.hostEpDone.Load(), "hostEpDone should be true after first call")
 
 		// Manually delete the host endpoint entry to verify it's not re-added
@@ -117,7 +159,7 @@ func TestEnsureHostEndpointQoS(t *testing.T) {
 		assert.False(t, found, "Host endpoint should be deleted")
 
 		// Second call - should skip host endpoint setup (flag is already true)
-		m.UpdateBandwidthLimit(101, 2000000, 0)
+		m.UpdateBandwidthLimit(101, 2000000, 0, 0)
 
 		// Verify host endpoint is still NOT present (proves we skipped setup)
 		rtxn2 := db.ReadTxn()
@@ -143,14 +185,14 @@ func TestEnsureHostEndpointQoS(t *testing.T) {
 		m := newTestManager(t, db, edtTable)
 
 		// First call - host EP not ready, should skip
-		m.UpdateBandwidthLimit(100, 1000000, 0)
+		m.UpdateBandwidthLimit(100, 1000000, 0, 0)
 		assert.False(t, m.hostEpDone.Load(), "hostEpDone should be false when host EP not ready")
 
 		// Host endpoint becomes available
 		node.SetEndpointID(42)
 
 		// Second call - should now set up host EP
-		m.UpdateBandwidthLimit(101, 2000000, 0)
+		m.UpdateBandwidthLimit(101, 2000000, 0, 0)
 		assert.True(t, m.hostEpDone.Load(), "hostEpDone should be true after host EP becomes available")
 
 		// Verify host endpoint was inserted

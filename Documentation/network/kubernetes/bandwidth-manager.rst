@@ -38,6 +38,23 @@ is enforced using an eBPF-based token bucket implementation.
 The bandwidth enforcement is supported for direct routing as well as tunneling
 mode in Cilium.
 
+For Pods with an egress bandwidth limit, the optional
+``bandwidth.cilium.io/egress-pacing-horizon`` annotation limits the additional
+delay that Cilium may schedule for an egress packet. For example:
+
+.. code-block:: yaml
+
+   metadata:
+     annotations:
+       kubernetes.io/egress-bandwidth: "100M"
+       bandwidth.cilium.io/egress-pacing-horizon: "10ms"
+
+The value is a duration greater than zero and at most ``2s``. An absent or
+invalid value leaves the Pod subject to the existing two-second drop horizon.
+The annotation leaves that absolute horizon in place for timestamps supplied
+by the sender. A shorter pacing horizon can reduce drops in the device's fair
+queue under sustained overload, but can also drop traffic during short bursts.
+
 .. include:: ../../installation/k8s-install-download-release.rst
 
 Cilium's bandwidth manager is disabled by default on new installations.

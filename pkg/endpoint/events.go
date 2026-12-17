@@ -166,12 +166,18 @@ type EndpointPolicyBandwidthEvent struct {
 	ep               *Endpoint
 	bandwidthEgress  string
 	bandwidthIngress string
+	pacingHorizon    string
 	priority         string
 }
 
 // Handle handles the policy bandwidth update.
 func (ev *EndpointPolicyBandwidthEvent) Handle(res chan any) {
-	var bps, ingressBps, prio uint64
+	var (
+		bps, ingressBps, prio uint64
+		pacingHorizon         uint32
+		horizonErr            error
+		err                   error
+	)
 
 	if !ev.ep.bandwidthManager.Enabled() {
 		res <- &EndpointRegenerationResult{
@@ -194,7 +200,6 @@ func (ev *EndpointPolicyBandwidthEvent) Handle(res chan any) {
 	}()
 
 	bwmUpdateNeeded := false
-	var err error
 	if ev.bandwidthEgress != "" {
 		bps, err = bandwidth.GetBytesPerSec(ev.bandwidthEgress)
 	}
@@ -240,8 +245,20 @@ func (ev *EndpointPolicyBandwidthEvent) Handle(res chan any) {
 		bwmUpdateNeeded = true
 	}
 
+	if bps > 0 {
+		pacingHorizon, horizonErr = bandwidth.GetEgressPacingHorizon(ev.pacingHorizon)
+		if horizonErr != nil {
+			e.getLogger().Warn(
+				"Invalid egress pacing horizon annotation",
+				logfields.Annotation, bandwidth.EgressPacingHorizon,
+				logfields.Value, ev.pacingHorizon,
+				logfields.Error, horizonErr,
+			)
+		}
+	}
+
 	if bwmUpdateNeeded {
-		ev.ep.bandwidthManager.UpdateBandwidthLimit(e.ID, bps, uint32(prio))
+		ev.ep.bandwidthManager.UpdateBandwidthLimit(e.ID, bps, uint32(prio), pacingHorizon)
 	} else {
 		ev.ep.bandwidthManager.DeleteBandwidthLimit(e.ID)
 	}

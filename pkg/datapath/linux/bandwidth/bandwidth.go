@@ -24,6 +24,7 @@ import (
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/maps/bwmap"
 	"github.com/cilium/cilium/pkg/node"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 const (
@@ -32,7 +33,8 @@ const (
 	// IngressBandwidth is the K8s Pod annotation.
 	IngressBandwidth = "kubernetes.io/ingress-bandwidth"
 	// Priority is the Cilium Pod priority annotation.
-	Priority = "bandwidth.cilium.io/priority"
+	Priority            = "bandwidth.cilium.io/priority"
+	EgressPacingHorizon = "bandwidth.cilium.io/egress-pacing-horizon"
 
 	// FqDefaultHorizon represents maximum allowed departure
 	// time delta in future. Given applications can set SO_TXTIME
@@ -67,7 +69,7 @@ type Manager interface {
 	BBREnabled() bool
 	Enabled() bool
 
-	UpdateBandwidthLimit(endpointID uint16, bytesPerSecond uint64, prio uint32)
+	UpdateBandwidthLimit(endpointID uint16, bytesPerSecond uint64, prio, pacingHorizon uint32)
 	DeleteBandwidthLimit(endpointID uint16)
 
 	UpdateIngressBandwidthLimit(endpointID uint16, bytesPerSecond uint64)
@@ -93,7 +95,7 @@ func (m *manager) BBREnabled() bool {
 	return m.params.Config.EnableBBR
 }
 
-func (m *manager) UpdateBandwidthLimit(epID uint16, bytesPerSecond uint64, prio uint32) {
+func (m *manager) UpdateBandwidthLimit(epID uint16, bytesPerSecond uint64, prio, pacingHorizon uint32) {
 	if !m.enabled {
 		return
 	}
@@ -103,10 +105,9 @@ func (m *manager) UpdateBandwidthLimit(epID uint16, bytesPerSecond uint64, prio 
 	// Ensure host endpoint has Guaranteed QoS priority (lazy one-time setup)
 	m.ensureHostEndpointQoS(txn)
 
-	m.params.EdtTable.Insert(
-		txn,
-		bwmap.NewEdt(epID, DirectionEgress, bytesPerSecond, prio),
-	)
+	edt := bwmap.NewEdt(epID, DirectionEgress, bytesPerSecond, prio)
+	edt.PacingHorizon = pacingHorizon
+	m.params.EdtTable.Insert(txn, edt)
 	txn.Commit()
 }
 
@@ -185,6 +186,22 @@ func GetBytesPerSec(bandwidth string) (uint64, error) {
 		return 0, err
 	}
 	return uint64(res.Value() / 8), err
+}
+
+func GetEgressPacingHorizon(value string) (uint32, error) {
+	if value == "" {
+		return 0, nil
+	}
+
+	horizon, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, err
+	}
+	if horizon <= 0 || horizon > bwmap.DefaultDropHorizon {
+		return 0, fmt.Errorf("egress pacing horizon must be greater than zero and at most %s", bwmap.DefaultDropHorizon)
+	}
+
+	return uint32(horizon), nil
 }
 
 // probe checks the various system requirements of the bandwidth manager and disables it if they are
