@@ -127,6 +127,15 @@ func (i *cecTranslator) desiredEnvoyCluster(m *model.Model) ([]ciliumv2.XDSResou
 			for _, port := range ports {
 				clusterName := getClusterName(ns, name, port)
 				clusterServiceName := getClusterServiceName(ns, name, port)
+				// getClusterName() has no listener or TLS-mode dimension, so a
+				// backend reachable from both an HTTP and a TLS-passthrough
+				// listener is already present here. Keep the HTTP cluster (it
+				// carries the upstream HTTP protocol options) instead of emitting
+				// the same xDS resource name twice, which makes the agent drop the
+				// whole CEC on ingest (https://github.com/cilium/cilium/issues/49434).
+				if _, exists := envoyClusters[clusterName]; exists {
+					continue
+				}
 				sortedClusterNames = append(sortedClusterNames, clusterName)
 				envoyClusters[clusterName], _ = i.tcpCluster(clusterName, clusterServiceName)
 			}
