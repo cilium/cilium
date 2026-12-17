@@ -104,7 +104,14 @@ func testReloadDatapath(t *testing.T, ep *testutils.TestEndpoint) {
 	stats := &metrics.SpanStat{}
 
 	l := newTestLoader(t)
+	// We want to be sure that during loading specs are immutable.
+	endpointBefore, err := loadEmbeddedSpec(endpointObj)
+	require.NoError(t, err)
+	hostBefore, err := loadEmbeddedSpec(hostEndpointObj)
+	require.NoError(t, err)
 	require.NoError(t, l.ReloadDatapath(ctx, ep, &localNodeConfig, stats))
+	requireCollectionSpecEqual(t, endpointBefore, l.objCache.getEndpointSpec())
+	requireCollectionSpecEqual(t, hostBefore, l.objCache.getHostEndpointSpec())
 }
 
 // TestPrivilegedLoadDefaultEndpoint checks that the embedded datapath can be loaded.
