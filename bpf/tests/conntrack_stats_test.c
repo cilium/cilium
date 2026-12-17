@@ -60,9 +60,9 @@ int conntrack_stats_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.saddr = 2;
 		tuple.nexthdr = IPPROTO_TCP;
 
-		/* Updates don't create new entries (e.g. evicted ones). */
+		/* Updates create new entries (e.g. evicted ones). */
 		ct_stats_update(&tuple, false, true, 100, CT_EGRESS);
-		assert(!map_lookup_elem(&cilium_global_ct_stats_tcp4, &tuple));
+		assert_ct_stats4(&tuple, 0, 0, 1, 100);
 	});
 
 	test_finish();

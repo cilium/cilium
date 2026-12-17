@@ -118,6 +118,23 @@ __ct_stats_add(struct ct_stats *value, __u64 bytes, enum ct_dir dir)
 }
 
 /**
+ * Create a new stats entry in specified map for the given tuple and direction.
+ * @map: Pointer to the map.
+ * @tuple: Pointer to the connection tracking tuple.
+ * @bytes: Number of bytes to add.
+ * @dir: Direction of the traffic (CT_INGRESS, CT_EGRESS, or CT_SERVICE).
+ */
+static __always_inline void
+__ct_stats_create(const void *map, const void *tuple, __u64 bytes,
+		  enum ct_dir dir)
+{
+	struct ct_stats newval = {};
+
+	__ct_stats_add(&newval, bytes, dir);
+	map_update_elem(map, tuple, &newval, BPF_ANY);
+}
+
+/**
  * Create a new stats entry for the given tuple and direction.
  * @tuple: Pointer to the connection tracking tuple.
  * @is_ipv6: Whether @tuple is an IPv6 CT tuple.
@@ -129,19 +146,15 @@ static __always_inline void
 ct_stats_create(const void *tuple, bool is_ipv6, bool is_tcp, __u64 bytes,
 		enum ct_dir dir)
 {
-	struct ct_stats newval = {};
-
 	if (!CONFIG(enable_conntrack_telemetry))
 		return;
 
-	__ct_stats_add(&newval, bytes, dir);
-	map_update_elem(__get_ct_stats_map(is_ipv6, is_tcp), tuple, &newval, BPF_ANY);
+	__ct_stats_create(__get_ct_stats_map(is_ipv6, is_tcp), tuple, bytes, dir);
 }
 
 /*
  * Update the stats for the given tuple and direction.
- * If the entry does not exist (LRU eviction occurred), ignore it.
- * @tuple: Pointer to the connection tracking tuple.
+ * If the entry does not exist (LRU eviction occurred), recreate it.
  * @is_ipv6: Whether @tuple is an IPv6 CT tuple.
  * @is_tcp: Whether @tuple is a TCP one.
  * @bytes: Number of bytes to add.
@@ -152,11 +165,15 @@ ct_stats_update(const void *tuple, bool is_ipv6, bool is_tcp, __u64 bytes,
 		enum ct_dir dir)
 {
 	struct ct_stats *value;
+	void *map;
 
 	if (!CONFIG(enable_conntrack_telemetry))
 		return;
 
-	value = map_lookup_elem(__get_ct_stats_map(is_ipv6, is_tcp), tuple);
+	map = __get_ct_stats_map(is_ipv6, is_tcp);
+	value = map_lookup_elem(map, tuple);
 	if (value)
 		__ct_stats_add(value, bytes, dir);
+	else
+		__ct_stats_create(map, tuple, bytes, dir);
 }
