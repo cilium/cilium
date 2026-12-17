@@ -56,11 +56,11 @@ Listed below are the actively maintained release branches along with their lates
 patch release, corresponding image pull tags and their release notes:
 
 +---------------------------------------------------------+------------+------------------------------------+----------------------------------------------------------------------------+
-| `v1.20 <https://github.com/cilium/cilium/tree/v1.20>`__ | 2026-11-17 | ``quay.io/cilium/cilium:v1.20.5``  | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.20.5>`__  |
+| `v1.20 <https://github.com/cilium/cilium/tree/v1.20>`__ | 2026-12-17 | ``quay.io/cilium/cilium:v1.20.6``  | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.20.6>`__  |
 +---------------------------------------------------------+------------+------------------------------------+----------------------------------------------------------------------------+
-| `v1.19 <https://github.com/cilium/cilium/tree/v1.19>`__ | 2026-11-17 | ``quay.io/cilium/cilium:v1.19.11`` | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.19.11>`__ |
+| `v1.19 <https://github.com/cilium/cilium/tree/v1.19>`__ | 2026-12-17 | ``quay.io/cilium/cilium:v1.19.12`` | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.19.12>`__ |
 +---------------------------------------------------------+------------+------------------------------------+----------------------------------------------------------------------------+
-| `v1.18 <https://github.com/cilium/cilium/tree/v1.18>`__ | 2026-11-17 | ``quay.io/cilium/cilium:v1.18.17`` | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.18.17>`__ |
+| `v1.18 <https://github.com/cilium/cilium/tree/v1.18>`__ | 2026-12-17 | ``quay.io/cilium/cilium:v1.18.18`` | `Release Notes <https://github.com/cilium/cilium/releases/tag/v1.18.18>`__ |
 +---------------------------------------------------------+------------+------------------------------------+----------------------------------------------------------------------------+
 
 Architectures
