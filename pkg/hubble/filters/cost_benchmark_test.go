@@ -659,7 +659,15 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{NodeName: []string{"cluster-a/*.eu-west-2.*.internal"}},
 		category: costlyCategory,
 	},
-	{field: "experimental", unmeasured: true},
+	// The CEL expression case has a comprehension over the source labels,
+	// which compares every label with the noMatch expression's.
+	{
+		field:    "experimental",
+		event:    costEvent,
+		match:    &flowpb.FlowFilter{Experimental: &flowpb.FlowFilter_Experimental{CelExpression: []string{`_flow.source.labels.exists(l, l == "k8s:version=v1")`}}},
+		noMatch:  &flowpb.FlowFilter{Experimental: &flowpb.FlowFilter_Experimental{CelExpression: []string{`_flow.source.labels.exists(l, l == "k8s:version=v3")`}}},
+		category: costlyCategory,
+	},
 }
 
 // TestFieldCostCasesCoverFlowFilterFields checks that every FlowFilter field

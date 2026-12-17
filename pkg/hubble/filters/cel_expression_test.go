@@ -4,6 +4,8 @@
 package filters
 
 import (
+	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -170,7 +172,7 @@ func TestCELExpressionSizeLimit(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			expr := buildExpression(tt.ipCount)
-			programs, err := compileCELFilters([]string{expr})
+			programs, err := compileCELFilters([]string{expr}, unlimitedBudget())
 			if tt.wantError {
 				require.Greater(t, len(expr), celExpressionMaxSize)
 				require.ErrorContains(t, err, "expression code point size exceeds limit")
@@ -259,7 +261,7 @@ func TestCELExpressionRuntimeCostLimits(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Cleanup(setCELProgramMaxRuntimeCost(tt.maxRuntimeCost))
 
-			programs, err := compileCELFilters([]string{tt.expr})
+			programs, err := compileCELFilters([]string{tt.expr}, unlimitedBudget())
 			require.NoError(t, err)
 
 			result, evalErr := evalProgram(t, programs[0], tt.flow)
@@ -269,6 +271,88 @@ func TestCELExpressionRuntimeCostLimits(t *testing.T) {
 			}
 			require.NoError(t, evalErr)
 			require.Equal(t, tt.wantResult, result)
+		})
+	}
+}
+
+// celCostExpressions are CEL expressions of growing runtime cost, against
+// costEvent: a comparison of a field, a comprehension over a list of labels,
+// and comprehensions nested two and three deep, the last aborted at
+// celProgramMaxRuntimeCost.
+var celCostExpressions = []struct {
+	name string
+	expr string
+}{
+	{name: "comparison", expr: `_flow.verdict == Verdict.FORWARDED`},
+	{name: "comprehension", expr: `_flow.source.labels.exists(l, l == "k8s:app=nothing")`},
+	{name: "nested-2", expr: `_flow.source.labels.exists(a, _flow.destination.labels.exists(c, a + c == "x"))`},
+	{name: "nested-3", expr: `_flow.source.labels.exists(a, _flow.destination.labels.exists(c, _flow.node_labels.exists(d, a + c + d == "x")))`},
+}
+
+// overBudgetCELLimit is the budget limit of
+// TestCompileCELFiltersChargesBeforeCompiling, below the cost of
+// overBudgetCELExpressions' first expression.
+const overBudgetCELLimit Cost = 25000
+
+// overBudgetCELExpressions are the expressions of
+// TestCompileCELFiltersChargesBeforeCompiling: nested comprehensions, which
+// exceed overBudgetCELLimit, then an expression that doesn't compile.
+var overBudgetCELExpressions = []string{
+	`_flow.source.labels.exists(a, _flow.destination.labels.exists(c, a + c == "x"))`,
+	`_flow.source.labels.exists(`,
+}
+
+// TestCompileCELFiltersChargesBeforeCompiling checks that compileCELFilters
+// charges each expression before compiling the next: expressions whose first
+// exceeds the budget fail with ErrOverBudget, rather than with the error of
+// compiling the second.
+func TestCompileCELFiltersChargesBeforeCompiling(t *testing.T) {
+	_, err := compileCELFilters(overBudgetCELExpressions, &Budget{limit: overBudgetCELLimit})
+	require.ErrorIs(t, err, ErrOverBudget)
+}
+
+// TestCELCostEstimateCoversActualCost checks that celCostEstimator's estimate
+// of each of celCostExpressions is at least its actual runtime cost against
+// costEvent, whose lists and strings have the sizes the other filters assume.
+func TestCELCostEstimateCoversActualCost(t *testing.T) {
+	for _, e := range celCostExpressions {
+		t.Run(e.name, func(t *testing.T) {
+			ast, err := compile(celEnv, e.expr, cel.BoolType)
+			require.NoError(t, err)
+			estimate, err := celEnv.EstimateCost(ast, celCostEstimator{})
+			require.NoError(t, err)
+			program, err := celEnv.Program(ast, cel.EvalOptions(cel.OptOptimize, cel.OptTrackCost))
+			require.NoError(t, err)
+			_, details, err := program.Eval(map[string]any{flowVariableName: costEvent.GetFlow()})
+			require.NoError(t, err)
+			require.GreaterOrEqual(t, estimate.Max, *details.ActualCost(), "estimated maximum cost of %s", e.expr)
+		})
+	}
+}
+
+// BenchmarkCELExpressionCost measures the CEL filter on each of
+// celCostExpressions against costEvent, and reports the time per unit of the
+// program's actual runtime cost, at most celProgramMaxRuntimeCost. It backs
+// celEvalCost, the time of the comparison, and celCostUnitCost, the time per
+// unit of the others. Run it with BenchmarkFieldCost/verdict/entries=1, the
+// Cost unit, when changing them.
+func BenchmarkCELExpressionCost(b *testing.B) {
+	for _, e := range celCostExpressions {
+		ast, err := compile(celEnv, e.expr, cel.BoolType)
+		require.NoError(b, err)
+		tracked, err := celEnv.Program(ast, cel.EvalOptions(cel.OptOptimize, cel.OptTrackCost))
+		require.NoError(b, err)
+		_, details, err := tracked.Eval(map[string]any{flowVariableName: costEvent.GetFlow()})
+		require.NoError(b, err)
+		actualCost := min(*details.ActualCost(), celProgramMaxRuntimeCost)
+		programs, err := compileCELFilters([]string{e.expr}, unlimitedBudget())
+		require.NoError(b, err)
+		filter := filterByCELExpression(b.Context(), slog.New(slog.DiscardHandler), programs)
+		b.Run(fmt.Sprintf("%s/runtime-cost=%d", e.name, actualCost), func(b *testing.B) {
+			for b.Loop() {
+				filter(costEvent)
+			}
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(max(actualCost, 1)), "ns/runtime-cost")
 		})
 	}
 }
