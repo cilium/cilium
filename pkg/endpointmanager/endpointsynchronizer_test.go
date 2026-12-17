@@ -119,6 +119,7 @@ func TestEndpointSync(t *testing.T) {
 		UID:       "pod-uid",
 	}
 	ep.SetPod(pod)
+	ep.SecurityIdentity = &identity.Identity{ID: 42}
 	ep.K8sPodName = pod.Name
 	ep.K8sNamespace = pod.Namespace
 
@@ -193,7 +194,7 @@ func TestEndpointSync(t *testing.T) {
 	require.Empty(t, lastVerb)
 
 	// Change some affected value of the endpoint, ensure a patch is issued
-	ep.SecurityIdentity = &identity.Identity{ID: 42}
+	ep.SecurityIdentity = &identity.Identity{ID: 43}
 
 	onAPICall = func(action k8stesting.Action) (bool, runtime.Object, error) {
 		require.Equal(t, "patch", action.GetVerb())
@@ -361,6 +362,7 @@ func TestDuplicateEndpoints(t *testing.T) {
 		UID:       "pod-uid",
 	}
 	ep1.SetPod(pod)
+	ep1.SecurityIdentity = &identity.Identity{ID: 42}
 	ep1.K8sPodName = pod.Name
 	ep1.K8sNamespace = pod.Namespace
 
@@ -383,6 +385,7 @@ func TestDuplicateEndpoints(t *testing.T) {
 	require.NoError(t, err)
 
 	ep2.SetPod(pod)
+	ep2.SecurityIdentity = &identity.Identity{ID: 42}
 	ep2.K8sPodName = pod.Name
 	ep2.K8sNamespace = pod.Namespace
 
@@ -495,6 +498,7 @@ func TestDeleteCEP(t *testing.T) {
 		UID:       "pod-uid",
 	}
 	ep.SetPod(pod)
+	ep.SecurityIdentity = &identity.Identity{ID: 42}
 	ep.K8sPodName = pod.Name
 	ep.K8sNamespace = pod.Namespace
 	ep.ID = 42
