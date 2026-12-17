@@ -344,12 +344,14 @@ out:
 	return ret;
 }
 
+DEFINE_AUX(struct ipv4_nat_entry, snat_v4_nhm_nat_entry);
+DEFINE_AUX(struct ipv4_ct_tuple, snat_v4_nhm_tuple);
+
 static __always_inline int
 snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 			   const struct ipv4_ct_tuple *tuple,
 			   fraginfo_t fraginfo,
 			   struct ipv4_nat_entry **state,
-			   struct ipv4_nat_entry *tmp,
 			   __u32 off,
 			   const struct ipv4_nat_target *target,
 			   struct trace_ctx *trace,
@@ -365,14 +367,14 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 	*state = __snat_lookup(map, tuple);
 
 	if (needs_ct) {
-		struct ipv4_ct_tuple tuple_snat;
+		struct ipv4_ct_tuple *tuple_snat = AUX_REUSE(snat_v4_nhm_tuple);
 		int ret;
 
-		memcpy(&tuple_snat, tuple, sizeof(tuple_snat));
+		memcpy(tuple_snat, tuple, sizeof(*tuple_snat));
 		/* Lookup with SCOPE_FORWARD. Ports are already in correct layout: */
-		ipv4_ct_tuple_swap_addrs(&tuple_snat);
+		ipv4_ct_tuple_swap_addrs(tuple_snat);
 
-		ret = ct_lazy_lookup4(get_ct_map4(&tuple_snat), &tuple_snat, ctx,
+		ret = ct_lazy_lookup4(get_ct_map4(tuple_snat), tuple_snat, ctx,
 				      fraginfo, off, CT_EGRESS, SCOPE_FORWARD,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
 		if (ret < 0)
@@ -380,8 +382,8 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 		trace->reason = (enum trace_reason)ret;
 		if (ret == CT_NEW) {
-			ret = ct_create4(get_ct_map4(&tuple_snat), NULL,
-					 &tuple_snat, ctx, CT_EGRESS,
+			ret = ct_create4(get_ct_map4(tuple_snat), NULL,
+					 tuple_snat, ctx, CT_EGRESS,
 					 NULL, ext_err);
 			if (IS_ERR(ret))
 				return ret;
@@ -390,25 +392,24 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 	if (*state) {
 		int ret;
-		struct ipv4_ct_tuple rtuple = {};
+		struct ipv4_ct_tuple *rtuple = AUX(snat_v4_nhm_tuple);
 
-		set_v4_rtuple(tuple, *state, &rtuple);
+		set_v4_rtuple(tuple, *state, rtuple);
 		if (target->addr == (*state)->to_saddr &&
 		    needs_ct == (*state)->common.needs_ct) {
 			/* Check for the reverse SNAT entry. If it is missing (e.g. due to LRU
 			 * eviction), it must be restored before returning.
 			 */
-			struct ipv4_nat_entry rstate;
+			struct ipv4_nat_entry *rstate = AUX(snat_v4_nhm_nat_entry);
 			struct ipv4_nat_entry *lookup_result;
 
-			lookup_result = __snat_lookup(map, &rtuple);
+			lookup_result = __snat_lookup(map, rtuple);
 			if (!lookup_result) {
-				memset(&rstate, 0, sizeof(rstate));
-				rstate.to_daddr = tuple->saddr;
-				rstate.to_dport = tuple->sport;
-				rstate.common.needs_ct = needs_ct;
-				rstate.common.created = bpf_mono_now();
-				ret = __snat_create(map, &rtuple, &rstate, false);
+				rstate->to_daddr = tuple->saddr;
+				rstate->to_dport = tuple->sport;
+				rstate->common.needs_ct = needs_ct;
+				rstate->common.created = bpf_mono_now();
+				ret = __snat_create(map, rtuple, rstate, false);
 				if (ret < 0) {
 					if (ext_err)
 						*ext_err = (__s8)ret;
@@ -427,16 +428,16 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 		if (IS_ERR(ret))
 			return ret;
 
-		*state = __snat_lookup(map, &rtuple);
+		*state = __snat_lookup(map, rtuple);
 		if (*state)
 			/* snat_v4_new_mapping will create new RevSNAT entry even if deleting
 			 * the old RevSNAT entry fails. We would leave it behind though.
 			 */
-			__snat_delete(map, &rtuple);
+			__snat_delete(map, rtuple);
 	}
 
-	*state = tmp;
-	return snat_v4_new_mapping(ctx, map, tuple, tmp, target, needs_ct, ext_err);
+	*state = AUX_REUSE(snat_v4_nhm_nat_entry);
+	return snat_v4_new_mapping(ctx, map, tuple, *state, target, needs_ct, ext_err);
 }
 
 static __always_inline int
@@ -925,12 +926,11 @@ __snat_v4_nat(struct __ctx_buff *ctx, struct ipv4_ct_tuple *tuple,
 	      __u16 port_off, __wsum outer_csum_diff,
 	      struct trace_ctx *trace, __s8 *ext_err)
 {
-	struct ipv4_nat_entry tmp;
 	__be16 to_sport = 0;
 	int ret;
 
 	if (!state) {
-		ret = snat_v4_nat_handle_mapping(ctx, tuple, fraginfo, &state, &tmp,
+		ret = snat_v4_nat_handle_mapping(ctx, tuple, fraginfo, &state,
 						 l4_off, target, trace, ext_err);
 		if (ret < 0)
 			return ret;
@@ -1495,7 +1495,7 @@ snat_v6_nat_handle_mapping(const struct __ctx_buff *ctx,
 	*state = snat_v6_lookup(tuple);
 
 	if (needs_ct) {
-		struct ipv6_ct_tuple *tuple_snat = AUX(snat_v6_nhm_tuple);
+		struct ipv6_ct_tuple *tuple_snat = AUX_REUSE(snat_v6_nhm_tuple);
 		int ret;
 
 		memcpy(tuple_snat, tuple, sizeof(*tuple_snat));
