@@ -4,11 +4,16 @@
 package ctmap
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/cilium/hive/hivetest"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cilium/cilium/pkg/bpf"
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/datapath/maps"
 	"github.com/cilium/cilium/pkg/metrics"
@@ -73,4 +78,65 @@ func TestRecordStatsGC(t *testing.T) {
 		require.Equal(t, tt.packets, testutil.ToFloat64(lm.ConntrackStatsGCPackets.WithLabelValues(lbls...)))
 		require.Equal(t, tt.bytes, testutil.ToFloat64(lm.ConntrackStatsGCBytes.WithLabelValues(lbls...)))
 	}
+}
+
+type fakeStatsMap struct {
+	values []*CtStats
+	err    error
+}
+
+func (f *fakeStatsMap) Name() string { return "fake" }
+
+func (f *fakeStatsMap) LookupInto(bpf.MapKey, bpf.MapValue) error { return nil }
+
+func (f *fakeStatsMap) DumpWithCallback(cb bpf.DumpCallback) error {
+	for _, v := range f.values {
+		cb(nil, v)
+	}
+	return f.err
+}
+
+func TestStatsCollectorCollectMap(t *testing.T) {
+	c := newStatsCollector(hivetest.Logger(t), nil)
+	sm := &fakeStatsMap{values: []*CtStats{
+		{RxPackets: 1, RxBytes: 10, TxPackets: 2, TxBytes: 20},
+		{RxPackets: 3, RxBytes: 30, TxPackets: 4, TxBytes: 40},
+	}}
+
+	ch := make(chan prometheus.Metric, 16)
+	require.NoError(t, c.collectMap(ch, sm, "ipv4", "TCP"))
+	close(ch)
+
+	// Values are keyed by the descriptor and the direction label, if any.
+	type id struct {
+		desc      *prometheus.Desc
+		direction string
+	}
+	got := map[id]float64{}
+	for m := range ch {
+		var d dto.Metric
+		require.NoError(t, m.Write(&d))
+		var direction string
+		for _, l := range d.Label {
+			switch l.GetName() {
+			case metrics.LabelDirection:
+				direction = l.GetValue()
+			case metrics.LabelStatus:
+				require.Equal(t, metricsAlive, l.GetValue())
+			}
+		}
+		got[id{m.Desc(), direction}] = d.Gauge.GetValue()
+	}
+	require.Equal(t, map[id]float64{
+		{c.packetsDesc, metricsIngress}: 4,
+		{c.packetsDesc, metricsEgress}:  6,
+		{c.bytesDesc, metricsIngress}:   40,
+		{c.bytesDesc, metricsEgress}:    60,
+		{c.entriesDesc, ""}:             2,
+	}, got)
+
+	// A failed dump is reported and nothing is exposed.
+	ch = make(chan prometheus.Metric, 16)
+	require.Error(t, c.collectMap(ch, &fakeStatsMap{err: errors.New("boom")}, "ipv4", "TCP"))
+	require.Empty(t, ch)
 }
