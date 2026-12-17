@@ -322,31 +322,45 @@ func (c fieldCostCase) name() string {
 	return string(c.field)
 }
 
-// setFields returns the fields set in ff.
-func setFields(ff *flowpb.FlowFilter) []protoreflect.FieldDescriptor {
+// setFields returns the fields set in m.
+func setFields(m protoreflect.Message) []protoreflect.FieldDescriptor {
 	var fields []protoreflect.FieldDescriptor
-	ff.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+	m.Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
 		fields = append(fields, fd)
 		return true
 	})
 	return fields
 }
 
-// repeated returns a copy of ff whose only field, a list, holds n copies of
-// its first entry.
+// repeated returns a copy of ff whose only field, a list or a message such as
+// experimental whose only field is a list, holds n copies of its first entry.
 func repeated(ff *flowpb.FlowFilter, n int) *flowpb.FlowFilter {
 	out := proto.Clone(ff).(*flowpb.FlowFilter)
-	fields := setFields(out)
-	if len(fields) != 1 || !fields[0].IsList() {
-		panic("repeated needs a FlowFilter with a single list field set")
-	}
-	list := out.ProtoReflect().Mutable(fields[0]).List()
-	entry := list.Get(0)
-	list.Truncate(1)
-	for list.Len() < n {
-		list.Append(entry)
-	}
+	repeatEntries(out.ProtoReflect(), n)
 	return out
+}
+
+// repeatEntries makes the only field set in m hold n copies of its first
+// entry: a list, or the only field of a message, recursively.
+func repeatEntries(m protoreflect.Message, n int) {
+	fields := setFields(m)
+	if len(fields) != 1 {
+		panic("repeated needs a FlowFilter with a single field set")
+	}
+	field := fields[0]
+	switch {
+	case field.IsList():
+		list := m.Mutable(field).List()
+		entry := list.Get(0)
+		list.Truncate(1)
+		for list.Len() < n {
+			list.Append(entry)
+		}
+	case field.Message() != nil:
+		repeatEntries(m.Mutable(field).Message(), n)
+	default:
+		panic("repeated needs a list, or a message holding one")
+	}
 }
 
 // fieldCostEntries are the number of entries benchmarked for each field.
