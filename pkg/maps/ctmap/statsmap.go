@@ -4,18 +4,20 @@
 package ctmap
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/cilium/cilium/pkg/bpf"
+	"github.com/cilium/cilium/pkg/container/ttlcache"
 	"github.com/cilium/cilium/pkg/datapath/maps"
 	"github.com/cilium/cilium/pkg/ebpf"
-	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 // StatsMap is a CT stats side map to hold per-direction statistic, using the
@@ -111,26 +113,36 @@ func (v *CtStats) add(other *CtStats) {
 }
 
 // statsCollector is a prometheus.Collector that walks the global CT stats maps
-// at scrape time, to expose what the alive CT entries account for. It is not
-// tied to the CT GC, so the values are as fresh as the last scrape.
+// to expose what the alive CT entries account for. It is not tied to the CT GC.
+// The maps are walked at most once per ttl, no matter how often it is scraped.
+//
+// What is cached is the resulting metrics, not the content of the maps. We
+// definitively want to reconsider this once extending the userspace Hubble
+// counterpart to export such data, but for now this is more memory safe.
+//
+// Known limitation: the entries are summed as they are, without being
+// deduplicated. The datapath may account the same connection twice, as
+// TUPLE_F_IN and TUPLE_F_OUT entries with RX and TX swapped (e.g., pod to pod
+// traffic within the same node), and the service entries (TUPLE_F_SERVICE) are
+// a different hop of the same traffic, so the totals may overcount. Fixing it
+// requires the whole set of entries, which is another reason to move to a
+// snapshot.
 type statsCollector struct {
-	logger *slog.Logger
-	maps   CTMaps
-
-	// mutex serializes the scrapes, to dump each map at most once at a time.
-	mutex lock.Mutex
+	logger  *slog.Logger
+	maps    CTMaps
+	metrics *ttlcache.Cache[[]prometheus.Metric]
 
 	packetsDesc *prometheus.Desc
 	bytesDesc   *prometheus.Desc
 	entriesDesc *prometheus.Desc
 }
 
-func newStatsCollector(logger *slog.Logger, maps CTMaps) *statsCollector {
+func newStatsCollector(logger *slog.Logger, maps CTMaps, ttl time.Duration) *statsCollector {
 	desc := func(name, help string, labels ...string) *prometheus.Desc {
 		return prometheus.NewDesc(
 			prometheus.BuildFQName(metrics.Namespace, metrics.SubsystemDatapath, name), help, labels, nil)
 	}
-	return &statsCollector{
+	c := &statsCollector{
 		logger: logger,
 		maps:   maps,
 		packetsDesc: desc("conntrack_stats_packets",
@@ -146,6 +158,8 @@ func newStatsCollector(logger *slog.Logger, maps CTMaps) *statsCollector {
 				"labeled by datapath family, protocol and status",
 			metrics.LabelDatapathFamily, metrics.LabelProtocol, metrics.LabelStatus),
 	}
+	c.metrics = ttlcache.New(ttl, c.compute)
+	return c
 }
 
 func (c *statsCollector) Describe(ch chan<- *prometheus.Desc) {
@@ -155,9 +169,18 @@ func (c *statsCollector) Describe(ch chan<- *prometheus.Desc) {
 }
 
 func (c *statsCollector) Collect(ch chan<- prometheus.Metric) {
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
+	// On failure the previous metrics, if any, are returned.
+	ms, err := c.metrics.Get(context.Background())
+	if err != nil {
+		c.logger.Warn("Failed to refresh CT stats metrics", logfields.Error, err)
+	}
+	for _, m := range ms {
+		ch <- m
+	}
+}
 
+func (c *statsCollector) compute(context.Context) ([]prometheus.Metric, error) {
+	var ms []prometheus.Metric
 	for _, m := range c.maps.ActiveMaps() {
 		sm := m.StatsMap()
 		if sm == nil {
@@ -171,16 +194,20 @@ func (c *statsCollector) Collect(ch chan<- prometheus.Metric) {
 		if m.mapType.isTCP() {
 			protocol = gcProtocolTCP
 		}
-		if err := c.collectMap(ch, sm, family.String(), protocol.String()); err != nil {
+		mm, err := c.collectMap(sm, family.String(), protocol.String())
+		if err != nil {
 			c.logger.Warn("Failed to collect CT stats metrics",
 				logfields.Error, err,
 				logfields.BPFMapName, sm.Name(),
 			)
+			continue
 		}
+		ms = append(ms, mm...)
 	}
+	return ms, nil
 }
 
-func (c *statsCollector) collectMap(ch chan<- prometheus.Metric, sm StatsMap, family, protocol string) error {
+func (c *statsCollector) collectMap(sm StatsMap, family, protocol string) ([]prometheus.Metric, error) {
 	var (
 		total   CtStats
 		entries uint64
@@ -190,27 +217,28 @@ func (c *statsCollector) collectMap(ch chan<- prometheus.Metric, sm StatsMap, fa
 		entries++
 	})
 	if err != nil {
-		return fmt.Errorf("dump %s: %w", sm.Name(), err)
+		return nil, fmt.Errorf("dump %s: %w", sm.Name(), err)
 	}
 
+	var ms []prometheus.Metric
 	gauge := func(desc *prometheus.Desc, v uint64, labels ...string) {
-		ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, float64(v), labels...)
+		ms = append(ms, prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, float64(v), labels...))
 	}
 	gauge(c.packetsDesc, total.RxPackets, family, protocol, metricsAlive, metricsIngress)
 	gauge(c.packetsDesc, total.TxPackets, family, protocol, metricsAlive, metricsEgress)
 	gauge(c.bytesDesc, total.RxBytes, family, protocol, metricsAlive, metricsIngress)
 	gauge(c.bytesDesc, total.TxBytes, family, protocol, metricsAlive, metricsEgress)
 	gauge(c.entriesDesc, entries, family, protocol, metricsAlive)
-	return nil
+	return ms, nil
 }
 
 // registerStatsCollector registers the collector of the alive CT stats, if the
 // CT stats maps are in use.
-func registerStatsCollector(logger *slog.Logger, cfg *option.DaemonConfig, registry *metrics.Registry, maps CTMaps) {
+func registerStatsCollector(logger *slog.Logger, cfg *option.DaemonConfig, statsCfg statsConfig, registry *metrics.Registry, maps CTMaps) {
 	if !cfg.BPFConntrackTelemetry {
 		return
 	}
-	if err := registry.Register(newStatsCollector(logger, maps)); err != nil {
+	if err := registry.Register(newStatsCollector(logger, maps, statsCfg.ConntrackTelemetryCacheTTL)); err != nil {
 		logger.Error("Failed to register the CT stats collector, "+
 			"cilium_datapath_conntrack_stats metrics will not be collected",
 			logfields.Error, err,

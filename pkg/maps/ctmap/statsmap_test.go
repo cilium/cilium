@@ -6,6 +6,7 @@ package ctmap
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/prometheus/client_golang/prometheus"
@@ -97,14 +98,18 @@ func (f *fakeStatsMap) DumpWithCallback(cb bpf.DumpCallback) error {
 }
 
 func TestStatsCollectorCollectMap(t *testing.T) {
-	c := newStatsCollector(hivetest.Logger(t), nil)
+	c := newStatsCollector(hivetest.Logger(t), nil, time.Hour)
 	sm := &fakeStatsMap{values: []*CtStats{
 		{RxPackets: 1, RxBytes: 10, TxPackets: 2, TxBytes: 20},
 		{RxPackets: 3, RxBytes: 30, TxPackets: 4, TxBytes: 40},
 	}}
 
 	ch := make(chan prometheus.Metric, 16)
-	require.NoError(t, c.collectMap(ch, sm, "ipv4", "TCP"))
+	ms, err := c.collectMap(sm, "ipv4", "TCP")
+	require.NoError(t, err)
+	for _, m := range ms {
+		ch <- m
+	}
 	close(ch)
 
 	// Values are keyed by the descriptor and the direction label, if any.
@@ -136,7 +141,26 @@ func TestStatsCollectorCollectMap(t *testing.T) {
 	}, got)
 
 	// A failed dump is reported and nothing is exposed.
-	ch = make(chan prometheus.Metric, 16)
-	require.Error(t, c.collectMap(ch, &fakeStatsMap{err: errors.New("boom")}, "ipv4", "TCP"))
-	require.Empty(t, ch)
+	ms, err = c.collectMap(&fakeStatsMap{err: errors.New("boom")}, "ipv4", "TCP")
+	require.Error(t, err)
+	require.Empty(t, ms)
+}
+
+type countingCTMaps struct{ calls int }
+
+func (c *countingCTMaps) ActiveMaps() []*Map {
+	c.calls++
+	return nil
+}
+
+func TestStatsCollectorCache(t *testing.T) {
+	maps := &countingCTMaps{}
+	c := newStatsCollector(hivetest.Logger(t), maps, time.Hour)
+
+	// The maps are walked once per ttl, no matter how many scrapes.
+	for range 3 {
+		ch := make(chan prometheus.Metric, 16)
+		c.Collect(ch)
+	}
+	require.Equal(t, 1, maps.calls)
 }
