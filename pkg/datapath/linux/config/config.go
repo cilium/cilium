@@ -19,7 +19,6 @@ import (
 	dpdef "github.com/cilium/cilium/pkg/datapath/linux/config/defines"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/defaults"
-	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/option"
 )
@@ -44,7 +43,6 @@ type HeaderfileWriter struct {
 	nodeExtraDefines   dpdef.Map
 	nodeExtraDefineFns []dpdef.Fn
 	sysctl             sysctl.Sysctl
-	kprCfg             kpr.KPRConfig
 }
 
 func NewHeaderfileWriter(p WriterParams) (Writer, error) {
@@ -60,7 +58,6 @@ func NewHeaderfileWriter(p WriterParams) (Writer, error) {
 		nodeExtraDefineFns: p.NodeExtraDefineFns,
 		log:                p.Log,
 		sysctl:             p.Sysctl,
-		kprCfg:             p.KPRConfig,
 	}, nil
 }
 
@@ -121,13 +118,6 @@ func (h *HeaderfileWriter) writeNodeConfig(w io.Writer, cfg *config.Config, with
 		}
 		fmt.Fprintf(fw, " %s%s\n", defaults.RestoreV4Addr, common.GoArray2C(cfg.CiliumInternalIPv4.AsSlice()))
 		fmt.Fprintf(fw, " */\n\n")
-	}
-
-	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
-
-	// todo(ekoops): get rid of this once we are able to ship pre-compiled objects.
-	if !h.kprCfg.KubeProxyReplacement && !option.Config.EnableBPFMasquerade {
-		cDefinesMap["SKIP_NODEPORT_PROGS"] = "1"
 	}
 
 	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
