@@ -266,6 +266,85 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 	}
 }
 
+func TestRouteStatusPreservesOtherGatewayParents(t *testing.T) {
+	class := &gatewayv1.GatewayClass{
+		ObjectMeta: metav1.ObjectMeta{Name: "cilium"},
+		Spec:       gatewayv1.GatewayClassSpec{ControllerName: defaultControllerName},
+	}
+	gateway := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "current", Namespace: "default"},
+		Spec: gatewayv1.GatewaySpec{
+			GatewayClassName: gatewayv1.ObjectName(class.Name),
+			Listeners:        []gatewayv1.Listener{{Name: "http", Port: 80, Protocol: gatewayv1.HTTPProtocolType}},
+		},
+	}
+	otherGateway := gateway.DeepCopy()
+	otherGateway.Name = "other"
+	currentParent := gatewayv1.ParentReference{Name: gatewayv1.ObjectName(gateway.Name)}
+	otherParent := gatewayv1.ParentReference{Name: gatewayv1.ObjectName(otherGateway.Name)}
+	otherStatus := gatewayv1.RouteParentStatus{
+		ParentRef:      otherParent,
+		ControllerName: defaultControllerName,
+		Conditions: []metav1.Condition{{
+			Type:               string(gatewayv1.RouteConditionAccepted),
+			Status:             metav1.ConditionTrue,
+			Reason:             string(gatewayv1.RouteReasonAccepted),
+			ObservedGeneration: 1,
+			LastTransitionTime: metav1.Unix(1, 0),
+		}},
+	}
+	spec := gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{currentParent, otherParent}}
+	status := gatewayv1.RouteStatus{Parents: []gatewayv1.RouteParentStatus{otherStatus}}
+	httpRoute := &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "http-route", Namespace: gateway.Namespace, Generation: 2},
+		Spec: gatewayv1.HTTPRouteSpec{
+			CommonRouteSpec: spec,
+			Rules: []gatewayv1.HTTPRouteRule{{Matches: []gatewayv1.HTTPRouteMatch{{
+				Path: &gatewayv1.HTTPPathMatch{Type: ptr.To(gatewayv1.PathMatchRegularExpression), Value: ptr.To("[")},
+			}}}},
+		},
+		Status: gatewayv1.HTTPRouteStatus{RouteStatus: *status.DeepCopy()},
+	}
+	grpcRoute := &gatewayv1.GRPCRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "grpc-route", Namespace: gateway.Namespace, Generation: 2},
+		Spec: gatewayv1.GRPCRouteSpec{
+			CommonRouteSpec: spec,
+			Rules: []gatewayv1.GRPCRouteRule{{Matches: []gatewayv1.GRPCRouteMatch{{
+				Method: &gatewayv1.GRPCMethodMatch{Type: ptr.To(gatewayv1.GRPCMethodMatchRegularExpression), Service: ptr.To("[")},
+			}}}},
+		},
+		Status: gatewayv1.GRPCRouteStatus{RouteStatus: *status.DeepCopy()},
+	}
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithObjects(class, gateway, otherGateway, httpRoute, grpcRoute).
+		WithStatusSubresource(httpRoute, grpcRoute).
+		Build()
+	logger := slog.Default()
+	m := NewRouteStatusManager(c, logger, defaultControllerName, helpers.ResourceConfig{}, nil)
+	require.NoError(t, m.SetRouteStatuses(t.Context(), logger, RouteStatusInputs{
+		Gateway:    gateway,
+		HTTPRoutes: []gatewayv1.HTTPRoute{*httpRoute},
+		GRPCRoutes: []gatewayv1.GRPCRoute{*grpcRoute},
+	}))
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(httpRoute), httpRoute))
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(grpcRoute), grpcRoute))
+	for _, parents := range [][]gatewayv1.RouteParentStatus{httpRoute.Status.Parents, grpcRoute.Status.Parents} {
+		require.Len(t, parents, 2)
+		require.Contains(t, parents, otherStatus, "the other Gateway status must remain unchanged")
+		for _, parent := range parents {
+			if parent.ParentRef.Name != otherParent.Name {
+				require.Equal(t, currentParent, parent.ParentRef)
+				accepted := meta.FindStatusCondition(parent.Conditions, string(gatewayv1.RouteConditionAccepted))
+				require.NotNil(t, accepted)
+				require.Equal(t, metav1.ConditionFalse, accepted.Status)
+				require.Equal(t, string(gatewayv1.RouteReasonUnsupportedValue), accepted.Reason)
+				require.Equal(t, int64(2), accepted.ObservedGeneration)
+			}
+		}
+	}
+}
+
 func TestRouteStatusChecksExtensionRefsWithBackendValidator(t *testing.T) {
 	const namespace = "default"
 	gwClass := &gatewayv1.GatewayClass{

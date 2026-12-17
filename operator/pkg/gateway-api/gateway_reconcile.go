@@ -6,6 +6,7 @@ package gateway_api
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -113,6 +114,8 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	if err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
+		Gateway:         gw,
+		ListenerSets:    slices.Concat(inputs.AttachedListenerSets, inputs.DisallowedListenerSets),
 		HTTPRoutes:      inputs.HTTPRoutes,
 		TLSRoutes:       inputs.TLSRoutes,
 		GRPCRoutes:      inputs.GRPCRoutes,

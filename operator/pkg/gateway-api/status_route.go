@@ -46,6 +46,10 @@ type RouteStatusManager struct {
 }
 
 type RouteStatusInputs struct {
+	// Gateway and its ListenerSets scope HTTPRoute and GRPCRoute status updates.
+	Gateway      *gatewayv1.Gateway
+	ListenerSets []gatewayv1.ListenerSet
+
 	HTTPRoutes          []gatewayv1.HTTPRoute
 	TLSRoutes           []gatewayv1.TLSRoute
 	GRPCRoutes          []gatewayv1.GRPCRoute
@@ -53,6 +57,35 @@ type RouteStatusInputs struct {
 	UDPRoutes           []gatewayv1.UDPRoute
 	ReferenceGrants     []gatewayv1.ReferenceGrant
 	ExtensionRefFilters []v2alpha1.CiliumEnvoyExtProcFilter
+}
+
+func (i RouteStatusInputs) ownsParent(namespace string, parent gatewayv1.ParentReference) bool {
+	if i.Gateway == nil {
+		return helpers.IsGateway(parent) || helpers.IsListenerSet(parent)
+	}
+	parentNamespace := helpers.NamespaceDerefOr(parent.Namespace, namespace)
+	if helpers.IsGateway(parent) {
+		return parentNamespace == i.Gateway.Namespace && string(parent.Name) == i.Gateway.Name
+	}
+	if helpers.IsListenerSet(parent) {
+		return slices.ContainsFunc(i.ListenerSets, func(listenerSet gatewayv1.ListenerSet) bool {
+			return parentNamespace == listenerSet.Namespace && string(parent.Name) == listenerSet.Name
+		})
+	}
+	return false
+}
+
+func (i RouteStatusInputs) scopedParentRefs(namespace string, refs []gatewayv1.ParentReference) []gatewayv1.ParentReference {
+	if i.Gateway == nil {
+		return refs
+	}
+	var scoped []gatewayv1.ParentReference
+	for _, ref := range refs {
+		if i.ownsParent(namespace, ref) {
+			scoped = append(scoped, ref)
+		}
+	}
+	return scoped
 }
 
 func NewRouteStatusManager(client client.Client, logger *slog.Logger, controllerName string, cfg helpers.ResourceConfig, backendValidator routechecks.BackendValidator) *RouteStatusManager {
@@ -91,8 +124,8 @@ func (m *RouteStatusManager) SetRouteStatuses(ctx context.Context, scopedLog *sl
 
 // runCommonRouteChecks runs all the checks that are common across all supported Route types.
 //
-// Uses the helpers.Input interface to ensure that this still applies as new types are added.
-func (m *RouteStatusManager) runCommonRouteChecks(ctx context.Context, input routechecks.Input, parentRefs []gatewayv1.ParentReference, objNamespace string) error {
+// Uses the routechecks.Input interface to ensure that this still applies as new types are added.
+func (m *RouteStatusManager) runCommonRouteChecks(ctx context.Context, input routechecks.Input, parentRefs []gatewayv1.ParentReference, objNamespace string) ([]gatewayv1.ParentReference, error) {
 	if m.backendValidator != nil {
 		wrapped := backendValidatorInput{Input: input, validator: m.backendValidator}
 		if extRefs, ok := input.(routechecks.ExtensionRefInput); ok {
@@ -101,19 +134,31 @@ func (m *RouteStatusManager) runCommonRouteChecks(ctx context.Context, input rou
 			input = wrapped
 		}
 	}
+	var checked []gatewayv1.ParentReference
 	for _, parent := range parentRefs {
-		if helpers.IsGateway(parent) {
-			if err := m.runGatewayRouteChecks(ctx, input, parent, objNamespace); err != nil {
-				return err
-			}
-		} else if helpers.IsListenerSet(parent) {
-			if err := m.runListenerSetRouteChecks(ctx, input, parent, objNamespace); err != nil {
-				return err
-			}
+		var listenerCheck, backendCheck string
+		switch {
+		case helpers.IsGateway(parent) && m.parentIsMatchingGateway(ctx, parent, objNamespace):
+			listenerCheck, backendCheck = "Gateway", "Backend"
+		case helpers.IsListenerSet(parent) && m.parentIsMatchingListenerSet(ctx, parent, objNamespace):
+			listenerCheck, backendCheck = "Gateway for ListenerSet", "Backend for ListenerSet"
+		default:
+			continue
 		}
+		if !m.checkRouteSupported(input, parent) {
+			continue
+		}
+		setInitialRouteConditions(input, parent)
+		if err := runCheckFuncs(input, parent, gatewayCheckFuncs, listenerCheck); err != nil {
+			return nil, err
+		}
+		if err := runCheckFuncs(input, parent, backendCheckFuncs, backendCheck); err != nil {
+			return nil, err
+		}
+		checked = append(checked, parent)
 	}
 
-	return nil
+	return checked, nil
 }
 
 // checkRouteSupported returns false when route validation should stop for this input.
@@ -193,54 +238,24 @@ func setInitialRouteConditions(input routechecks.Input, parent gatewayv1.ParentR
 	})
 }
 
-func (m *RouteStatusManager) runGatewayRouteChecks(ctx context.Context, input routechecks.Input, parent gatewayv1.ParentReference, objNamespace string) error {
-	if !m.parentIsMatchingGateway(ctx, parent, objNamespace) {
-		return nil
-	}
-
-	if !m.checkRouteSupported(input, parent) {
-		return nil
-	}
-
-	setInitialRouteConditions(input, parent)
-
-	if err := runCheckFuncs(input, parent, gatewayCheckFuncs, "Gateway"); err != nil {
-		return err
-	}
-	return runCheckFuncs(input, parent, backendCheckFuncs, "Backend")
-}
-
-func (m *RouteStatusManager) runListenerSetRouteChecks(ctx context.Context, input routechecks.Input, parent gatewayv1.ParentReference, objNamespace string) error {
+func (m *RouteStatusManager) parentIsMatchingListenerSet(ctx context.Context, parent gatewayv1.ParentReference, objNamespace string) bool {
 	ns := helpers.NamespaceDerefOr(parent.Namespace, objNamespace)
 	ls := &gatewayv1.ListenerSet{}
 	if err := m.client.Get(ctx, types.NamespacedName{
 		Namespace: ns,
 		Name:      string(parent.Name),
 	}, ls); err != nil {
-		return nil
+		return false
 	}
 
 	gwNN := helpers.ListenerSetParentGateway(ls)
 	gw := &gatewayv1.Gateway{}
 	if err := m.client.Get(ctx, *gwNN, gw); err != nil {
-		return nil
+		return false
 	}
 
 	hasMatchingControllerFn := helpers.GatewayHasMatchingControllerFn(ctx, m.client, m.controllerName, m.logger)
-	if !hasMatchingControllerFn(gw) {
-		return nil
-	}
-
-	if !m.checkRouteSupported(input, parent) {
-		return nil
-	}
-
-	setInitialRouteConditions(input, parent)
-
-	if err := runCheckFuncs(input, parent, gatewayCheckFuncs, "Gateway for ListenerSet"); err != nil {
-		return err
-	}
-	return runCheckFuncs(input, parent, backendCheckFuncs, "Backend for ListenerSet")
+	return hasMatchingControllerFn(gw)
 }
 
 func (m *RouteStatusManager) parentIsMatchingGateway(ctx context.Context, parent gatewayv1.ParentReference, namespace string) bool {
@@ -276,7 +291,8 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 			ControllerName:             m.controllerName,
 		}
 
-		if err := m.runCommonRouteChecks(ctx, i, hr.Spec.ParentRefs, hr.Namespace); err != nil {
+		checkedParents, err := m.runCommonRouteChecks(ctx, i, inputs.scopedParentRefs(hr.Namespace, hr.Spec.ParentRefs), hr.Namespace)
+		if err != nil {
 			return fmt.Errorf("failure during HTTPRoute checks: %w", err)
 		}
 
@@ -285,11 +301,8 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 			i.ValidateMatchRegexps,
 		} {
 			if cond, invalid := validate(); invalid {
-				for _, parent := range hr.Status.Parents {
-					if string(parent.ControllerName) != m.controllerName {
-						continue
-					}
-					i.SetParentCondition(parent.ParentRef, cond)
+				for _, parent := range checkedParents {
+					i.SetParentCondition(parent, cond)
 				}
 			}
 		}
@@ -319,7 +332,7 @@ func (m *RouteStatusManager) setTLSRouteStatuses(ctx context.Context, scopedLog 
 			ResourceConfig: m.resourceConfig,
 		}
 
-		if err := m.runCommonRouteChecks(ctx, i, tlsr.Spec.ParentRefs, tlsr.Namespace); err != nil {
+		if _, err := m.runCommonRouteChecks(ctx, i, tlsr.Spec.ParentRefs, tlsr.Namespace); err != nil {
 			return fmt.Errorf("failure during TLSRoute checks: %w", err)
 		}
 
@@ -351,7 +364,8 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 			ControllerName:             m.controllerName,
 		}
 
-		if err := m.runCommonRouteChecks(ctx, i, grpcr.Spec.ParentRefs, grpcr.Namespace); err != nil {
+		checkedParents, err := m.runCommonRouteChecks(ctx, i, inputs.scopedParentRefs(grpcr.Namespace, grpcr.Spec.ParentRefs), grpcr.Namespace)
+		if err != nil {
 			return fmt.Errorf("failure during GRPCRoute checks: %w", err)
 		}
 
@@ -360,11 +374,8 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 			i.ValidateMatchRegexps,
 		} {
 			if cond, invalid := validate(); invalid {
-				for _, parent := range grpcr.Status.Parents {
-					if string(parent.ControllerName) != m.controllerName {
-						continue
-					}
-					i.SetParentCondition(parent.ParentRef, cond)
+				for _, parent := range checkedParents {
+					i.SetParentCondition(parent, cond)
 				}
 			}
 		}
@@ -394,7 +405,7 @@ func (m *RouteStatusManager) setTCPRouteStatuses(ctx context.Context, scopedLog 
 			ResourceConfig: m.resourceConfig,
 		}
 
-		if err := m.runCommonRouteChecks(ctx, i, tcpr.Spec.ParentRefs, tcpr.Namespace); err != nil {
+		if _, err := m.runCommonRouteChecks(ctx, i, tcpr.Spec.ParentRefs, tcpr.Namespace); err != nil {
 			return fmt.Errorf("failure during TCPRoute checks: %w", err)
 		}
 
@@ -424,7 +435,7 @@ func (m *RouteStatusManager) setUDPRouteStatuses(ctx context.Context, scopedLog 
 			ResourceConfig: m.resourceConfig,
 		}
 
-		if err := m.runCommonRouteChecks(ctx, i, udpr.Spec.ParentRefs, udpr.Namespace); err != nil {
+		if _, err := m.runCommonRouteChecks(ctx, i, udpr.Spec.ParentRefs, udpr.Namespace); err != nil {
 			return fmt.Errorf("failure during UDPRoute checks: %w", err)
 		}
 
