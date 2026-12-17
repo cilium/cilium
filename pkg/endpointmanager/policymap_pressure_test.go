@@ -10,8 +10,10 @@ import (
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/cilium/cilium/pkg/endpoint"
+	"github.com/cilium/cilium/pkg/maps/policymap"
 )
 
 func TestPolicyMapPressure(t *testing.T) {
@@ -53,4 +55,25 @@ func (f *fakeGauge) Load() float64 {
 		return 0
 	}
 	return v.(float64)
+}
+
+func TestProvidePolicyMapPressureThreshold(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   float64
+		want float64
+	}{
+		{name: "zero", in: 0, want: 0},
+		{name: "default", in: defaultEndpointManagerConfig.BPFPolicyMapPressureMetricsThreshold, want: policymap.DefaultPolicyMapPressureMetricsThreshold},
+		{name: "custom", in: 0.25, want: 0.25},
+		{name: "negative falls back to default", in: -0.5, want: policymap.DefaultPolicyMapPressureMetricsThreshold},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := providePolicyMapPressureThreshold(EndpointManagerConfig{
+				BPFPolicyMapPressureMetricsThreshold: tc.in,
+			})
+			require.NotNil(t, got)
+			require.Equal(t, policymap.PressureMetricThreshold(tc.want), *got)
+		})
+	}
 }

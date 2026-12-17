@@ -25,6 +25,7 @@ import (
 	"github.com/cilium/cilium/pkg/k8s/client"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	"github.com/cilium/cilium/pkg/k8s/types"
+	"github.com/cilium/cilium/pkg/maps/policymap"
 	"github.com/cilium/cilium/pkg/metrics"
 	monitoragent "github.com/cilium/cilium/pkg/monitor/agent"
 	"github.com/cilium/cilium/pkg/node"
@@ -60,10 +61,20 @@ var TestCell = cell.Module(
 
 var defaultGroup = cell.Group(
 	cell.Config(defaultEndpointManagerConfig),
+	cell.Provide(providePolicyMapPressureThreshold),
 	cell.Provide(newDefaultEndpointManager),
 	cell.Provide(endpoint.NewEndpointBuildQueue),
 	cell.ProvidePrivate(newEndpointSynchronizer),
 )
+
+func providePolicyMapPressureThreshold(cfg EndpointManagerConfig) *policymap.PressureMetricThreshold {
+	threshold := cfg.BPFPolicyMapPressureMetricsThreshold
+	if threshold < 0 {
+		threshold = defaultEndpointManagerConfig.BPFPolicyMapPressureMetricsThreshold
+	}
+	t := policymap.PressureMetricThreshold(threshold)
+	return &t
+}
 
 type EndpointsLookup interface {
 	// Lookup looks up endpoint by prefix ID
