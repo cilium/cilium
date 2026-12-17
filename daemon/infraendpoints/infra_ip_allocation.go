@@ -7,20 +7,22 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/netip"
 	"os"
-	"strconv"
+	"path/filepath"
 	"strings"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
 	"github.com/cilium/statedb"
 	cniinvoke "github.com/containernetworking/cni/pkg/invoke"
+	"github.com/google/renameio/v2"
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -125,7 +127,7 @@ func newInfraIPAllocator(params infraIPAllocatorParams) InfraIPAllocator {
 }
 
 const (
-	mismatchRouterIPsMsg = "Mismatch of router IPs found during restoration. The Kubernetes resource contained %s, while the filesystem contained %s. Using the router IP from the filesystem. To change the router IP, specify --%s and/or --%s."
+	mismatchRouterIPsMsg = "Mismatch of router IPs found during restoration. The Kubernetes resource contained %s, while the filesystem contained %s. Using the router IP from the Kubernetes resource. To change the router IP, specify --%s and/or --%s."
 )
 
 func (r *infraIPAllocator) GetHealthEndpointRouting() (ipv4, ipv6 *linuxrouting.RoutingInfo) {
@@ -163,7 +165,7 @@ func (r *infraIPAllocator) allocateRouterIPv6(ctx context.Context, family node.A
 }
 
 // reallocateOldRouterIPs attempts to reallocate the old router IP from IPAM.
-// It prefers fromFS over fromK8s. If neither IPs can be re-allocated, log
+// It prefers fromK8s over fromFS. If neither IPs can be re-allocated, log
 // messages are emitted and the function returns nil.
 func (r *infraIPAllocator) reallocateOldRouterIPs(fromK8s, fromFS net.IP) (result *ipam.AllocationResult) {
 	if fromK8s == nil && fromFS == nil {
@@ -183,30 +185,29 @@ func (r *infraIPAllocator) reallocateOldRouterIPs(fromK8s, fromFS net.IP) (resul
 		// Above is just a warning; we still want to set the router IP regardless.
 	}
 
-	// Router IPs from the filesystem are preferred over the IPs found
-	// in the Kubernetes resource (Node or CiliumNode), because we consider the
-	// filesystem to be the most up-to-date source of truth.
+	// Router IPs from the Kubernetes resource (Node or CiliumNode) are
+	// preferred over the IPs found on the filesystem.
 	var err error
-	if fromFS != nil {
-		result, err = r.ipAllocator.AllocateIPWithoutSyncUpstream(iputil.AddrFromIP(fromFS), "router", ipam.PoolDefault())
-		if err != nil {
-			r.logger.Warn(
-				"Unable to restore router IP from filesystem",
-				logfields.Error, err,
-				logfields.IPAddr, fromFS,
-			)
-			result = nil
-		}
-		// Fall back to using the IP from the Kubernetes resource if available
-	}
-
-	// If we were not able to restore the IP from the filesystem, try to use
-	// the IP from the Kubernetes resource.
-	if result == nil && fromK8s != nil {
+	if fromK8s != nil {
 		result, err = r.ipAllocator.AllocateIPWithoutSyncUpstream(iputil.AddrFromIP(fromK8s), "router", ipam.PoolDefault())
 		if err != nil {
 			r.logger.Warn(
 				"Unable to restore router IP from kubernetes",
+				logfields.Error, err,
+				logfields.IPAddr, fromK8s,
+			)
+			result = nil
+		}
+		// Fall back to using the IP from the filesystem if available
+	}
+
+	// If we were not able to restore the IP from the Kubernetes resource, try
+	// to use the IP from the filesystem.
+	if result == nil && fromFS != nil {
+		result, err = r.ipAllocator.AllocateIPWithoutSyncUpstream(iputil.AddrFromIP(fromFS), "router", ipam.PoolDefault())
+		if err != nil {
+			r.logger.Warn(
+				"Unable to restore router IP from filesystem",
 				logfields.Error, err,
 				logfields.IPAddr, fromFS,
 			)
@@ -647,12 +648,73 @@ func (r *infraIPAllocator) AllocateIPs(ctx context.Context) error {
 	return nil
 }
 
-// ExtractCiliumHostIPFromFS returns the Cilium IPv4 gateway and router IPv6 address from
-// the node_config.h file if is present; or by deriving it from
-// defaults.HostDevice interface, on which only the IPv4 is possible to derive.
+const routerIPsStateFile = "router-ips.json"
+
+// routerIPs are the cilium_host addresses persisted across agent restarts.
+type routerIPs struct {
+	IPv4 netip.Addr `json:"ipv4,omitzero"`
+	IPv6 netip.Addr `json:"ipv6,omitzero"`
+}
+
+func (r *infraIPAllocator) routerIPsPath() string {
+	return filepath.Join(r.daemonConfig.StateDir, routerIPsStateFile)
+}
+
+// loadRouterIPs returns the persisted router IPs, or the zero value if missing or unreadable.
+func (r *infraIPAllocator) loadRouterIPs() routerIPs {
+	path := r.routerIPsPath()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			r.logger.Warn("Failed to read persisted router IPs, ignoring them",
+				logfields.Error, err,
+				logfields.Path, path,
+			)
+		}
+		return routerIPs{}
+	}
+
+	var ips routerIPs
+	if err := json.Unmarshal(data, &ips); err != nil {
+		r.logger.Warn("Failed to parse persisted router IPs, ignoring them",
+			logfields.Error, err,
+			logfields.Path, path,
+		)
+		return routerIPs{}
+	}
+	return ips
+}
+
+func (r *infraIPAllocator) saveRouterIPs(ips routerIPs) error {
+	path := r.routerIPsPath()
+	data, err := json.Marshal(ips)
+	if err != nil {
+		return fmt.Errorf("failed to marshal router IPs: %w", err)
+	}
+	if err := renameio.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("failed to write router IPs %q: %w", path, err)
+	}
+	return nil
+}
+
+// extractCiliumHostIPFromFS returns the cilium_host IPv4 and IPv6 addresses
+// persisted by a previous agent run, or by an older agent in node_config.h,
+// falling back to the addresses currently assigned to cilium_host.
 func (r *infraIPAllocator) extractCiliumHostIPFromFS() (net.IP, net.IP) {
-	nodeConfig := r.daemonConfig.GetNodeConfigPath()
-	ipv4GW, ipv6Router := getCiliumHostIPsFromFile(nodeConfig)
+	ips := r.loadRouterIPs()
+	ipv4GW, ipv6Router := net.IP(ips.IPv4.AsSlice()), net.IP(ips.IPv6.AsSlice())
+	if ipv4GW != nil || ipv6Router != nil {
+		r.logger.Info(
+			"Restored router address from filesystem",
+			logfields.IPv4, ipv4GW,
+			logfields.IPv6, ipv6Router,
+			logfields.File, r.routerIPsPath(),
+		)
+		return ipv4GW, ipv6Router
+	}
+
+	nodeConfig := filepath.Join(r.daemonConfig.GetGlobalsDir(), legacyNodeConfigFile)
+	ipv4GW, ipv6Router = getCiliumHostIPsFromNodeConfig(nodeConfig)
 	if ipv4GW != nil || ipv6Router != nil {
 		r.logger.Info(
 			"Restored router address from node_config",
@@ -664,7 +726,6 @@ func (r *infraIPAllocator) extractCiliumHostIPFromFS() (net.IP, net.IP) {
 	}
 
 	ipv4GW, ipv6Router = getCiliumHostIPsFromNetDev(defaults.HostDevice)
-
 	if ipv4GW != nil || ipv6Router != nil {
 		r.logger.Info(
 			"Restored router address from device",
@@ -769,6 +830,10 @@ func (r *infraIPAllocator) allocateRouterIPs(ctx context.Context, restoredRouter
 
 	// Clean up any stale IPs from the `cilium_host` interface
 	r.removeOldCiliumHostIPs(ctx, v4, v6)
+
+	if err := r.saveRouterIPs(routerIPs{IPv4: iputil.AddrFromIP(v4), IPv6: iputil.AddrFromIP(v6)}); err != nil {
+		r.logger.Warn("Unable to persist router IPs", logfields.Error, err)
+	}
 
 	return nil
 }
@@ -877,7 +942,15 @@ func (r *infraIPAllocator) removeOldRouterState(ipv6 bool, restoredIP net.IP) er
 	return err
 }
 
-func getCiliumHostIPsFromFile(nodeConfig string) (ipv4GW, ipv6Router net.IP) {
+// TODO: Remove in v1.22. Agents up to v1.20 stored the router IPs in a comment
+// in node_config.h.
+const (
+	legacyNodeConfigFile = "node_config.h"
+	legacyRestoreV4Addr  = "cilium.v4.internal.raw "
+	legacyRestoreV6Addr  = "cilium.v6.internal.raw "
+)
+
+func getCiliumHostIPsFromNodeConfig(nodeConfig string) (ipv4GW, ipv6Router net.IP) {
 	// ipLen is the length of the IP address stored in the node_config.h
 	// it has the same length for both IPv4 and IPv6.
 	const ipLen = net.IPv6len
@@ -892,8 +965,8 @@ func getCiliumHostIPsFromFile(nodeConfig string) (ipv4GW, ipv6Router net.IP) {
 		for scanner.Scan() {
 			txt := scanner.Text()
 			switch {
-			case !hasIPv6 && strings.Contains(txt, defaults.RestoreV6Addr):
-				defineLine := strings.Split(txt, defaults.RestoreV6Addr)
+			case !hasIPv6 && strings.Contains(txt, legacyRestoreV6Addr):
+				defineLine := strings.Split(txt, legacyRestoreV6Addr)
 				if len(defineLine) != 2 {
 					continue
 				}
@@ -903,8 +976,8 @@ func getCiliumHostIPsFromFile(nodeConfig string) (ipv4GW, ipv6Router net.IP) {
 				}
 				ipv6Router = net.IP(ipv6)
 				hasIPv6 = true
-			case !hasIPv4 && strings.Contains(txt, defaults.RestoreV4Addr):
-				defineLine := strings.Split(txt, defaults.RestoreV4Addr)
+			case !hasIPv4 && strings.Contains(txt, legacyRestoreV4Addr):
+				defineLine := strings.Split(txt, legacyRestoreV4Addr)
 				if len(defineLine) != 2 {
 					continue
 				}
@@ -914,25 +987,6 @@ func getCiliumHostIPsFromFile(nodeConfig string) (ipv4GW, ipv6Router net.IP) {
 				}
 				ipv4GW = net.IP(ipv4)
 				hasIPv4 = true
-
-			// Legacy cases based on the header defines:
-			case !hasIPv4 && strings.Contains(txt, "IPV4_GATEWAY"):
-				// #define IPV4_GATEWAY 0xee1c000a
-				defineLine := strings.Split(txt, " ")
-				if len(defineLine) != 3 {
-					continue
-				}
-				ipv4GWHex := strings.TrimPrefix(defineLine[2], "0x")
-				ipv4GWUint64, err := strconv.ParseUint(ipv4GWHex, 16, 32)
-				if err != nil {
-					continue
-				}
-				if ipv4GWUint64 != 0 {
-					bs := make([]byte, net.IPv4len)
-					binary.NativeEndian.PutUint32(bs, uint32(ipv4GWUint64))
-					ipv4GW = net.IPv4(bs[0], bs[1], bs[2], bs[3])
-					hasIPv4 = true
-				}
 			}
 		}
 	}

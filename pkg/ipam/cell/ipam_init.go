@@ -68,8 +68,8 @@ func (r *IPAMInitializer) ConfigureAndStartIPAM(ctx context.Context) error {
 	// IPv4AllocPrefix and the IPv6AllocPrefix from k8s node annotations.
 	//
 	// If k8s.Init() failed to retrieve the IPv4AllocPrefix we can try to derive
-	// it from an existing node_config.h file or from previous cilium_host
-	// interfaces.
+	// it from the node's addresses, preferring the router IP restored from the
+	// CiliumNode resource.
 	//
 	// Then, we will calculate the IPv4 or IPv6 alloc prefix based on the IPv6
 	// or IPv4 alloc prefix, respectively, retrieved by k8s node annotations.

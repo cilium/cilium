@@ -109,7 +109,7 @@ func NoErrorsInLogs(ciliumVersion semver.Version, checkLevels []string, extraExc
 	envoyExternalOtherTargetTLSWarning := regexMatcher{regexp.MustCompile(fmt.Sprintf(envoyTLSWarningTemplate, externalOtherTarget))}
 	warningLogExceptions := []logMatcher{cantEnableJIT, podCIDRUnavailable,
 		unableGetNode, sessionAffinitySocketLB, objectHasBeenModified, noBackendResponse,
-		legacyBGPFeature, etcdTimeout, unableRestoreRouterIP,
+		legacyBGPFeature, etcdTimeout,
 		routerIPReallocated, cantFindIdentityInCache, keyAllocFailedFoundMaster,
 		cantRecreateMasterKey, cantUpdateCRDIdentity, cantDeleteFromPolicyMap, failedToListCRDs,
 		hubbleQueueFull, reflectPanic, gobgpv3Warnings, gobgpNotification, gobgpNoMatchingWithdrawPath,
@@ -144,7 +144,7 @@ func NoErrorsInLogs(ciliumVersion semver.Version, checkLevels []string, extraExc
 	}
 
 	if ciliumVersion.LT(semver.MustParse("1.21.0")) {
-		warningLogExceptions = append(warningLogExceptions, endpointRestoreFailed)
+		warningLogExceptions = append(warningLogExceptions, endpointRestoreFailed, unableRestoreRouterIP)
 	}
 
 	for _, exception := range extraExceptions {
