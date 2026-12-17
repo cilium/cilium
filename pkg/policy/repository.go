@@ -321,18 +321,20 @@ func (p *Repository) resolvePolicyLocked(securityIdentity *identity.Identity) (*
 
 	if ingressEnabled {
 		newL4IngressPolicy, err := matchingRules.resolveL4IngressPolicy(&policyCtx)
+		calculatedPolicy.L4Policy.Ingress.PortRules = newL4IngressPolicy
 		if err != nil {
+			calculatedPolicy.detach(true, 0)
 			return nil, err
 		}
-		calculatedPolicy.L4Policy.Ingress.PortRules = newL4IngressPolicy
 	}
 
 	if egressEnabled {
 		newL4EgressPolicy, err := matchingRules.resolveL4EgressPolicy(&policyCtx)
+		calculatedPolicy.L4Policy.Egress.PortRules = newL4EgressPolicy
 		if err != nil {
+			calculatedPolicy.detach(true, 0)
 			return nil, err
 		}
-		calculatedPolicy.L4Policy.Egress.PortRules = newL4EgressPolicy
 	}
 
 	// Register FQDN selectors here only once the resolveL4*Policy calls above have

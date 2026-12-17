@@ -169,9 +169,66 @@ func (td *testData) policyInvalid(t *testing.T, errStr string, rules ...*api.Rul
 	}
 	td.repo.ReplaceByLabels(rules, []labels.LabelArray{{}})
 
+	before := td.selectorUsers()
 	_, err := td.repo.resolvePolicyLocked(idA)
 	require.Error(t, err)
 	require.ErrorContains(t, err, errStr)
+	require.Equal(t, before, td.selectorUsers(), "failed resolve leaked selector users")
+}
+
+// selectorUsers returns the number of users of each selector in the cache.
+func (td *testData) selectorUsers() map[string]int64 {
+	users := make(map[string]int64)
+	for _, sel := range td.sc.GetModel() {
+		users[sel.Selector] = sel.Users
+	}
+	return users
+}
+
+// A failed resolve must release selectors held by filters built before the
+// error.
+func TestFailedResolveReleasesSelectors(t *testing.T) {
+	td := newTestData(hivetest.Logger(t))
+	ports := []api.PortProtocol{{Port: "80", Protocol: api.ProtoTCP}}
+	toB := api.EgressCommonRule{ToEndpoints: []api.EndpointSelector{endpointSelectorB}}
+	fromC := api.IngressRule{
+		IngressCommonRule: api.IngressCommonRule{
+			FromEndpoints: []api.EndpointSelector{endpointSelectorC},
+		},
+		ToPorts: []api.PortRule{{Ports: ports}},
+	}
+	td.policyInvalid(t, "cannot merge conflicting L7 parsers", &api.Rule{
+		Ingress: []api.IngressRule{fromC},
+		Egress: []api.EgressRule{
+			{
+				EgressCommonRule: toB,
+				ToPorts: []api.PortRule{{
+					Ports: ports,
+					Rules: &api.L7Rules{DNS: []api.PortRuleDNS{{MatchPattern: "example.com"}}},
+				}},
+			},
+			{
+				EgressCommonRule: toB,
+				ToPorts: []api.PortRule{{
+					Ports: ports,
+					Rules: &api.L7Rules{HTTP: []api.PortRuleHTTP{{Method: "GET", Path: "/"}}},
+				}},
+			},
+		},
+	})
+
+	// Ingress fails after the filter for C is built.
+	tls := func(name string) *api.TLSContext {
+		return &api.TLSContext{Secret: &api.Secret{Name: name}}
+	}
+	fromB := api.IngressCommonRule{FromEndpoints: []api.EndpointSelector{endpointSelectorB}}
+	td.policyInvalid(t, "cannot merge conflicting terminating TLS contexts", &api.Rule{
+		Ingress: []api.IngressRule{
+			fromC,
+			{IngressCommonRule: fromB, ToPorts: []api.PortRule{{Ports: ports, TerminatingTLS: tls("a")}}},
+			{IngressCommonRule: fromB, ToPorts: []api.PortRule{{Ports: ports, TerminatingTLS: tls("b")}}},
+		},
+	})
 }
 
 // policyValid checks that the set of rules does not results in an error
