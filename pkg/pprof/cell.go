@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/cilium/cilium/pkg/logging/logfields"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 const (
@@ -129,7 +130,11 @@ func (s *server) Start(ctx cell.HookContext) error {
 	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 
 	s.httpSrv = &http.Server{
-		Handler: mux,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 	go func() {
 		if err := s.httpSrv.Serve(s.listener); !errors.Is(err, http.ErrServerClosed) {
