@@ -186,6 +186,22 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 	},
 }}
 
+// costDNSEvent is costEvent with a DNS record instead of its HTTP one, for
+// the dns_query case: a flow's Layer7 record is one or the other. Its query
+// has dnsNameLength characters, the length the cost of the DNS query filter
+// assumes.
+var costDNSEvent = func() *v1.Event {
+	flow := proto.Clone(costEvent.GetFlow()).(*flowpb.Flow)
+	flow.L7 = &flowpb.Layer7{
+		Record: &flowpb.Layer7_Dns{
+			Dns: &flowpb.DNS{
+				Query: "api-0123456789abcdef0123456789abcdef0123456.0123456789abcdef0123456789abcdef0123456.shop.eu-west-1.compute.internal.example.com.",
+			},
+		},
+	}
+	return &v1.Event{Event: flow}
+}()
+
 // TestCostEventLabels checks that costEvent has the number of labels the
 // cost of the label filter assumes, so that the label cases measure the flow
 // they are charged for.
@@ -204,9 +220,9 @@ func TestCostEventNodeName(t *testing.T) {
 	assert.Len(t, nodeName, nodeNameLength, "length of costEvent's node name %q", nodeName)
 }
 
-// TestCostEventDNSNames checks that costEvent's DNS names have the number and
-// length the cost of the FQDN filter assumes, so that its cases measure the
-// flow they are charged for.
+// TestCostEventDNSNames checks that costEvent's DNS names and costDNSEvent's
+// query have the number and length the costs of the FQDN and DNS query
+// filters assume, so that their cases measure the flows they are charged for.
 func TestCostEventDNSNames(t *testing.T) {
 	names := map[string][]string{
 		"source names":      costEvent.GetFlow().GetSourceNames(),
@@ -218,6 +234,8 @@ func TestCostEventDNSNames(t *testing.T) {
 			assert.Len(t, name, dnsNameLength, "length of %q, in the %s of costEvent", name, side)
 		}
 	}
+	query := costDNSEvent.GetFlow().GetL7().GetDns().GetQuery()
+	assert.Len(t, query, dnsNameLength, "length of costDNSEvent's query %q", query)
 }
 
 // TestCostEventHTTPHeaders checks that costEvent has the number of HTTP
@@ -580,7 +598,14 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DestinationFqdn: []string{"*.eu-west-2.*.amazonaws.com"}},
 		category: costlyCategory,
 	},
-	{field: "dns_query", unmeasured: true},
+	// The DNS query case has a regular expression that reads the whole query.
+	{
+		field:    "dns_query",
+		event:    costDNSEvent,
+		match:    &flowpb.FlowFilter{DnsQuery: []string{`.*\.example\.com\.$`}},
+		noMatch:  &flowpb.FlowFilter{DnsQuery: []string{`.*\.example\.cox\.$`}},
+		category: costlyCategory,
+	},
 	{field: "http_path", unmeasured: true},
 	{field: "http_url", unmeasured: true},
 	// The node name case has a middle segment that the noMatch pattern's node

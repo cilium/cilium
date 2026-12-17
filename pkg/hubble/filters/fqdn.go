@@ -13,10 +13,10 @@ import (
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 )
 
-// dnsNameLength is the length of a DNS name the cost of the FQDN filter
-// assumes. A pattern's cost grows with the name it matches, and the request
-// cannot bound a flow's names: DNS limits them to 253 characters, and a
-// typical name has 20 to 60, so assume about twice that.
+// dnsNameLength is the length of a DNS name the costs of the FQDN and DNS
+// query filters assume. A pattern's cost grows with the name it matches, and
+// the request cannot bound a flow's names: DNS limits them to 253 characters,
+// and a typical name has 20 to 60, so assume about twice that.
 const dnsNameLength = 128
 
 // fqdnCount is the number of DNS names the cost of the FQDN filter assumes a
@@ -88,6 +88,9 @@ func (f *FQDNFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b
 	}
 
 	if queryPatterns := ff.GetDnsQuery(); queryPatterns != nil {
+		if err := chargeRegexps(b, queryPatterns, dnsNameLength); err != nil {
+			return nil, err
+		}
 		queries, err := compileRegexps(queryPatterns)
 		if err != nil {
 			return nil, fmt.Errorf("invalid DNS query filter: %w", err)
