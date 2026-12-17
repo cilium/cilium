@@ -164,7 +164,9 @@ func createSkipMasqPods(ctx context.Context, t *check.Test, pods []skipMasqPod) 
 			Namespace:   namespace,
 			Annotations: map[string]string{p.poolAnnotation: skipMasqPoolName},
 			Spec: corev1.PodSpec{
-				TerminationGracePeriodSeconds: ptr.To[int64](0),
+				// Let kubelet tear down the pod sandbox before the Pod is removed
+				// and Kubernetes garbage-collects its CiliumEndpoint.
+				TerminationGracePeriodSeconds: ptr.To[int64](10),
 				Containers: []corev1.Container{{
 					Name:    "curl",
 					Image:   ct.Params().CurlImage,
