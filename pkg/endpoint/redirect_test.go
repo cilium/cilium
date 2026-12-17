@@ -525,10 +525,10 @@ func TestDNSIdentityUpdateRefreshesProxyRules(t *testing.T) {
 
 		require.NoError(t, ep.lockAlive())
 		require.NoError(t, ep.setDesiredPolicy(s.datapathRegenCtxt))
-		require.NotEqual(t, ep.desiredPolicy, ep.realizedPolicy, "desired policy must be new for this test to exercise the hasNewPolicy path")
+		require.NotSame(t, ep.desiredPolicy, ep.realizedPolicy)
+		ep.policyMapSyncState = mapSyncPending
 
-		// hasNewPolicy=true mirrors the call regenerateBPF makes during a full regeneration
-		err := ep.applyPolicyMapChangesLocked(&regenerationContext{datapathRegenerationContext: s.datapathRegenCtxt}, true)
+		err := ep.applyPolicyMapChangesLocked(&regenerationContext{datapathRegenerationContext: s.datapathRegenCtxt})
 		ep.unlock()
 		require.NoError(t, err)
 

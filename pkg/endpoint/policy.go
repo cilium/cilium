@@ -172,8 +172,8 @@ func (res *policyGenerateResult) release(logger *slog.Logger) {
 // updateRealizedState have been called
 //
 // There are a few fields that depend on this exact configuration of locking:
-//   - ep.desiredPolicy: ep.mutex must be locked between writing this and committing to
-//     the policy maps, or else policy drops may occur
+//   - ep.desiredPolicy: ep.mutex must be held when installing the desired policy
+//     and deferring identity updates until the policy map is synced
 //   - ep.policyRevision: ep.mutex and ep.buildMutex must be held to write to this
 //   - ep.selectorPolicy: this may be nulled if the endpoints identity changes; we must
 //     check for this when committing. ep.mutex must be held
@@ -363,19 +363,9 @@ func (e *Endpoint) waitForPolicyComputationResult(
 
 // setDesiredPolicy updates the endpoint with the results of a policy calculation.
 //
-// The endpoint write lock must be held and not released until the desired policy has
-// been pushed in to the policymaps via `syncPolicyMapWith`. This is so that we block
-// ApplyPolicyMapChanges, which has the effect of blocking the ipcache from updating
-// the ipcache bpf map. It is required that any pending changes are pushed in to
-// the policymap before the ipcache map, otherwise endpoints could experience transient
-// policy drops.
-//
-// Specifically, since policy is calculated asynchronously from the ipcacache's apply loop,
-// it is probable that the new policy diverges from the bpf PolicyMap. So, we cannot safely
-// consume incremental changes (and thus allow the ipcache to continue) until we have
-// successfully performed a full sync with the endpoints PolicyMap. Otherwise,
-// the ipcache may remove an identity from the ipcache that the bpf PolicyMap is still
-// relying on.
+// The endpoint write lock must be held. Regeneration defers concurrent identity updates
+// until the full sync or rollback completes. Policy map changes must reach the datapath
+// before IPCache updates to avoid transient policy drops.
 func (e *Endpoint) setDesiredPolicy(datapathRegenCtxt *datapathRegenerationContext) error {
 	res := datapathRegenCtxt.policyResult
 	// nil result means endpoint had no identity while policy was calculated
@@ -430,31 +420,33 @@ func (e *Endpoint) setDesiredPolicy(datapathRegenCtxt *datapathRegenerationConte
 		// This is needed to be able to recover to a known good state, as
 		// e.realizedPolicy is set when endpoint regeneration has succeeded.
 		datapathRegenCtxt.revertibles.AddRevert(func() error {
-			// Do nothing if e.policyMap was not initialized already
-			if e.policyMap != nil && e.desiredPolicy != e.realizedPolicy {
-				desiredPolicyMapLen := e.desiredPolicy.Len()
-				// Revert desiredPolicyRevision; otherwise,
-				// res.endpointPolicy will not be recalculated
-				// on the next regeneration attempt, and we
-				// won't advance to the true desired policy map
-				// state. See GH-38998.
-				e.setDesiredPolicyRevision(oldDesiredPolicyRevision)
+			// Retry the failed policy revision on the next build (GH-38998).
+			e.setDesiredPolicyRevision(oldDesiredPolicyRevision)
+			if e.desiredPolicy != e.realizedPolicy {
+				// Report the size required by the failed policy after restoring the old map.
+				defer e.updatePolicyMapPressureMetric(e.desiredPolicy.Len())
 				e.desiredPolicy.Detach(e.getLogger())
 				e.desiredPolicy = e.realizedPolicy
 
+				if e.policyMap == nil || e.lockdown {
+					return nil
+				}
+				switch action := datapathRegenCtxt.policyMapSyncAction; action {
+				case policyMapSyncNotStarted, policyMapSyncUnchanged:
+					return nil
+				case policyMapSyncWrite:
+					// Restore the map below.
+				default:
+					return fmt.Errorf("unknown policy map sync action %d", action)
+				}
 				currentMap, err := e.policyMap.DumpToMapStateMap()
 				if err != nil {
 					return fmt.Errorf("unable to dump PolicyMap when trying to revert failed endpoint regeneration: %w", err)
 				}
-
 				_, _, err = e.syncPolicyMapWith(currentMap, false)
 				if err != nil {
-					e.getLogger().Error("failed to sync PolicyMap when reverting to last known good policy", logfields.Error, err)
+					return fmt.Errorf("failed to restore policy map after regeneration failure: %w", err)
 				}
-
-				// The pressure was set when we performed the sync above;
-				// override it to the "real" value.
-				e.updatePolicyMapPressureMetric(desiredPolicyMapLen)
 			}
 			return nil
 		})
@@ -1037,13 +1029,15 @@ func (e *Endpoint) initialPolicyComputedLocked() {
 	}
 }
 
-// Compute initial policy for the endpoint. This computes the selector policy and Envoy policy for
-// the endpoint. This is called on the first endpoint regeneration before the build permit is
-// requested and before bpf compilation is performed. When the initial (Envoy) policy is computed,
-// we can start serving xDS resources to Envoy without waiting for all the endpoints having been
-// regenerated first.
-// Must be called with both endpoint mutex and buildMutex not held.
-// The returned 'release' function must also be called with both mutexed not held.
+// ComputeInitialPolicy computes endpoint policy and seeds the xDS cache before
+// acquiring a build permit on the first regeneration. This lets Envoy receive
+// policy for restored endpoints before they finish regenerating.
+//
+// The computed policy stays in the regeneration context. The build installs it
+// as desiredPolicy if it is still current.
+//
+// Call this method and the returned release function with both the endpoint
+// mutex and buildMutex unlocked.
 func (e *Endpoint) ComputeInitialPolicy(regenContext *regenerationContext) (error, func()) {
 	stats := &regenContext.Stats
 	datapathRegenCtxt := regenContext.datapathRegenerationContext
@@ -1084,26 +1078,19 @@ func (e *Endpoint) ComputeInitialPolicy(regenContext *regenerationContext) (erro
 	release := func() {
 		e.buildMutex.Lock()
 		defer e.buildMutex.Unlock()
-		datapathRegenCtxt.policyResult.release(e.getLogger())
+		e.unconditionalLock()
+		defer e.unlock()
+		e.discardInitialPolicyLocked(datapathRegenCtxt)
 	}
 
-	err = e.setDesiredPolicy(datapathRegenCtxt)
-	if err != nil {
-		e.getLogger().Warn(
-			"Setting initial desired policy failed",
-			logfields.Error, err,
-		)
-		// Do not error out so that the policy regeneration is tried again.
-		return nil, release
-	}
-
-	if !e.IsProxyDisabled() {
+	result := datapathRegenCtxt.policyResult
+	if result != nil && result.identity == e.getIdentity() && result.identityRevision == e.identityRevision && !e.IsProxyDisabled() {
 		e.getLogger().Debug("Regenerate: Initial Envoy NetworkPolicy")
 
 		stats.proxyPolicyCalculation.Start()
 		// Seed without waiting or reporting proxy acceptance. Regeneration records
 		// the submitted policy revision after its proxy wait succeeds.
-		err, revertible := e.proxy.UpdateNetworkPolicy(regenContext.parentContext, e, e.desiredPolicy, nil)
+		err, revertible := e.proxy.UpdateNetworkPolicy(regenContext.parentContext, e, result.endpointPolicy, nil)
 		stats.proxyPolicyCalculation.End(err == nil)
 		if err != nil {
 			e.getLogger().Warn(
@@ -1122,6 +1109,21 @@ func (e *Endpoint) ComputeInitialPolicy(regenContext *regenerationContext) (erro
 	e.initialPolicyComputedLocked()
 
 	return nil, release
+}
+
+// discardInitialPolicyLocked releases a candidate that regeneration never installed.
+func (e *Endpoint) discardInitialPolicyLocked(ctx *datapathRegenerationContext) {
+	if ctx.policyResult == nil || ctx.policyResult.endpointPolicy == nil {
+		return
+	}
+	if !e.IsDisconnecting() {
+		if err := ctx.revertibles.Revert(); err != nil {
+			e.getLogger().Warn("Failed to revert initial policy", logfields.Error, err)
+		}
+	}
+	ctx.revertibles = revert.Revertibles{}
+	ctx.policyResult.release(e.getLogger())
+	ctx.policyResult = nil
 }
 
 var reasonRegenRetry = "retrying regeneration"
