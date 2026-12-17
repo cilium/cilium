@@ -478,3 +478,34 @@ func (v *CtStats) New() bpf.MapValue { return &CtStats{} }
 func (v *CtStats) String() string {
 	return fmt.Sprintf("RxPackets=%d RxBytes=%d TxPackets=%d TxBytes=%d", v.RxPackets, v.RxBytes, v.TxPackets, v.TxBytes)
 }
+
+// statsMapType is the type of a CT stats side map. Each stats map mirrors the
+// CT map of the same mapType (same key and sizing), only the value differs.
+type statsMapType mapType
+
+func (m statsMapType) String() string {
+	switch mapType(m) {
+	case mapTypeIPv4TCPGlobal:
+		return "Global IPv4 TCP CT stats map"
+	case mapTypeIPv6TCPGlobal:
+		return "Global IPv6 TCP CT stats map"
+	case mapTypeIPv4AnyGlobal:
+		return "Global IPv4 non-TCP CT stats map"
+	case mapTypeIPv6AnyGlobal:
+		return "Global IPv6 non-TCP CT stats map"
+	default:
+		return fmt.Sprintf("Unknown (%d)", int(m))
+	}
+}
+
+func (m statsMapType) key() bpf.MapKey {
+	return mapType(m).key()
+}
+
+func (m statsMapType) value() bpf.MapValue {
+	return &CtStats{}
+}
+
+func (m statsMapType) maxEntries() int {
+	return mapType(m).maxEntries()
+}
