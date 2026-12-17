@@ -98,6 +98,7 @@ func newMultiPoolAllocators(ctx context.Context, p MultiPoolAllocatorParams) (Al
 		IPv6Enabled:           p.IPv6Enabled,
 		CiliumNodeUpdateRate:  p.CiliumNodeUpdateRate,
 		PreallocMap:           preallocMap,
+		SyncNodePreAllocate:   true,
 		Node:                  p.Node,
 		CNClient:              p.CNClient,
 		JobGroup:              p.JobGroup,

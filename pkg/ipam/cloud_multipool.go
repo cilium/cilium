@@ -123,6 +123,7 @@ func newCloudMultiPoolAllocators(ctx context.Context, p cloudMultiPoolParams) (i
 		IPv6Enabled:          p.IPv6Enabled,
 		CiliumNodeUpdateRate: p.CiliumNodeUpdateRate,
 		PreallocMap:          preallocMap,
+		SyncNodePreAllocate:  true,
 		Node:                 p.Node,
 		CNClient:             p.CNClient,
 		JobGroup:             p.JobGroup,
