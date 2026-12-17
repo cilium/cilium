@@ -66,6 +66,7 @@ type identitySelector struct {
 	id               types.SelectorId
 	users            map[CachedSelectionUser]struct{}
 	cachedSelections map[identity.NumericIdentity]struct{}
+	fqdnRegistered   bool
 }
 
 func newIdentitySelector(sc *SelectorCache, key string, source Selector) *identitySelector {
@@ -180,21 +181,11 @@ func (i *identitySelector) String() string {
 //
 
 // lock must be held
-func (i *identitySelector) addUser(user CachedSelectionUser, idNotifier identityNotifier) (added bool) {
+func (i *identitySelector) addUser(user CachedSelectionUser) (added bool) {
 	if _, exists := i.users[user]; exists {
 		return false
 	}
 	i.users[user] = struct{}{}
-
-	// register FQDN on first user
-	if len(i.users) == 1 && idNotifier != nil {
-		// Check if need to register with the dns proxy
-		if fqdn, ok := i.source.GetFQDNSelector(); ok {
-			// Make the FQDN subsystem aware of this selector
-			idNotifier.RegisterFQDNSelector(*fqdn)
-		}
-	}
-
 	return true
 }
 
@@ -204,7 +195,7 @@ func (i *identitySelector) removeUser(user CachedSelectionUser, idNotifier ident
 		delete(i.users, user)
 
 		if len(i.users) == 0 {
-			if idNotifier != nil {
+			if idNotifier != nil && i.fqdnRegistered {
 				if fqdn, ok := i.source.GetFQDNSelector(); ok {
 					idNotifier.UnregisterFQDNSelector(*fqdn)
 				}

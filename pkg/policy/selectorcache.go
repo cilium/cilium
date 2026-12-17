@@ -526,6 +526,39 @@ func (sc *SelectorCache) Commit() {
 	sc.commit()
 }
 
+// registerFQDNSelectors registers the FQDN selectors held by the filters in l4
+// with localIdentityNotifier, unless they are registered already.
+func (sc *SelectorCache) registerFQDNSelectors(l4 *L4Policy) {
+	sc.mutex.Lock()
+	defer sc.mutex.Unlock()
+	register := func(f *L4Filter) bool {
+		for cs := range f.PerSelectorPolicies {
+			sc.registerFQDNSelectorLocked(cs)
+		}
+		return true
+	}
+	for _, dir := range [2]*L4DirectionPolicy{&l4.Ingress, &l4.Egress} {
+		for i := range dir.PortRules {
+			dir.PortRules[i].ForEach(register)
+		}
+	}
+}
+
+// Lock must be held.
+func (sc *SelectorCache) registerFQDNSelectorLocked(cs CachedSelector) {
+	if sc.localIdentityNotifier == nil {
+		return
+	}
+	sel, ok := cs.(*identitySelector)
+	if !ok || sel.fqdnRegistered || sel.numUsers() == 0 {
+		return
+	}
+	if fqdn, ok := sel.source.GetFQDNSelector(); ok {
+		sc.localIdentityNotifier.RegisterFQDNSelector(*fqdn)
+		sel.fqdnRegistered = true
+	}
+}
+
 func selectsAll(selectors ...Selector) bool {
 	if len(selectors) == 0 {
 		return true
@@ -541,6 +574,7 @@ func selectsAll(selectors ...Selector) bool {
 // AddSelectorsTxn adds Selectors in to the selector cache, and returns the corresponding
 // slice of cached selectors.
 // Commit() must be called aftewards to make the selections of new selectors observable by readers.
+// It does not register FQDN selectors. See registerFQDNSelectors.
 func (sc *SelectorCache) AddSelectorsTxn(user CachedSelectionUser, selectors ...Selector) (CachedSelectorSlice, bool) {
 	if selectsAll(selectors...) {
 		selectors = []Selector{types.WildcardSelector}
@@ -564,7 +598,11 @@ func (sc *SelectorCache) AddSelectors(user CachedSelectionUser, selectors ...Sel
 	defer sc.mutex.Unlock()
 
 	defer sc.commit()
-	return sc.addSelectorsTxn(user, selectors...)
+	css, added := sc.addSelectorsTxn(user, selectors...)
+	for _, cs := range css {
+		sc.registerFQDNSelectorLocked(cs)
+	}
+	return css, added
 }
 
 func (sc *SelectorCache) addSelectorsTxn(user CachedSelectionUser, selectors ...Selector) (CachedSelectorSlice, bool) {
@@ -581,7 +619,7 @@ func (sc *SelectorCache) addSelectorsTxn(user CachedSelectionUser, selectors ...
 			sel = sc.addSelectorLocked(key, selector)
 		}
 
-		if sel.addUser(user, sc.localIdentityNotifier) {
+		if sel.addUser(user) {
 			added = true
 		}
 		css[i] = sel
@@ -636,7 +674,7 @@ func (sc *SelectorCache) AddIdentitySelectorForTest(user CachedSelectionUser, es
 		sel = sc.addSelectorLocked(key, types.NewLabelSelector(es))
 		sc.commit()
 	}
-	return sel, sel.addUser(user, sc.localIdentityNotifier)
+	return sel, sel.addUser(user)
 }
 
 // lock must be held
@@ -678,7 +716,7 @@ func (sc *SelectorCache) ChangeUser(selector CachedSelector, from, to CachedSele
 	if exists {
 		// Add before remove so that the count does not dip to zero in between,
 		// as this causes FQDN unregistration (if applicable).
-		sel.addUser(to, nil)
+		sel.addUser(to)
 		// ignoring the return value as we have just added a user above
 		sel.removeUser(from, nil)
 	}
