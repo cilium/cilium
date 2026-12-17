@@ -24,6 +24,7 @@ import (
 	"github.com/cilium/cilium/pkg/api"
 	"github.com/cilium/cilium/pkg/hive"
 	"github.com/cilium/cilium/pkg/logging/logfields"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 type Server interface {
@@ -139,8 +140,12 @@ func (s *server) Start(ctx cell.HookContext) error {
 		s.httpSrvs[i].listener = ln
 
 		s.httpSrvs[i].server = &http.Server{
-			Addr:    s.httpSrvs[i].address,
-			Handler: mux,
+			Addr:              s.httpSrvs[i].address,
+			Handler:           mux,
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    64 << 10,
 		}
 	}
 
