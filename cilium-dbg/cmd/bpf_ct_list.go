@@ -163,8 +163,15 @@ func dumpCt(maps []ctmap.CtMap, args ...any) {
 		// Plain output prints immediately, JSON/YAML output holds until it
 		// collected values from all maps to have one consistent object
 		if command.OutputOption() {
+			sm := m.StatsMap()
 			callback := func(key bpf.MapKey, value bpf.MapValue) {
 				record := ctmap.CtMapRecord{Key: key.(ctmap.CtKey), Value: *value.(*ctmap.CtEntry)}
+				if sm != nil {
+					stats := &ctmap.CtStats{}
+					if sm.LookupInto(key, stats) == nil {
+						record.Stats = stats
+					}
+				}
 				entries = append(entries, record)
 			}
 			if err = m.DumpWithCallback(callback); err != nil {
