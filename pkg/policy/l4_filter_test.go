@@ -1166,8 +1166,10 @@ func TestMergeListenerPolicy(t *testing.T) {
 	idHost := identity.NewIdentity(identity.ReservedIdentityHost, labels.NewFrom(labels.LabelHost))
 	td.withIDs(identity.IdentityMap{idHost.ID: idHost.LabelArray})
 	td.repo.mustAdd(egressRule)
+	before := td.selectorUsers()
 	_, err := td.repo.resolvePolicyLocked(idHost)
 	require.ErrorContains(t, err, `Listener "test" in CCNP can not use Kind CiliumEnvoyConfig`)
+	require.Equal(t, before, td.selectorUsers(), "failed resolve leaked selector users")
 
 	//
 	// no namespace in policyContext (Clusterwide policy): Must to ClusterwideEnvoyConfig
