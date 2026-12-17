@@ -62,7 +62,7 @@ handle_ipv6(struct __ctx_buff *ctx, __u32 identity __maybe_unused, __s8 *ext_err
 			return DROP_FRAG_NOSUPPORT;
 	}
 
-	if (NODEPORT_ENABLED && !ctx_skip_nodeport(ctx)) {
+	if (CONFIG(enable_nodeport) && !ctx_skip_nodeport(ctx)) {
 		bool punt_to_stack = false;
 		bool is_dsr = false;
 
@@ -139,7 +139,7 @@ handle_ipv4(struct __ctx_buff *ctx, __u32 identity __maybe_unused, __s8 *ext_err
 			return DROP_FRAG_NOSUPPORT;
 	}
 
-	if (NODEPORT_ENABLED && !ctx_skip_nodeport(ctx)) {
+	if (CONFIG(enable_nodeport) && !ctx_skip_nodeport(ctx)) {
 		bool punt_to_stack = false;
 		bool is_dsr = false;
 
@@ -278,7 +278,7 @@ int cil_from_wireguard(struct __ctx_buff *ctx)
 	 * Since neither of these conditions are met, we can return CTX_ACT_OK.
 	 */
 	if (CONFIG(enable_tunnel_mode) &&
-	    !(NODEPORT_ENABLED && CONFIG(enable_node_encryption)))
+	    !(CONFIG(enable_nodeport) && CONFIG(enable_node_encryption)))
 		return CTX_ACT_OK;
 
 	switch (proto) {
@@ -359,7 +359,7 @@ int cil_to_wireguard(struct __ctx_buff *ctx)
 	bpf_clear_meta(ctx);
 	check_and_store_ip_trace_id(ctx);
 
-	if (NODEPORT_ENABLED) {
+	if (CONFIG(enable_nodeport)) {
 		if (magic == MARK_MAGIC_OVERLAY)
 			goto out;
 

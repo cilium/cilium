@@ -125,7 +125,6 @@ out:
 
 DEFINE_AUX(union v6addr, snat_fwd_saddr);
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV6_NODEPORT_SNAT_FWD)
 int tail_handle_snat_fwd_ipv6(struct __ctx_buff *ctx)
 {
@@ -156,7 +155,6 @@ int tail_handle_snat_fwd_ipv6(struct __ctx_buff *ctx)
 
 	return ret;
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline bool
 nodeport_has_nat_conflict_ipv4(const struct __ctx_buff *ctx __maybe_unused,
@@ -311,7 +309,6 @@ out:
 	return ret;
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV4_NODEPORT_SNAT_FWD)
 int tail_handle_snat_fwd_ipv4(struct __ctx_buff *ctx)
 {
@@ -341,4 +338,3 @@ int tail_handle_snat_fwd_ipv4(struct __ctx_buff *ctx)
 
 	return ret;
 }
-#endif /* !SKIP_NODEPORT_PROGS */

@@ -95,9 +95,9 @@ static __always_inline int __per_packet_lb_svc_xlate_4(void *ctx, struct iphdr *
 
 	lb4_fill_key(&key, &tuple);
 
-	svc = lb4_lookup_service(&key, NODEPORT_ENABLED);
+	svc = lb4_lookup_service(&key, CONFIG(enable_nodeport));
 
-	if (NODEPORT_ENABLED) {
+	if (CONFIG(enable_nodeport)) {
 		if (!svc) {
 			struct ipv4_ct_tuple tmp = tuple;
 
@@ -269,9 +269,9 @@ static __always_inline int __per_packet_lb_svc_xlate_6(void *ctx, struct ipv6hdr
 	 * the CT entry for destination endpoints where we can't encode the
 	 * state in the address.
 	 */
-	svc = lb6_lookup_service(&key, NODEPORT_ENABLED);
+	svc = lb6_lookup_service(&key, CONFIG(enable_nodeport));
 
-	if (NODEPORT_ENABLED) {
+	if (CONFIG(enable_nodeport)) {
 		if (!svc) {
 			struct ipv6_ct_tuple tmp = tuple;
 
