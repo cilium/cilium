@@ -120,10 +120,6 @@ type Manager struct {
 	// policyMap6 communicates the active IPv6 policies to the datapath.
 	policyMap6 egressmap.PolicyMap6
 
-	// reconciliationTriggerInterval is the amount of time between triggers
-	// of reconciliations are invoked
-	reconciliationTriggerInterval time.Duration
-
 	// eventsBitmap is a bitmap that tracks which type of events has been
 	// received by the manager (e.g. node added or policy removed) since the
 	// last invocation of the reconciliation logic
@@ -208,19 +204,18 @@ func NewEgressGatewayManager(p Params) (err error) {
 
 func newEgressGatewayManager(p Params) (*Manager, error) {
 	manager := &Manager{
-		logger:                        p.Logger,
-		clusterInfo:                   p.ClusterInfo,
-		policyConfigs:                 make(map[policyID]*PolicyConfig),
-		epDataStore:                   make(map[endpointID]*endpointMetadata),
-		identityAllocator:             p.IdentityAllocator,
-		reconciliationTriggerInterval: p.Config.EgressGatewayReconciliationTriggerInterval,
-		policyMap4V2:                  p.PolicyMap4V2,
-		policyMap6:                    p.PolicyMap6,
-		sysctl:                        p.Sysctl,
-		db:                            p.DB,
-		deviceTable:                   p.DeviceTable,
-		nodeAddrTable:                 p.NodeAddrTable,
-		nodesAddresses2Labels:         make(map[string]map[string]string),
+		logger:                p.Logger,
+		clusterInfo:           p.ClusterInfo,
+		policyConfigs:         make(map[policyID]*PolicyConfig),
+		epDataStore:           make(map[endpointID]*endpointMetadata),
+		identityAllocator:     p.IdentityAllocator,
+		policyMap4V2:          p.PolicyMap4V2,
+		policyMap6:            p.PolicyMap6,
+		sysctl:                p.Sysctl,
+		db:                    p.DB,
+		deviceTable:           p.DeviceTable,
+		nodeAddrTable:         p.NodeAddrTable,
+		nodesAddresses2Labels: make(map[string]map[string]string),
 	}
 
 	t, err := trigger.NewTrigger(trigger.Parameters{
