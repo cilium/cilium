@@ -346,6 +346,8 @@ jobs:
       - name: Cleanup Disk space in runner
         if: ${{ steps.vars.outputs.downgrade_version != '' }}
         uses: ./.github/actions/disk-cleanup
+        with:
+          min-free-gb: 40
 
       - name: Resolve full kernel version
         id: kernel-version
