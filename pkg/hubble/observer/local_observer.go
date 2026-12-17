@@ -279,7 +279,7 @@ func (s *LocalObserverServer) GetFlows(
 
 	log := s.GetLogger()
 	filterList := append(filters.DefaultFilters(log), s.opts.OnBuildFilter...)
-	flowFilters, err := filters.FromProto(ctx, req.Whitelist, req.Blacklist, filterList)
+	flowFilters, err := filters.FromProto(ctx, req.Whitelist, req.Blacklist, filterList, filters.NoLimit)
 	if err != nil {
 		return err
 	}

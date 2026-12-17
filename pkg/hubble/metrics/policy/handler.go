@@ -139,7 +139,7 @@ func (h *policyHandler) HandleConfigurationUpdate(cfg *api.MetricConfig) error {
 
 func (h *policyHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()), filters.NoLimit)
 	if err != nil {
 		return err
 	}

@@ -163,10 +163,10 @@ type BoundedFilters struct {
 
 // FromProto builds the allow and deny lists from the given FlowFilters, using
 // auxFilters to turn each FlowFilter into filter functions. It returns an
-// error if any FlowFilter fails to build.
-func FromProto(ctx context.Context, allow, deny []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (*BoundedFilters, error) {
-	// TODO: the budget has no limit until FromProto callers pass their own.
-	budget := &Budget{limit: NoLimit}
+// error if any FlowFilter fails to build, or ErrOverBudget if the cost of
+// evaluating all of them against a flow exceeds limit, NoLimit for none.
+func FromProto(ctx context.Context, allow, deny []*flowpb.FlowFilter, auxFilters []OnBuildFilter, limit Cost) (*BoundedFilters, error) {
+	budget := &Budget{limit: limit}
 
 	allowList, err := buildFilterList(ctx, allow, budget, auxFilters)
 	if err != nil {

@@ -58,7 +58,7 @@ func WithNewEncoderFunc(newEncoderFunc NewEncoderFunc) Option {
 // WithFilters sets the allow and deny list filters for the exporter.
 func WithFilters(log *slog.Logger, allow, deny []*flowpb.FlowFilter) Option {
 	return func(o *Options) error {
-		flowFilters, err := filters.FromProto(context.Background(), allow, deny, filters.DefaultFilters(log))
+		flowFilters, err := filters.FromProto(context.Background(), allow, deny, filters.DefaultFilters(log), filters.NoLimit)
 		if err != nil {
 			return err
 		}
