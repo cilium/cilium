@@ -750,6 +750,7 @@ jobs:
       - name: Run IPsec key rotation tests (${{ join(matrix.*, ', ') }})
         if: ${{ matrix.ipsec == true }}
         uses: ./.github/actions/ipsec-key-rotate
+        timeout-minutes: 10
         with:
           key-algo: "rfc4106-gcm-aes"
 
