@@ -440,6 +440,7 @@ jobs:
       - name: Rotate IPsec Key (${{ join(matrix.*, ', ') }})
         if: ${{ steps.cilium-config.outputs.skip != 'true' }}
         uses: ./.github/actions/ipsec-key-rotate
+        timeout-minutes: 10
         with:
           key-algo: ${{ matrix.key-two }}
 
