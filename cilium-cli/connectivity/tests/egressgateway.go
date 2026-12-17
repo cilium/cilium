@@ -687,7 +687,7 @@ func (s *egressGatewayExcludedCIDRs) Run(ctx context.Context, t *check.Test) {
 					continue
 				}
 
-				t.Fatalf("Cannot retrieve external node")
+				return nil, fmt.Errorf("cannot retrieve external node %s: %w", nodeWithoutCiliumName, err)
 			}
 
 			nodesWithoutCilium = append(nodesWithoutCilium, nodeWithoutCilium)
