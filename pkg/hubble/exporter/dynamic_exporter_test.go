@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/time"
 )
 
@@ -27,7 +28,7 @@ func TestDynamicExporterLifecycle(t *testing.T) {
 
 	// when
 	logger := hivetest.Logger(t)
-	exporterFactory := &exporterFactory{logger}
+	exporterFactory := NewExporterFactory(logger, filters.NoLimit)
 	exporterConfigParser := &exporterConfigParser{logger}
 	dynamicExporter := NewDynamicExporter(logger, fileName, exporterFactory, exporterConfigParser)
 
@@ -54,7 +55,7 @@ func TestAddNewExporter(t *testing.T) {
 	logger := hivetest.Logger(t)
 	exporter := &dynamicExporter{
 		logger:           logger,
-		exporterFactory:  &exporterFactory{logger},
+		exporterFactory:  NewExporterFactory(logger, filters.NoLimit),
 		managedExporters: make(map[string]*managedExporter),
 	}
 
@@ -84,7 +85,7 @@ func TestConfigReloadChanges(t *testing.T) {
 	logger := hivetest.Logger(t)
 	exporter := &dynamicExporter{
 		logger:           logger,
-		exporterFactory:  &exporterFactory{logger},
+		exporterFactory:  NewExporterFactory(logger, filters.NoLimit),
 		managedExporters: make(map[string]*managedExporter),
 	}
 
@@ -167,7 +168,7 @@ func TestExporterReconfigurationMetricsReporting(t *testing.T) {
 	logger := hivetest.Logger(t)
 	exporter := &dynamicExporter{
 		logger:           logger,
-		exporterFactory:  &exporterFactory{logger},
+		exporterFactory:  NewExporterFactory(logger, filters.NoLimit),
 		managedExporters: make(map[string]*managedExporter),
 	}
 
@@ -285,7 +286,7 @@ func TestExporterReconfigurationHashMetricsReporting(t *testing.T) {
 	logger := hivetest.Logger(t)
 	exporter := &dynamicExporter{
 		logger:           logger,
-		exporterFactory:  &exporterFactory{logger},
+		exporterFactory:  NewExporterFactory(logger, filters.NoLimit),
 		managedExporters: make(map[string]*managedExporter),
 	}
 
@@ -327,7 +328,7 @@ func TestExportersMetricsReporting(t *testing.T) {
 	logger := hivetest.Logger(t)
 	exporter := &dynamicExporter{
 		logger:           logger,
-		exporterFactory:  &exporterFactory{logger},
+		exporterFactory:  NewExporterFactory(logger, filters.NoLimit),
 		managedExporters: make(map[string]*managedExporter),
 	}
 
