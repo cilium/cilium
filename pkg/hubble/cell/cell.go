@@ -77,6 +77,8 @@ var Cell = cell.Module(
 // will enable us to run hubble with a different dataplane
 var Core = cell.Group(
 	cell.Provide(newHubbleIntegration),
+	cell.Provide(filters.ProvideUse(filters.GRPC)),
+	cell.Provide(newFiltersCostLimitOption),
 	cell.Config(defaultConfig),
 )
 
@@ -110,6 +112,19 @@ type hubbleParams struct {
 	PeerService *peer.Service
 
 	Config config
+}
+
+// observerOptionOut provides an option of the Hubble observer.
+type observerOptionOut struct {
+	cell.Out
+
+	Option observeroption.Option `group:"hubble-observer-options"`
+}
+
+// newFiltersCostLimitOption provides the cost limit of the flow filters of
+// the requests to Hubble's gRPC API to the observer.
+func newFiltersCostLimitOption(limits filters.CostLimits) observerOptionOut {
+	return observerOptionOut{Option: observeroption.WithFiltersCostLimit(limits.Limit(filters.GRPC))}
 }
 
 type HubbleIntegration interface {

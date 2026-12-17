@@ -279,7 +279,11 @@ func (s *LocalObserverServer) GetFlows(
 
 	log := s.GetLogger()
 	filterList := append(filters.DefaultFilters(log), s.opts.OnBuildFilter...)
-	flowFilters, err := filters.FromProto(ctx, req.Whitelist, req.Blacklist, filterList, filters.NoLimit)
+	flowFilters, err := filters.FromProto(ctx, req.Whitelist, req.Blacklist, filterList, s.opts.FiltersCostLimit)
+	if errors.Is(err, filters.ErrOverBudget) {
+		// The request, not the server, is at fault.
+		return status.Error(codes.InvalidArgument, err.Error())
+	}
 	if err != nil {
 		return err
 	}
