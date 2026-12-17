@@ -309,6 +309,10 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.Bool(option.BPFConntrackAccounting, defaults.BPFConntrackAccounting, "Enable CT accounting for packets and bytes (default false)")
 	option.BindEnv(vp, option.BPFConntrackAccounting)
 
+	flags.Bool(option.BPFConntrackTelemetry, defaults.BPFConntrackTelemetry, "Enable CT telemetry (per-direction packets and bytes of each flow) in side maps, sized like the CT maps (default false). Connections established before enabling it are not covered")
+	flags.MarkHidden(option.BPFConntrackTelemetry)
+	option.BindEnv(vp, option.BPFConntrackTelemetry)
+
 	flags.Bool(option.EnableUnreachableRoutes, false, "Add unreachable routes on pod deletion")
 	option.BindEnv(vp, option.EnableUnreachableRoutes)
 
@@ -783,7 +787,8 @@ func initDaemonConfigAndLogging(vp *viper.Viper) {
 		ctmap.SizeofCtKey6Global+ctmap.SizeofCtEntry,
 		nat.SizeofNatKey6+nat.SizeofNatEntry6,
 		neighborsmap.SizeofNeighKey6+neighborsmap.SizeOfNeighValue,
-		lbmaps.SizeofSockRevNat6Key+lbmaps.SizeofSockRevNat6Value)
+		lbmaps.SizeofSockRevNat6Key+lbmaps.SizeofSockRevNat6Value,
+		ctmap.SizeofCtKey6Global+ctmap.SizeofCtStats)
 
 	option.Config.SetupLogging(vp, "cilium-agent")
 
