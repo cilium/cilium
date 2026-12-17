@@ -7,7 +7,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"path/filepath"
 	"testing"
 
 	"github.com/cilium/hive/cell"
@@ -27,7 +26,6 @@ import (
 	"github.com/cilium/cilium/pkg/endpointstate"
 	"github.com/cilium/cilium/pkg/hive"
 	"github.com/cilium/cilium/pkg/maps/registry"
-	fakenode "github.com/cilium/cilium/pkg/node/fake"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/promise"
 )
@@ -46,32 +44,11 @@ var (
 	}
 )
 
-func configWriterForTest(t testing.TB) linuxConfig.Writer {
-	t.Helper()
-
-	cfg, err := linuxConfig.NewHeaderfileWriter(linuxConfig.WriterParams{
-		NodeAddressing: fakenode.NewAddressing(),
-		Sysctl:         nil,
-	})
-	if err != nil {
-		t.Fatalf("failed to create header file writer: %v", err)
-	}
-	return cfg
-}
-
-func setupLoaderDirectories(tb testing.TB) {
-	option.Config.DryMode = true
-	option.Config.BpfDir = filepath.Join("..", "..", "..", "bpf")
+func newTestLoader(tb testing.TB) *loader {
 	option.Config.StateDir = tb.TempDir()
 	tb.Cleanup(func() {
-		option.Config.DryMode = false
-		option.Config.BpfDir = ""
 		option.Config.StateDir = ""
 	})
-}
-
-func newTestLoader(tb testing.TB) *loader {
-	setupLoaderDirectories(tb)
 
 	var l *loader
 	h := hive.New(

@@ -50,7 +50,7 @@ fi
 # functions.
 #
 required_files=$(
-	grep -E 'send_drop_notify(|_error|_ext|_error_ext)?|update_(trace_)?metrics|send_trace_notify' bpf/*.c bpf/*.h bpf/lib/*.h |
+	grep -E 'send_drop_notify(|_error|_ext|_error_ext)?|update_(trace_)?metrics|send_trace_notify' bpf/*.c bpf/lib/*.h |
 	cut -f1 -d: |
 	sort -u |
 	grep -v "metrics.h" |
