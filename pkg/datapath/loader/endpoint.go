@@ -20,7 +20,6 @@ import (
 	"github.com/cilium/statedb"
 	"github.com/vishvananda/netlink"
 
-	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
@@ -73,26 +72,12 @@ func endpointMapRenames(ep endpoint.Config, lnc *config.Config) (renames []map[s
 // ReloadDatapath reloads the BPF datapath programs for the specified endpoint
 // from an embedded object.
 func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *config.Config, stats *metrics.SpanStat) error {
-	objName := endpointObj
-	if ep.IsHost() {
-		objName = hostEndpointObj
-	}
-
-	objFile, err := dpbpf.Collections.Open(objName)
-	if err != nil {
-		return fmt.Errorf("opening eBPF ELF %s: %w", objName, err)
-	}
-	defer objFile.Close()
-
-	spec, err := ebpf.LoadCollectionSpecFromReader(objFile.(io.ReaderAt))
-	if err != nil {
-		return fmt.Errorf("loading eBPF ELF %s: %w", objName, err)
-	}
-
 	if ep.IsHost() {
 		// Reload bpf programs on cilium_host and cilium_net.
 		stats.BpfLoadProg.Start()
-		err = reloadHostEndpoint(ctx, l.logger, l.registry, l.bpfCollectionLoader, ep, lnc, spec)
+		err := reloadHostEndpoint(ctx, l.logger, l.registry,
+			l.bpfCollectionLoader, ep, lnc,
+			l.objCache.getHostEndpointSpec())
 		stats.BpfLoadProg.End(err == nil)
 
 		l.hostDpInitializedOnce.Do(func() {
@@ -105,7 +90,9 @@ func (l *loader) ReloadDatapath(ctx context.Context, ep endpoint.Endpoint, lnc *
 
 	// Reload an lxc endpoint program.
 	stats.BpfLoadProg.Start()
-	err = reloadEndpoint(ctx, l.logger, l.registry, l.bpfCollectionLoader, l.db, l.devices, l.routeManager, ep, lnc, spec)
+	err := reloadEndpoint(ctx, l.logger, l.registry,
+		l.bpfCollectionLoader, l.db, l.devices, l.routeManager,
+		ep, lnc, l.objCache.getEndpointSpec())
 	stats.BpfLoadProg.End(err == nil)
 	return err
 }
