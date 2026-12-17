@@ -26,8 +26,9 @@ import (
 // on a missing attribute. Its lists and names have the sizes the costs of the
 // label, HTTP header and FQDN filters assume, as the cost of these fields
 // grows with them: endpointLabelCount labels per endpoint, nodeLabelCount node
-// labels, httpHeaderCount HTTP headers, and fqdnCount DNS names per endpoint
-// of dnsNameLength characters. It has 1 workload per endpoint. Labels, HTTP
+// labels, httpHeaderCount HTTP headers, fqdnCount DNS names per endpoint of
+// dnsNameLength characters, and a node name of nodeNameLength characters with
+// its cluster name. It has 1 workload per endpoint. Labels, HTTP
 // headers and DNS names are sorted, and HTTP header keys are in canonical
 // form, as in flows decoded by Hubble. Its addresses are IPv6 addresses with
 // eight groups of four digits, the longest to parse, as the IP filter parses
@@ -122,6 +123,7 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 		"shop-backend-0123456789abcdef0123456789abcdef0123456.0123456789abcdef0123456789abcdef0123456.execute-api.eu-west-1.amazonaws.com",
 	},
 	Interface: &flowpb.NetworkInterface{Index: 5, Name: "eth0"},
+	NodeName:  "cluster-a/ip-10-0-1-23.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd.0123456789abcde.eu-west-1.compute.internal",
 	L7: &flowpb.Layer7{Record: &flowpb.Layer7_Http{Http: &flowpb.HTTP{
 		Code:   200,
 		Method: "GET",
@@ -191,6 +193,15 @@ func TestCostEventLabels(t *testing.T) {
 	assert.Len(t, costEvent.GetFlow().GetSource().GetLabels(), endpointLabelCount, "source labels of costEvent")
 	assert.Len(t, costEvent.GetFlow().GetDestination().GetLabels(), endpointLabelCount, "destination labels of costEvent")
 	assert.Len(t, costEvent.GetFlow().GetNodeLabels(), nodeLabelCount, "node labels of costEvent")
+}
+
+// TestCostEventNodeName checks that costEvent's node name has the length the
+// cost of the node name filter assumes, with its cluster name, so that the
+// node name case measures the flow it is charged for.
+func TestCostEventNodeName(t *testing.T) {
+	nodeName := costEvent.GetFlow().GetNodeName()
+	assert.Contains(t, nodeName, "/", "costEvent's node name %q has a cluster name", nodeName)
+	assert.Len(t, nodeName, nodeNameLength, "length of costEvent's node name %q", nodeName)
 }
 
 // TestCostEventDNSNames checks that costEvent's DNS names have the number and
@@ -572,7 +583,15 @@ var fieldCostCases = []fieldCostCase{
 	{field: "dns_query", unmeasured: true},
 	{field: "http_path", unmeasured: true},
 	{field: "http_url", unmeasured: true},
-	{field: "node_name", unmeasured: true},
+	// The node name case has a middle segment that the noMatch pattern's node
+	// name lacks, so that its search scans the whole of it.
+	{
+		field:    "node_name",
+		event:    costEvent,
+		match:    &flowpb.FlowFilter{NodeName: []string{"cluster-a/*.eu-west-1.*.internal"}},
+		noMatch:  &flowpb.FlowFilter{NodeName: []string{"cluster-a/*.eu-west-2.*.internal"}},
+		category: costlyCategory,
+	},
 	{field: "experimental", unmeasured: true},
 }
 

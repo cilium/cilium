@@ -280,6 +280,15 @@ func (p nodeNamePattern) matches(clusterAndNode string) bool {
 // matches if it matches one of them.
 type nodeNamePatterns []nodeNamePattern
 
+// cost returns the cost of matching a node name with its cluster name of
+// nameLength characters against every pattern. Each pattern checks at most
+// each character of the name, as a wildcard pattern does, or as isFQDN does
+// for an empty element.
+func (ps nodeNamePatterns) cost(nameLength int) Cost {
+	perPattern := (nameLength + wildcardCharsPerUnit - 1) / wildcardCharsPerUnit
+	return Cost(len(ps)) * Cost(perPattern)
+}
+
 // matches returns whether a node name with its cluster name, cluster/node,
 // matches one of the patterns.
 func (ps nodeNamePatterns) matches(clusterAndNode string) bool {
