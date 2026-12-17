@@ -115,7 +115,6 @@ jobs:
       - name: Generate Matrix
         id: set-matrix
         run: |
-          event_name='${{ github.event_name }}'
           MATRIX='{
             "include": [
               {
@@ -137,14 +136,7 @@ jobs:
             ]
           }'
 
-          # Use the complete matrix for pushes and the default entry for PRs.
-          if [[ "$event_name" == "push" ]]; then
-            RESULT=$(jq -c . <<< "$MATRIX")
-          else
-            RESULT=$(jq -c '{include: [.include[] | select(.default)]}' <<< "$MATRIX")
-          fi
-
-          echo "matrix=${RESULT}" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c . <<< "$MATRIX")" >> "$GITHUB_OUTPUT"
 
   gateway-api-conformance-test:
     name: Gateway API Conformance Test
