@@ -61,6 +61,9 @@ func main() {
 		Addr:              fmt.Sprintf(":%d", httpPort),
 		Handler:           newHTTPMux(logger),
 		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 
 	grpcLis, err := net.Listen("tcp", fmt.Sprintf(":%d", grpcPort))
