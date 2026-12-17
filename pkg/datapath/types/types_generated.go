@@ -151,13 +151,13 @@ type EDTID struct {
 
 // EDTInfo is generated from the BPF C type edt_info.
 type EDTInfo struct {
-	_            structs.HostLayout
-	Bps          uint64
-	TLast        uint64
-	THorizonDrop uint64
-	Prio         uint32
-	Pad32        uint32
-	Pad          [3]uint64
+	_             structs.HostLayout
+	Bps           uint64
+	TLast         uint64
+	THorizonDrop  uint64
+	Prio          uint32
+	PacingHorizon uint32
+	Pad           [3]uint64
 }
 
 // EgressGWPolicyEntry6 is generated from the BPF C type egress_gw_policy_entry6.
