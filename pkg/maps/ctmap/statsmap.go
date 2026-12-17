@@ -15,6 +15,7 @@ type StatsMap interface {
 	Name() string
 	LookupInto(key bpf.MapKey, value bpf.MapValue) error
 	DumpWithCallback(bpf.DumpCallback) error
+	DeleteAll() error
 }
 
 type statsMap struct {

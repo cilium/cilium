@@ -170,6 +170,47 @@ func TestDumpCt4WithStats(t *testing.T) {
 	require.NotContains(t, lines[1], "RxPackets=")
 }
 
+func TestDumpCtStats(t *testing.T) {
+	stats := ctmap.CtStats{RxPackets: 1, RxBytes: 512, TxPackets: 4, TxBytes: 2048}
+	m := mockmaps.NewCtMockMap(
+		[]ctmap.CtMapRecord{
+			{Key: &ctKey4, Value: ctValue, Stats: &stats},
+			// No stats entry, hence not part of the dump.
+			{Key: &ctKey4, Value: ctValue},
+		},
+	)
+
+	rawDump := dumpAndRead(t, []ctmap.CtMap{m}, func(maps []ctmap.CtMap, _ ...any) { dumpCtStats(maps) })
+
+	var records []struct {
+		Key   tuple.TupleKey4
+		Value ctmap.CtStats
+	}
+	require.NoError(t, json.Unmarshal([]byte(rawDump), &records), "invalid JSON output: '%s'", rawDump)
+	require.Len(t, records, 1)
+	require.Equal(t, ctKey4.TupleKey4, records[0].Key)
+	require.Equal(t, stats, records[0].Value)
+
+	// Line printed by the plain output.
+	var sb strings.Builder
+	require.True(t, ctmap.StatsRecord{Key: &ctKey4, Value: &stats}.Dump(&sb))
+	require.Contains(t, sb.String(), "10.10.10.1:13579 -> 10.10.10.2:80")
+	require.Contains(t, sb.String(), "RxPackets=1 RxBytes=512 TxPackets=4 TxBytes=2048")
+}
+
+func TestFlushCtStats(t *testing.T) {
+	stats := ctmap.CtStats{RxPackets: 1, RxBytes: 512}
+	m := mockmaps.NewCtMockMap(
+		[]ctmap.CtMapRecord{{Key: &ctKey4, Value: ctValue, Stats: &stats}},
+	)
+
+	flushCtStats([]ctmap.CtMap{m})
+
+	require.Nil(t, m.Entries[0].Stats)
+	// The CT entries are left untouched.
+	require.Len(t, m.Entries, 1)
+}
+
 func TestDumpCt6(t *testing.T) {
 	ctMaps := []ctmap.CtMap{
 		mockmaps.NewCtMockMap(
