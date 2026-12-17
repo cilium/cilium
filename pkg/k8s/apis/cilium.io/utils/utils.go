@@ -112,6 +112,30 @@ func addClusterFilterByDefault(es *api.EndpointSelector, clusterName string) {
 	}
 }
 
+// hasPositiveNamespaceMatch returns true if es has a positive requirement
+// (MatchLabels, In or Exists) on the pod namespace label or on a namespace
+// label. Only pods carry these labels, so such a selector cannot match
+// non-pod identities.
+func hasPositiveNamespaceMatch(es api.EndpointSelector) bool {
+	if es.LabelSelector == nil {
+		return false
+	}
+	isNamespaceKey := func(k string) bool {
+		return k == podPrefixLbl || k == podAnyPrefixLbl ||
+			strings.HasPrefix(k, podK8SNamespaceLabelsPrefix) ||
+			strings.HasPrefix(k, podAnyNamespaceLabelsPrefix)
+	}
+	for k := range es.MatchLabels {
+		if isNamespaceKey(k) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(es.MatchExpressions, func(r slim_metav1.LabelSelectorRequirement) bool {
+		return isNamespaceKey(r.Key) &&
+			(r.Operator == slim_metav1.LabelSelectorOpIn || r.Operator == slim_metav1.LabelSelectorOpExists)
+	})
+}
+
 // getEndpointSelector converts the provided labelSelector into an EndpointSelector,
 // adding the relevant matches for namespaces and clusters based on the provided options.
 // If no namespace is provided then it is assumed that the selector is global to the cluster
@@ -146,7 +170,16 @@ func getEndpointSelector(clusterName, namespace string, labelSelector *slim_meta
 			}
 		} else if !es.HasKeyPrefix(podK8SNamespaceLabelsPrefix) && !es.HasKeyPrefix(podAnyNamespaceLabelsPrefix) {
 			es.AddMatch(podPrefixLbl, namespace)
+		} else if !matchesInit && !hasPositiveNamespaceMatch(es) {
+			// Namespace label requirements that are all negative (NotIn,
+			// DoesNotExist) also match identities without namespace labels,
+			// so explicitly require the pod namespace label.
+			es.AddMatchExpression(podPrefixLbl, slim_metav1.LabelSelectorOpExists, []string{})
 		}
+	} else if !matchesInit && !hasPositiveNamespaceMatch(es) {
+		// Same for negative-only requirements on the pod namespace label itself
+		// (e.g. NotIn), which would otherwise match reserved and CIDR identities.
+		es.AddMatchExpression(podPrefixLbl, slim_metav1.LabelSelectorOpExists, []string{})
 	}
 
 	// Similarly to namespace, the user can explicitly specify the cluster in the

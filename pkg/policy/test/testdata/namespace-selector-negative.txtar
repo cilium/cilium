@@ -48,6 +48,32 @@ policy/lookup-flow --egress ${source_id} ${world_id} tcp 80
 stdout denied
 policy/lookup-flow --egress ${source_id} ${host_id} tcp 80
 stdout denied
+policy/remove knp.yaml
+
+# CiliumNetworkPolicy: allow egress to endpoints whose namespace labels
+# match NotIn.
+policy/import cnp.yaml
+policy/lookup-flow --egress ${source_id} ${trusted_id} tcp 80
+stdout allowed
+policy/lookup-flow --egress ${source_id} ${untrusted_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${world_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${host_id} tcp 80
+stdout denied
+policy/remove cnp.yaml
+
+# CiliumClusterwideNetworkPolicy: allow egress to endpoints whose pod
+# namespace is NotIn.
+policy/import ccnp.yaml
+policy/lookup-flow --egress ${source_id} ${trusted_id} tcp 80
+stdout allowed
+policy/lookup-flow --egress ${source_id} ${untrusted_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${world_id} tcp 80
+stdout denied
+policy/lookup-flow --egress ${source_id} ${host_id} tcp 80
+stdout denied
 
 -- knp-default-deny.yaml --
 apiVersion: networking.k8s.io/v1
@@ -100,3 +126,36 @@ spec:
           operator: NotIn
           values:
           - untrusted
+
+-- cnp.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: namespace-selector-negative
+  namespace: client
+spec:
+  endpointSelector: {}
+  egress:
+  - toEndpoints:
+    - matchExpressions:
+      - key: io.cilium.k8s.namespace.labels.env
+        operator: NotIn
+        values:
+        - untrusted
+
+-- ccnp.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: namespace-selector-negative
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:io.kubernetes.pod.namespace: client
+  egress:
+  - toEndpoints:
+    - matchExpressions:
+      - key: io.kubernetes.pod.namespace
+        operator: NotIn
+        values:
+        - untrusted

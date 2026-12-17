@@ -593,6 +593,290 @@ func Test_ParseToCiliumRule(t *testing.T) {
 			),
 		},
 		{
+			// CNP with negative-only namespace label matchExpressions must still
+			// require io.kubernetes.pod.namespace Exists so non-pod identities
+			// cannot match.
+			name: "cnp-negative-only-ns-labels-selector",
+			args: args{
+				namespace: slim_metav1.NamespaceDefault,
+				uid:       uuid,
+				rule: &api.Rule{
+					EndpointSelector: api.NewESFromMatchRequirements(
+						map[string]string{
+							role: "backend",
+						},
+						nil,
+					),
+					Ingress: []api.IngressRule{
+						{
+							IngressCommonRule: api.IngressCommonRule{
+								FromEndpoints: []api.EndpointSelector{
+									api.NewESFromK8sLabelSelector(
+										labels.LabelSourceAnyKeyPrefix,
+										&slim_metav1.LabelSelector{
+											MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+												{
+													Key:      k8sConst.PodNamespaceMetaLabelsPrefix + "env",
+													Operator: slim_metav1.LabelSelectorOpNotIn,
+													Values:   []string{"untrusted"},
+												},
+											},
+										}),
+								},
+							},
+						},
+					},
+				},
+			},
+			want: api.NewRule().WithEndpointSelector(
+				api.NewESFromMatchRequirements(
+					map[string]string{
+						role:      "backend",
+						namespace: "default",
+					},
+					nil,
+				),
+			).WithIngressRules(
+				[]api.IngressRule{
+					{
+						IngressCommonRule: api.IngressCommonRule{
+							FromEndpoints: []api.EndpointSelector{
+								api.NewESFromK8sLabelSelector(
+									"",
+									&slim_metav1.LabelSelector{
+										MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+											{
+												Key:      podAnyNamespaceLabelsPrefix + "env",
+												Operator: slim_metav1.LabelSelectorOpNotIn,
+												Values:   []string{"untrusted"},
+											},
+											{
+												Key:      podPrefixLbl,
+												Operator: slim_metav1.LabelSelectorOpExists,
+												Values:   []string{},
+											},
+										},
+									}),
+							},
+						},
+					},
+				},
+			).WithLabels(
+				labels.LabelArray{
+					{
+						Key:    "io.cilium.k8s.policy.derived-from",
+						Value:  "CiliumNetworkPolicy",
+						Source: labels.LabelSourceK8s,
+					},
+					{
+						Key:    "io.cilium.k8s.policy.name",
+						Value:  "cnp-negative-only-ns-labels-selector",
+						Source: labels.LabelSourceK8s,
+					},
+					{
+						Key:    "io.cilium.k8s.policy.namespace",
+						Value:  "default",
+						Source: labels.LabelSourceK8s,
+					},
+					{
+						Key:    "io.cilium.k8s.policy.uid",
+						Value:  string(uuid),
+						Source: labels.LabelSourceK8s,
+					},
+				},
+			),
+		},
+		{
+			// CCNP with negative-only io.kubernetes.pod.namespace expression
+			// (even combined with a cluster selector) must still require
+			// io.kubernetes.pod.namespace Exists so non-pod identities cannot match.
+			name: "ccnp-negative-only-pod-namespace-selector",
+			args: args{
+				namespace: "",
+				uid:       uuid,
+				rule: &api.Rule{
+					EndpointSelector: api.NewESFromMatchRequirements(
+						map[string]string{
+							role: "backend",
+						},
+						nil,
+					),
+					Ingress: []api.IngressRule{
+						{
+							IngressCommonRule: api.IngressCommonRule{
+								FromEndpoints: []api.EndpointSelector{
+									api.NewESFromK8sLabelSelector(
+										labels.LabelSourceK8sKeyPrefix,
+										&slim_metav1.LabelSelector{
+											MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+												{
+													Key:      k8sConst.PodNamespaceLabel,
+													Operator: slim_metav1.LabelSelectorOpNotIn,
+													Values:   []string{"kube-system"},
+												},
+												{
+													Key:      k8sConst.PolicyLabelCluster,
+													Operator: slim_metav1.LabelSelectorOpExists,
+												},
+											},
+										}),
+								},
+							},
+						},
+					},
+				},
+			},
+			want: api.NewRule().WithEndpointSelector(
+				api.NewESFromMatchRequirements(
+					map[string]string{
+						role: "backend",
+					},
+					nil,
+				),
+			).WithIngressRules(
+				[]api.IngressRule{
+					{
+						IngressCommonRule: api.IngressCommonRule{
+							FromEndpoints: []api.EndpointSelector{
+								api.NewESFromK8sLabelSelector(
+									labels.LabelSourceK8sKeyPrefix,
+									&slim_metav1.LabelSelector{
+										MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+											{
+												Key:      k8sConst.PodNamespaceLabel,
+												Operator: slim_metav1.LabelSelectorOpNotIn,
+												Values:   []string{"kube-system"},
+											},
+											{
+												Key:      k8sConst.PolicyLabelCluster,
+												Operator: slim_metav1.LabelSelectorOpExists,
+											},
+											{
+												Key:      k8sConst.PodNamespaceLabel,
+												Operator: slim_metav1.LabelSelectorOpExists,
+												Values:   []string{},
+											},
+										},
+									}),
+							},
+						},
+					},
+				},
+			).WithLabels(
+				labels.LabelArray{
+					{
+						Key:    "io.cilium.k8s.policy.derived-from",
+						Value:  "CiliumClusterwideNetworkPolicy",
+						Source: labels.LabelSourceK8s,
+					},
+					{
+						Key:    "io.cilium.k8s.policy.name",
+						Value:  "ccnp-negative-only-pod-namespace-selector",
+						Source: labels.LabelSourceK8s,
+					},
+					{
+						Key:    "io.cilium.k8s.policy.uid",
+						Value:  string(uuid),
+						Source: labels.LabelSourceK8s,
+					},
+				},
+			),
+		},
+		{
+			// A positive requirement on a non-namespace label must not suppress
+			// the pod namespace requirement: any-source labels such as
+			// kubernetes.io/hostname can also match node identities.
+			name: "ccnp-negative-pod-namespace-with-positive-non-namespace-label",
+			args: args{
+				namespace: "",
+				uid:       uuid,
+				rule: &api.Rule{
+					EndpointSelector: api.NewESFromMatchRequirements(
+						map[string]string{
+							role: "backend",
+						},
+						nil,
+					),
+					Ingress: []api.IngressRule{
+						{
+							IngressCommonRule: api.IngressCommonRule{
+								FromEndpoints: []api.EndpointSelector{
+									api.NewESFromK8sLabelSelector(
+										"",
+										&slim_metav1.LabelSelector{
+											MatchLabels: map[string]string{
+												labels.LabelSourceAnyKeyPrefix + "kubernetes.io/hostname": "node1",
+											},
+											MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+												{
+													Key:      podPrefixLbl,
+													Operator: slim_metav1.LabelSelectorOpNotIn,
+													Values:   []string{"kube-system"},
+												},
+											},
+										}),
+								},
+							},
+						},
+					},
+				},
+			},
+			want: api.NewRule().WithEndpointSelector(
+				api.NewESFromMatchRequirements(
+					map[string]string{
+						role: "backend",
+					},
+					nil,
+				),
+			).WithIngressRules(
+				[]api.IngressRule{
+					{
+						IngressCommonRule: api.IngressCommonRule{
+							FromEndpoints: []api.EndpointSelector{
+								api.NewESFromK8sLabelSelector(
+									"",
+									&slim_metav1.LabelSelector{
+										MatchLabels: map[string]string{
+											labels.LabelSourceAnyKeyPrefix + "kubernetes.io/hostname": "node1",
+										},
+										MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+											{
+												Key:      podPrefixLbl,
+												Operator: slim_metav1.LabelSelectorOpNotIn,
+												Values:   []string{"kube-system"},
+											},
+											{
+												Key:      podPrefixLbl,
+												Operator: slim_metav1.LabelSelectorOpExists,
+												Values:   []string{},
+											},
+										},
+									}),
+							},
+						},
+					},
+				},
+			).WithLabels(
+				labels.LabelArray{
+					{
+						Key:    "io.cilium.k8s.policy.derived-from",
+						Value:  "CiliumClusterwideNetworkPolicy",
+						Source: labels.LabelSourceK8s,
+					},
+					{
+						Key:    "io.cilium.k8s.policy.name",
+						Value:  "ccnp-negative-pod-namespace-with-positive-non-namespace-label",
+						Source: labels.LabelSourceK8s,
+					},
+					{
+						Key:    "io.cilium.k8s.policy.uid",
+						Value:  string(uuid),
+						Source: labels.LabelSourceK8s,
+					},
+				},
+			),
+		},
+		{
 			// CNP with fromNodes selector should add a match expression
 			// for reserved:remote-node to allow only nodes and not endpoints
 			name: "parse-from-to-nodes-rule",
