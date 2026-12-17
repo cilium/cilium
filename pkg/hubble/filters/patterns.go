@@ -125,6 +125,19 @@ func isWildcardRun(s string) bool {
 // if it matches one of them.
 type wildcardPatterns []wildcardPattern
 
+// wildcardCharsPerUnit is the number of characters of a name a wildcard
+// pattern checks for one Cost unit. Its worst case, a middle segment found at
+// the end of the name after a run checked to its start, takes about 0.23
+// units per character: BenchmarkWildcardPatterns measures it.
+const wildcardCharsPerUnit = 4
+
+// cost returns the cost of matching a name of nameLength characters against
+// every pattern, as each may check the whole name.
+func (ps wildcardPatterns) cost(nameLength int) Cost {
+	perPattern := (nameLength + wildcardCharsPerUnit - 1) / wildcardCharsPerUnit
+	return Cost(len(ps)) * Cost(perPattern)
+}
+
 // matches returns whether name matches one of the patterns.
 func (ps wildcardPatterns) matches(name string) bool {
 	return slices.ContainsFunc(ps, func(p wildcardPattern) bool {

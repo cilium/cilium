@@ -23,14 +23,15 @@ import (
 
 // costEvent is the flow the field cost cases evaluate. It sets every
 // attribute that a FlowFilter field compares, so that no filter returns early
-// on a missing attribute. Its lists have the sizes the costs of the label and
-// HTTP header filters assume, as the cost of these fields grows with them:
-// endpointLabelCount labels per endpoint, nodeLabelCount node labels and
-// httpHeaderCount HTTP headers, and 1 workload per endpoint. Labels and HTTP
-// headers are sorted, and HTTP header keys are in canonical form, as in flows
-// decoded by Hubble. Its addresses are IPv6 addresses with eight groups of
-// four digits, the longest to parse, as the IP filter parses the flow's
-// address to compare it with prefixes.
+// on a missing attribute. Its lists and names have the sizes the costs of the
+// label, HTTP header and FQDN filters assume, as the cost of these fields
+// grows with them: endpointLabelCount labels per endpoint, nodeLabelCount node
+// labels, httpHeaderCount HTTP headers, and fqdnCount DNS names per endpoint
+// of dnsNameLength characters. It has 1 workload per endpoint. Labels, HTTP
+// headers and DNS names are sorted, and HTTP header keys are in canonical
+// form, as in flows decoded by Hubble. Its addresses are IPv6 addresses with
+// eight groups of four digits, the longest to parse, as the IP filter parses
+// the flow's address to compare it with prefixes.
 var costEvent = &v1.Event{Event: &flowpb.Flow{
 	Uuid:             "8f2d1c3e-5b6a-4f7e-9d0c-1a2b3c4d5e6f",
 	Verdict:          flowpb.Verdict_DROPPED,
@@ -110,7 +111,17 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 	},
 	SourceService:      &flowpb.Service{Namespace: "default", Name: "frontend"},
 	DestinationService: &flowpb.Service{Namespace: "default", Name: "backend"},
-	Interface:          &flowpb.NetworkInterface{Index: 5, Name: "eth0"},
+	SourceNames: []string{
+		"frontend-0123456789abcdef0123456789abcdef01234.0123456789abcdef0123456789abcdef01234.shop.eu-west-1.compute.internal.example.com",
+		"internal-shop-frontend-prod-0123456789abcdef0123456789abcdef012.0123456789abcdef0123456789abcdef0123.eu-west-1.elb.amazonaws.com",
+		"shop-frontend-0123456789abcdef0123456789abcdef0123456.0123456789abcdef0123456789abcdef012345.execute-api.eu-west-1.amazonaws.com",
+	},
+	DestinationNames: []string{
+		"backend-0123456789abcdef0123456789abcdef012345.0123456789abcdef0123456789abcdef01234.shop.eu-west-1.compute.internal.example.com",
+		"internal-shop-backend-prod-0123456789abcdef0123456789abcdef0123.0123456789abcdef0123456789abcdef0123.eu-west-1.elb.amazonaws.com",
+		"shop-backend-0123456789abcdef0123456789abcdef0123456.0123456789abcdef0123456789abcdef0123456.execute-api.eu-west-1.amazonaws.com",
+	},
+	Interface: &flowpb.NetworkInterface{Index: 5, Name: "eth0"},
 	L7: &flowpb.Layer7{Record: &flowpb.Layer7_Http{Http: &flowpb.HTTP{
 		Code:   200,
 		Method: "GET",
@@ -180,6 +191,22 @@ func TestCostEventLabels(t *testing.T) {
 	assert.Len(t, costEvent.GetFlow().GetSource().GetLabels(), endpointLabelCount, "source labels of costEvent")
 	assert.Len(t, costEvent.GetFlow().GetDestination().GetLabels(), endpointLabelCount, "destination labels of costEvent")
 	assert.Len(t, costEvent.GetFlow().GetNodeLabels(), nodeLabelCount, "node labels of costEvent")
+}
+
+// TestCostEventDNSNames checks that costEvent's DNS names have the number and
+// length the cost of the FQDN filter assumes, so that its cases measure the
+// flow they are charged for.
+func TestCostEventDNSNames(t *testing.T) {
+	names := map[string][]string{
+		"source names":      costEvent.GetFlow().GetSourceNames(),
+		"destination names": costEvent.GetFlow().GetDestinationNames(),
+	}
+	for side, sideNames := range names {
+		assert.Len(t, sideNames, fqdnCount, "%s of costEvent", side)
+		for _, name := range sideNames {
+			assert.Len(t, name, dnsNameLength, "length of %q, in the %s of costEvent", name, side)
+		}
+	}
 }
 
 // TestCostEventHTTPHeaders checks that costEvent has the number of HTTP
@@ -526,8 +553,22 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{Encrypted: []bool{false}},
 		category: cheapCategory,
 	},
-	{field: "source_fqdn", unmeasured: true},
-	{field: "destination_fqdn", unmeasured: true},
+	// The FQDN cases have a middle segment that the noMatch pattern's two
+	// amazonaws.com names lack, so that its search scans the whole of them.
+	{
+		field:    "source_fqdn",
+		event:    costEvent,
+		match:    &flowpb.FlowFilter{SourceFqdn: []string{"*.eu-west-1.*.amazonaws.com"}},
+		noMatch:  &flowpb.FlowFilter{SourceFqdn: []string{"*.eu-west-2.*.amazonaws.com"}},
+		category: costlyCategory,
+	},
+	{
+		field:    "destination_fqdn",
+		event:    costEvent,
+		match:    &flowpb.FlowFilter{DestinationFqdn: []string{"*.eu-west-1.*.amazonaws.com"}},
+		noMatch:  &flowpb.FlowFilter{DestinationFqdn: []string{"*.eu-west-2.*.amazonaws.com"}},
+		category: costlyCategory,
+	},
 	{field: "dns_query", unmeasured: true},
 	{field: "http_path", unmeasured: true},
 	{field: "http_url", unmeasured: true},
