@@ -76,7 +76,7 @@ func (s *multiPoolSkipMasquerade) Run(ctx context.Context, t *check.Test) {
 
 				name := fmt.Sprintf("%s-%s", src.NameWithoutNamespace(), family)
 				t.NewAction(s, name, &src.Pod, externalEcho, family).Run(func(a *check.Action) {
-					a.ExecInPod(ctx, a.CurlCommandWithOutput(externalEcho))
+					a.ExecInPod(ctx, a.CurlCommandWithOutput(externalEcho, "--retry", "3"))
 					validateClientIP(a, want)
 				})
 			})
