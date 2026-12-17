@@ -238,8 +238,8 @@ image:
   tag: "v1.18.18"
   pullPolicy: "IfNotPresent"
   # cilium-digest
-  digest: ""
-  useDigest: false
+  digest: "sha256:aa948c0bdc6f48fa5ac0abe0746604a33a20b58659239539a5aa809a8af16254"
+  useDigest: true
 # -- Scheduling configurations for cilium pods
 scheduling:
   # @schema
@@ -1530,8 +1530,8 @@ hubble:
       repository: "quay.io/cilium/hubble-relay"
       tag: "v1.18.18"
       # hubble-relay-digest
-      digest: ""
-      useDigest: false
+      digest: "sha256:6cb947de4a21948e47add4f8fb9b32d83aaa142693f62799f7ccc30e3c9b3e5d"
+      useDigest: true
       pullPolicy: "IfNotPresent"
     # -- Specifies the resources for the hubble-relay pods
     resources: {}
@@ -2885,14 +2885,14 @@ operator:
     repository: "quay.io/cilium/operator"
     tag: "v1.18.18"
     # operator-generic-digest
-    genericDigest: ""
+    genericDigest: "sha256:4006c75fb741a7c3eff30dbca4c43b6a09e16e6934116361207825edc68f447b"
     # operator-azure-digest
-    azureDigest: ""
+    azureDigest: "sha256:68e45b0bba5b826b7aadcedda8abb0199a9ad0decfb46fea108ab8a72eea84a0"
     # operator-aws-digest
-    awsDigest: ""
+    awsDigest: "sha256:33dac608823deed193dc3cb337d295497c9b25e002643445a74ce048cbceeff6"
     # operator-alibabacloud-digest
-    alibabacloudDigest: ""
-    useDigest: false
+    alibabacloudDigest: "sha256:5b9ed13d8948e5619f4162ed52a186664bf3ace61d493cc6278c37e0bbf10f03"
+    useDigest: true
     pullPolicy: "IfNotPresent"
     suffix: ""
   # -- Number of replicas to run for the cilium-operator deployment
@@ -3194,8 +3194,8 @@ preflight:
     repository: "quay.io/cilium/cilium"
     tag: "v1.18.18"
     # cilium-digest
-    digest: ""
-    useDigest: false
+    digest: "sha256:aa948c0bdc6f48fa5ac0abe0746604a33a20b58659239539a5aa809a8af16254"
+    useDigest: true
     pullPolicy: "IfNotPresent"
   envoy:
     # -- Envoy pre-flight image.
@@ -3363,8 +3363,8 @@ clustermesh:
       repository: "quay.io/cilium/clustermesh-apiserver"
       tag: "v1.18.18"
       # clustermesh-apiserver-digest
-      digest: ""
-      useDigest: false
+      digest: "sha256:3c4c362bddcda1c939ad5cde709098e64f336ca1dd2f47a9485442e2f9817be5"
+      useDigest: true
       pullPolicy: "IfNotPresent"
     # -- TCP port for the clustermesh-apiserver health API.
     healthPort: 9880
