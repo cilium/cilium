@@ -188,7 +188,12 @@ int lb4_routable_clusterip_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == ctx_full_len(ctx) - sizeof(__u32));
 
+<<<<<<< HEAD
 	assert_ct_stats4(&tuple, 0, 0, 1, ctx_full_len(ctx) - sizeof(__u32));
+=======
+	/* SERVICE entries are only accounted under DSR. */
+	assert(!map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple));
+>>>>>>> 35815bb737 (bpf: account TUPLE_F_SERVICE CT entries only under DSR)
 
 	ASSERT_CTX_BUF_OFF("lb4_routable_clusterip", "Ether", ctx, sizeof(__u32),
 			   lb4_clusterip_post_dnat, sizeof(lb4_clusterip_post_dnat));
@@ -323,7 +328,12 @@ int lb6_routable_clusterip_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == ctx_full_len(ctx) - sizeof(__u32));
 
+<<<<<<< HEAD
 	assert_ct_stats6(&tuple, 0, 0, 1, ctx_full_len(ctx) - sizeof(__u32));
+=======
+	/* SERVICE entries are only accounted under DSR. */
+	assert(!map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &tuple));
+>>>>>>> 35815bb737 (bpf: account TUPLE_F_SERVICE CT entries only under DSR)
 
 	ASSERT_CTX_BUF_OFF("lb6_routable_clusterip", "Ether", ctx, sizeof(__u32),
 			   lb6_clusterip_post_dnat, sizeof(lb6_clusterip_post_dnat));

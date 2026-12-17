@@ -171,7 +171,12 @@ int lb4_external_ips_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == sizeof(lb4_ns_external_ip_post_dnat));
 
+<<<<<<< HEAD
 	assert_ct_stats4(&tuple, 0, 0, 1, sizeof(lb4_ns_external_ip_post_dnat));
+=======
+	/* SERVICE entries are only accounted under DSR. */
+	assert(!map_lookup_elem(__get_ct_stats_map(false, true, CT_STATS_LOCAL), &tuple));
+>>>>>>> 35815bb737 (bpf: account TUPLE_F_SERVICE CT entries only under DSR)
 #else
 	/* Ensure packet is dropped. */
 	assert(*status_code == CTX_ACT_DROP);
@@ -268,7 +273,12 @@ int lb6_external_ips_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == sizeof(lb6_ns_external_ip_post_dnat));
 
+<<<<<<< HEAD
 	assert_ct_stats6(&tuple, 0, 0, 1, sizeof(lb6_ns_external_ip_post_dnat));
+=======
+	/* SERVICE entries are only accounted under DSR. */
+	assert(!map_lookup_elem(__get_ct_stats_map(true, true, CT_STATS_LOCAL), &tuple));
+>>>>>>> 35815bb737 (bpf: account TUPLE_F_SERVICE CT entries only under DSR)
 #else
 	/* Ensure packet is dropped. */
 	assert(*status_code == CTX_ACT_DROP);
