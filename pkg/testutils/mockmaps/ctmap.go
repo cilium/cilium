@@ -33,6 +33,11 @@ func (m *CtMockMap) Close() error {
 	return nil
 }
 
+// StatsMap does nothing, mock stats map associated.
+func (m *CtMockMap) StatsMap() ctmap.StatsMap {
+	return nil
+}
+
 // Path returns a mock path for the mock map.
 func (m *CtMockMap) Path() (string, error) {
 	return "/this/is/a/mock/map", nil
