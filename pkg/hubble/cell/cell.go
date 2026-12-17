@@ -17,6 +17,7 @@ import (
 	"github.com/cilium/cilium/pkg/endpointmanager"
 	"github.com/cilium/cilium/pkg/hubble/dropeventemitter"
 	exportercell "github.com/cilium/cilium/pkg/hubble/exporter/cell"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/metrics"
 	metricscell "github.com/cilium/cilium/pkg/hubble/metrics/cell"
 	"github.com/cilium/cilium/pkg/hubble/observer/namespace"
@@ -45,6 +46,9 @@ var Cell = cell.Module(
 
 	// Hubble TLS certificates
 	certloaderGroup,
+
+	// Cost limits of the flow filters of each use
+	filters.Cell,
 
 	// Hubble flow log exporters
 	exportercell.Cell,
