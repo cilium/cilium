@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"math"
+	"net/url"
 	"slices"
 	"testing"
 
@@ -27,8 +28,9 @@ import (
 // label, HTTP header and FQDN filters assume, as the cost of these fields
 // grows with them: endpointLabelCount labels per endpoint, nodeLabelCount node
 // labels, httpHeaderCount HTTP headers, fqdnCount DNS names per endpoint of
-// dnsNameLength characters, and a node name of nodeNameLength characters with
-// its cluster name. It has 1 workload per endpoint. Labels, HTTP
+// dnsNameLength characters, a node name of nodeNameLength characters with its
+// cluster name, and an HTTP URL of httpURLLength characters whose path has
+// httpPathLength. It has 1 workload per endpoint. Labels, HTTP
 // headers and DNS names are sorted, and HTTP header keys are in canonical
 // form, as in flows decoded by Hubble. Its addresses are IPv6 addresses with
 // eight groups of four digits, the longest to parse, as the IP filter parses
@@ -127,6 +129,7 @@ var costEvent = &v1.Event{Event: &flowpb.Flow{
 	L7: &flowpb.Layer7{Record: &flowpb.Layer7_Http{Http: &flowpb.HTTP{
 		Code:   200,
 		Method: "GET",
+		Url:    "http://backend.default.svc.cluster.local:8080/api/v1/shops/shop-0123/orders/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789a/items?include=items&fields=id,name,price&sort=-created&cursor=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0&limit=50",
 		Headers: []*flowpb.HTTPHeader{
 			{Key: "Accept", Value: "application/json"},
 			{Key: "Accept-Encoding", Value: "gzip"},
@@ -209,6 +212,17 @@ func TestCostEventLabels(t *testing.T) {
 	assert.Len(t, costEvent.GetFlow().GetSource().GetLabels(), endpointLabelCount, "source labels of costEvent")
 	assert.Len(t, costEvent.GetFlow().GetDestination().GetLabels(), endpointLabelCount, "destination labels of costEvent")
 	assert.Len(t, costEvent.GetFlow().GetNodeLabels(), nodeLabelCount, "node labels of costEvent")
+}
+
+// TestCostEventHTTPURL checks that costEvent's HTTP URL and its path have the
+// lengths the costs of the HTTP URL and path filters assume, so that their
+// cases measure the flow they are charged for.
+func TestCostEventHTTPURL(t *testing.T) {
+	httpURL := costEvent.GetFlow().GetL7().GetHttp().GetUrl()
+	assert.Len(t, httpURL, httpURLLength, "length of costEvent's HTTP URL %q", httpURL)
+	uri, err := url.ParseRequestURI(httpURL)
+	require.NoError(t, err, "parsing costEvent's HTTP URL %q", httpURL)
+	assert.Len(t, uri.Path, httpPathLength, "length of the path of costEvent's HTTP URL %q", uri.Path)
 }
 
 // TestCostEventNodeName checks that costEvent's node name has the length the
@@ -606,8 +620,22 @@ var fieldCostCases = []fieldCostCase{
 		noMatch:  &flowpb.FlowFilter{DnsQuery: []string{`.*\.example\.cox\.$`}},
 		category: costlyCategory,
 	},
-	{field: "http_path", unmeasured: true},
-	{field: "http_url", unmeasured: true},
+	// The HTTP path and URL cases have a regular expression that reads the
+	// whole path or URL.
+	{
+		field:    "http_path",
+		event:    costEvent,
+		match:    &flowpb.FlowFilter{HttpPath: []string{`.*/items$`}},
+		noMatch:  &flowpb.FlowFilter{HttpPath: []string{`.*/itemX$`}},
+		category: costlyCategory,
+	},
+	{
+		field:    "http_url",
+		event:    costEvent,
+		match:    &flowpb.FlowFilter{HttpUrl: []string{`.*&limit=50$`}},
+		noMatch:  &flowpb.FlowFilter{HttpUrl: []string{`.*&limit=5X$`}},
+		category: costlyCategory,
+	},
 	// The node name case has a middle segment that the noMatch pattern's node
 	// name lacks, so that its search scans the whole of it.
 	{

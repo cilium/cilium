@@ -55,6 +55,8 @@ func TestRegexpFiltersChargeBeforeCompiling(t *testing.T) {
 		builder OnBuildFilter
 	}{
 		{field: "dns_query", filter: &flowpb.FlowFilter{DnsQuery: overBudgetPatterns}, builder: &FQDNFilter{}},
+		{field: "http_path", filter: &flowpb.FlowFilter{HttpPath: overBudgetPatterns}, builder: &HTTPFilter{}},
+		{field: "http_url", filter: &flowpb.FlowFilter{HttpUrl: overBudgetPatterns}, builder: &HTTPFilter{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.field, func(t *testing.T) {

@@ -5,8 +5,11 @@ package filters
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
@@ -574,6 +577,39 @@ func TestHTTPFilters(t *testing.T) {
 				if got := fl.MatchOne(ev); got != tt.want[i] {
 					t.Errorf("\"%s\" got %d = %v, want %v", tt.name, i, got, tt.want[i])
 				}
+			}
+		})
+	}
+}
+
+// BenchmarkParseRequestURI measures url.ParseRequestURI, which the HTTP path
+// filter calls on each evaluation, on a typical URL and on URLs of about
+// httpURLLength characters whose path, query or escapes take most of them. It
+// backs httpURLParseCost. Run it with BenchmarkFieldCost/verdict/entries=1,
+// the Cost unit, when changing httpURLParseCost.
+func BenchmarkParseRequestURI(b *testing.B) {
+	const host = "http://backend.default.svc.cluster.local:8080"
+	// longURL returns host and prefix followed by as many whole copies of
+	// element as fit in httpURLLength characters, so that no escape is cut.
+	longURL := func(prefix, element string) string {
+		copies := (httpURLLength - len(host) - len(prefix)) / len(element)
+		return host + prefix + strings.Repeat(element, copies)
+	}
+	urls := []struct {
+		name string
+		url  string
+	}{
+		{name: "typical", url: host + "/api/v1/orders/12345?include=items&limit=50"},
+		{name: "long-path", url: longURL("/", "segment/")},
+		{name: "long-query", url: longURL("/api?", "key=value&")},
+		{name: "long-escapes", url: longURL("/", "%41%42/")},
+	}
+	for _, u := range urls {
+		_, err := url.ParseRequestURI(u.url)
+		require.NoError(b, err, "parsing %q", u.url)
+		b.Run(u.name, func(b *testing.B) {
+			for b.Loop() {
+				_, _ = url.ParseRequestURI(u.url)
 			}
 		})
 	}

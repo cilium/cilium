@@ -111,6 +111,23 @@ func filterByHTTPUrls(urlRegexps []*regexp.Regexp) FilterFunc {
 	}
 }
 
+// httpURLLength and httpPathLength are the lengths of a flow's HTTP URL and of
+// its path the costs of the HTTP URL and path filters assume. A regular
+// expression's cost grows with the input it matches, and the request cannot
+// bound the URL, which any HTTP client sets: a typical API URL has 50 to 150
+// characters with its query, so assume a few times that, and half of it for
+// the path.
+const (
+	httpURLLength  = 512
+	httpPathLength = 256
+)
+
+// httpURLParseCost is the cost of parsing the flow's URL, which the HTTP path
+// filter does on each evaluation to match its path. A URL of httpURLLength
+// characters with escapes takes about 200 units: BenchmarkParseRequestURI
+// measures it.
+const httpURLParseCost Cost = 300
+
 // httpHeaderCount is the number of headers the cost of the HTTP header
 // filter assumes a flow has. The filter compares each entry with each header
 // of the flow, and the request cannot bound their number: assume twice the 10
@@ -200,6 +217,14 @@ func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b
 				"the event type filter to only match 'l7' events")
 		}
 
+		// The filter parses the URL once, then matches each regular
+		// expression against its path.
+		if err := b.Charge(httpURLParseCost); err != nil {
+			return nil, err
+		}
+		if err := chargeRegexps(b, paths, httpPathLength); err != nil {
+			return nil, err
+		}
 		pathRegexps, err := compileRegexps(paths)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http path filter: %w", err)
@@ -213,6 +238,9 @@ func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b
 				"the event type filter to only match 'l7' events")
 		}
 
+		if err := chargeRegexps(b, urls, httpURLLength); err != nil {
+			return nil, err
+		}
 		urlRegexps, err := compileRegexps(urls)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http url filter: %w", err)
