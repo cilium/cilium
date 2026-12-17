@@ -90,6 +90,7 @@ type GenericRule interface {
 // extensionRefRule is implemented by route rules that support Gateway API ExtensionRef filters.
 type extensionRefRule interface {
 	GetExtensionRefs() []gatewayv1.LocalObjectReference
+	HasBackendExtProcFilter() bool
 }
 
 // ExtensionRefInput is implemented by route inputs that support ExtensionRef filter resolution.

@@ -206,6 +206,10 @@ func (t *HTTPRouteRule) GetExtensionRefs() []gatewayv1.LocalObjectReference {
 	return refs
 }
 
+func (t *HTTPRouteRule) HasBackendExtProcFilter() bool {
+	return helpers.HasHTTPBackendExtProcFilter(t.Rule.BackendRefs)
+}
+
 func invalidHeaderModifierCondition(headerName gatewayv1.HTTPHeaderName) metav1.Condition {
 	return metav1.Condition{
 		Type:    string(gatewayv1.RouteConditionAccepted),

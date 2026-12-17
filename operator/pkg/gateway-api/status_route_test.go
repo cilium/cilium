@@ -239,7 +239,8 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 				inputs.GRPCRoutes = []gatewayv1.GRPCRoute{*r}
 			}
 			m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{}, nil)
-			require.NoError(t, m.SetRouteStatuses(t.Context(), slog.Default(), inputs))
+			_, err := m.SetRouteStatuses(t.Context(), slog.Default(), inputs)
+			require.NoError(t, err)
 			require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), route))
 			var actual []gatewayv1.RouteParentStatus
 			switch r := route.(type) {
@@ -322,11 +323,12 @@ func TestRouteStatusPreservesOtherGatewayParents(t *testing.T) {
 		Build()
 	logger := slog.Default()
 	m := NewRouteStatusManager(c, logger, defaultControllerName, helpers.ResourceConfig{}, nil)
-	require.NoError(t, m.SetRouteStatuses(t.Context(), logger, RouteStatusInputs{
+	_, err := m.SetRouteStatuses(t.Context(), logger, RouteStatusInputs{
 		Gateway:    gateway,
 		HTTPRoutes: []gatewayv1.HTTPRoute{*httpRoute},
 		GRPCRoutes: []gatewayv1.GRPCRoute{*grpcRoute},
-	}))
+	})
+	require.NoError(t, err)
 	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(httpRoute), httpRoute))
 	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(grpcRoute), grpcRoute))
 	for _, parents := range [][]gatewayv1.RouteParentStatus{httpRoute.Status.Parents, grpcRoute.Status.Parents} {
@@ -385,7 +387,8 @@ func TestRouteStatusChecksExtensionRefsWithBackendValidator(t *testing.T) {
 		Build()
 	validator := &routeStatusBackendValidator{}
 	m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{IncludeExtProcFilters: true}, validator)
-	require.NoError(t, m.SetRouteStatuses(t.Context(), slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}}))
+	_, err := m.SetRouteStatuses(t.Context(), slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}})
+	require.NoError(t, err)
 	require.True(t, validator.called)
 	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), route))
 	require.Len(t, route.Status.Parents, 1)
@@ -469,7 +472,8 @@ func TestHTTPRouteStatusRejectsNamespaceOnIneligibleListeners(t *testing.T) {
 		require.NoError(t, c.Get(ctx, key, route))
 
 		m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{}, nil)
-		require.NoError(t, m.SetRouteStatuses(ctx, slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}}))
+		_, err := m.SetRouteStatuses(ctx, slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}})
+		require.NoError(t, err)
 		require.NoError(t, c.Get(ctx, key, route))
 
 		require.Len(t, route.Status.Parents, 1)

@@ -113,7 +113,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return controllerruntime.Fail(fmt.Errorf("failed to load translation inputs: %w", err))
 	}
 
-	if err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
+	routeStatusResult, err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
 		Gateway:         gw,
 		ListenerSets:    slices.Concat(inputs.AttachedListenerSets, inputs.DisallowedListenerSets),
 		HTTPRoutes:      inputs.HTTPRoutes,
@@ -122,7 +122,8 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		TCPRoutes:       inputs.TCPRoutes,
 		UDPRoutes:       inputs.UDPRoutes,
 		ReferenceGrants: inputs.ReferenceGrants,
-	}); err != nil {
+	})
+	if err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to update route status: %w", err))
 	}
 
@@ -210,14 +211,36 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 
-	// Step 3: Ingest loaded and validated resources into internal model
+	// Step 3: Ingest loaded and validated resources into internal model.
+	// Use the checked parent refs for routes with static ext_proc errors, even
+	// if Accepted=False because all their rules return a 500.
+	httpRoutes := slices.DeleteFunc(inputs.AttachedHTTPRoutes(gw), func(route gatewayv1.HTTPRoute) bool {
+		_, hasStaticErrors := routeStatusResult.httpErrorRoutes[client.ObjectKeyFromObject(&route)]
+		return hasStaticErrors
+	})
+	for _, route := range routeStatusResult.httpErrorRoutes {
+		route.Spec.ParentRefs = r.listenerStatusManager.extProcIngestionParentRefs(gw, listenerStatusResult.MergedAndValidListeners, route.Namespace, route.Spec.ParentRefs)
+		if len(route.Spec.ParentRefs) > 0 {
+			httpRoutes = append(httpRoutes, route)
+		}
+	}
+	grpcRoutes := slices.DeleteFunc(inputs.AttachedGRPCRoutes(gw), func(route gatewayv1.GRPCRoute) bool {
+		_, hasStaticErrors := routeStatusResult.grpcErrorRoutes[client.ObjectKeyFromObject(&route)]
+		return hasStaticErrors
+	})
+	for _, route := range routeStatusResult.grpcErrorRoutes {
+		route.Spec.ParentRefs = r.listenerStatusManager.extProcIngestionParentRefs(gw, listenerStatusResult.MergedAndValidListeners, route.Namespace, route.Spec.ParentRefs)
+		if len(route.Spec.ParentRefs) > 0 {
+			grpcRoutes = append(grpcRoutes, route)
+		}
+	}
 	m := ingestion.GatewayAPI(scopedLog, ingestion.Input{
 		GatewayClass:        *gwc,
 		GatewayClassConfig:  inputs.GatewayClassConfig,
 		Gateway:             *gw,
-		HTTPRoutes:          inputs.AttachedHTTPRoutes(gw),
+		HTTPRoutes:          httpRoutes,
 		TLSRoutes:           attachedTLSRoutes,
-		GRPCRoutes:          inputs.AttachedGRPCRoutes(gw),
+		GRPCRoutes:          grpcRoutes,
 		TCPRoutes:           inputs.AttachedTCPRoutes(gw),
 		UDPRoutes:           inputs.AttachedUDPRoutes(gw),
 		Services:            inputs.Services,

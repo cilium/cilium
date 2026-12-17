@@ -98,28 +98,40 @@ func NewRouteStatusManager(client client.Client, logger *slog.Logger, controller
 	}
 }
 
-func (m *RouteStatusManager) SetRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) error {
-	if err := m.setHTTPRouteStatuses(ctx, scopedLog, inputs); err != nil {
-		return err
+// RouteStatusResult contains ingestion-only copies of routes with static ext_proc
+// errors, with ParentRefs restricted to parents otherwise accepted in this pass.
+// A route with no such parents still has an entry, but must not be ingested.
+type RouteStatusResult struct {
+	httpErrorRoutes map[types.NamespacedName]gatewayv1.HTTPRoute
+	grpcErrorRoutes map[types.NamespacedName]gatewayv1.GRPCRoute
+}
+
+func (m *RouteStatusManager) SetRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) (RouteStatusResult, error) {
+	var result RouteStatusResult
+	var err error
+	result.httpErrorRoutes, err = m.setHTTPRouteStatuses(ctx, scopedLog, inputs)
+	if err != nil {
+		return RouteStatusResult{}, err
 	}
 	if err := m.setTLSRouteStatuses(ctx, scopedLog, inputs.TLSRoutes, inputs.ReferenceGrants); err != nil {
-		return err
+		return RouteStatusResult{}, err
 	}
 	if m.resourceConfig.IncludeTCPRoutes {
 		if err := m.setTCPRouteStatuses(ctx, scopedLog, inputs.TCPRoutes, inputs.ReferenceGrants); err != nil {
-			return err
+			return RouteStatusResult{}, err
 		}
 	}
 	if m.resourceConfig.IncludeUDPRoutes {
 		if err := m.setUDPRouteStatuses(ctx, scopedLog, inputs.UDPRoutes, inputs.ReferenceGrants); err != nil {
-			return err
+			return RouteStatusResult{}, err
 		}
 	}
-	if err := m.setGRPCRouteStatuses(ctx, scopedLog, inputs); err != nil {
-		return err
+	result.grpcErrorRoutes, err = m.setGRPCRouteStatuses(ctx, scopedLog, inputs)
+	if err != nil {
+		return RouteStatusResult{}, err
 	}
 
-	return nil
+	return result, nil
 }
 
 // runCommonRouteChecks runs all the checks that are common across all supported Route types.
@@ -273,7 +285,8 @@ func (m *RouteStatusManager) parentIsMatchingGateway(ctx context.Context, parent
 	return hasMatchingControllerFn(gw)
 }
 
-func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) error {
+func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) (map[types.NamespacedName]gatewayv1.HTTPRoute, error) {
+	var errorRoutes map[types.NamespacedName]gatewayv1.HTTPRoute
 	scopedLog.DebugContext(ctx, "Updating HTTPRoute statuses for Gateway", numRoutes, len(inputs.HTTPRoutes))
 	for httpRouteIndex, original := range inputs.HTTPRoutes {
 		hr := original.DeepCopy()
@@ -293,7 +306,7 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 
 		checkedParents, err := m.runCommonRouteChecks(ctx, i, inputs.scopedParentRefs(hr.Namespace, hr.Spec.ParentRefs), hr.Namespace)
 		if err != nil {
-			return fmt.Errorf("failure during HTTPRoute checks: %w", err)
+			return nil, fmt.Errorf("failure during HTTPRoute checks: %w", err)
 		}
 
 		for _, validate := range []func() (metav1.Condition, bool){
@@ -307,13 +320,24 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 			}
 		}
 
+		errorParents := m.setExtProcRuleStatus(hr.Status.Parents, checkedParents, hr.Generation, len(hr.Spec.Rules),
+			extProcRuleErrors(hr.Spec.Rules, helpers.HTTPRouteRuleExtProcError))
+
 		if err := m.updateHTTPRouteStatus(ctx, scopedLog, &original, hr); err != nil {
-			return fmt.Errorf("failed to update HTTPRoute status: %w", err)
+			return nil, fmt.Errorf("failed to update HTTPRoute status: %w", err)
 		}
+		// Carry forward status only: the API response may replace type metadata.
 		inputs.HTTPRoutes[httpRouteIndex].Status = hr.Status
+		if errorParents != nil {
+			if errorRoutes == nil {
+				errorRoutes = make(map[types.NamespacedName]gatewayv1.HTTPRoute)
+			}
+			original.Spec.ParentRefs = errorParents
+			errorRoutes[client.ObjectKeyFromObject(&original)] = original
+		}
 	}
 
-	return nil
+	return errorRoutes, nil
 }
 
 func (m *RouteStatusManager) setTLSRouteStatuses(ctx context.Context, scopedLog *slog.Logger, tlsRoutes []gatewayv1.TLSRoute, grants []gatewayv1.ReferenceGrant) error {
@@ -346,7 +370,8 @@ func (m *RouteStatusManager) setTLSRouteStatuses(ctx context.Context, scopedLog 
 	return nil
 }
 
-func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) error {
+func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) (map[types.NamespacedName]gatewayv1.GRPCRoute, error) {
+	var errorRoutes map[types.NamespacedName]gatewayv1.GRPCRoute
 	scopedLog.Debug("Updating GRPCRoute statuses for Gateway", numRoutes, len(inputs.GRPCRoutes))
 	for grpcRouteIndex, original := range inputs.GRPCRoutes {
 		grpcr := original.DeepCopy()
@@ -366,7 +391,7 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 
 		checkedParents, err := m.runCommonRouteChecks(ctx, i, inputs.scopedParentRefs(grpcr.Namespace, grpcr.Spec.ParentRefs), grpcr.Namespace)
 		if err != nil {
-			return fmt.Errorf("failure during GRPCRoute checks: %w", err)
+			return nil, fmt.Errorf("failure during GRPCRoute checks: %w", err)
 		}
 
 		for _, validate := range []func() (metav1.Condition, bool){
@@ -380,13 +405,24 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 			}
 		}
 
+		errorParents := m.setExtProcRuleStatus(grpcr.Status.Parents, checkedParents, grpcr.Generation, len(grpcr.Spec.Rules),
+			extProcRuleErrors(grpcr.Spec.Rules, helpers.GRPCRouteRuleExtProcError))
+
 		if err := m.updateGRPCRouteStatus(ctx, scopedLog, &original, grpcr); err != nil {
-			return fmt.Errorf("failed to update GRPCRoute status: %w", err)
+			return nil, fmt.Errorf("failed to update GRPCRoute status: %w", err)
 		}
+		// Carry forward status only: the API response may replace type metadata.
 		inputs.GRPCRoutes[grpcRouteIndex].Status = grpcr.Status
+		if errorParents != nil {
+			if errorRoutes == nil {
+				errorRoutes = make(map[types.NamespacedName]gatewayv1.GRPCRoute)
+			}
+			original.Spec.ParentRefs = errorParents
+			errorRoutes[client.ObjectKeyFromObject(&original)] = original
+		}
 	}
 
-	return nil
+	return errorRoutes, nil
 }
 
 func (m *RouteStatusManager) setTCPRouteStatuses(ctx context.Context, scopedLog *slog.Logger, tcpRoutes []gatewayv1.TCPRoute, grants []gatewayv1.ReferenceGrant) error {

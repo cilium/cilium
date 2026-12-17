@@ -292,6 +292,55 @@ func TestCheckGammaExtensionRefs(t *testing.T) {
 	require.Equal(t, string(gatewayv1.RouteReasonInvalidKind), conditions[0].Reason)
 }
 
+func TestCheckGammaExtensionRefs_BackendOnly(t *testing.T) {
+	parent := gatewayv1.ParentReference{Group: new(gatewayv1.Group("")), Kind: new(gatewayv1.Kind("Service")), Name: "parent"}
+	ref := extensionRef("ext-proc")
+	backend := gatewayv1.BackendRef{BackendObjectReference: gatewayv1.BackendObjectReference{Name: "backend", Port: new(gatewayv1.PortNumber(80))}}
+
+	httpRoute := &gatewayv1.HTTPRoute{}
+	httpRoute.Spec.Rules = []gatewayv1.HTTPRouteRule{{
+		BackendRefs: []gatewayv1.HTTPBackendRef{{
+			BackendRef: backend,
+			Filters: []gatewayv1.HTTPRouteFilter{{
+				Type:         gatewayv1.HTTPRouteFilterExtensionRef,
+				ExtensionRef: &ref,
+			}},
+		}},
+	}}
+	grpcRoute := &gatewayv1.GRPCRoute{}
+	grpcRoute.Spec.Rules = []gatewayv1.GRPCRouteRule{{
+		BackendRefs: []gatewayv1.GRPCBackendRef{{
+			BackendRef: backend,
+			Filters: []gatewayv1.GRPCRouteFilter{{
+				Type:         gatewayv1.GRPCRouteFilterExtensionRef,
+				ExtensionRef: &ref,
+			}},
+		}},
+	}}
+
+	for _, tt := range []struct {
+		name   string
+		input  Input
+		status *gatewayv1.RouteStatus
+	}{
+		{name: "HTTPRoute", input: &HTTPRouteInput{HTTPRoute: httpRoute}, status: &httpRoute.Status.RouteStatus},
+		{name: "GRPCRoute", input: &GRPCRouteInput{GRPCRoute: grpcRoute}, status: &grpcRoute.Status.RouteStatus},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resolved, err := CheckGammaExtensionRefs(tt.input, parent)
+			require.NoError(t, err)
+			require.False(t, resolved)
+			require.Len(t, tt.status.Parents, 1)
+			require.Equal(t, parent, tt.status.Parents[0].ParentRef)
+			conditions := tt.status.Parents[0].Conditions
+			require.Len(t, conditions, 1)
+			require.Equal(t, string(gatewayv1.RouteConditionResolvedRefs), conditions[0].Type)
+			require.Equal(t, metav1.ConditionFalse, conditions[0].Status)
+			require.Equal(t, string(gatewayv1.RouteReasonInvalidKind), conditions[0].Reason)
+		})
+	}
+}
+
 func httpRouteInputWithExtensionRef(namespace string, service *corev1.Service, ref gatewayv1.LocalObjectReference, enabled bool, filters []v2alpha1.CiliumEnvoyExtProcFilter, grants []gatewayv1.ReferenceGrant) *HTTPRouteInput {
 	builder := fake.NewClientBuilder().WithScheme(testhelpers.TestScheme(nil, helpers.RegisterGatewayAPITypesToScheme))
 	if service != nil {
