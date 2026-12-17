@@ -309,15 +309,25 @@ func (s *stageCmd) applyPolicy(obj *unstructured.Unstructured) error {
 
 func makeCNPEntries(s *stageCmd, obj *unstructured.Unstructured) (policytypes.PolicyEntries, ipcacheTypes.ResourceKind, error) {
 	clusterName := cmtypes.LocalClusterNameForPolicies(s.params.ClusterMeshPolicyConfig, s.params.ClusterInfo.Name)
+	if obj.GroupVersionKind().Kind == "CiliumClusterwideNetworkPolicy" {
+		ccnp := ciliumv2.CiliumClusterwideNetworkPolicy{}
+		if err := convertInto(obj, &ccnp); err != nil {
+			return nil, "", err
+		}
+		policyk8s.ResolveToServices(s.params.DB.ReadTxn(), s.params.Services, s.params.Backends, &ccnp)
+		rules, err := ccnp.Parse(s.log, clusterName)
+		if err != nil {
+			return nil, "", err
+		}
+		return policyutils.RulesToPolicyEntries(rules), ipcacheTypes.ResourceKindCCNP, nil
+	}
+
 	// parse to CNP
 	cnp := ciliumv2.CiliumNetworkPolicy{}
 	if err := convertInto(obj, &cnp); err != nil {
 		return nil, "", err
 	}
-	resourceKind := ipcacheTypes.ResourceKindCNP
-	if obj.GroupVersionKind().Kind == "CiliumClusterwideNetworkPolicy" {
-		resourceKind = ipcacheTypes.ResourceKindCCNP
-	} else if cnp.Namespace == "" {
+	if cnp.Namespace == "" {
 		cnp.Namespace = s.ep.GetK8sNamespace()
 	}
 
@@ -328,7 +338,7 @@ func makeCNPEntries(s *stageCmd, obj *unstructured.Unstructured) (policytypes.Po
 		return nil, "", err
 	}
 	entries := policyutils.RulesToPolicyEntries(rules)
-	return entries, resourceKind, nil
+	return entries, ipcacheTypes.ResourceKindCNP, nil
 }
 
 func makeKNPEntries(s *stageCmd, obj *unstructured.Unstructured) (policytypes.PolicyEntries, ipcacheTypes.ResourceKind, error) {
