@@ -167,20 +167,32 @@ type EgressGWPolicyEntry6 struct {
 		_    structs.HostLayout
 		Addr [16]uint8
 	}
-	GatewayIP     uint32
-	Reserved      [3]uint32
+	GatewayIP struct {
+		_   structs.HostLayout
+		IP4 struct {
+			_    structs.HostLayout
+			Addr [4]uint8
+		}
+		_ [12]byte
+	}
 	EgressIfIndex uint32
-	Reserved2     uint32
+	Flags         uint32
 }
 
 // EgressGWPolicyEntryV2 is generated from the BPF C type egress_gw_policy_entry_v2.
 type EgressGWPolicyEntryV2 struct {
-	_             structs.HostLayout
-	EgressIP      uint32
-	GatewayIP     uint32
-	Reserved      [3]uint32
+	_         structs.HostLayout
+	EgressIP  uint32
+	GatewayIP struct {
+		_   structs.HostLayout
+		IP4 struct {
+			_    structs.HostLayout
+			Addr [4]uint8
+		}
+		_ [12]byte
+	}
 	EgressIfIndex uint32
-	Reserved2     uint32
+	Flags         uint32
 }
 
 // EgressGWPolicyKey is generated from the BPF C type egress_gw_policy_key.
