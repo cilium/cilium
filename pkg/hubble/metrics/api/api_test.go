@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	pb "github.com/cilium/cilium/api/v1/flow"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 )
 
 func TestDefaultRegistry(t *testing.T) {
@@ -137,4 +138,19 @@ func TestParseMetricOptions(t *testing.T) {
 		},
 	}, ParseStaticMetricsConfig([]string{"http:labelsContext=source_namespace,source_pod", "flow:destinationContext=dns|ip"}),
 	)
+}
+
+func TestConfigSetFiltersCostLimit(t *testing.T) {
+	cfg := &Config{Metrics: []*MetricConfig{{Name: "flow"}, {Name: "drop"}}}
+
+	cfg.SetFiltersCostLimit(5000)
+
+	for _, m := range cfg.Metrics {
+		assert.Equal(t, filters.Cost(5000), m.FiltersCostLimit(), "cost limit of the filters of %s", m.Name)
+	}
+}
+
+func TestMetricConfigFiltersCostLimit(t *testing.T) {
+	assert.Equal(t, filters.NoLimit, (&MetricConfig{}).FiltersCostLimit(), "a limit of 0")
+	assert.Equal(t, filters.Cost(5000), (&MetricConfig{filtersCostLimit: 5000}).FiltersCostLimit(), "a limit of 5000")
 }
