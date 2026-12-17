@@ -123,13 +123,13 @@ func TestDaemon_reallocateDatapathIPs(t *testing.T) {
 	assert.NotNil(t, result)
 	assert.Equal(t, result.IP, fromFSAddr)
 
-	// fromFS should be preferred
+	// fromK8s should be preferred
 	result = infraIPAllocator.reallocateOldRouterIPs(fromK8s, fromFS)
 	assert.NotNil(t, result)
-	assert.Equal(t, result.IP, fromFSAddr)
+	assert.Equal(t, result.IP, fromK8sAddr)
 
 	// reject restoration if the IP is not in the allocation CIDR
-	result = infraIPAllocator.reallocateOldRouterIPs(invalidFromFS, invalidFromK8s)
+	result = infraIPAllocator.reallocateOldRouterIPs(invalidFromK8s, invalidFromFS)
 	assert.Nil(t, result)
 
 	// fromFS with invalid fromK8s
@@ -137,7 +137,7 @@ func TestDaemon_reallocateDatapathIPs(t *testing.T) {
 	assert.NotNil(t, result)
 	assert.Equal(t, result.IP, fromFSAddr)
 
-	// fromFS with invalid fromK8s
+	// fromK8s with invalid fromFS
 	result = infraIPAllocator.reallocateOldRouterIPs(fromK8s, invalidFromFS)
 	assert.NotNil(t, result)
 	assert.Equal(t, result.IP, fromK8sAddr)
@@ -377,15 +377,9 @@ func createDevices(t *testing.T) {
 	assert.NoError(t, netlink.AddrAdd(ciliumHost, addr))
 }
 
-func Test_getCiliumHostIPsFromFile(t *testing.T) {
-	tmpDir := t.TempDir()
-	allIPsCorrect := filepath.Join(tmpDir, "node_config.h")
-	f, err := os.Create(allIPsCorrect)
-	defer func(f *os.File) {
-		require.NoError(t, f.Close())
-	}(f)
-	require.NoError(t, err)
-	fmt.Fprintf(f, `/*
+func Test_getCiliumHostIPsFromNodeConfig(t *testing.T) {
+	nodeConfig := filepath.Join(t.TempDir(), legacyNodeConfigFile)
+	require.NoError(t, os.WriteFile(nodeConfig, []byte(`/*
  cilium.v6.external.str fd01::b
  cilium.v6.internal.str f00d::a00:0:0:a4ad
  cilium.v6.nodeport.str []
@@ -397,51 +391,27 @@ func Test_getCiliumHostIPsFromFile(t *testing.T) {
  cilium.v6.internal.raw 0xf0, 0xd, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xa, 0x0, 0x0, 0x0, 0x0, 0x0, 0xa4, 0xad
  cilium.v4.internal.raw 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xff, 0xff, 0xa, 0x0, 0x0, 0x2
  */
+`), 0o600))
 
-#define IPV4_GATEWAY 0x100000a
-#define HOST_IP 0xfd, 0x1, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xb
-#define HOST_ID 1
-#define WORLD_ID 2
-#define CILIUM_LB_MAP_MAX_ENTRIES 65536
-#define LPM_MAP_SIZE 16384
-#define TRACE_PAYLOAD_LEN 128ULL
-`)
+	ipv4GW, ipv6Router := getCiliumHostIPsFromNodeConfig(nodeConfig)
+	require.Equal(t, net.ParseIP("10.0.0.2"), ipv4GW)
+	require.Equal(t, net.ParseIP("f00d::a00:0:0:a4ad"), ipv6Router)
 
-	type args struct {
-		nodeConfig string
+	ipv4GW, ipv6Router = getCiliumHostIPsFromNodeConfig(filepath.Join(t.TempDir(), "absent"))
+	require.Nil(t, ipv4GW)
+	require.Nil(t, ipv6Router)
+}
+
+func TestRouterIPsPersistence(t *testing.T) {
+	r := &infraIPAllocator{
+		logger:       hivetest.Logger(t),
+		daemonConfig: &option.DaemonConfig{StateDir: t.TempDir()},
 	}
-	tests := []struct {
-		name            string
-		args            args
-		wantIpv4GW      net.IP
-		wantIpv6Router  net.IP
-		wantIpv6Address net.IP
-	}{
-		{
-			name: "every-ip-correct",
-			args: args{
-				nodeConfig: allIPsCorrect,
-			},
-			wantIpv4GW:      net.ParseIP("10.0.0.2"),
-			wantIpv6Router:  net.ParseIP("f00d::a00:0:0:a4ad"),
-			wantIpv6Address: net.ParseIP("fd01::b"),
-		},
-		{
-			name: "file-not-present",
-			args: args{
-				nodeConfig: "",
-			},
-			wantIpv4GW:     nil,
-			wantIpv6Router: nil,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gotIpv4GW, gotIpv6Router := getCiliumHostIPsFromFile(tt.args.nodeConfig)
-			require.Equal(t, tt.wantIpv4GW, gotIpv4GW)
-			require.Equal(t, tt.wantIpv6Router, gotIpv6Router)
-		})
-	}
+	require.Zero(t, r.loadRouterIPs())
+
+	want := routerIPs{IPv4: netip.MustParseAddr("10.0.0.2"), IPv6: netip.MustParseAddr("f00d::1")}
+	require.NoError(t, r.saveRouterIPs(want))
+	require.Equal(t, want, r.loadRouterIPs())
 }
 
 // healthMockAllocator serves allocateHealthIPs: the IPv4 pool hands out a

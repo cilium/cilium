@@ -32,7 +32,7 @@ func (c *addrCandidates) add(a netlink.Addr, isPreferredIP bool) {
 		c.private = append(c.private, a)
 	}
 	// If the IP is the same as the preferredIP, that
-	// means that maybe it is restored from node_config.h,
+	// means that maybe it is the router IP restored from Kubernetes,
 	// so if it is present we prefer this one, even if it
 	// is a secondary address.
 	if isPreferredIP {
