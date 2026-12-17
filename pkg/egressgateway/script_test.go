@@ -75,7 +75,7 @@ func TestPrivilegedScripts(t *testing.T) {
 				// Note: We use the default local node store, and setup the node obj
 				// using the mock node sync type.
 				node.LocalNodeStoreCell,
-				endpointmanager.Cell,
+				endpointmanager.TestCell,
 				cell.Provide(func(log *slog.Logger) *ipcache.IPCache {
 					return ipcache.NewIPCache(&ipcache.Configuration{
 						Logger: log,

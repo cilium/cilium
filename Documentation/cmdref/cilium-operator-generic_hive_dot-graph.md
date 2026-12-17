@@ -24,7 +24,7 @@ cilium-operator-generic hive dot-graph [flags]
       --bgp-secrets-namespace string                               Kubernetes namespace to get BGP control plane secrets from
       --ces-max-ciliumendpoints-per-ces int                        Maximum number of CiliumEndpoints allowed in a CES (default 100)
       --ces-rate-limits string                                     Configure rate limits for the CES controller. Accepts a list of rate limit configurations, must be a JSON formatted string. (default "[{\"nodes\":0,\"limit\":10,\"burst\":20}]")
-      --cilium-endpoint-gc-interval duration                       GC interval for cilium endpoints (default 5m0s)
+      --cilium-endpoint-gc-interval duration                       GC interval for cilium endpoints. Set to 0 to disable endpoint GC (default 30s)
       --cilium-pod-labels string                                   Cilium Pod's labels selector. Used to detect if a Cilium pod is running to remove the node taints where its running and set NetworkUnavailable to false (default "k8s-app=cilium")
       --cilium-pod-namespace string                                Name of the Kubernetes namespace in which Cilium is deployed in. Defaults to the same namespace defined in k8s-namespace
       --cluster-id uint32                                          Unique identifier of the cluster

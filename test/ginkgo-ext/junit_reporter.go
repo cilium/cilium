@@ -320,6 +320,8 @@ func (reporter *JUnitReporter) mapTestToCODEOWNER(prefix string) string {
 		return "test/k8s/services.go"
 	case "K8sSpecificMACAddressTests":
 		return "test/k8s/pod_mac_address.go"
+	case "K8sCiliumEndpointLifecycleTest":
+		return "test/k8s/endpoints.go"
 	}
 	return ""
 }

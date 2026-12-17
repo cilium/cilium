@@ -10,15 +10,18 @@ import (
 	"sync/atomic"
 
 	"github.com/cilium/hive/cell"
+	"github.com/cilium/statedb"
 
 	ipsec "github.com/cilium/cilium/pkg/datapath/linux/ipsec/types"
 	"github.com/cilium/cilium/pkg/endpointmanager"
 	hubblemetrics "github.com/cilium/cilium/pkg/hubble/metrics"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/ipcache"
+	"github.com/cilium/cilium/pkg/k8s"
 	cilium_api_v2a1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	k8sSynced "github.com/cilium/cilium/pkg/k8s/synced"
+	"github.com/cilium/cilium/pkg/k8s/tables"
 	"github.com/cilium/cilium/pkg/k8s/types"
 	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -46,10 +49,12 @@ type k8sCiliumEndpointsWatcherParams struct {
 	WgConfig        wgTypes.Config
 	IPSecConfig     ipsec.Config
 	LocalNodeStore  *node.LocalNodeStore
+
+	DB *statedb.DB
 }
 
-func newK8sCiliumEndpointsWatcher(params k8sCiliumEndpointsWatcherParams) *K8sCiliumEndpointsWatcher {
-	return &K8sCiliumEndpointsWatcher{
+func newK8sCiliumEndpointsWatcher(params k8sCiliumEndpointsWatcherParams) (*K8sCiliumEndpointsWatcher, error) {
+	w := &K8sCiliumEndpointsWatcher{
 		logger:              params.Logger,
 		k8sResourceSynced:   params.K8sResourceSynced,
 		k8sAPIGroups:        params.K8sAPIGroups,
@@ -61,7 +66,16 @@ func newK8sCiliumEndpointsWatcher(params k8sCiliumEndpointsWatcherParams) *K8sCi
 		wgConfig:            params.WgConfig,
 		ipsecConfig:         params.IPSecConfig,
 		localNodeStore:      params.LocalNodeStore,
+		db:                  params.DB,
 	}
+
+	var err error
+	w.tbl, err = tables.NewCiliumEndpointTable(params.DB)
+	if err != nil {
+		return nil, err
+	}
+
+	return w, nil
 }
 
 type K8sCiliumEndpointsWatcher struct {
@@ -84,6 +98,9 @@ type K8sCiliumEndpointsWatcher struct {
 
 	ciliumSlimEndpoint  resource.Resource[*types.CiliumEndpoint]
 	ciliumEndpointSlice resource.Resource[*cilium_api_v2a1.CiliumEndpointSlice]
+
+	db  *statedb.DB
+	tbl statedb.RWTable[tables.CoreCiliumEndpoint]
 }
 
 // initCiliumEndpointOrSlices initializes the ciliumEndpoints or ciliumEndpointSlice
@@ -178,6 +195,16 @@ func (k *K8sCiliumEndpointsWatcher) endpointUpdated(oldEndpoint, endpoint *types
 		}()
 	}
 
+	wtx := k.db.WriteTxn(k.tbl)
+	defer wtx.Abort()
+	_, _, err := k.tbl.Insert(wtx, tables.CoreCiliumEndpoint{
+		Namespace:          endpoint.Namespace,
+		CoreCiliumEndpoint: k8s.ConvertTypesCiliumEndpointToCoreCiliumEndpoint(endpoint)})
+	if err != nil {
+		logging.Fatal(k.logger, "DB update failed", logfields.Error, err)
+	}
+	wtx.Commit()
+
 	ln, err := k.localNodeStore.Get(context.TODO())
 	if err != nil {
 		logging.Fatal(k.logger, "getLocalNode: unexpected error", logfields.Error, err)
@@ -257,6 +284,20 @@ func (k *K8sCiliumEndpointsWatcher) endpointUpdated(oldEndpoint, endpoint *types
 }
 
 func (k *K8sCiliumEndpointsWatcher) endpointDeleted(endpoint *types.CiliumEndpoint) {
+	wtx := k.db.WriteTxn(k.tbl)
+	defer wtx.Abort()
+	obj, _, found := k.tbl.Get(wtx, tables.EndpointByName(endpoint.Namespace, endpoint.Name))
+	if found {
+		_, _, err := k.tbl.Delete(wtx, obj)
+		if err != nil {
+			// not reachable
+			logging.Fatal(k.logger, "DB update failed", logfields.Error, err)
+		}
+		wtx.Commit()
+	} else {
+		wtx.Abort()
+	}
+
 	if endpoint.Networking != nil {
 		namedPortsChanged := false
 		for _, pair := range endpoint.Networking.Addressing {
