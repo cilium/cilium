@@ -348,7 +348,6 @@ func concurrentTests(connTests []*check.ConnectivityTest) error {
 		localRedirectPolicy{},
 		localRedirectPolicyWithNodeDNS{},
 		noFragmentation{},
-		bgpControlPlane{},
 		multicast{},
 		strictModeEncryption{},
 		ipsecKeyDerivation{},
@@ -369,6 +368,7 @@ func sequentialTests(ct *check.ConnectivityTest) error {
 		egresstoSpecificNamespace{},
 		ingressfromSpecificNamespace{},
 		networkDriverDummy{},
+		bgpControlPlane{},
 	}
 	return injectTests(tests, ct)
 }
