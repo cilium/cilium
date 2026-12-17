@@ -37,6 +37,9 @@ spec:
             - "--ca-secret-name=cilium-ca"
             - "--ca-common-name=Cilium CA"
             - "--ca-enforce-validity-throughout-leaves-duration={{ .Values.certgen.enforceCAValidityThroughoutLeavesDuration }}"
+            {{- if .Values.certgen.keyAlgorithm }}
+            - "--key-algorithm={{ .Values.certgen.keyAlgorithm }}"
+            {{- end }}
           env:
             - name: CILIUM_CERTGEN_CONFIG
               value: |
