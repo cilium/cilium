@@ -107,6 +107,13 @@ func (w *watcher) process() {
 
 		w.lastSeenVersion = version
 		resVer := w.resources.GetResources(w.typeUrl, 0, nil)
+		// If stop and changed are both ready, the select above can pick changed.
+		// Recheck stop before invoking the callback.
+		select {
+		case <-w.stop:
+			return
+		default:
+		}
 		w.log.Debug("Invoke callback")
 		w.cb(resVer)
 	}
