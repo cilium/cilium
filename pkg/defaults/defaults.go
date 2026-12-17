@@ -387,12 +387,6 @@ const (
 	// packets are allowed to enable TCP Path MTU.
 	AllowICMPFragNeeded = true
 
-	// RestoreV4Addr is used as match for cilium_host v4 address
-	RestoreV4Addr = "cilium.v4.internal.raw "
-
-	// RestoreV6Addr is used as match for cilium_host v6 (router) address
-	RestoreV6Addr = "cilium.v6.internal.raw "
-
 	// CertsDirectory is the default directory used to find certificates
 	// specified in the L7 policies.
 	CertsDirectory = RuntimePath + "/certs"
