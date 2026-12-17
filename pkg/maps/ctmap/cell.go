@@ -25,6 +25,7 @@ var Cell = cell.Module(
 
 	cell.Provide(newCTMaps),
 	cell.Invoke(configure),
+	cell.Invoke(registerStatsCollector),
 )
 
 func newCTMapFromRegistry(
