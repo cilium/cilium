@@ -159,11 +159,12 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 	switch filter.Protocol {
 	case unix.IPPROTO_UDP, unix.IPPROTO_TCP:
 	redo:
-		err := filterAndDestroySockets(family, filter.Protocol, filter.States, func(sock netlink.SocketID, err error) {
+		err := iterateNetlinkSockets(filter.Protocol, family, filter.States, func(sockInfo *Socket, err error) error {
+			// Couldn't select a socket:
 			if err != nil {
 				errs = errors.Join(errs, fmt.Errorf("socket with filter [%v]: %w", filter, err))
 				stats.Failed++
-				return
+				return nil
 			}
 
 			matchCB := filter.MatchCB
@@ -171,6 +172,7 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 				matchCB = MatchSocket
 			}
 
+			sock := sockInfo.ID
 			if matchCB(&filter, sock) {
 				logger.Info("", logfields.Socket, sock)
 				if err := destroySocket(logger, sock, family, filter.Protocol, filter.States, true); err != nil {
@@ -179,16 +181,18 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 					if errors.Is(err, unix.ENOENT) {
 						logger.Debug("socket targeted for destruction was already gone", logfields.Socket, sock)
 						stats.Skipped++
-						return
+						return nil
 					}
 
 					errs = errors.Join(errs, fmt.Errorf("destroying socket with filter [%v]: %w", filter, err))
 					stats.Failed++
-					return
+					return nil
 				}
 				logger.Debug("Destroyed socket", logfields.Socket, sock)
 				stats.Destroyed++
 			}
+
+			return nil
 		})
 		if err != nil {
 			return fmt.Errorf("failed to get sockets with filter %v: %w", filter, err), stats
