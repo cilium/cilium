@@ -104,6 +104,14 @@ env:
   test_concurrency: 5
 
 jobs:
+  echo-inputs:
+    name: Echo Workflow Dispatch Inputs
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Echo Workflow Dispatch Inputs
+        run: |
+          echo '${{ tojson(inputs) }}'
+
   commit-status-start:
     name: Commit Status Start
     runs-on: ubuntu-26.04
