@@ -104,7 +104,7 @@ func (n *manager) doGC(ctx context.Context) error {
 
 		// Sync endpoint's persisted state if the DNS state changed during this GC run.
 		if len(affectedNames) > 0 || len(dead) > 0 {
-			ep.SyncEndpointHeaderFile()
+			ep.SyncEndpointStateFile()
 		}
 	}
 

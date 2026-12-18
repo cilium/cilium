@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"reflect"
 	"sync/atomic"
@@ -564,9 +563,4 @@ func (o *orchestrator) EndpointHash(cfg endpoint.Config) (string, error) {
 func (o *orchestrator) Unload(ep endpoint.Endpoint) {
 	<-o.dpInitialized
 	o.params.Loader.Unload(ep)
-}
-
-func (o *orchestrator) WriteEndpointConfig(w io.Writer, cfg endpoint.Config) error {
-	<-o.dpInitialized
-	return o.params.Loader.WriteEndpointConfig(w, cfg)
 }

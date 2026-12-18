@@ -278,7 +278,6 @@ func prepareEndpointDirs() (cleanup func(), err error) {
 	}
 	return func() {
 		for _, testEPDir := range testDirs {
-			os.RemoveAll(filepath.Join(testEPDir, common.CHeaderFileName))
 			os.RemoveAll(filepath.Join(testEPDir, common.EndpointStateFileName))
 			time.Sleep(1 * time.Second)
 			os.RemoveAll(testEPDir)

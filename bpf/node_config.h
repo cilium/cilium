@@ -14,8 +14,6 @@
  */
 #include <lib/static_data.h>
 
-#define LRU_MEM_FLAVOR 0
-
 
 /*
  *   **** WARNING, THIS FILE IS DEPRECATED, SEE COMMENT AT THE TOP ****

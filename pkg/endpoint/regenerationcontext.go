@@ -141,7 +141,7 @@ func ParseExternalRegenerationMetadata(ctx context.Context, logger *slog.Logger,
 // datapath (BPF, proxy, etc.).
 type datapathRegenerationContext struct {
 	policyResult       *policyGenerateResult
-	bpfHeaderfilesHash string
+	endpointConfigHash string
 	epInfoCache        *epInfoCache
 	proxyWaitGroup     *completion.WaitGroup
 	ctCleaned          chan struct{}

@@ -35,27 +35,6 @@ import (
 	wgTypes "github.com/cilium/cilium/pkg/wireguard/types"
 )
 
-const (
-	// netdevHeaderFileName is the name of the header file used for bpf_host.c and bpf_overlay.c.
-	netdevHeaderFileName = "netdev_config.h"
-)
-
-func (l *loader) writeNetdevHeader(dir string) error {
-	headerPath := filepath.Join(dir, netdevHeaderFileName)
-	l.logger.Debug("writing configuration", logfields.Path, headerPath)
-
-	f, err := os.Create(headerPath)
-	if err != nil {
-		return fmt.Errorf("failed to open file %s for writing: %w", headerPath, err)
-	}
-	defer f.Close()
-
-	if err := l.configWriter.WriteNetdevConfig(f, option.Config.Opts); err != nil {
-		return err
-	}
-	return nil
-}
-
 func (l *loader) writeNodeConfigHeader(cfg *config.Config) error {
 	nodeConfigPath := option.Config.GetNodeConfigPath()
 	f, err := renameio.TempFile(filepath.Dir(nodeConfigPath), nodeConfigPath)
@@ -338,11 +317,6 @@ func (l *loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelCon
 
 	if err := l.writeNodeConfigHeader(lnc); err != nil {
 		l.logger.Error("Unable to write node config header", logfields.Error, err)
-		return err
-	}
-
-	if err := l.writeNetdevHeader("./"); err != nil {
-		l.logger.Warn("Unable to write netdev header", logfields.Error, err)
 		return err
 	}
 

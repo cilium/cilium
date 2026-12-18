@@ -19,7 +19,6 @@ import (
 	dpdef "github.com/cilium/cilium/pkg/datapath/linux/config/defines"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/defaults"
-	endpoint "github.com/cilium/cilium/pkg/endpoint/types"
 	"github.com/cilium/cilium/pkg/kpr"
 	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/option"
@@ -35,20 +34,6 @@ type Writer interface {
 	// WriteNodeConfigForHash writes what WriteNodeConfig writes, minus the
 	// comment holding the node addresses.
 	WriteNodeConfigForHash(io.Writer, *config.Config) error
-
-	// WriteNetdevConfig writes the implementation-specific configuration
-	// of configurable options to the specified writer. Options specified
-	// here will apply to base programs and not to endpoints, though
-	// endpoints may have equivalent configurable options.
-	WriteNetdevConfig(io.Writer, *option.IntOptions) error
-
-	// WriteTemplateConfig writes the implementation-specific configuration
-	// of configurable options for BPF templates to the specified writer.
-	WriteTemplateConfig(w io.Writer, cfg endpoint.Config) error
-
-	// WriteEndpointConfig writes the implementation-specific configuration
-	// of configurable options for the endpoint to the specified writer.
-	WriteEndpointConfig(w io.Writer, cfg endpoint.Config) error
 }
 
 // HeaderfileWriter is a wrapper type which implements Writer.
@@ -140,15 +125,6 @@ func (h *HeaderfileWriter) writeNodeConfig(w io.Writer, cfg *config.Config, with
 
 	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
 
-	if option.Config.PreAllocateMaps {
-		cDefinesMap["PREALLOCATE_MAPS"] = "1"
-	}
-	if option.Config.BPFDistributedLRU {
-		cDefinesMap["NO_COMMON_MEM_MAPS"] = "1"
-	}
-
-	// --- WARNING: THIS CONFIGURATION METHOD IS DEPRECATED, SEE FUNCTION DOC ---
-
 	// todo(ekoops): get rid of this once we are able to ship pre-compiled objects.
 	if !h.kprCfg.KubeProxyReplacement && !option.Config.EnableBPFMasquerade {
 		cDefinesMap["SKIP_NODEPORT_PROGS"] = "1"
@@ -196,32 +172,5 @@ func (h *HeaderfileWriter) writeNodeConfig(w io.Writer, cfg *config.Config, with
 		fmt.Fprintf(fw, "\n// JSON_OUTPUT: %s\n", encodedConfig)
 	}
 
-	return fw.Flush()
-}
-
-func (h *HeaderfileWriter) writeNetdevConfig(w io.Writer, opts *option.IntOptions) {
-	fmt.Fprint(w, opts.GetFmtList())
-}
-
-// WriteNetdevConfig writes the BPF configuration for the endpoint to a writer.
-func (h *HeaderfileWriter) WriteNetdevConfig(w io.Writer, opts *option.IntOptions) error {
-	fw := bufio.NewWriter(w)
-	h.writeNetdevConfig(fw, opts)
-	return fw.Flush()
-}
-
-// WriteEndpointConfig writes the BPF configuration for the endpoint to a writer.
-func (h *HeaderfileWriter) WriteEndpointConfig(w io.Writer, e endpoint.Config) error {
-	fw := bufio.NewWriter(w)
-
-	writeIncludes(w)
-	h.writeNetdevConfig(fw, e.GetOptions())
-	return fw.Flush()
-}
-
-// WriteTemplateConfig writes the BPF configuration for the template to a writer.
-func (h *HeaderfileWriter) WriteTemplateConfig(w io.Writer, e endpoint.Config) error {
-	fw := bufio.NewWriter(w)
-	h.writeNetdevConfig(fw, e.GetOptions())
 	return fw.Flush()
 }

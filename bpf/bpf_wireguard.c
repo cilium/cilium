@@ -10,7 +10,6 @@
 
 #include <bpf/config/global.h>
 #include <bpf/config/node.h>
-#include <netdev_config.h>
 
 /* WORLD_IPV{4,6}_ID varies based on dualstack being enabled. Real values are
  * written into node_config.h at runtime.

@@ -8,7 +8,6 @@
 #include <bpf/config/node.h>
 #include <bpf/config/global.h>
 #include <bpf/config/overlay.h>
-#include <netdev_config.h>
 
 #define IS_BPF_OVERLAY 1
 
