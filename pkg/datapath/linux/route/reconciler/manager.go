@@ -188,7 +188,7 @@ func (m *DesiredRouteManager) DeleteRoute(route DesiredRoute) error {
 	return nil
 }
 
-const reconciliationTimeout = 1 * time.Second
+const reconciliationTimeout = 10 * time.Second
 
 func (m *DesiredRouteManager) waitForReconciliation(routeKey DesiredRouteKey) error {
 	t := time.NewTimer(reconciliationTimeout)
@@ -201,9 +201,11 @@ func (m *DesiredRouteManager) waitForReconciliation(routeKey DesiredRouteKey) er
 			return fmt.Errorf("route %s not found", routeKey)
 		}
 
-		if obj.status.Kind == reconciler.StatusKindDone {
-			// already reconciled
+		switch obj.status.Kind {
+		case reconciler.StatusKindDone:
 			return nil
+		case reconciler.StatusKindError:
+			err = errors.New(obj.status.GetError())
 		}
 
 		select {
@@ -213,12 +215,6 @@ func (m *DesiredRouteManager) waitForReconciliation(routeKey DesiredRouteKey) er
 			}
 			return fmt.Errorf("timeout waiting for parameter %s reconciliation", routeKey)
 		case <-watch:
-			if obj.status.Kind == reconciler.StatusKindDone {
-				return nil
-			}
-			if obj.status.Kind == reconciler.StatusKindError {
-				err = errors.New(obj.status.GetError())
-			}
 		}
 	}
 }
