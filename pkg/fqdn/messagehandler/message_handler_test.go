@@ -111,6 +111,7 @@ func BenchmarkNotifyOnDNSMsg(b *testing.B) {
 	selectorsToAdd := api.FQDNSelectorSlice{ciliumIOSel, ciliumIOSelMatchPattern, ebpfIOSel}
 	for _, sel := range selectorsToAdd {
 		policyRepo.GetSelectorCache().AddFQDNSelector(dscu, policy.EmptyStringLabels, sel)
+		nm.RegisterFQDNSelector(sel)
 	}
 
 	const nEndpoints int = 1024

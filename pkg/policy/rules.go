@@ -12,6 +12,8 @@ import (
 // to be written with []*rule as a receiver.
 type ruleSlice []*rule
 
+// resolveL4IngressPolicy returns the partial result on error. The caller must
+// Detach it to release the selectors.
 func (rules ruleSlice) resolveL4IngressPolicy(policyCtx PolicyContext) (L4PolicyMap, error) {
 	result := NewL4PolicyMap()
 
@@ -40,7 +42,7 @@ func (rules ruleSlice) resolveL4IngressPolicy(policyCtx PolicyContext) (L4Policy
 	for _, r := range rules {
 		err := r.resolveIngressPolicy(policyCtx, &state, result, requirements, requirementsDeny)
 		if err != nil {
-			return nil, err
+			return result, err
 		}
 		state.ruleID++
 	}
@@ -50,6 +52,8 @@ func (rules ruleSlice) resolveL4IngressPolicy(policyCtx PolicyContext) (L4Policy
 	return result, nil
 }
 
+// resolveL4EgressPolicy returns the partial result on error. The caller must
+// Detach it to release the selectors.
 func (rules ruleSlice) resolveL4EgressPolicy(policyCtx PolicyContext) (L4PolicyMap, error) {
 	result := NewL4PolicyMap()
 
@@ -79,7 +83,7 @@ func (rules ruleSlice) resolveL4EgressPolicy(policyCtx PolicyContext) (L4PolicyM
 		state.ruleID = i
 		err := r.resolveEgressPolicy(policyCtx, &state, result, requirements, requirementsDeny)
 		if err != nil {
-			return nil, err
+			return result, err
 		}
 		state.ruleID++
 	}

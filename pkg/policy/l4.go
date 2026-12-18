@@ -974,13 +974,6 @@ func createL4Filter(policyCtx PolicyContext, peerEndpoints api.EndpointSelectorS
 		Ingress:             ingress,
 	}
 
-	if peerEndpoints.SelectsAllEndpoints() {
-		l4.wildcard = l4.cacheIdentitySelector(api.WildcardEndpointSelector, origin.stringLabels(), selectorCache)
-	} else {
-		l4.cacheIdentitySelectors(peerEndpoints, origin, selectorCache)
-		l4.cacheFQDNSelectors(fqdns, origin, selectorCache)
-	}
-
 	var l7Parser L7ParserType
 	var terminatingTLS *TLSContext
 	var originatingTLS *TLSContext
@@ -1062,6 +1055,15 @@ func createL4Filter(policyCtx PolicyContext, peerEndpoints api.EndpointSelectorS
 				priority = ListenerPriority(pr.Listener.Priority)
 			}
 		}
+	}
+
+	// Add the selectors only after the fallible steps above. An error return
+	// would otherwise leave users in the selector cache that nothing releases.
+	if peerEndpoints.SelectsAllEndpoints() {
+		l4.wildcard = l4.cacheIdentitySelector(api.WildcardEndpointSelector, origin.stringLabels(), selectorCache)
+	} else {
+		l4.cacheIdentitySelectors(peerEndpoints, origin, selectorCache)
+		l4.cacheFQDNSelectors(fqdns, origin, selectorCache)
 	}
 
 	if l7Parser != ParserTypeNone || auth != nil || policyCtx.IsDeny() {

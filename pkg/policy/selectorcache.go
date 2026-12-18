@@ -343,10 +343,38 @@ func (sc *SelectorCache) AddFQDNSelector(user CachedSelectionUser, lbls stringLa
 		selector: fqdnSelec,
 	}
 
-	// Make the FQDN subsystem aware of this selector
-	sc.localIdentityNotifier.RegisterFQDNSelector(source.selector)
-
 	return sc.addSelectorLocked(user, lbls, key, source)
+}
+
+// registerFQDNSelectors registers the FQDN selectors held by the filters in l4
+// with localIdentityNotifier, unless they are registered already.
+// AddFQDNSelector does not register FQDN selectors.
+func (sc *SelectorCache) registerFQDNSelectors(l4 *L4Policy) {
+	sc.mutex.Lock()
+	defer sc.mutex.Unlock()
+	register := func(f *L4Filter) bool {
+		for cs := range f.PerSelectorPolicies {
+			sc.registerFQDNSelectorLocked(cs)
+		}
+		return true
+	}
+	l4.Ingress.PortRules.ForEach(register)
+	l4.Egress.PortRules.ForEach(register)
+}
+
+// Lock must be held.
+func (sc *SelectorCache) registerFQDNSelectorLocked(cs CachedSelector) {
+	if sc.localIdentityNotifier == nil {
+		return
+	}
+	sel, ok := cs.(*identitySelector)
+	if !ok || sel.numUsers() == 0 {
+		return
+	}
+	if fqdn, ok := sel.source.(*fqdnSelector); ok && !fqdn.registered {
+		sc.localIdentityNotifier.RegisterFQDNSelector(fqdn.selector)
+		fqdn.registered = true
+	}
 }
 
 // must hold lock for writing

@@ -96,10 +96,15 @@ type selectorSource interface {
 // to unregister the FQDN selector.
 type fqdnSelector struct {
 	selector api.FQDNSelector
+	// registered is true once the selector is registered with the FQDN
+	// subsystem. Protected by the SelectorCache lock.
+	registered bool
 }
 
 func (f *fqdnSelector) remove(dnsProxy identityNotifier) {
-	dnsProxy.UnregisterFQDNSelector(f.selector)
+	if f.registered {
+		dnsProxy.UnregisterFQDNSelector(f.selector)
+	}
 }
 
 // matches returns true if the identity contains at least one label

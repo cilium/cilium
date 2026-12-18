@@ -239,6 +239,7 @@ func TestCreateL4FilterMissingSecret(t *testing.T) {
 		api.NewESFromLabels(labels.ParseSelectLabel("bar")),
 	}
 
+	before := td.selectorUsers()
 	for _, selector := range selectors {
 		eps := []api.EndpointSelector{selector}
 		// Regardless of ingress/egress, we should end up with
@@ -250,6 +251,7 @@ func TestCreateL4FilterMissingSecret(t *testing.T) {
 		_, err = createL4EgressFilter(td.testPolicyContext, eps, nil, portrule, tuple, tuple.Protocol, nil)
 		require.Error(t, err)
 	}
+	require.Equal(t, before, td.selectorUsers(), "failed createL4Filter leaked selector users")
 }
 
 type SortablePolicyRules []*models.PolicyRule

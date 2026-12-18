@@ -30,6 +30,7 @@ import (
 	"github.com/cilium/cilium/pkg/policy/api"
 	"github.com/cilium/cilium/pkg/policy/types"
 	"github.com/cilium/cilium/pkg/testutils"
+	testidentity "github.com/cilium/cilium/pkg/testutils/identity"
 	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 )
 
@@ -1997,9 +1998,12 @@ func Test_IncrementalFQDNDeletion(t *testing.T) {
 
 	SetPolicyEnabled(option.DefaultEnforcement)
 
+	fooBarIdentity := identity.NewIdentityFromLabelArray(304, labels.ParseLabelArray("k8s:foo", "k8s:bar"))
+
 	// load in standard reserved identities
 	identityCache := identity.IdentityMap{
-		fooIdentity.ID: fooIdentity.LabelArray,
+		fooIdentity.ID:    fooIdentity.LabelArray,
+		fooBarIdentity.ID: fooBarIdentity.LabelArray,
 	}
 	identity.IterateReservedIdentities(func(ni identity.NumericIdentity, id *identity.Identity) {
 		identityCache[ni] = id.Labels.LabelArray()
@@ -2055,6 +2059,13 @@ func Test_IncrementalFQDNDeletion(t *testing.T) {
 		t.Run(tt.test, func(t *testing.T) {
 			logBuffer := new(bytes.Buffer)
 			repo = repo.WithLogBuffer(logBuffer)
+			notifier := testidentity.NewDummyIdentityNotifier()
+			selectorCache.SetLocalIdentityNotifier(notifier)
+
+			// A resolve still in progress holds www.example.com and foo.com.
+			fooSel := api.FQDNSelector{MatchName: "foo.com"}
+			cs1, _ := selectorCache.AddFQDNSelector(dummySelectorCacheUser, EmptyStringLabels, fqdnSel)
+			cs2, _ := selectorCache.AddFQDNSelector(dummySelectorCacheUser, EmptyStringLabels, fooSel)
 
 			repo.idMgr.Add(fooIdentity)
 			defer repo.idMgr.Remove(fooIdentity)
@@ -2064,6 +2075,31 @@ func Test_IncrementalFQDNDeletion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// A second resolve holding the same selector does not register it again.
+			epp2, err := repo.distillEndpointPolicy(logger, DummyOwner{logger: logger}, fooIdentity)
+			require.NoError(t, err)
+			require.Equal(t, 1, notifier.Registered[fqdnSel])
+			require.NotContains(t, notifier.Registered, fooSel)
+			epp2.Ready()
+			epp2.Detach(logger)
+
+			// The resolve in progress fails. www.example.com stays registered for epp.
+			selectorCache.RemoveSelector(cs1, dummySelectorCacheUser)
+			selectorCache.RemoveSelector(cs2, dummySelectorCacheUser)
+			require.Empty(t, notifier.Unregistered)
+
+			// Another identity that the same rule selects resolves its own policy
+			// holding www.example.com.
+			repo.idMgr.Add(fooBarIdentity)
+			epp3, err := repo.distillEndpointPolicy(logger, DummyOwner{logger: logger}, fooBarIdentity)
+			require.NoError(t, err)
+			require.Equal(t, 1, notifier.Registered[fqdnSel])
+			epp3.Ready()
+			epp3.Detach(logger)
+			// Removing the last endpoint with the identity releases the selector policy.
+			repo.idMgr.Remove(fooBarIdentity)
+			require.Empty(t, notifier.Unregistered)
+
 			mapstate := epp.policyMapState
 
 			if equal := assert.True(t, mapstate.Equals(tt.expected), mapstate.Diff(tt.expected)); !equal {
@@ -2100,6 +2136,10 @@ func Test_IncrementalFQDNDeletion(t *testing.T) {
 
 			epp.Ready()
 			epp.Detach(logger)
+			// Detaching the EndpointPolicy does not release the selectors.
+			epp.selectorPolicy.detach(true, 0)
+			require.Equal(t, 1, notifier.Unregistered[fqdnSel])
+			require.NotContains(t, notifier.Unregistered, fooSel)
 		})
 	}
 }
