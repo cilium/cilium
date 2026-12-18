@@ -29,14 +29,14 @@ int conntrack_stats_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.saddr = 1;
 		tuple.nexthdr = IPPROTO_TCP;
 
-		ct_stats_create(&tuple, false, true, 100, CT_INGRESS);
-		ct_stats_update(&tuple, false, true, 10, CT_EGRESS);
-		ct_stats_update(&tuple, false, true, 1, CT_SERVICE);
+		ct_stats_create(&tuple, false, true, 1, 100, CT_INGRESS);
+		ct_stats_update(&tuple, false, true, 1, 10, CT_EGRESS);
+		ct_stats_update(&tuple, false, true, 1, 1, CT_SERVICE);
 
 		assert_ct_stats4(&tuple, 1, 100, 2, 11);
 
 		/* A new connection reusing the tuple starts from scratch. */
-		ct_stats_create(&tuple, false, true, 5, CT_EGRESS);
+		ct_stats_create(&tuple, false, true, 1, 5, CT_EGRESS);
 
 		assert_ct_stats4(&tuple, 0, 0, 1, 5);
 	});
@@ -47,8 +47,8 @@ int conntrack_stats_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.sport = 1;
 		tuple.nexthdr = IPPROTO_UDP;
 
-		ct_stats_create(&tuple, true, false, 100, CT_EGRESS);
-		ct_stats_update(&tuple, true, false, 10, CT_INGRESS);
+		ct_stats_create(&tuple, true, false, 1, 100, CT_EGRESS);
+		ct_stats_update(&tuple, true, false, 1, 10, CT_INGRESS);
 
 		assert_ct_stats6(&tuple, 1, 10, 1, 100);
 		assert(!map_lookup_elem(&cilium_global_ct_stats_tcp6, &tuple));
@@ -61,7 +61,7 @@ int conntrack_stats_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.nexthdr = IPPROTO_TCP;
 
 		/* Updates don't create new entries (e.g. evicted ones). */
-		ct_stats_update(&tuple, false, true, 100, CT_EGRESS);
+		ct_stats_update(&tuple, false, true, 1, 100, CT_EGRESS);
 		assert(!map_lookup_elem(&cilium_global_ct_stats_tcp4, &tuple));
 	});
 

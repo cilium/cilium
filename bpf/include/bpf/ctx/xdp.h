@@ -441,6 +441,12 @@ ctx_gso_size(const struct xdp_md *ctx __maybe_unused)
 	return 0;
 }
 
+static __always_inline __maybe_unused __u32
+ctx_gso_segs(const struct xdp_md *ctx __maybe_unused)
+{
+	return 1;
+}
+
 struct cilium_xdp_scratch {
 	__u32 data[META_PIVOT / sizeof(__u32)];
 };
