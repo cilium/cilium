@@ -42,6 +42,8 @@ ASSIGN_CONFIG(__u32, encap_ifindex, 42)
 /* Set port ranges to have deterministic source port selection */
 #include "nodeport_defaults.h"
 
+TEST_CHECKSUM_COMPLETE();
+
 static __always_inline __maybe_unused int
 mock_ctx_redirect(const struct __sk_buff *ctx __maybe_unused,
 		  int ifindex __maybe_unused, __u32 flags __maybe_unused)

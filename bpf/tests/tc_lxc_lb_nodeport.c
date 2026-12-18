@@ -77,6 +77,8 @@ ASSIGN_CONFIG(__u32, encap_ifindex, 42)
 #include "lib/policy.h"
 #include "nodeport_defaults.h"
 
+TEST_CHECKSUM_COMPLETE();
+
 /*
  * Test: Pod -> Remote NodePort -> Local backend
  * - Client pod sends packet to remote node's NodePort (non-DSR)
