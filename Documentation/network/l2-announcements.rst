@@ -81,9 +81,6 @@ Limitations
 * The feature currently has no traffic balancing mechanism so nodes within the
   same policy might be asymmetrically loaded. For details see :ref:`l2_announcements_leader_election`.
 
-* The feature is incompatible with the ``externalTrafficPolicy: Local`` on services as it may cause 
-  service IPs to be announced on nodes without pods causing traffic drops.
-
 * The feature does not support announcing one IP for more than one service. Services sharing an IP
   through an LB IPAM sharing key (see :ref:`lb_ipam_sharing_keys`), or listing the same address in
   ``spec.externalIPs``, run separate leader elections. This can result in L2 announcements for the
@@ -231,6 +228,12 @@ replying to requests on the selected interfaces.
 
 The lease mechanism is a first come, first serve picking order. So the first 
 node to claim a lease gets it. This might cause asymmetric traffic distribution.
+
+For services with ``externalTrafficPolicy: Local``, a node only participates in
+leader election if it has at least one healthy local backend for the service. When
+the last local backend on the leader goes away, the node gives up the lease so that
+another node with a local backend can take over. If none of the nodes selected by
+the policy have a local backend, the service IP is not announced.
 
 Leases
 ------
@@ -420,6 +423,9 @@ L2 announcements should now create a lease for every service matched by the poli
     cilium-l2announce-default-service-red   kind-worker                       34s
 
 If the output is empty, then the policy is not correctly configured or the agent is not running correctly. 
+If the service uses ``.Spec.ExternalTrafficPolicy: Local``, also make sure that at least one of its backends
+is running on a node selected by the policy, as only such nodes create a lease for the service
+(see :ref:`l2_announcements_leader_election`).
 Check the logs of the agent for error messages:
 
 .. code-block:: shell-session
@@ -546,12 +552,6 @@ return path. In both cases, inspect the network and the client.
 
 It is still possible that the service is unreachable even though ARP requests are answered. This can happen 
 for a number of reasons, usually unrelated to L2 announcements, but rather other Cilium features.
-
-One common issue however is caused by the usage of ``.Spec.ExternalTrafficPolicy: Local`` on services. This setting
-normally tells a load balancer to only forward traffic to nodes with at least 1 ready pod to avoid a second hop.
-Unfortunately, L2 announcements isn't currently aware of this setting and will announce the service IP on all nodes
-matching policies. If a node without a pod receives traffic, it will drop it. To fix this, set the policy to 
-``.Spec.ExternalTrafficPolicy: Cluster``.
 
 Please open a Github issue if none of the above steps helped you solve your issue.
 
