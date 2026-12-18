@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
+	"github.com/cilium/cilium/pkg/datapath/linux/tc"
 	"github.com/cilium/cilium/pkg/testutils"
 	"github.com/cilium/cilium/pkg/testutils/netns"
 )
@@ -68,69 +69,14 @@ func TestPrivilegedAttachDetachSKBProgramLegacy(t *testing.T) {
 		linkDir := testutils.TempBPFFS(t)
 
 		require.NoError(t, attachSKBProgram(logger, lo, prog, "cil_test", linkDir, directionToParent(dirEgress), false))
-		hasFilters, err := hasCiliumTCFilters(lo, directionToParent(dirEgress))
+		hasFilters, err := tc.HasCiliumFilters(lo, directionToParent(dirEgress))
 		require.NoError(t, err)
 		require.True(t, hasFilters)
 
 		require.NoError(t, detachSKBProgram(logger, lo, "cil_test", linkDir, directionToParent(dirEgress)))
-		hasFilters, err = hasCiliumTCFilters(lo, directionToParent(dirEgress))
+		hasFilters, err = tc.HasCiliumFilters(lo, directionToParent(dirEgress))
 		require.NoError(t, err)
 		require.False(t, hasFilters)
-
-		return nil
-	})
-}
-
-func TestPrivilegedAttachDetachTCProgram(t *testing.T) {
-	testutils.PrivilegedTest(t)
-	logger := hivetest.Logger(t)
-
-	ns := netns.NewNetNS(t)
-	ns.Do(func() error {
-		prog := mustTCProgram(t)
-
-		require.NoError(t, upsertTCProgram(logger, lo, prog, "cil_test", directionToParent(dirEgress), 1))
-		hasFilters, err := hasCiliumTCFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.True(t, hasFilters)
-
-		require.NoError(t, removeTCFilters(lo, directionToParent(dirEgress)))
-		hasFilters, err = hasCiliumTCFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.False(t, hasFilters)
-
-		return nil
-	})
-}
-
-func TestPrivilegedHasCiliumTCFilters(t *testing.T) {
-	testutils.PrivilegedTest(t)
-	logger := hivetest.Logger(t)
-
-	ns := netns.NewNetNS(t)
-	ns.Do(func() error {
-		// Test if function succeeds and returns false if no filters are attached
-		hasFilters, err := hasCiliumTCFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.False(t, hasFilters)
-
-		prog := mustTCProgram(t)
-
-		err = upsertTCProgram(logger, lo, prog, "no_prefix_test", directionToParent(dirEgress), 1)
-		require.NoError(t, err)
-
-		// Test if function succeeds and return false if no filter with 'cil' prefix is attached
-		hasFilters, err = hasCiliumTCFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.False(t, hasFilters)
-
-		err = upsertTCProgram(logger, lo, prog, "cil_test", directionToParent(dirEgress), 1)
-		require.NoError(t, err)
-
-		// Test if function succeeds and return true if filter with 'cil' prefix is attached
-		hasFilters, err = hasCiliumTCFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.True(t, hasFilters)
 
 		return nil
 	})
@@ -148,15 +94,15 @@ func TestPrivilegedAttachSKBUpgrade(t *testing.T) {
 		prog := mustTCProgramWithName(t, "cil_test")
 		linkDir := testutils.TempBPFFS(t)
 
-		require.NoError(t, upsertTCProgram(logger, lo, prog, "no_prefix_test", directionToParent(dirEgress), 2))
+		require.NoError(t, tc.UpsertProgram(logger, lo, prog, "no_prefix_test", directionToParent(dirEgress), 2))
 
 		// Use the cil_ prefix so the attachment algorithm knows which tc filter to
 		// clean up after attaching tcx.
-		require.NoError(t, upsertTCProgram(logger, lo, prog, "cil_test", directionToParent(dirEgress), 1))
+		require.NoError(t, tc.UpsertProgram(logger, lo, prog, "cil_test", directionToParent(dirEgress), 1))
 
 		require.NoError(t, attachSKBProgram(logger, lo, prog, "cil_test", linkDir, directionToParent(dirEgress), true))
 
-		hasFilters, err := hasCiliumTCFilters(lo, directionToParent(dirEgress))
+		hasFilters, err := tc.HasCiliumFilters(lo, directionToParent(dirEgress))
 		require.NoError(t, err)
 		require.False(t, hasFilters)
 
@@ -191,7 +137,7 @@ func TestPrivilegedAttachSKBDowngrade(t *testing.T) {
 
 		require.NoError(t, attachSKBProgram(logger, lo, prog, "cil_test", linkDir, directionToParent(dirEgress), false))
 
-		hasFilters, err := hasCiliumTCFilters(lo, directionToParent(dirEgress))
+		hasFilters, err := tc.HasCiliumFilters(lo, directionToParent(dirEgress))
 		require.NoError(t, err)
 		require.True(t, hasFilters)
 
@@ -200,28 +146,6 @@ func TestPrivilegedAttachSKBDowngrade(t *testing.T) {
 			require.NoError(t, err)
 			return !hasLinks
 		}, time.Second))
-
-		return nil
-	})
-}
-
-func TestPrivilegedCleanupStaleTCFilters(t *testing.T) {
-	testutils.PrivilegedTest(t)
-	logger := hivetest.Logger(t)
-
-	netns.NewNetNS(t).Do(func() error {
-		prog := mustTCProgram(t)
-
-		// Attach 2 filters with a name that doesn't match the prefix, so they're
-		// not implicitly cleaned up.
-		require.NoError(t, upsertTCProgram(logger, lo, prog, "cil_test_1", directionToParent(dirEgress), 1))
-		require.NoError(t, upsertTCProgram(logger, lo, prog, "cil_test_2", directionToParent(dirEgress), 2))
-
-		filters, err := safenetlink.FilterList(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.Len(t, filters, 1)
-
-		require.EqualValues(t, 2, filters[0].Attrs().Priority)
 
 		return nil
 	})
