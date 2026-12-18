@@ -140,6 +140,16 @@ func (m *InstancesManager) GetSubnet(subnetID string) *ipamTypes.Subnet {
 	return m.subnets[subnetID]
 }
 
+// GetVPC returns the cached VPC with the given ID, or nil if it is not known.
+//
+// The returned VPC is shared with the cache and must be treated as read-only.
+func (m *InstancesManager) GetVPC(vpcID string) *ipamTypes.VirtualNetwork {
+	m.mutex.RLock()
+	defer m.mutex.RUnlock()
+
+	return m.vpcs[vpcID]
+}
+
 // GetSubnets returns all the tracked subnets
 //
 // The returned subnetMap is immutable so it can be safely accessed
