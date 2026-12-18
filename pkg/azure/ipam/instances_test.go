@@ -413,7 +413,7 @@ func TestRemoveIPsFromInterfaceDuringResync(t *testing.T) {
 		})
 		return out
 	}
-	released := []netip.Addr{netip.MustParseAddr("1.1.1.3")}
+	released := []netip.Prefix{netip.MustParsePrefix("1.1.1.3/32")}
 
 	for name, sync := range map[string]func(context.Context, *InstancesManager) error{
 		"full resync": func(ctx context.Context, mngr *InstancesManager) error {
@@ -452,7 +452,7 @@ func TestRemoveIPsFromInterfaceDuringResync(t *testing.T) {
 			setCloud(api, newInterface("nic-a", "1.1.1.2"))
 			removeDone := make(chan struct{})
 			go func() {
-				mngr.removeIPsFromInterface("vm-1", "nic-a", released)
+				mngr.removeCIDRsFromInterface("vm-1", "nic-a", released)
 				close(removeDone)
 			}()
 			select {

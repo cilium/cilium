@@ -19,7 +19,6 @@ import (
 	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
-	cslices "github.com/cilium/cilium/pkg/slices"
 )
 
 // Node represents a node representing an Azure instance
@@ -97,6 +96,9 @@ func (n *Node) PopulateStatusFields(k8sObj *v2.CiliumNode) {
 	for i := range interfaces {
 		slices.SortFunc(interfaces[i].Addresses, func(a, b types.AzureAddress) int {
 			return a.IP.Addr.Compare(b.IP.Addr)
+		})
+		slices.SortFunc(interfaces[i].Prefixes, func(a, b types.AzurePrefix) int {
+			return a.CIDR.Addr().Compare(b.CIDR.Addr())
 		})
 	}
 	k8sObj.Status.Azure.Interfaces = interfaces
@@ -363,20 +365,18 @@ func (n *Node) ReleaseCIDRs(ctx context.Context, r *nodemanager.ReleaseAction) (
 		return nil, fmt.Errorf("invalid interface object")
 	}
 
-	addrs := cslices.Map(r.CIDRsToRelease, netip.Prefix.Addr)
-
 	var err error
 	vmss := iface.GetVMScaleSetName()
 	if vmss == "" {
-		err = n.manager.api.UnassignPrivateIpAddressesVM(ctx, iface.Name, addrs)
+		err = n.manager.api.UnassignPrivateIpAddressesVM(ctx, iface.Name, r.CIDRsToRelease)
 	} else {
-		err = n.manager.api.UnassignPrivateIpAddressesVMSS(ctx, iface.GetVMID(), vmss, iface.Name, addrs)
+		err = n.manager.api.UnassignPrivateIpAddressesVMSS(ctx, iface.GetVMID(), vmss, iface.Name, r.CIDRsToRelease)
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	n.manager.removeIPsFromInterface(n.instanceID, r.InterfaceID, addrs)
+	n.manager.removeCIDRsFromInterface(n.instanceID, r.InterfaceID, r.CIDRsToRelease)
 	return r.CIDRsToRelease, nil
 }
 
