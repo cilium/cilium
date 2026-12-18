@@ -114,11 +114,24 @@ func TestPrivilegedScripts(t *testing.T) {
 
 					func() cache.IdentityAllocator {
 						m := testidentity.NewMockIdentityAllocator(nil)
-
 						_, _, err := m.AllocateIdentity(context.TODO(),
 							labels.NewLabelsFromSortedList("k8s:foo=bar"),
 							false,
-							30000,
+							1000,
+						)
+						assert.NoError(t, err)
+
+						_, _, err = m.AllocateIdentity(context.TODO(),
+							labels.NewLabelsFromSortedList("k8s:egw=policy1"),
+							false,
+							1001,
+						)
+						assert.NoError(t, err)
+
+						_, _, err = m.AllocateIdentity(context.TODO(),
+							labels.NewLabelsFromSortedList("k8s:egw=policy2"),
+							false,
+							1002,
 						)
 						assert.NoError(t, err)
 
