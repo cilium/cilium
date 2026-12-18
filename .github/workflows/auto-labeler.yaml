@@ -126,10 +126,36 @@ jobs:
               labels: ["dont-merge/needs-ci-validation"]
             })
 
+  backport-approval:
+    # Apply backport-approval label to stable branch PRs. This logic may be
+    # present even in the main branch copy of this workflow to ensure that
+    # when we create a new stable branch, the stable branch copy of the
+    # workflow includes this logic.
+    if: |
+      (
+        (github.event.pull_request.user.login != 'cilium-renovate[bot]') &&
+        (startsWith(github.base_ref, 'v1.'))
+      )
+    runs-on: ubuntu-slim
+    name: Backport approval
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Set label
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            github.rest.issues.addLabels({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              labels: ["dont-merge/backport-approval"]
+            })
+
   auto-labeler:
     name: Auto Labeler
     # actions/labeler replaces the whole label set, so it must run last.
-    needs: [external-contributions, needs-ci-validation]
+    needs: [external-contributions, needs-ci-validation, backport-approval]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
