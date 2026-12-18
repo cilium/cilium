@@ -198,3 +198,6 @@ Host Policies known issues
 
 - Host Firewall and thus Host Policies do not work together with IPsec.
   For details, refer to :gh-issue:`41854`.
+
+- Host L7 DNS policies have problems on older kernels (such as 4.18 used
+  in RHEL 8). For details, refer to :gh-issue:`47975`.
