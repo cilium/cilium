@@ -5,6 +5,7 @@ package watchers
 
 import (
 	"log/slog"
+	"slices"
 
 	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/k8s"
@@ -155,6 +156,7 @@ func (cs *cesSubscriber) deleteCEPfromCES(CEPName, CESName string, c *types.Cili
 		return
 	}
 	cep, exists := cs.cepMap.getCEPLocked(CEPName)
+	cs.reassertRemovedIPLocked(c, cep)
 	if !exists {
 		cs.logger.Debug(
 			"CEP deleted, calling endpointDeleted",
@@ -180,7 +182,14 @@ func (cs *cesSubscriber) addCEPwithCES(CEPName, CESName string, newCep *types.Ci
 	// When there is no previous endpoint the endpointUpdated should be called with nil.
 	oldCep, _ := cs.cepMap.getCEPLocked(CEPName)
 	cs.cepMap.insertCEPLocked(CEPName, CESName, newCep)
+	cs.reassertRemovedIPLocked(oldCep, newCep)
 	cs.epWatcher.endpointUpdated(oldCep, newCep)
+}
+
+func (cs *cesSubscriber) reassertRemovedIPLocked(oldCEP, newCEP *types.CiliumEndpoint) {
+	for _, activeCEP := range cs.cepMap.getCEPsForRemovedIPsLocked(oldCEP, newCEP) {
+		cs.epWatcher.endpointUpdated(nil, activeCEP)
+	}
 }
 
 type cesToCEPRef map[string]*types.CiliumEndpoint
@@ -203,21 +212,107 @@ type cepToCESmap struct {
 	// map of CEP name and currently used CES name.
 	// Current CEP is cepMap[CEP][currentCES[CEP]]
 	currentCES map[string]string
+	// ipToCEPs maps an IP address (IPv4 or IPv6) to an insertion-ordered list
+	// of CEP names currently claiming that IP so surviving CEPs can be
+	// re-asserted before DeleteOnMetadataMatch evicts a shared IP.
+	// GH-49849: Move this tracking into IPCache once CEP/CES watchers
+	// migrate off the legacy ipcache.Upsert API.
+	ipToCEPs map[string][]string
 }
 
 func newCEPToCESMap() *cepToCESmap {
 	return &cepToCESmap{
 		cepMap:     make(map[string]cesToCEPRef),
 		currentCES: make(map[string]string),
+		ipToCEPs:   make(map[string][]string),
 	}
 }
 
+func (c *cepToCESmap) addCEPToIPMapLocked(cepName string, cep *types.CiliumEndpoint) {
+	if cep == nil || cep.Networking == nil {
+		return
+	}
+	if c.ipToCEPs == nil {
+		c.ipToCEPs = make(map[string][]string)
+	}
+	for _, pair := range cep.Networking.Addressing {
+		for _, ip := range []string{pair.IPV4, pair.IPV6} {
+			if ip == "" {
+				continue
+			}
+			if !slices.Contains(c.ipToCEPs[ip], cepName) {
+				c.ipToCEPs[ip] = append(c.ipToCEPs[ip], cepName)
+			}
+		}
+	}
+}
+
+func (c *cepToCESmap) removeCEPFromIPMapLocked(cepName string, cep *types.CiliumEndpoint) {
+	if cep == nil || cep.Networking == nil || c.ipToCEPs == nil {
+		return
+	}
+	for _, pair := range cep.Networking.Addressing {
+		for _, ip := range []string{pair.IPV4, pair.IPV6} {
+			if ip == "" {
+				continue
+			}
+			ceps := slices.DeleteFunc(c.ipToCEPs[ip], func(name string) bool {
+				return name == cepName
+			})
+			if len(ceps) == 0 {
+				delete(c.ipToCEPs, ip)
+			} else {
+				c.ipToCEPs[ip] = ceps
+			}
+		}
+	}
+}
+
+func cepHasIP(cep *types.CiliumEndpoint, ip string) bool {
+	if cep == nil || cep.Networking == nil {
+		return false
+	}
+	for _, pair := range cep.Networking.Addressing {
+		if pair.IPV4 == ip || pair.IPV6 == ip {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *cepToCESmap) getCEPsForRemovedIPsLocked(oldCEP, newCEP *types.CiliumEndpoint) []*types.CiliumEndpoint {
+	if oldCEP == nil || oldCEP.Networking == nil || c.ipToCEPs == nil {
+		return nil
+	}
+	var activeCEPs []*types.CiliumEndpoint
+	for _, pair := range oldCEP.Networking.Addressing {
+		for _, ip := range []string{pair.IPV4, pair.IPV6} {
+			if ip == "" || cepHasIP(newCEP, ip) {
+				continue
+			}
+			for _, cepName := range slices.Backward(c.ipToCEPs[ip]) {
+				if activeCEP, ok := c.getCEPLocked(cepName); ok {
+					if !slices.Contains(activeCEPs, activeCEP) {
+						activeCEPs = append(activeCEPs, activeCEP)
+					}
+					break
+				}
+			}
+		}
+	}
+	return activeCEPs
+}
+
 func (c *cepToCESmap) insertCEPLocked(cepName, cesName string, cep *types.CiliumEndpoint) {
+	if oldCEP, exists := c.getCEPLocked(cepName); exists {
+		c.removeCEPFromIPMapLocked(cepName, oldCEP)
+	}
 	if _, exists := c.cepMap[cepName]; !exists {
 		c.cepMap[cepName] = make(map[string]*types.CiliumEndpoint)
 	}
 	c.cepMap[cepName][cesName] = cep
 	c.currentCES[cepName] = cesName
+	c.addCEPToIPMapLocked(cepName, cep)
 }
 
 func (c *cepToCESmap) deleteCEPLocked(cepName, cesName string) {
@@ -225,17 +320,21 @@ func (c *cepToCESmap) deleteCEPLocked(cepName, cesName string) {
 	if !exists {
 		return
 	}
-	if _, exists = cesToCEPMap[cesName]; !exists {
+	oldCEP, exists := cesToCEPMap[cesName]
+	if !exists {
 		return
 	}
 	if len(cesToCEPMap) == 1 {
+		c.removeCEPFromIPMapLocked(cepName, oldCEP)
 		delete(c.cepMap, cepName)
 		delete(c.currentCES, cepName)
 	} else {
 		delete(cesToCEPMap, cesName)
 		if c.currentCES[cepName] == cesName {
-			for k := range cesToCEPMap {
+			c.removeCEPFromIPMapLocked(cepName, oldCEP)
+			for k, replacementCEP := range cesToCEPMap {
 				c.currentCES[cepName] = k
+				c.addCEPToIPMapLocked(cepName, replacementCEP)
 				break
 			}
 		}

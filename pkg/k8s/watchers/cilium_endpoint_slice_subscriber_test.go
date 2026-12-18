@@ -78,6 +78,7 @@ func updateLess(a, b endpointUpdate) bool {
 type fakeEPWatcher struct {
 	updates []endpointUpdate
 	deleted []*types.CiliumEndpoint
+	events  []string
 }
 
 func newFakeEPWatcher() *fakeEPWatcher {
@@ -87,14 +88,17 @@ func newFakeEPWatcher() *fakeEPWatcher {
 func (w *fakeEPWatcher) reset() {
 	w.updates = []endpointUpdate(nil)
 	w.deleted = []*types.CiliumEndpoint(nil)
+	w.events = []string(nil)
 }
 
 func (w *fakeEPWatcher) endpointUpdated(oldC, newC *types.CiliumEndpoint) {
 	w.updates = append(w.updates, endpointUpdate{oldC, newC})
+	w.events = append(w.events, fmt.Sprintf("update:%s->%s", repr(oldC), repr(newC)))
 }
 
 func (w *fakeEPWatcher) endpointDeleted(c *types.CiliumEndpoint) {
 	w.deleted = append(w.deleted, c)
+	w.events = append(w.events, fmt.Sprintf("delete:%s", repr(c)))
 }
 
 func (w *fakeEPWatcher) assertUpdate(u endpointUpdate) (string, bool) {
@@ -433,10 +437,12 @@ func TestCEPToCESmap_insertCEP(t *testing.T) {
 		desc           string
 		initCEPMap     map[string]cesToCEPRef
 		initCurrentCES map[string]string
+		initIPToCEPs   map[string][]string
 		cesName        string
 		cep            *types.CiliumEndpoint
 		wantCEPMap     map[string]cesToCEPRef
 		wantCurrentCES map[string]string
+		wantIPToCEPs   map[string][]string
 	}{
 		{
 			desc:    "add new cep",
@@ -448,6 +454,7 @@ func TestCEPToCESmap_insertCEP(t *testing.T) {
 				},
 			},
 			wantCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			wantIPToCEPs:   map[string][]string{},
 		},
 		{
 			desc: "update cep object",
@@ -465,6 +472,7 @@ func TestCEPToCESmap_insertCEP(t *testing.T) {
 				},
 			},
 			wantCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			wantIPToCEPs:   map[string][]string{},
 		},
 		{
 			desc: "add new ces for existing cep",
@@ -483,6 +491,26 @@ func TestCEPToCESmap_insertCEP(t *testing.T) {
 				},
 			},
 			wantCurrentCES: map[string]string{"ns1/cep1": "cesy"},
+			wantIPToCEPs:   map[string][]string{},
+		},
+		{
+			desc: "cep ip change updates ipToCEPs",
+			initCEPMap: map[string]cesToCEPRef{
+				"ns1/cep1": {
+					"cesx": newEndpointWithIPs("cep1", "ns1", 3, "10.0.0.1", ""),
+				},
+			},
+			initCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			initIPToCEPs:   map[string][]string{"10.0.0.1": {"ns1/cep1"}},
+			cep:            newEndpointWithIPs("cep1", "ns1", 3, "10.0.0.2", ""),
+			cesName:        "cesx",
+			wantCEPMap: map[string]cesToCEPRef{
+				"ns1/cep1": {
+					"cesx": newEndpointWithIPs("cep1", "ns1", 3, "10.0.0.2", ""),
+				},
+			},
+			wantCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			wantIPToCEPs:   map[string][]string{"10.0.0.2": {"ns1/cep1"}},
 		},
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
@@ -493,6 +521,9 @@ func TestCEPToCESmap_insertCEP(t *testing.T) {
 			if tc.initCurrentCES != nil {
 				cepToCESmap.currentCES = tc.initCurrentCES
 			}
+			if tc.initIPToCEPs != nil {
+				cepToCESmap.ipToCEPs = tc.initIPToCEPs
+			}
 			cepName := tc.cep.Namespace + "/" + tc.cep.Name
 			cepToCESmap.insertCEPLocked(cepName, tc.cesName, tc.cep)
 			if diff := cmp.Diff(tc.wantCEPMap, cepToCESmap.cepMap); diff != "" {
@@ -500,6 +531,9 @@ func TestCEPToCESmap_insertCEP(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.wantCurrentCES, cepToCESmap.currentCES); diff != "" {
 				t.Fatalf("Unexpected currentCES map entries (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.wantIPToCEPs, cepToCESmap.ipToCEPs); diff != "" {
+				t.Fatalf("Unexpected ipToCEPs map entries (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -510,10 +544,12 @@ func TestCEPToCESmap_deleteCEP(t *testing.T) {
 		desc           string
 		initCEPMap     map[string]cesToCEPRef
 		initCurrentCES map[string]string
+		initIPToCEPs   map[string][]string
 		cesName        string
 		cepName        string
 		wantCEPMap     map[string]cesToCEPRef
 		wantCurrentCES map[string]string
+		wantIPToCEPs   map[string][]string
 	}{
 		{
 			desc: "missing ces does not delete any entries",
@@ -531,6 +567,7 @@ func TestCEPToCESmap_deleteCEP(t *testing.T) {
 				},
 			},
 			wantCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			wantIPToCEPs:   map[string][]string{},
 		},
 		{
 			desc: "missing cep does not delete any entries",
@@ -548,37 +585,42 @@ func TestCEPToCESmap_deleteCEP(t *testing.T) {
 				},
 			},
 			wantCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			wantIPToCEPs:   map[string][]string{},
 		},
 		{
 			desc: "last ces entry",
 			initCEPMap: map[string]cesToCEPRef{
 				"ns1/cep1": {
-					"cesx": newEndpoint("cep1", "ns1", 3, "test-service-account"),
+					"cesx": newEndpointWithIPs("cep1", "ns1", 3, "10.0.0.1", ""),
 				},
 			},
 			initCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			initIPToCEPs:   map[string][]string{"10.0.0.1": {"ns1/cep1"}},
 			cepName:        "ns1/cep1",
 			cesName:        "cesx",
 			wantCEPMap:     map[string]cesToCEPRef{},
 			wantCurrentCES: map[string]string{},
+			wantIPToCEPs:   map[string][]string{},
 		},
 		{
 			desc: "multiple ces entries",
 			initCEPMap: map[string]cesToCEPRef{
 				"ns1/cep1": {
-					"cesx": newEndpoint("cep1", "ns1", 3, "test-service-account"),
-					"cesy": newEndpoint("cep1", "ns1", 2, "test-service-account"),
+					"cesx": newEndpointWithIPs("cep1", "ns1", 3, "10.0.0.1", ""),
+					"cesy": newEndpointWithIPs("cep1", "ns1", 2, "10.0.0.2", ""),
 				},
 			},
 			initCurrentCES: map[string]string{"ns1/cep1": "cesx"},
+			initIPToCEPs:   map[string][]string{"10.0.0.1": {"ns1/cep1"}},
 			cepName:        "ns1/cep1",
 			cesName:        "cesx",
 			wantCEPMap: map[string]cesToCEPRef{
 				"ns1/cep1": {
-					"cesy": newEndpoint("cep1", "ns1", 2, "test-service-account"),
+					"cesy": newEndpointWithIPs("cep1", "ns1", 2, "10.0.0.2", ""),
 				},
 			},
 			wantCurrentCES: map[string]string{"ns1/cep1": "cesy"},
+			wantIPToCEPs:   map[string][]string{"10.0.0.2": {"ns1/cep1"}},
 		},
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
@@ -589,12 +631,18 @@ func TestCEPToCESmap_deleteCEP(t *testing.T) {
 			if tc.initCurrentCES != nil {
 				cepToCESmap.currentCES = tc.initCurrentCES
 			}
+			if tc.initIPToCEPs != nil {
+				cepToCESmap.ipToCEPs = tc.initIPToCEPs
+			}
 			cepToCESmap.deleteCEPLocked(tc.cepName, tc.cesName)
 			if diff := cmp.Diff(tc.wantCEPMap, cepToCESmap.cepMap); diff != "" {
 				t.Fatalf("Unexpected CEP map entries (-want +got):\n%s", diff)
 			}
 			if diff := cmp.Diff(tc.wantCurrentCES, cepToCESmap.currentCES); diff != "" {
 				t.Fatalf("Unexpected currentCES map entries (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.wantIPToCEPs, cepToCESmap.ipToCEPs); diff != "" {
+				t.Fatalf("Unexpected ipToCEPs map entries (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -947,6 +995,381 @@ func TestCESSubscriber_OnUpdate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newEndpointWithIPs(name, namespace string, id int64, ipv4, ipv6 string) *types.CiliumEndpoint {
+	ep := newEndpoint(name, namespace, id, "")
+	ep.Networking = &v2.EndpointNetworking{
+		Addressing: v2.AddressPairList{
+			{IPV4: ipv4, IPV6: ipv6},
+		},
+		NodeIP: "10.128.0.1",
+	}
+	return ep
+}
+
+// TestCESSubscriber_StaleCEPRemovalSameIP tests the race where a pod is recreated
+// or churned and allocated the same IP address (10.124.4.7) in a different CES
+// ("new-ces") before the stale CEP entry ("old-cep") is removed from "old-ces".
+// When a node processes "new-ces" before "old-ces", and then "old-ces" removes
+// "old-cep", cesSubscriber must re-assert "new-cep" via endpointUpdated before
+// calling endpointDeleted on "old-cep".
+func TestCESSubscriber_StaleCEPRemovalSameIP(t *testing.T) {
+	cepNamespace := "ns1"
+	oldCEPName := "old-pod"
+	newCEPName := "new-pod"
+	sharedIP := "10.124.4.7"
+	oldCEPID := int64(200)
+	newCEPID := int64(300)
+
+	fakeEPWatcher := newFakeEPWatcher()
+	cesSub := &cesSubscriber{
+		logger:    hivetest.Logger(t),
+		epWatcher: fakeEPWatcher,
+		epCache:   newFakeEndpointCache(),
+		cepMap:    newCEPToCESMap(),
+	}
+
+	newSlice := newCES("new-ces", cepNamespace,
+		v2alpha1.CoreCiliumEndpoint{
+			Name:       newCEPName,
+			IdentityID: newCEPID,
+			Networking: &v2.EndpointNetworking{
+				Addressing: v2.AddressPairList{{IPV4: sharedIP}},
+				NodeIP:     "10.128.0.1",
+			},
+		},
+	)
+	oldSlice := newCES("old-ces", cepNamespace,
+		v2alpha1.CoreCiliumEndpoint{
+			Name:       oldCEPName,
+			IdentityID: oldCEPID,
+			Networking: &v2.EndpointNetworking{
+				Addressing: v2.AddressPairList{{IPV4: sharedIP}},
+				NodeIP:     "10.128.0.1",
+			},
+		},
+	)
+
+	// 1. Node processes "new-ces" (containing new-pod with 10.124.4.7) first.
+	cesSub.OnAdd(newSlice)
+	// 2. Node processes "old-ces" (containing stale old-pod with 10.124.4.7) second.
+	cesSub.OnAdd(oldSlice)
+	fakeEPWatcher.reset()
+
+	// 3. Operator removes stale old-pod from "old-ces".
+	cesSub.OnUpdate(oldSlice, newCES("old-ces", cepNamespace))
+
+	// Re-assert new-pod with nil oldEndpoint first, then fall through to endpointDeleted(old-pod).
+	expectedOld := newEndpointWithIPs(oldCEPName, cepNamespace, oldCEPID, sharedIP, "")
+	expectedNew := newEndpointWithIPs(newCEPName, cepNamespace, newCEPID, sharedIP, "")
+	if diff := cmp.Diff([]endpointUpdate{{OldEP: nil, NewEP: expectedNew}}, fakeEPWatcher.updates); diff != "" {
+		t.Fatalf("Unexpected CEP updates (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]*types.CiliumEndpoint{expectedOld}, fakeEPWatcher.deleted); diff != "" {
+		t.Fatalf("Unexpected CEP deletions (-want +got):\n%s", diff)
+	}
+	wantEvents := []string{
+		fmt.Sprintf("update:nil->%s", repr(expectedNew)),
+		fmt.Sprintf("delete:%s", repr(expectedOld)),
+	}
+	if diff := cmp.Diff(wantEvents, fakeEPWatcher.events); diff != "" {
+		t.Fatalf("Unexpected event order (-want +got):\n%s", diff)
+	}
+}
+
+// TestCESSubscriber_StaleCEPRemovalDualStackSplitIPs tests the dual-stack race
+// where a terminated pod's IPv4 and IPv6 addresses are independently reallocated
+// to two different pods ("new-pod-v4" and "new-pod-v6"). When the stale CEP is
+// removed from "old-ces", cesSubscriber must re-assert both surviving CEPs
+// before calling endpointDeleted on the stale CEP.
+func TestCESSubscriber_StaleCEPRemovalDualStackSplitIPs(t *testing.T) {
+	cepNamespace := "ns1"
+	oldCEPName := "old-pod"
+	newCEPV4Name := "new-pod-v4"
+	newCEPV6Name := "new-pod-v6"
+	sharedIPV4 := "10.124.4.7"
+	sharedIPV6 := "fd00::7"
+	oldCEPID := int64(200)
+	newCEPV4ID := int64(300)
+	newCEPV6ID := int64(400)
+
+	fakeEPWatcher := newFakeEPWatcher()
+	cesSub := &cesSubscriber{
+		logger:    hivetest.Logger(t),
+		epWatcher: fakeEPWatcher,
+		epCache:   newFakeEndpointCache(),
+		cepMap:    newCEPToCESMap(),
+	}
+
+	newSlice := newCES("new-ces", cepNamespace,
+		v2alpha1.CoreCiliumEndpoint{
+			Name:       newCEPV4Name,
+			IdentityID: newCEPV4ID,
+			Networking: &v2.EndpointNetworking{
+				Addressing: v2.AddressPairList{{IPV4: sharedIPV4, IPV6: "fd00::a"}},
+				NodeIP:     "10.128.0.1",
+			},
+		},
+		v2alpha1.CoreCiliumEndpoint{
+			Name:       newCEPV6Name,
+			IdentityID: newCEPV6ID,
+			Networking: &v2.EndpointNetworking{
+				Addressing: v2.AddressPairList{{IPV4: "10.124.4.8", IPV6: sharedIPV6}},
+				NodeIP:     "10.128.0.1",
+			},
+		},
+	)
+	oldSlice := newCES("old-ces", cepNamespace,
+		v2alpha1.CoreCiliumEndpoint{
+			Name:       oldCEPName,
+			IdentityID: oldCEPID,
+			Networking: &v2.EndpointNetworking{
+				Addressing: v2.AddressPairList{{IPV4: sharedIPV4, IPV6: sharedIPV6}},
+				NodeIP:     "10.128.0.1",
+			},
+		},
+	)
+
+	// 1. Node processes "new-ces" containing new-pod-v4 (reusing IPv4) and
+	// new-pod-v6 (reusing IPv6) before "old-ces".
+	cesSub.OnAdd(newSlice)
+	// 2. Node processes "old-ces" containing stale old-pod with both IPs.
+	cesSub.OnAdd(oldSlice)
+	fakeEPWatcher.reset()
+
+	// 3. Operator removes stale old-pod from "old-ces".
+	cesSub.OnUpdate(oldSlice, newCES("old-ces", cepNamespace))
+
+	expectedOld := newEndpointWithIPs(oldCEPName, cepNamespace, oldCEPID, sharedIPV4, sharedIPV6)
+	expectedNewV4 := newEndpointWithIPs(newCEPV4Name, cepNamespace, newCEPV4ID, sharedIPV4, "fd00::a")
+	expectedNewV6 := newEndpointWithIPs(newCEPV6Name, cepNamespace, newCEPV6ID, "10.124.4.8", sharedIPV6)
+	expectedUpdates := []endpointUpdate{
+		{OldEP: nil, NewEP: expectedNewV4},
+		{OldEP: nil, NewEP: expectedNewV6},
+	}
+	if diff := cmp.Diff(expectedUpdates, fakeEPWatcher.updates); diff != "" {
+		t.Fatalf("Unexpected CEP updates (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]*types.CiliumEndpoint{expectedOld}, fakeEPWatcher.deleted); diff != "" {
+		t.Fatalf("Unexpected CEP deletions (-want +got):\n%s", diff)
+	}
+	wantEvents := []string{
+		fmt.Sprintf("update:nil->%s", repr(expectedNewV4)),
+		fmt.Sprintf("update:nil->%s", repr(expectedNewV6)),
+		fmt.Sprintf("delete:%s", repr(expectedOld)),
+	}
+	if diff := cmp.Diff(wantEvents, fakeEPWatcher.events); diff != "" {
+		t.Fatalf("Unexpected event order (-want +got):\n%s", diff)
+	}
+}
+
+// TestCESSubscriber_MultipleCEPsSameIP verifies that when several CEPs share
+// the same IP, deletions re-assert the most recently inserted surviving CEP
+// until the last CEP is removed, which deletes without extra updates.
+func TestCESSubscriber_MultipleCEPsSameIP(t *testing.T) {
+	cepNamespace := "ns1"
+	sharedIP := "10.124.4.7"
+
+	fakeEPWatcher := newFakeEPWatcher()
+	cesSub := &cesSubscriber{
+		logger:    hivetest.Logger(t),
+		epWatcher: fakeEPWatcher,
+		epCache:   newFakeEndpointCache(),
+		cepMap:    newCEPToCESMap(),
+	}
+
+	makeCoreCEP := func(name string, id int64) v2alpha1.CoreCiliumEndpoint {
+		return v2alpha1.CoreCiliumEndpoint{
+			Name:       name,
+			IdentityID: id,
+			Networking: &v2.EndpointNetworking{
+				Addressing: v2.AddressPairList{{IPV4: sharedIP}},
+				NodeIP:     "10.128.0.1",
+			},
+		}
+	}
+
+	ces1 := newCES("ces-1", cepNamespace, makeCoreCEP("pod1", 100))
+	ces2 := newCES("ces-2", cepNamespace, makeCoreCEP("pod2", 200))
+	ces3 := newCES("ces-3", cepNamespace, makeCoreCEP("pod3", 300))
+
+	cesSub.OnAdd(ces1)
+	cesSub.OnAdd(ces2)
+	cesSub.OnAdd(ces3)
+
+	// Delete pod1: most recently inserted pod3 is re-asserted, then pod1 is deleted.
+	fakeEPWatcher.reset()
+	cesSub.OnDelete(ces1)
+	pod1EP := newEndpointWithIPs("pod1", cepNamespace, 100, sharedIP, "")
+	pod3EP := newEndpointWithIPs("pod3", cepNamespace, 300, sharedIP, "")
+	if diff := cmp.Diff([]endpointUpdate{{OldEP: nil, NewEP: pod3EP}}, fakeEPWatcher.updates); diff != "" {
+		t.Fatalf("Unexpected CEP updates on pod1 delete (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]*types.CiliumEndpoint{pod1EP}, fakeEPWatcher.deleted); diff != "" {
+		t.Fatalf("Unexpected CEP deletions on pod1 delete (-want +got):\n%s", diff)
+	}
+
+	// Delete pod3: remaining pod2 is re-asserted, then pod3 is deleted.
+	fakeEPWatcher.reset()
+	cesSub.OnDelete(ces3)
+	pod2EP := newEndpointWithIPs("pod2", cepNamespace, 200, sharedIP, "")
+	if diff := cmp.Diff([]endpointUpdate{{OldEP: nil, NewEP: pod2EP}}, fakeEPWatcher.updates); diff != "" {
+		t.Fatalf("Unexpected CEP updates on pod3 delete (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]*types.CiliumEndpoint{pod3EP}, fakeEPWatcher.deleted); diff != "" {
+		t.Fatalf("Unexpected CEP deletions on pod3 delete (-want +got):\n%s", diff)
+	}
+
+	// Delete pod2 (last CEP): reaches endpointDeleted with no updates, and clears ipToCEPs.
+	fakeEPWatcher.reset()
+	cesSub.OnDelete(ces2)
+	if len(fakeEPWatcher.updates) != 0 {
+		t.Fatalf("Expected no updates on last CEP delete, got %v", fakeEPWatcher.updates)
+	}
+	if diff := cmp.Diff([]*types.CiliumEndpoint{pod2EP}, fakeEPWatcher.deleted); diff != "" {
+		t.Fatalf("Unexpected CEP deletions on pod2 delete (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(map[string][]string{}, cesSub.cepMap.ipToCEPs); diff != "" {
+		t.Fatalf("Expected empty ipToCEPs after last CEP delete (-want +got):\n%s", diff)
+	}
+}
+
+// TestCESSubscriber_SharedIPAcrossSliceDeleteAndUpdate covers the remaining
+// cleanup paths (deleteCEPfromCES with another CES copy, and addCEPwithCES)
+// both when a shared IP is dropped and when it is kept.
+func TestCESSubscriber_SharedIPAcrossSliceDeleteAndUpdate(t *testing.T) {
+	cepNamespace := "ns1"
+	sharedIP := "10.124.4.7"
+	newIP := "10.124.4.8"
+
+	makeCoreCEP := func(name string, id int64, ip string) v2alpha1.CoreCiliumEndpoint {
+		return v2alpha1.CoreCiliumEndpoint{
+			Name:       name,
+			IdentityID: id,
+			Networking: &v2.EndpointNetworking{
+				Addressing: v2.AddressPairList{{IPV4: ip}},
+				NodeIP:     "10.128.0.1",
+			},
+		}
+	}
+
+	pod1Old := newEndpointWithIPs("pod1", cepNamespace, 100, sharedIP, "")
+	pod1NewIP := newEndpointWithIPs("pod1", cepNamespace, 101, newIP, "")
+	pod1SameIP := newEndpointWithIPs("pod1", cepNamespace, 101, sharedIP, "")
+	pod2 := newEndpointWithIPs("pod2", cepNamespace, 200, sharedIP, "")
+	cesOther := newCES("ces-other", cepNamespace, makeCoreCEP("pod2", 200, sharedIP))
+	cesOld := newCES("ces-old", cepNamespace, makeCoreCEP("pod1", 100, sharedIP))
+	ces1Old := newCES("ces-1", cepNamespace, makeCoreCEP("pod1", 100, sharedIP))
+
+	t.Run("deleteCEPfromCES remaining copy drops IP", func(t *testing.T) {
+		fakeEPWatcher := newFakeEPWatcher()
+		cesSub := &cesSubscriber{
+			logger:    hivetest.Logger(t),
+			epWatcher: fakeEPWatcher,
+			epCache:   newFakeEndpointCache(),
+			cepMap:    newCEPToCESMap(),
+		}
+		// Add ces-new first so ces-old becomes currentCES[pod1].
+		cesSub.OnAdd(newCES("ces-new", cepNamespace, makeCoreCEP("pod1", 101, newIP)))
+		cesSub.OnAdd(cesOther)
+		cesSub.OnAdd(cesOld)
+		fakeEPWatcher.reset()
+
+		// Deleting ces-old drops sharedIP in favor of ces-new (newIP), while pod2 still claims sharedIP.
+		cesSub.OnDelete(cesOld)
+
+		expectedUpdates := []endpointUpdate{
+			{OldEP: nil, NewEP: pod2},
+			{OldEP: pod1Old, NewEP: pod1NewIP},
+		}
+		if diff := cmp.Diff(expectedUpdates, fakeEPWatcher.updates); diff != "" {
+			t.Fatalf("Unexpected CEP updates (-want +got):\n%s", diff)
+		}
+		if diff, ok := fakeEPWatcher.assertNoDelete(); !ok {
+			t.Fatal(diff)
+		}
+	})
+
+	t.Run("deleteCEPfromCES remaining copy keeps IP", func(t *testing.T) {
+		fakeEPWatcher := newFakeEPWatcher()
+		cesSub := &cesSubscriber{
+			logger:    hivetest.Logger(t),
+			epWatcher: fakeEPWatcher,
+			epCache:   newFakeEndpointCache(),
+			cepMap:    newCEPToCESMap(),
+		}
+		cesSub.OnAdd(newCES("ces-new", cepNamespace, makeCoreCEP("pod1", 101, sharedIP)))
+		cesSub.OnAdd(cesOther)
+		cesSub.OnAdd(cesOld)
+		fakeEPWatcher.reset()
+
+		// Deleting ces-old keeps sharedIP on ces-new, so pod2 (in ces-other) must not be re-asserted.
+		cesSub.OnDelete(cesOld)
+
+		expectedUpdates := []endpointUpdate{
+			{OldEP: pod1Old, NewEP: pod1SameIP},
+		}
+		if diff := cmp.Diff(expectedUpdates, fakeEPWatcher.updates); diff != "" {
+			t.Fatalf("Unexpected CEP updates (-want +got):\n%s", diff)
+		}
+		if diff, ok := fakeEPWatcher.assertNoDelete(); !ok {
+			t.Fatal(diff)
+		}
+	})
+
+	t.Run("addCEPwithCES update drops IP", func(t *testing.T) {
+		fakeEPWatcher := newFakeEPWatcher()
+		cesSub := &cesSubscriber{
+			logger:    hivetest.Logger(t),
+			epWatcher: fakeEPWatcher,
+			epCache:   newFakeEndpointCache(),
+			cepMap:    newCEPToCESMap(),
+		}
+		cesSub.OnAdd(cesOther)
+		cesSub.OnAdd(ces1Old)
+		fakeEPWatcher.reset()
+
+		// Updating pod1 from sharedIP to newIP must re-assert pod2 (in ces-other) before updating pod1.
+		cesSub.OnUpdate(ces1Old, newCES("ces-1", cepNamespace, makeCoreCEP("pod1", 101, newIP)))
+
+		expectedUpdates := []endpointUpdate{
+			{OldEP: nil, NewEP: pod2},
+			{OldEP: pod1Old, NewEP: pod1NewIP},
+		}
+		if diff := cmp.Diff(expectedUpdates, fakeEPWatcher.updates); diff != "" {
+			t.Fatalf("Unexpected CEP updates (-want +got):\n%s", diff)
+		}
+		if diff, ok := fakeEPWatcher.assertNoDelete(); !ok {
+			t.Fatal(diff)
+		}
+	})
+
+	t.Run("addCEPwithCES update keeps IP", func(t *testing.T) {
+		fakeEPWatcher := newFakeEPWatcher()
+		cesSub := &cesSubscriber{
+			logger:    hivetest.Logger(t),
+			epWatcher: fakeEPWatcher,
+			epCache:   newFakeEndpointCache(),
+			cepMap:    newCEPToCESMap(),
+		}
+		cesSub.OnAdd(cesOther)
+		cesSub.OnAdd(ces1Old)
+		fakeEPWatcher.reset()
+
+		// Updating pod1 while keeping sharedIP must not emit an extra update for pod2 (in ces-other).
+		cesSub.OnUpdate(ces1Old, newCES("ces-1", cepNamespace, makeCoreCEP("pod1", 101, sharedIP)))
+
+		expectedUpdates := []endpointUpdate{
+			{OldEP: pod1Old, NewEP: pod1SameIP},
+		}
+		if diff := cmp.Diff(expectedUpdates, fakeEPWatcher.updates); diff != "" {
+			t.Fatalf("Unexpected CEP updates (-want +got):\n%s", diff)
+		}
+		if diff, ok := fakeEPWatcher.assertNoDelete(); !ok {
+			t.Fatal(diff)
+		}
+	})
 }
 
 func TestCESSubscriber_OnDelete(t *testing.T) {
