@@ -132,7 +132,6 @@ func TestParseKeyValueWithDefaultParseFunc(t *testing.T) {
 
 	l := OptionLibrary{
 		k: &Option{
-			Define:      "TEST_DEFINE",
 			Description: "This is a test",
 		},
 	}
@@ -147,7 +146,6 @@ func TestParseKeyValue(t *testing.T) {
 
 	l := OptionLibrary{
 		k: &Option{
-			Define:      "TEST_DEFINE",
 			Description: "This is a test",
 			Parse: func(value string) (OptionSetting, error) {
 				if value == "yes" {
@@ -174,7 +172,6 @@ func TestParseOption(t *testing.T) {
 	arg := k + "=enabled"
 
 	OptionTest := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 	}
 
@@ -198,79 +195,10 @@ func TestParseOption(t *testing.T) {
 	OptionTest.Immutable = false
 }
 
-func TestGetFmtOpts(t *testing.T) {
-	OptionTest := Option{
-		Define:      "TEST_DEFINE",
-		Description: "This is a test",
-	}
-
-	o := IntOptions{
-		opts: OptionMap{
-			"test": OptionEnabled,
-			"BAR":  OptionDisabled,
-			"foo":  OptionEnabled,
-			"bar":  OptionDisabled,
-		},
-		library: &OptionLibrary{
-			"test": &OptionTest,
-		},
-	}
-
-	fmtList := o.GetFmtList()
-	fmtList2 := o.GetFmtList()
-
-	// Both strings should be equal because the formatted options should be sorted.
-	require.Equal(t, fmtList, fmtList2)
-
-	o2 := IntOptions{
-		opts: OptionMap{
-			"foo":  OptionEnabled,
-			"BAR":  OptionDisabled,
-			"bar":  OptionDisabled,
-			"test": OptionEnabled,
-		},
-		library: &OptionLibrary{
-			"test": &OptionTest,
-		},
-	}
-
-	fmtListO := o.GetFmtList()
-	fmtListO2 := o2.GetFmtList()
-
-	// Both strings should be equal because the formatted options should be sorted.
-	require.Equal(t, fmtListO, fmtListO2)
-}
-
-func TestGetFmtOpt(t *testing.T) {
-	OptionTest := Option{
-		Define:      "TEST_DEFINE",
-		Description: "This is a test",
-	}
-
-	o := IntOptions{
-		opts: OptionMap{
-			"test":  OptionEnabled,
-			"BAR":   OptionDisabled,
-			"alice": 2,
-		},
-		library: &OptionLibrary{
-			"test":  &OptionTest,
-			"alice": &OptionTest,
-		},
-	}
-	o.optsMU.Lock()
-	require.Equal(t, "#define TEST_DEFINE 1", o.getFmtOpt("test"))
-	require.Equal(t, "#undef BAR", o.getFmtOpt("BAR"))
-	require.Equal(t, "#undef BAZ", o.getFmtOpt("BAZ"))
-	require.Equal(t, "#define TEST_DEFINE 2", o.getFmtOpt("alice"))
-	o.optsMU.Unlock()
-}
-
 func TestGetImmutableModel(t *testing.T) {
 	k := "foo"
 
 	OptionTest := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 	}
 
@@ -292,11 +220,9 @@ func TestGetMutableModel(t *testing.T) {
 	k1, k2, k3 := "foo", "bar", "baz"
 
 	OptionDefaultFormat := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 	}
 	OptionCustomFormat := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 		Format: func(value OptionSetting) string {
 			return "ok"
@@ -334,11 +260,9 @@ func TestValidate(t *testing.T) {
 	k1, k2, k3, k4 := "foo", "bar", "baz", "qux"
 
 	OptionTest := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 	}
 	OptionCustomVerify := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 		Verify: func(key string, value string) error {
 			return fmt.Errorf("invalid key value %s %s", key, value)
@@ -346,7 +270,6 @@ func TestValidate(t *testing.T) {
 		},
 	}
 	OptionImmutable := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 		Immutable:   true,
 	}
@@ -377,16 +300,13 @@ func TestApplyValidated(t *testing.T) {
 	k1, k2, k3, k4, k5, k6 := "foo", "bar", "baz", "qux", "quux", "corge"
 
 	OptionDefault := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 	}
 	Option2 := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 		Requires:    []string{k1},
 	}
 	Option3 := Option{
-		Define:      "TEST_DEFINE",
 		Description: "This is a test",
 		Requires:    []string{k4},
 	}

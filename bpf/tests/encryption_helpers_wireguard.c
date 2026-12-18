@@ -7,7 +7,6 @@
 #include "common.h"
 #include "pktgen.h"
 
-#include "node_config.h"
 #include "lib/eps.h"
 #include "lib/common.h"
 #include "lib/wireguard.h"

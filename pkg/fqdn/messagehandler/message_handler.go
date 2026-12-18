@@ -339,7 +339,7 @@ func (h *dnsMessageHandler) UpdateOnDNSMsg(lookupTime time.Time, ep *endpoint.En
 		if res.Upserted {
 			ep.DNSZombies.ForceExpireByNameIP(lookupTime, qname, responseIPs...)
 		}
-		ep.SyncEndpointHeaderFile()
+		ep.SyncEndpointStateFile()
 	}
 	stat.UpdateEpCacheTime.End(true)
 

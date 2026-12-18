@@ -721,7 +721,6 @@ drop_err:
 	return send_drop_notify_error(ctx, UNKNOWN_ID, code, METRIC_EGRESS);
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV6_NODEPORT_DSR)
 int tail_nodeport_ipv6_dsr(struct __ctx_buff *ctx)
 {
@@ -814,7 +813,6 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err,
 					  METRIC_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline int
 nodeport_dsr_ingress_ipv6(struct __ctx_buff *ctx, struct ipv6_ct_tuple *tuple, fraginfo_t fraginfo,
@@ -1101,14 +1099,12 @@ drop:
 					  is_defined(IS_BPF_XDP) ? METRIC_INGRESS : METRIC_EGRESS);
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV6_NODEPORT_REVNAT_INGRESS)
 static __always_inline
 int tail_nodeport_rev_dnat_ingress_ipv6(struct __ctx_buff *ctx)
 {
 	return __nodeport_rev_dnat_ipv6(ctx, CT_INGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline
 int nodeport_rev_dnat_ingress_ipv6(struct __ctx_buff *ctx,
@@ -1117,14 +1113,12 @@ int nodeport_rev_dnat_ingress_ipv6(struct __ctx_buff *ctx,
 	return nodeport_rev_dnat_ipv6(ctx, CT_INGRESS, trace, ext_err);
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV6_NODEPORT_REVNAT_EGRESS)
 static __always_inline
 int tail_nodeport_rev_dnat_egress_ipv6(struct __ctx_buff *ctx)
 {
 	return __nodeport_rev_dnat_ipv6(ctx, CT_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline int nodeport_svc_lb6(struct __ctx_buff *ctx,
 					    struct ipv6_ct_tuple *tuple,
@@ -1384,7 +1378,6 @@ skip_service_lookup:
 	return CTX_ACT_OK;
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV46_RFC6052)
 int tail_nat_ipv46(struct __ctx_buff *ctx)
 {
@@ -1413,9 +1406,7 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err,
 					  METRIC_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV64_RFC6052)
 int tail_nat_ipv64(struct __ctx_buff *ctx)
 {
@@ -1444,7 +1435,6 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err,
 					  METRIC_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline bool nodeport_uses_dsr4(const struct lb4_service *svc)
 {
@@ -1876,7 +1866,6 @@ drop_err:
 	return send_drop_notify_error(ctx, UNKNOWN_ID, code, METRIC_EGRESS);
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV4_NODEPORT_DSR)
 int tail_nodeport_ipv4_dsr(struct __ctx_buff *ctx)
 {
@@ -1943,7 +1932,6 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err,
 					  METRIC_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline int
 nodeport_dsr_ingress_ipv4(struct __ctx_buff *ctx, struct ipv4_ct_tuple *tuple, fraginfo_t fraginfo,
@@ -2226,7 +2214,6 @@ redirect:
 	return fib_redirect(ctx, true, fib_params, allow_neigh_map, ext_err, &ifindex);
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV4_NODEPORT_REVNAT)
 static __always_inline
 int tail_nodeport_rev_dnat_ipv4(struct __ctx_buff *ctx)
@@ -2265,7 +2252,6 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err,
 					  is_defined(IS_BPF_XDP) ? METRIC_INGRESS : METRIC_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline int nodeport_svc_lb4(struct __ctx_buff *ctx,
 					    struct ipv4_ct_tuple *tuple,

@@ -19,8 +19,6 @@ int mock_ctx_redirect(const struct __sk_buff *ctx __maybe_unused, int ifindex, _
 
 #include "lib/bpf_host.h"
 
-#include "node_config.h"
-
 #include "tests/lib/ipcache.h"
 #include "tests/lib/ipsec.h"
 #include "tests/lib/node.h"

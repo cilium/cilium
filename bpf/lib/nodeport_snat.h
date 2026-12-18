@@ -64,7 +64,6 @@ void select_nat_port_range_ipv6(struct ipv6_nat_target *target)
 	}
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV6_NODEPORT_NAT_INGRESS)
 static __always_inline
 int tail_nodeport_nat_ingress_ipv6(struct __ctx_buff *ctx)
@@ -135,9 +134,7 @@ recircle:
 drop_err:
 	return send_drop_notify_error_ext(ctx, src_id, ret, ext_err, METRIC_INGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV6_NODEPORT_NAT_EGRESS)
 static __always_inline
 int tail_nodeport_nat_egress_ipv6(struct __ctx_buff *ctx)
@@ -286,7 +283,6 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err,
 					  METRIC_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline __maybe_unused
 void select_nat_port_range_ipv4(struct ipv4_nat_target *target)
@@ -301,7 +297,6 @@ void select_nat_port_range_ipv4(struct ipv4_nat_target *target)
 	}
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV4_NODEPORT_NAT_INGRESS)
 static __always_inline
 int tail_nodeport_nat_ingress_ipv4(struct __ctx_buff *ctx)
@@ -384,9 +379,7 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, src_id, ret, ext_err,
 					  METRIC_INGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV4_NODEPORT_NAT_EGRESS)
 static __always_inline
 int tail_nodeport_nat_egress_ipv4(struct __ctx_buff *ctx)
@@ -526,4 +519,3 @@ drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err,
 					  METRIC_EGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */

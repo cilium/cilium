@@ -1436,7 +1436,7 @@ func Test_sortZombieMappingSlice(t *testing.T) {
 	}
 }
 
-// DNSZombieMapping is written to the endpoint header file, which is a stable
+// DNSZombieMapping is written to the endpoint state file, which is a stable
 // format: an agent of a different version has to read back what this one wrote.
 // Names is a set in memory but must stay an array on the wire, so the tests
 // below decode what we write the way a previous release would.

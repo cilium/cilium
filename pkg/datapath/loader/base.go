@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/google/renameio/v2"
 	"github.com/vishvananda/netlink"
 
 	"github.com/cilium/cilium/pkg/bpf"
@@ -34,41 +33,6 @@ import (
 	"github.com/cilium/cilium/pkg/socketlb"
 	wgTypes "github.com/cilium/cilium/pkg/wireguard/types"
 )
-
-const (
-	// netdevHeaderFileName is the name of the header file used for bpf_host.c and bpf_overlay.c.
-	netdevHeaderFileName = "netdev_config.h"
-)
-
-func (l *loader) writeNetdevHeader(dir string) error {
-	headerPath := filepath.Join(dir, netdevHeaderFileName)
-	l.logger.Debug("writing configuration", logfields.Path, headerPath)
-
-	f, err := os.Create(headerPath)
-	if err != nil {
-		return fmt.Errorf("failed to open file %s for writing: %w", headerPath, err)
-	}
-	defer f.Close()
-
-	if err := l.configWriter.WriteNetdevConfig(f, option.Config.Opts); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (l *loader) writeNodeConfigHeader(cfg *config.Config) error {
-	nodeConfigPath := option.Config.GetNodeConfigPath()
-	f, err := renameio.TempFile(filepath.Dir(nodeConfigPath), nodeConfigPath)
-	if err != nil {
-		return fmt.Errorf("failed to create node configuration file at %s: %w", nodeConfigPath, err)
-	}
-	defer f.Cleanup()
-
-	if err = l.configWriter.WriteNodeConfig(f, cfg); err != nil {
-		return fmt.Errorf("failed to write node configuration file at %s: %w", nodeConfigPath, err)
-	}
-	return f.CloseAtomicallyReplace()
-}
 
 func addIPv4ENIRules(logger *slog.Logger, sysSettings []tables.Sysctl) ([]tables.Sysctl, error) {
 	// AWS ENI mode requires symmetric routing, see
@@ -333,16 +297,6 @@ func (l *loader) Reinitialize(ctx context.Context, lnc *config.Config, tunnelCon
 	devices := lnc.DeviceNames()
 	if err := cleanIngressQdisc(l.logger, devices); err != nil {
 		l.logger.Warn("Unable to clean up ingress qdiscs", logfields.Error, err)
-		return err
-	}
-
-	if err := l.writeNodeConfigHeader(lnc); err != nil {
-		l.logger.Error("Unable to write node config header", logfields.Error, err)
-		return err
-	}
-
-	if err := l.writeNetdevHeader("./"); err != nil {
-		l.logger.Warn("Unable to write netdev header", logfields.Error, err)
 		return err
 	}
 

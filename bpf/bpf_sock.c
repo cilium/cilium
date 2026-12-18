@@ -9,7 +9,6 @@
 
 #include <bpf/config/node.h>
 #include <bpf/config/sock.h>
-#include <netdev_config.h>
 
 #define SKIP_CALLS_MAP	1
 
@@ -248,7 +247,7 @@ wildcard_lookup:
 static __always_inline const struct lb4_service *
 sock4_wildcard_lookup_full(struct lb4_key *key, const bool in_hostns)
 {
-	if (!NODEPORT_ENABLED)
+	if (!CONFIG(enable_nodeport))
 		return NULL;
 
 	bool loopback = is_v4_loopback(key->address);
@@ -816,7 +815,7 @@ wildcard_lookup:
 static __always_inline const struct lb6_service *
 sock6_wildcard_lookup_full(struct lb6_key *key, const bool in_hostns)
 {
-	if (!NODEPORT_ENABLED)
+	if (!CONFIG(enable_nodeport))
 		return NULL;
 
 	bool loopback = is_v6_loopback(&key->address);

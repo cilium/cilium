@@ -3,8 +3,6 @@
 
 #include "encryption_helpers_ipsec.h"
 
-#include "node_config.h"
-
 #include "../lib/ipsec.h"
 
 #include "tests/lib/node.h"

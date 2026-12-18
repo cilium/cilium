@@ -195,7 +195,7 @@ func (n *manager) deleteDNSLookups(expireLookupsBefore time.Time, matchPatternSt
 
 		// Persist the changes made to DNS{History, Zombies} for the endpoint.
 		if len(namesToRegen) > 0 || len(dead) > 0 {
-			ep.SyncEndpointHeaderFile()
+			ep.SyncEndpointStateFile()
 		}
 	}
 

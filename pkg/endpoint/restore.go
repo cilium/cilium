@@ -83,7 +83,7 @@ func ReadEPsFromDirNames(ctx context.Context, logger *slog.Logger, parser Endpoi
 
 		ep, err := parser.ParseEndpoint(state)
 		if err != nil {
-			scopedLogger.Warn("Unable to parse the C header file", logfields.Error, err)
+			scopedLogger.Warn("Unable to parse endpoint JSON", logfields.Error, err)
 			failed++
 			continue
 		}
@@ -420,7 +420,7 @@ func (e *Endpoint) toSerializedEndpoint() *serializableEndpoint {
 // restored if cilium-agent restarts.
 //
 // WARNING - STABLE API
-// This structure is written as JSON to StateDir/{ID}/ep_config.h to allow to
+// This structure is written as JSON to StateDir/{ID}/ep_config.json to allow to
 // restore endpoints when the agent is being restarted. The restore operation
 // will read the file and re-create all endpoints with all fields which are not
 // marked as private to JSON marshal. Do NOT modify this structure in ways which

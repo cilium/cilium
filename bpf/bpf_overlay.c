@@ -8,12 +8,10 @@
 #include <bpf/config/node.h>
 #include <bpf/config/global.h>
 #include <bpf/config/overlay.h>
-#include <netdev_config.h>
 
 #define IS_BPF_OVERLAY 1
 
-/* WORLD_IPV{4,6}_ID varies based on dualstack being enabled. Real values are
- * written into node_config.h at runtime.
+/* world_ipv{4,6}_id varies based on dualstack being enabled.
  */
 #define SECLABEL WORLD_ID
 #define SECLABEL_IPV4 world_ipv4_id()
@@ -72,7 +70,7 @@ static __always_inline int handle_ipv6(struct __ctx_buff *ctx,
 			return DROP_FRAG_NOSUPPORT;
 	}
 
-	if (NODEPORT_ENABLED && !ctx_skip_nodeport(ctx)) {
+	if (CONFIG(enable_nodeport) && !ctx_skip_nodeport(ctx)) {
 		bool punt_to_stack = false;
 
 		ret = nodeport_lb6(ctx, ip6, *identity, &punt_to_stack,
@@ -277,7 +275,7 @@ static __always_inline int handle_ipv4(struct __ctx_buff *ctx,
 						  ext_err);
 	}
 
-	if (NODEPORT_ENABLED && !ctx_skip_nodeport(ctx)) {
+	if (CONFIG(enable_nodeport) && !ctx_skip_nodeport(ctx)) {
 		bool punt_to_stack = false;
 
 		ret = nodeport_lb4(ctx, ip4, *identity, &punt_to_stack,
@@ -642,7 +640,7 @@ int cil_to_overlay(struct __ctx_buff *ctx)
 
 	set_identity_mark(ctx, src_sec_identity, MARK_MAGIC_OVERLAY);
 
-	if (NODEPORT_ENABLED) {
+	if (CONFIG(enable_nodeport)) {
 		if (snat_done) {
 			ret = CTX_ACT_OK;
 			goto out;

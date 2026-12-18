@@ -28,8 +28,6 @@ type FormatFunc func(value OptionSetting) string
 // Option is the structure used to specify the semantics of a configurable
 // boolean option
 type Option struct {
-	// Define is the name of the #define used for BPF programs
-	Define string
 	// Description is a short human readable description
 	Description string
 	// Immutable marks an option which is read-only
@@ -76,14 +74,6 @@ func (l OptionLibrary) Lookup(name string) (string, *Option) {
 	}
 
 	return "", nil
-}
-
-func (l OptionLibrary) Define(name string) string {
-	if _, ok := l[name]; ok {
-		return l[name].Define
-	}
-
-	return name
 }
 
 func NormalizeBool(value string) (OptionSetting, error) {
@@ -340,36 +330,6 @@ func (l *OptionLibrary) parseKeyValue(arg, value string) (string, OptionSetting,
 	}
 
 	return key, result, spec.Deprecated, nil
-}
-
-// getFmtOpt returns #define name if option exists and is set to true in endpoint's Opts
-// map or #undef name if option does not exist or exists but is set to false
-func (o *IntOptions) getFmtOpt(name string) string {
-	define := o.library.Define(name)
-	if define == "" {
-		return ""
-	}
-
-	value := o.getValue(name)
-	if value != OptionDisabled {
-		return fmt.Sprintf("#define %s %d", o.library.Define(name), value)
-	}
-	return "#undef " + o.library.Define(name)
-}
-
-func (o *IntOptions) GetFmtList() string {
-	var txt strings.Builder
-
-	o.optsMU.RLock()
-	for _, k := range slices.Sorted(maps.Keys(o.opts)) {
-		def := o.getFmtOpt(k)
-		if def != "" {
-			txt.WriteString(def + "\n")
-		}
-	}
-	o.optsMU.RUnlock()
-
-	return txt.String()
 }
 
 func (o *IntOptions) Dump() {
