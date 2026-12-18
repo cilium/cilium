@@ -4,10 +4,14 @@
 package option
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -296,6 +300,125 @@ func TestEnabledFunctions(t *testing.T) {
 		IPAM: ipamOption.IPAMENI,
 	}
 	require.Equal(t, ipamOption.IPAMENI, d.IPAMMode())
+}
+
+func TestPopulateEncryptionStrictEgressConfig(t *testing.T) {
+	pfx := netip.MustParsePrefix
+	tests := []struct {
+		name         string
+		enabled      bool
+		ipv4Disabled bool
+		ipv6Disabled bool
+		cidrs        any
+		legacyCIDR   string
+		want         []netip.Prefix
+		wantErr      string
+		// Address families warned about for lacking a CIDR.
+		wantWarn []string
+	}{
+		{
+			name:  "disabled ignores CIDRs",
+			cidrs: []string{"not-a-prefix"},
+		},
+		{
+			name:       "legacy flag only",
+			enabled:    true,
+			legacyCIDR: "10.0.0.0/24",
+			want:       []netip.Prefix{pfx("10.0.0.0/24")},
+			wantWarn:   []string{"IPv6"},
+		},
+		{
+			name:       "masked, merged with legacy flag and deduplicated",
+			enabled:    true,
+			cidrs:      []string{"10.0.0.42/24", "10.0.1.0/24"},
+			legacyCIDR: "10.0.1.1/24",
+			want:       []netip.Prefix{pfx("10.0.0.0/24"), pfx("10.0.1.0/24")},
+			wantWarn:   []string{"IPv6"},
+		},
+		{
+			name:     "comma-separated ConfigMap value",
+			enabled:  true,
+			cidrs:    "10.0.0.0/24, 10.0.1.0/24",
+			want:     []netip.Prefix{pfx("10.0.0.0/24"), pfx("10.0.1.0/24")},
+			wantWarn: []string{"IPv6"},
+		},
+		{
+			name:    "invalid prefix",
+			enabled: true,
+			cidrs:   []string{"not-a-prefix"},
+			wantErr: "cannot parse CIDR",
+		},
+		{
+			name:    "both address families",
+			enabled: true,
+			cidrs:   []string{"10.0.0.0/24", "2001:db8::1/64"},
+			want:    []netip.Prefix{pfx("10.0.0.0/24"), pfx("2001:db8::/64")},
+		},
+		{
+			name:     "IPv6 CIDR only",
+			enabled:  true,
+			cidrs:    []string{"2001:db8::/64"},
+			want:     []netip.Prefix{pfx("2001:db8::/64")},
+			wantWarn: []string{"IPv4"},
+		},
+		{
+			name:         "IPv6-only cluster",
+			enabled:      true,
+			ipv4Disabled: true,
+			cidrs:        []string{"2001:db8::/64"},
+			want:         []netip.Prefix{pfx("2001:db8::/64")},
+		},
+		{
+			name:         "IPv4 CIDR with IPv4 disabled",
+			enabled:      true,
+			ipv4Disabled: true,
+			cidrs:        []string{"10.0.0.0/24", "2001:db8::/64"},
+			wantErr:      "requires --" + EnableIPv4Name,
+		},
+		{
+			name:         "IPv6 CIDR with IPv6 disabled",
+			enabled:      true,
+			ipv6Disabled: true,
+			cidrs:        []string{"10.0.0.0/24", "2001:db8::/64"},
+			wantErr:      "requires --" + EnableIPv6Name,
+		},
+		{
+			name:    "enabled without CIDRs",
+			enabled: true,
+			wantErr: "requires at least one CIDR",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vp := viper.New()
+			vp.Set(EnableEncryptionStrictModeEgress, tt.enabled)
+			if tt.cidrs != nil {
+				vp.Set(EncryptionStrictEgressCIDRs, tt.cidrs)
+			}
+			if tt.legacyCIDR != "" {
+				vp.Set(EncryptionStrictEgressCIDR, tt.legacyCIDR)
+			}
+
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&logs, nil))
+			cfg := &DaemonConfig{EnableIPv4: !tt.ipv4Disabled, EnableIPv6: !tt.ipv6Disabled}
+			err := cfg.populateEncryptionStrictEgressConfig(logger, vp)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.enabled, cfg.EnableEncryptionStrictModeEgress)
+			assert.Equal(t, tt.want, cfg.EncryptionStrictEgressCIDRs)
+			for _, family := range []string{"IPv4", "IPv6"} {
+				assert.Equal(t, slices.Contains(tt.wantWarn, family),
+					strings.Contains(logs.String(), "no "+family+" CIDR"),
+					"warning about missing %s CIDR, logs: %s", family, logs.String())
+			}
+		})
+	}
 }
 
 func TestRoutingModeHelpers(t *testing.T) {

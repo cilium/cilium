@@ -680,8 +680,14 @@ const (
 	// When enabled, all unencrypted pod-to-pod egress traffic will be dropped.
 	EnableEncryptionStrictModeEgress = "enable-encryption-strict-mode-egress"
 
-	// EncryptionStrictEgressCIDR is the CIDR in which the strict egress encryption mode should be enforced.
+	// EncryptionStrictEgressCIDR is the deprecated single CIDR in which
+	// strict egress encryption mode should be enforced. Its value is merged
+	// into EncryptionStrictEgressCIDRs.
 	EncryptionStrictEgressCIDR = "encryption-strict-egress-cidr"
+
+	// EncryptionStrictEgressCIDRs are the CIDRs in which strict egress
+	// encryption mode should be enforced.
+	EncryptionStrictEgressCIDRs = "encryption-strict-egress-cidrs"
 
 	// EncryptionStrictEgressAllowRemoteNodeIdentities allows dynamic lookup of remote node identities.
 	// This is required when tunneling is used
@@ -1363,8 +1369,8 @@ type DaemonConfig struct {
 	// When enabled, all unencrypted pod-to-pod egress traffic will be dropped.
 	EnableEncryptionStrictModeEgress bool
 
-	// EncryptionStrictEgressCIDR is the CIDR to use for strict mode egress
-	EncryptionStrictEgressCIDR netip.Prefix
+	// EncryptionStrictEgressCIDRs are the CIDRs to use for strict mode egress.
+	EncryptionStrictEgressCIDRs []netip.Prefix
 
 	// EncryptionStrictEgressAllowRemoteNodeIdentities allows dynamic lookup of node identities.
 	// This is required when tunneling is used
@@ -2325,6 +2331,63 @@ func (c *DaemonConfig) SetupLogging(vp *viper.Viper, tag string) {
 	}
 }
 
+func (c *DaemonConfig) populateEncryptionStrictEgressConfig(logger *slog.Logger, vp *viper.Viper) error {
+	c.EnableEncryptionStrictModeEgress = vp.GetBool(EnableEncryptionStrictModeEgress)
+	c.EncryptionStrictEgressAllowRemoteNodeIdentities = vp.GetBool(EncryptionStrictEgressAllowRemoteNodeIdentities)
+	c.EncryptionStrictEgressCIDRs = nil
+
+	if !c.EnableEncryptionStrictModeEgress {
+		return nil
+	}
+
+	// The deprecated single-CIDR option is treated as another entry of the
+	// list. Entries may also be comma-separated, as set in the ConfigMap.
+	for _, flag := range []string{EncryptionStrictEgressCIDRs, EncryptionStrictEgressCIDR} {
+		for _, rawPrefixes := range vp.GetStringSlice(flag) {
+			for rawPrefix := range strings.SplitSeq(rawPrefixes, ",") {
+				rawPrefix = strings.TrimSpace(rawPrefix)
+				if rawPrefix == "" {
+					continue
+				}
+
+				prefix, err := netip.ParsePrefix(rawPrefix)
+				if err != nil {
+					return fmt.Errorf("cannot parse CIDR %q from --%s: %w", rawPrefix, flag, err)
+				}
+				switch {
+				case prefix.Addr().Is4() && !c.EnableIPv4:
+					return fmt.Errorf("CIDR %s from --%s requires --%s", prefix, flag, EnableIPv4Name)
+				case prefix.Addr().Is6() && !c.EnableIPv6:
+					return fmt.Errorf("CIDR %s from --%s requires --%s", prefix, flag, EnableIPv6Name)
+				}
+				prefix = prefix.Masked()
+				if !slices.Contains(c.EncryptionStrictEgressCIDRs, prefix) {
+					c.EncryptionStrictEgressCIDRs = append(c.EncryptionStrictEgressCIDRs, prefix)
+				}
+			}
+		}
+	}
+
+	if len(c.EncryptionStrictEgressCIDRs) == 0 {
+		return fmt.Errorf("--%s requires at least one CIDR in --%s",
+			EnableEncryptionStrictModeEgress, EncryptionStrictEgressCIDRs)
+	}
+
+	// Strict mode only covers address families with a configured CIDR.
+	hasIPv4 := slices.ContainsFunc(c.EncryptionStrictEgressCIDRs, func(p netip.Prefix) bool { return p.Addr().Is4() })
+	hasIPv6 := slices.ContainsFunc(c.EncryptionStrictEgressCIDRs, func(p netip.Prefix) bool { return p.Addr().Is6() })
+	if c.EnableIPv4 && !hasIPv4 {
+		logger.Warn(fmt.Sprintf("Encryption strict mode egress has no IPv4 CIDR in --%s. Unencrypted IPv4 pod traffic is not dropped and can be leaked.",
+			EncryptionStrictEgressCIDRs))
+	}
+	if c.EnableIPv6 && !hasIPv6 {
+		logger.Warn(fmt.Sprintf("Encryption strict mode egress has no IPv6 CIDR in --%s. Unencrypted IPv6 pod traffic is not dropped and can be leaked.",
+			EncryptionStrictEgressCIDRs))
+	}
+
+	return nil
+}
+
 // Populate sets all non-logging options with the values from viper.
 //
 // This function may emit logs. Consider calling SetupLogging before this
@@ -2522,24 +2585,8 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 
 	c.EnableIdentityMark = vp.GetBool(EnableIdentityMark)
 
-	encryptionStrictModeEgressEnabled := vp.GetBool(EnableEncryptionStrictModeEgress)
-	if encryptionStrictModeEgressEnabled {
-		if c.EnableIPv6 {
-			logger.Info("Encryption strict mode only supports IPv4. IPv6 traffic is not protected and can be leaked.")
-		}
-
-		strictCIDR := vp.GetString(EncryptionStrictEgressCIDR)
-		c.EncryptionStrictEgressCIDR, err = netip.ParsePrefix(strictCIDR)
-		if err != nil {
-			logging.Fatal(logger, fmt.Sprintf("Cannot parse CIDR %s from --%s option", strictCIDR, EncryptionStrictEgressCIDR), logfields.Error, err)
-		}
-
-		if !c.EncryptionStrictEgressCIDR.Addr().Is4() {
-			logging.Fatal(logger, fmt.Sprintf("%s must be an IPv4 CIDR", EncryptionStrictEgressCIDR))
-		}
-
-		c.EncryptionStrictEgressAllowRemoteNodeIdentities = vp.GetBool(EncryptionStrictEgressAllowRemoteNodeIdentities)
-		c.EnableEncryptionStrictModeEgress = encryptionStrictModeEgressEnabled
+	if err := c.populateEncryptionStrictEgressConfig(logger, vp); err != nil {
+		logging.Fatal(logger, "Invalid encryption strict egress configuration", logfields.Error, err)
 	}
 
 	c.EnableEncryptionStrictModeIngress = vp.GetBool(EnableEncryptionStrictModeIngress)
