@@ -24,6 +24,7 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
+	"github.com/cilium/cilium/pkg/datapath/linux/tc"
 	"github.com/cilium/cilium/pkg/datapath/loader/metrics"
 	"github.com/cilium/cilium/pkg/datapath/tables"
 	endpoint "github.com/cilium/cilium/pkg/endpoint/types"
@@ -114,14 +115,14 @@ func (l *loader) Unload(ep endpoint.Endpoint) {
 	// Remove legacy tc attachments.
 	link, err := safenetlink.LinkByName(ep.InterfaceName())
 	if err == nil {
-		if err := removeTCFilters(link, netlink.HANDLE_MIN_INGRESS); err != nil {
+		if err := tc.RemoveFilters(link, netlink.HANDLE_MIN_INGRESS); err != nil {
 			log.Error(
 				"Failed to remove ingress filter from interface",
 				logfields.Error, err,
 				logfields.Interface, ep.InterfaceName(),
 			)
 		}
-		if err := removeTCFilters(link, netlink.HANDLE_MIN_EGRESS); err != nil {
+		if err := tc.RemoveFilters(link, netlink.HANDLE_MIN_EGRESS); err != nil {
 			log.Error(
 				"Failed to remove egress filter from interface",
 				logfields.Error, err,
