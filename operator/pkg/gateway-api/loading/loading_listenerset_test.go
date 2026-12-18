@@ -20,10 +20,6 @@ import (
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers/testhelpers"
 )
 
-func fromPtr(f gatewayv1.FromNamespaces) *gatewayv1.FromNamespaces {
-	return &f
-}
-
 func Test_sortListenerSets(t *testing.T) {
 	t1 := metav1.NewTime(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
 	t2 := metav1.NewTime(time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC))
@@ -86,7 +82,7 @@ func Test_isListenerSetAllowed_fromNone(t *testing.T) {
 		Spec: gatewayv1.GatewaySpec{
 			AllowedListeners: &gatewayv1.AllowedListeners{
 				Namespaces: &gatewayv1.ListenerNamespaces{
-					From: fromPtr(gatewayv1.NamespacesFromNone),
+					From: new(gatewayv1.NamespacesFromNone),
 				},
 			},
 		},
@@ -103,7 +99,7 @@ func Test_isListenerSetAllowed_fromAll(t *testing.T) {
 		Spec: gatewayv1.GatewaySpec{
 			AllowedListeners: &gatewayv1.AllowedListeners{
 				Namespaces: &gatewayv1.ListenerNamespaces{
-					From: fromPtr(gatewayv1.NamespacesFromAll),
+					From: new(gatewayv1.NamespacesFromAll),
 				},
 			},
 		},
@@ -120,7 +116,7 @@ func Test_isListenerSetAllowed_fromSame(t *testing.T) {
 		Spec: gatewayv1.GatewaySpec{
 			AllowedListeners: &gatewayv1.AllowedListeners{
 				Namespaces: &gatewayv1.ListenerNamespaces{
-					From: fromPtr(gatewayv1.NamespacesFromSame),
+					From: new(gatewayv1.NamespacesFromSame),
 				},
 			},
 		},
@@ -149,7 +145,7 @@ func Test_isListenerSetAllowed_fromSelector(t *testing.T) {
 		Spec: gatewayv1.GatewaySpec{
 			AllowedListeners: &gatewayv1.AllowedListeners{
 				Namespaces: &gatewayv1.ListenerNamespaces{
-					From:     fromPtr(gatewayv1.NamespacesFromSelector),
+					From:     new(gatewayv1.NamespacesFromSelector),
 					Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "infra"}},
 				},
 			},

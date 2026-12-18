@@ -208,7 +208,7 @@ func Test_desiredL4EndpointSlices_weightAnnotation(t *testing.T) {
 		wantSet   bool
 		wantValue string
 	}{
-		{name: "weight set", weight: ptr.To(int32(50)), wantSet: true, wantValue: "50"},
+		{name: "weight set", weight: new(int32(50)), wantSet: true, wantValue: "50"},
 		{name: "weight unset", weight: nil, wantSet: false},
 	}
 
@@ -298,10 +298,10 @@ func Test_backendHash(t *testing.T) {
 
 func Test_normalizedWeight(t *testing.T) {
 	assert.Nil(t, normalizedWeight(nil))
-	assert.Equal(t, uint16(0), ptr.Deref(normalizedWeight(ptr.To(int32(0))), 1))
-	assert.Equal(t, uint16(50), ptr.Deref(normalizedWeight(ptr.To(int32(50))), 0))
+	assert.Equal(t, uint16(0), ptr.Deref(normalizedWeight(new(int32(0))), 1))
+	assert.Equal(t, uint16(50), ptr.Deref(normalizedWeight(new(int32(50))), 0))
 	// Capped to uint16 max.
-	assert.Equal(t, uint16(65535), ptr.Deref(normalizedWeight(ptr.To(int32(1_000_000))), 0))
+	assert.Equal(t, uint16(65535), ptr.Deref(normalizedWeight(new(int32(1_000_000))), 0))
 }
 
 func Test_buildEndpointSlice_familySuffix(t *testing.T) {

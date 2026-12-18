@@ -58,7 +58,7 @@ func TestComputeHosts(t *testing.T) {
 		{
 			name: "no route hostnames",
 			args: args{
-				listenerHostname: strp("*.foo.com"),
+				listenerHostname: new("*.foo.com"),
 			},
 			want: []string{"*.foo.com"},
 		},
@@ -70,7 +70,7 @@ func TestComputeHosts(t *testing.T) {
 					"*.nonmatchingwildcard.io",
 					"very.specific.com",
 				},
-				listenerHostname: strp("very.specific.com"),
+				listenerHostname: new("very.specific.com"),
 			},
 			want: []string{"very.specific.com"},
 		},
@@ -82,7 +82,7 @@ func TestComputeHosts(t *testing.T) {
 					"*.nonmatchingwildcard.io",
 					"*.specific.com",
 				},
-				listenerHostname: strp("very.specific.com"),
+				listenerHostname: new("very.specific.com"),
 			},
 			want: []string{"very.specific.com"},
 		},
@@ -98,7 +98,7 @@ func TestComputeHosts(t *testing.T) {
 					"foo.bar.wildcard.io",
 					"very.specific.com",
 				},
-				listenerHostname: strp("*.wildcard.io"),
+				listenerHostname: new("*.wildcard.io"),
 			},
 			want: []string{"foo.bar.wildcard.io", "bar.wildcard.io", "foo.wildcard.io"},
 		},
@@ -112,7 +112,7 @@ func TestComputeHosts(t *testing.T) {
 					"*.wildcard.io",
 					"very.specific.com",
 				},
-				listenerHostname: strp("*.wildcard.io"),
+				listenerHostname: new("*.wildcard.io"),
 			},
 			want: []string{"*.wildcard.io"},
 		},
@@ -126,7 +126,7 @@ func TestComputeHosts(t *testing.T) {
 					"*.wildcard.io",
 					"very.specific.com",
 				},
-				listenerHostname: strp("*"),
+				listenerHostname: new("*"),
 				excludeListenerHostnames: []string{
 					"non.matching.com",
 					"*.nonmatchingwildcard.io",
@@ -142,7 +142,7 @@ func TestComputeHosts(t *testing.T) {
 				routeHostnames: []string{
 					"*.com",
 				},
-				listenerHostname: strp("*.example.com"),
+				listenerHostname: new("*.example.com"),
 			},
 			want: []string{"*.example.com"},
 		},
@@ -152,7 +152,7 @@ func TestComputeHosts(t *testing.T) {
 				routeHostnames: []string{
 					"*.example.com",
 				},
-				listenerHostname: strp("*.com"),
+				listenerHostname: new("*.com"),
 			},
 			want: []string{"*.example.com"},
 		},
@@ -163,10 +163,6 @@ func TestComputeHosts(t *testing.T) {
 			assert.Equalf(t, tt.want, got, "ComputeHosts(%v, %v)", tt.args.routeHostnames, tt.args.listenerHostname)
 		})
 	}
-}
-
-func strp(s string) *string {
-	return &s
 }
 
 func Test_wildcardHostnamesIntersect(t *testing.T) {

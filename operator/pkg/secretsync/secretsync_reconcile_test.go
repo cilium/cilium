@@ -21,7 +21,6 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/record"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -108,7 +107,7 @@ var secretFixture = []client.Object{
 				{
 					Name:     "https",
 					Port:     443,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.cilium.io"),
+					Hostname: new(gatewayv1.Hostname("*.cilium.io")),
 					Protocol: "HTTPS",
 					TLS: &gatewayv1.ListenerTLSConfig{
 						CertificateRefs: []gatewayv1.SecretObjectReference{
@@ -149,7 +148,7 @@ var secretFixture = []client.Object{
 				{
 					Name:     "https",
 					Port:     443,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.acme.io"),
+					Hostname: new(gatewayv1.Hostname("*.acme.io")),
 					Protocol: "HTTPS",
 					TLS: &gatewayv1.ListenerTLSConfig{
 						CertificateRefs: []gatewayv1.SecretObjectReference{
@@ -179,7 +178,7 @@ var secretFixture = []client.Object{
 				{
 					Name:     "https",
 					Port:     443,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.cilium.io"),
+					Hostname: new(gatewayv1.Hostname("*.cilium.io")),
 					Protocol: "HTTPS",
 					TLS: &gatewayv1.ListenerTLSConfig{
 						CertificateRefs: []gatewayv1.SecretObjectReference{
@@ -198,7 +197,7 @@ var secretFixture = []client.Object{
 			Name:      "valid-ingress-cilium",
 		},
 		Spec: networkingv1.IngressSpec{
-			IngressClassName: ptr.To("cilium"),
+			IngressClassName: new("cilium"),
 			TLS: []networkingv1.IngressTLS{
 				{
 					Hosts:      []string{"*.cilium.io"},
@@ -478,7 +477,7 @@ var secretFixtureTypeChange = []client.Object{
 				{
 					Name:     "https",
 					Port:     443,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.cilium.io"),
+					Hostname: new(gatewayv1.Hostname("*.cilium.io")),
 					Protocol: "HTTPS",
 					TLS: &gatewayv1.ListenerTLSConfig{
 						CertificateRefs: []gatewayv1.SecretObjectReference{

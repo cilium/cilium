@@ -21,7 +21,6 @@ import (
 	k8sApiErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -77,7 +76,7 @@ func TestReconcileDedicatedResourcesUseShortenedNames(t *testing.T) {
 					},
 				},
 				Spec: networkingv1.IngressSpec{
-					IngressClassName: ptr.To("cilium"),
+					IngressClassName: new("cilium"),
 					DefaultBackend:   defaultBackend(),
 				},
 			},
@@ -109,7 +108,7 @@ func TestReconcileDedicatedResourcesUseShortenedNames(t *testing.T) {
 	ing := &networkingv1.Ingress{}
 	err = fakeClient.Get(t.Context(), types.NamespacedName{Namespace: "test", Name: longIngressName}, ing)
 	require.NoError(t, err)
-	ing.Spec.IngressClassName = ptr.To("other")
+	ing.Spec.IngressClassName = new("other")
 	err = fakeClient.Update(t.Context(), ing)
 	require.NoError(t, err)
 
@@ -150,7 +149,7 @@ func TestReconcile(t *testing.T) {
 						Name:      "test",
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -307,7 +306,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -359,7 +358,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -429,7 +428,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -538,7 +537,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("other"),
+						IngressClassName: new("other"),
 						DefaultBackend:   defaultBackend(),
 					},
 					Status: networkingv1.IngressStatus{
@@ -638,7 +637,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -679,7 +678,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -723,7 +722,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -782,7 +781,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -838,7 +837,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -894,7 +893,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 					},
 				},
 			).
@@ -934,7 +933,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -982,7 +981,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -1076,7 +1075,7 @@ func TestReconcile(t *testing.T) {
 						Name:      "test",
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -1086,7 +1085,7 @@ func TestReconcile(t *testing.T) {
 						Name:      "cilium-ingress-test",
 					},
 					Spec: corev1.ServiceSpec{
-						LoadBalancerClass: ptr.To("service.k8s.aws/nlb"),
+						LoadBalancerClass: new("service.k8s.aws/nlb"),
 					},
 				},
 			).
@@ -1110,7 +1109,7 @@ func TestReconcile(t *testing.T) {
 		err = fakeClient.Get(t.Context(), types.NamespacedName{Namespace: "test", Name: "cilium-ingress-test"}, &svc)
 		require.NoError(t, err)
 
-		require.Equal(t, ptr.To("service.k8s.aws/nlb"), svc.Spec.LoadBalancerClass, "LoadbalancerClass should be preserved during reconciliation")
+		require.Equal(t, new("service.k8s.aws/nlb"), svc.Spec.LoadBalancerClass, "LoadbalancerClass should be preserved during reconciliation")
 	})
 
 	t.Run("If the deletionTimestamp is set (foreground deletion), no dependent objects should be modified or created", func(t *testing.T) {
@@ -1121,13 +1120,13 @@ func TestReconcile(t *testing.T) {
 					ObjectMeta: metav1.ObjectMeta{
 						Namespace:         "test",
 						Name:              "test",
-						DeletionTimestamp: ptr.To(metav1.Now()),
+						DeletionTimestamp: new(metav1.Now()),
 						Finalizers: []string{
 							"foregroundDeletion",
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -1168,7 +1167,7 @@ func TestReconcile(t *testing.T) {
 						Name:      "test",
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -1228,7 +1227,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -1267,7 +1266,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						DefaultBackend:   defaultBackend(),
 					},
 				},
@@ -1309,7 +1308,7 @@ func TestReconcile(t *testing.T) {
 						},
 					},
 					Spec: networkingv1.IngressSpec{
-						IngressClassName: ptr.To("cilium"),
+						IngressClassName: new("cilium"),
 						Rules: []networkingv1.IngressRule{
 							{
 								Host: "example.com",
@@ -1403,13 +1402,13 @@ func TestSharedIngressKeepsCombinedListenerWithTLSPassthrough(t *testing.T) {
 		return &networkingv1.Ingress{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test"},
 			Spec: networkingv1.IngressSpec{
-				IngressClassName: ptr.To("cilium"),
+				IngressClassName: new("cilium"),
 				Rules: []networkingv1.IngressRule{{
 					Host: hostname,
 					IngressRuleValue: networkingv1.IngressRuleValue{
 						HTTP: &networkingv1.HTTPIngressRuleValue{
 							Paths: []networkingv1.HTTPIngressPath{{
-								Path: "/", PathType: ptr.To(networkingv1.PathTypePrefix), Backend: *defaultBackend(),
+								Path: "/", PathType: new(networkingv1.PathTypePrefix), Backend: *defaultBackend(),
 							}},
 						},
 					},

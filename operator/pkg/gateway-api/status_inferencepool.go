@@ -12,7 +12,6 @@ import (
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -45,7 +44,7 @@ func (m *InferencePoolStatusManager) SetInferencePoolStatuses(
 	httpRoutes []gatewayv1.HTTPRoute,
 ) error {
 	parentRef := gateway_inf_ext.ParentReference{
-		Group:     ptr.To[gateway_inf_ext.Group](gatewayv1.GroupName),
+		Group:     new(gateway_inf_ext.Group(gatewayv1.GroupName)),
 		Kind:      gateway_inf_ext.Kind("Gateway"),
 		Namespace: gateway_inf_ext.Namespace(gatewayName.Namespace),
 		Name:      gateway_inf_ext.ObjectName(gatewayName.Name),

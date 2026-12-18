@@ -17,7 +17,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
@@ -692,12 +691,12 @@ func toTimeout(timeouts *gatewayv1.HTTPRouteTimeouts) model.Timeout {
 	}
 	if timeouts.BackendRequest != nil {
 		if duration, err := time.ParseDuration(string(*timeouts.BackendRequest)); err == nil {
-			res.Backend = ptr.To(duration)
+			res.Backend = new(duration)
 		}
 	}
 	if timeouts.Request != nil {
 		if duration, err := time.ParseDuration(string(*timeouts.Request)); err == nil {
-			res.Request = ptr.To(duration)
+			res.Request = new(duration)
 		}
 	}
 	return res
@@ -720,7 +719,7 @@ func toHTTPRetry(retry *gatewayv1.HTTPRouteRetry) *model.HTTPRetry {
 
 	if retry.Backoff != nil {
 		if duration, err := time.ParseDuration(string(*retry.Backoff)); err == nil {
-			res.Backoff = ptr.To(duration)
+			res.Backoff = new(duration)
 		}
 	}
 
@@ -1092,7 +1091,7 @@ func toHTTPRequestRedirectFilter(listenerPort int32, redirect *gatewayv1.HTTPReq
 			// If redirect scheme is empty, the redirect port MUST be the Gateway
 			// Listener port.
 			// Refer to: https://github.com/kubernetes-sigs/gateway-api/blob/35fe25d1384a41c9b89dd5af7ae3214c431f008c/apis/v1/httproute_types.go#L1040-L1041
-			redirectPort = ptr.To(listenerPort)
+			redirectPort = new(listenerPort)
 		}
 	} else {
 		redirectPort = (*int32)(redirect.Port)
@@ -1198,7 +1197,7 @@ func toHTTPRequestMirror(backend model.Backend, mirror *gatewayv1.HTTPRequestMir
 	}
 
 	return &model.HTTPRequestMirror{
-		Backend:     ptr.To(backend),
+		Backend:     new(backend),
 		Numerator:   n,
 		Denominator: d,
 	}

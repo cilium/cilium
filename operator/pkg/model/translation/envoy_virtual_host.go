@@ -29,7 +29,6 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/operator/pkg/model"
 )
@@ -140,7 +139,7 @@ func countMatchingHeaders(headers []*envoy_config_route_v3.HeaderMatcher) int {
 func getMethod(headers []*envoy_config_route_v3.HeaderMatcher) *string {
 	for _, h := range headers {
 		if h.Name == ":method" {
-			return ptr.To(h.GetStringMatch().GetExact())
+			return new(h.GetStringMatch().GetExact())
 		}
 	}
 	return nil

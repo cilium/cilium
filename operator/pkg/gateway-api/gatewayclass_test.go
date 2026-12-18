@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -32,7 +31,7 @@ func Test_referencedConfig(t *testing.T) {
 						Group:     v2alpha1.CustomResourceDefinitionGroup,
 						Kind:      v2alpha1.CGCCKindDefinition,
 						Name:      "dummy-gateway-class-config",
-						Namespace: ptr.To(gatewayv1.Namespace("default")),
+						Namespace: new(gatewayv1.Namespace("default")),
 					},
 				},
 			},
@@ -50,7 +49,7 @@ func Test_referencedConfig(t *testing.T) {
 						Group:     v2alpha1.CustomResourceDefinitionGroup,
 						Kind:      v2alpha1.CGCCKindDefinition,
 						Name:      "dummy-gateway-class-config",
-						Namespace: ptr.To(gatewayv1.Namespace("default")),
+						Namespace: new(gatewayv1.Namespace("default")),
 					},
 				},
 			},
@@ -65,7 +64,7 @@ func Test_referencedConfig(t *testing.T) {
 						Group:     "v1",
 						Kind:      "ConfigMap",
 						Name:      "dummy-cm",
-						Namespace: ptr.To(gatewayv1.Namespace("default")),
+						Namespace: new(gatewayv1.Namespace("default")),
 					},
 				},
 			},

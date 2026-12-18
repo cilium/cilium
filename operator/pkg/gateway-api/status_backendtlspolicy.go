@@ -15,7 +15,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -57,8 +56,8 @@ func (m *BackendTLSPolicyStatusManager) SetBackendTLSPolicyStatuses(
 	scopedLog.Debug("Updating BackendTLSPolicy statuses for Gateway", policies, len(btlspMap))
 
 	currentGatewayRef := gatewayv1.ParentReference{
-		Group:     ptr.To[gatewayv1.Group](gatewayv1.GroupName),
-		Kind:      ptr.To[gatewayv1.Kind]("Gateway"),
+		Group:     new(gatewayv1.Group(gatewayv1.GroupName)),
+		Kind:      new(gatewayv1.Kind("Gateway")),
 		Namespace: (*gatewayv1.Namespace)(&gatewayName.Namespace),
 		Name:      gatewayv1.ObjectName(gatewayName.Name),
 	}

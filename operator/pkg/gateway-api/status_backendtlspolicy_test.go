@@ -12,7 +12,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -47,7 +46,7 @@ func testBackendTLSPolicyStatusForRoute(t *testing.T, kind string) {
 			},
 			Validation: gatewayv1.BackendTLSPolicyValidation{
 				Hostname:                "backend.example.com",
-				WellKnownCACertificates: ptr.To[gatewayv1.WellKnownCACertificatesType]("System"),
+				WellKnownCACertificates: new(gatewayv1.WellKnownCACertificatesType("System")),
 			},
 		},
 	}
@@ -78,7 +77,7 @@ func testBackendTLSPolicyStatusForRoute(t *testing.T, kind string) {
 							BackendRef: gatewayv1.BackendRef{
 								BackendObjectReference: gatewayv1.BackendObjectReference{
 									Name: "backend",
-									Port: ptr.To(gatewayv1.PortNumber(8443)),
+									Port: new(gatewayv1.PortNumber(8443)),
 								},
 							},
 						},

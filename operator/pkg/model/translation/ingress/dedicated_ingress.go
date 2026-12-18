@@ -11,7 +11,6 @@ import (
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/operator/pkg/model/translation"
@@ -143,7 +142,7 @@ func (d *dedicatedIngressTranslator) getService(resource model.FullyQualifiedRes
 					Kind:       "Ingress",
 					Name:       resource.Name,
 					UID:        types.UID(resource.UID),
-					Controller: ptr.To(true),
+					Controller: new(true),
 				},
 			},
 		},
@@ -151,7 +150,7 @@ func (d *dedicatedIngressTranslator) getService(resource model.FullyQualifiedRes
 			Type:           serviceType,
 			ClusterIP:      clusterIP,
 			Ports:          ports,
-			IPFamilyPolicy: ptr.To(corev1.IPFamilyPolicyPreferDualStack),
+			IPFamilyPolicy: new(corev1.IPFamilyPolicyPreferDualStack),
 		},
 	}
 }
@@ -172,7 +171,7 @@ func getEndpointSlice(resource model.FullyQualifiedResource) []*discoveryv1.Endp
 						Kind:       "Ingress",
 						Name:       resource.Name,
 						UID:        types.UID(resource.UID),
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -186,13 +185,13 @@ func getEndpointSlice(resource model.FullyQualifiedResource) []*discoveryv1.Endp
 					// Ready must be explicit: K8s treats nil as ready, but some
 					// consumers (e.g. GKE NEG controller) require it set. See #44611.
 					Conditions: discoveryv1.EndpointConditions{
-						Ready: ptr.To(true),
+						Ready: new(true),
 					},
 				},
 			},
 			Ports: []discoveryv1.EndpointPort{
 				{
-					Port: ptr.To[int32](9999), // dummy
+					Port: new(int32(9999)), // dummy
 				},
 			},
 		},

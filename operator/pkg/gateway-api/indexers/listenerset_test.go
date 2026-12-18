@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
@@ -44,7 +43,7 @@ func TestIndexListenerSetByGateway(t *testing.T) {
 				Spec: gatewayv1.ListenerSetSpec{
 					ParentRef: gatewayv1.ParentGatewayReference{
 						Name:      "my-gateway",
-						Namespace: ptr.To[gatewayv1.Namespace]("infra"),
+						Namespace: new(gatewayv1.Namespace("infra")),
 					},
 				},
 			},

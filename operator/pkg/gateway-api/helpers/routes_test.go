@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -229,9 +228,9 @@ func TestIsParentAttachable(t *testing.T) {
 			route: httpRouteWithParentAndStatus("gammaRoute",
 				"testns",
 				"gateway",
-				ptr.To("otherns")),
+				new("otherns")),
 			parents: parentStatus("gateway",
-				ptr.To("otherns"),
+				new("otherns"),
 				true),
 			want: false,
 		},
@@ -265,9 +264,9 @@ func TestIsParentAttachable(t *testing.T) {
 			route: httpRouteWithParentAndStatus("gammaRoute",
 				"testns",
 				"",
-				ptr.To("otherns")),
+				new("otherns")),
 			parents: parentStatus("gateway",
-				ptr.To("otherns"),
+				new("otherns"),
 				false),
 			want: false,
 		},

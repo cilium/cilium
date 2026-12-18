@@ -51,7 +51,7 @@ func (t *gatewayAPITranslator) desiredL4EndpointSlices(listeners []model.L4Liste
 		Kind:       source.Kind,
 		Name:       source.Name,
 		UID:        types.UID(source.UID),
-		Controller: ptr.To(true),
+		Controller: new(true),
 	}
 	shortGw := shortener.ShortenDNSLabelK8sName(source.Name)
 	svcName := lbSvc.Name
@@ -112,9 +112,9 @@ func (t *gatewayAPITranslator) desiredL4EndpointSlices(listeners []model.L4Liste
 					}
 					g.seenPort[portName] = struct{}{}
 					g.ports = append(g.ports, discoveryv1.EndpointPort{
-						Name:     ptr.To(portName),
-						Port:     ptr.To(listenerPort),
-						Protocol: ptr.To(protocol),
+						Name:     new(portName),
+						Port:     new(listenerPort),
+						Protocol: new(protocol),
 					})
 				}
 			}
@@ -244,5 +244,5 @@ func normalizedWeight(w *int32) *uint16 {
 	if w == nil {
 		return nil
 	}
-	return ptr.To(uint16(min(*w, 65535)))
+	return new(uint16(min(*w, 65535)))
 }

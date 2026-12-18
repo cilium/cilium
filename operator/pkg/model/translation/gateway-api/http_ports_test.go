@@ -17,7 +17,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/model"
@@ -237,8 +236,8 @@ func TestHTTPRoutePrecedenceAcrossListenerPorts(t *testing.T) {
 	gw := gatewayv1.Gateway{
 		ObjectMeta: metav1.ObjectMeta{Name: source.Name, Namespace: source.Namespace},
 		Spec: gatewayv1.GatewaySpec{Listeners: []gatewayv1.Listener{
-			{Name: "public", Port: 80, Protocol: gatewayv1.HTTPProtocolType, Hostname: ptr.To[gatewayv1.Hostname]("*.example.com")},
-			{Name: "alternate", Port: 8080, Protocol: gatewayv1.HTTPProtocolType, Hostname: ptr.To[gatewayv1.Hostname](hostname)},
+			{Name: "public", Port: 80, Protocol: gatewayv1.HTTPProtocolType, Hostname: new(gatewayv1.Hostname("*.example.com"))},
+			{Name: "alternate", Port: 8080, Protocol: gatewayv1.HTTPProtocolType, Hostname: new(gatewayv1.Hostname(hostname))},
 		}},
 	}
 	newRoute := func(name string, backend gatewayv1.ObjectName, timestamp int64) gatewayv1.HTTPRoute {
@@ -249,10 +248,10 @@ func TestHTTPRoutePrecedenceAcrossListenerPorts(t *testing.T) {
 				Hostnames:       []gatewayv1.Hostname{hostname},
 				Rules: []gatewayv1.HTTPRouteRule{{
 					Matches: []gatewayv1.HTTPRouteMatch{{
-						Path: &gatewayv1.HTTPPathMatch{Type: ptr.To(gatewayv1.PathMatchPathPrefix), Value: ptr.To("/")},
+						Path: &gatewayv1.HTTPPathMatch{Type: new(gatewayv1.PathMatchPathPrefix), Value: new("/")},
 					}},
 					BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
-						BackendObjectReference: gatewayv1.BackendObjectReference{Name: backend, Port: ptr.To[gatewayv1.PortNumber](80)},
+						BackendObjectReference: gatewayv1.BackendObjectReference{Name: backend, Port: new(gatewayv1.PortNumber(80))},
 					}}},
 				}},
 			},
@@ -344,7 +343,7 @@ func TestHTTPRoutePrecedenceAcrossListenerPorts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			olderRoute := older.DeepCopy()
 			olderRoute.Spec.Hostnames = tc.olderHostnames
-			olderRoute.Spec.Rules[0].Matches[0].Path.Type = ptr.To(tc.olderPathType)
+			olderRoute.Spec.Rules[0].Matches[0].Path.Type = new(tc.olderPathType)
 			newerRoute := newer.DeepCopy()
 			newerRoute.Spec.Hostnames = tc.newerHostnames
 			for _, rc := range translate(t, []gatewayv1.HTTPRoute{*newerRoute, *olderRoute}) {

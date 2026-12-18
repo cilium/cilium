@@ -11,7 +11,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/utils/ptr"
 	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
@@ -37,7 +36,7 @@ func TestIsGammaService(t *testing.T) {
 			name: "gateway kind",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind: ptr.To[gatewayv1.Kind]("Gateway"),
+					Kind: new(gatewayv1.Kind("Gateway")),
 				},
 			},
 			want: false,
@@ -46,7 +45,7 @@ func TestIsGammaService(t *testing.T) {
 			name: "service kind but no group",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind: ptr.To[gatewayv1.Kind]("Service"),
+					Kind: new(gatewayv1.Kind("Service")),
 				},
 			},
 			want: false,
@@ -55,8 +54,8 @@ func TestIsGammaService(t *testing.T) {
 			name: "service kind",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:  ptr.To[gatewayv1.Kind]("Service"),
-					Group: ptr.To[gatewayv1.Group](""),
+					Kind:  new(gatewayv1.Kind("Service")),
+					Group: new(gatewayv1.Group("")),
 				},
 			},
 			want: true,
@@ -65,8 +64,8 @@ func TestIsGammaService(t *testing.T) {
 			name: "service kind with group core",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:  ptr.To[gatewayv1.Kind]("Service"),
-					Group: ptr.To[gatewayv1.Group]("core"),
+					Kind:  new(gatewayv1.Kind("Service")),
+					Group: new(gatewayv1.Group("core")),
 				},
 			},
 			want: true,
@@ -75,7 +74,7 @@ func TestIsGammaService(t *testing.T) {
 			name: "something else",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind: ptr.To[gatewayv1.Kind]("AnotherKind"),
+					Kind: new(gatewayv1.Kind("AnotherKind")),
 				},
 			},
 			want: false,
@@ -112,7 +111,7 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "gateway kind",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind: ptr.To[gatewayv1.Kind]("Gateway"),
+					Kind: new(gatewayv1.Kind("Gateway")),
 				},
 				gammaService: &corev1.Service{},
 			},
@@ -122,7 +121,7 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "service kind but no group",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind: ptr.To[gatewayv1.Kind]("Service"),
+					Kind: new(gatewayv1.Kind("Service")),
 				},
 				gammaService: &corev1.Service{},
 			},
@@ -132,9 +131,9 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "service kind with namespace supplied in parentRef",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:      ptr.To[gatewayv1.Kind]("Service"),
-					Group:     ptr.To[gatewayv1.Group](""),
-					Namespace: ptr.To[gatewayv1.Namespace]("parentRefNS"),
+					Kind:      new(gatewayv1.Kind("Service")),
+					Group:     new(gatewayv1.Group("")),
+					Namespace: new(gatewayv1.Namespace("parentRefNS")),
 					Name:      "testgamma",
 				},
 				gammaService: &corev1.Service{
@@ -154,8 +153,8 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "service kind with no namespace supplied in parentRef",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:  ptr.To[gatewayv1.Kind]("Service"),
-					Group: ptr.To[gatewayv1.Group](""),
+					Kind:  new(gatewayv1.Kind("Service")),
+					Group: new(gatewayv1.Group("")),
 					Name:  "testgamma",
 				},
 				gammaService: &corev1.Service{
@@ -176,8 +175,8 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "service kind, no namespace supplied in parentRef, non-matching objectNamespace",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:  ptr.To[gatewayv1.Kind]("Service"),
-					Group: ptr.To[gatewayv1.Group](""),
+					Kind:  new(gatewayv1.Kind("Service")),
+					Group: new(gatewayv1.Group("")),
 					Name:  "testgamma",
 				},
 				gammaService: &corev1.Service{
@@ -198,9 +197,9 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "service kind with namespace supplied in parentRef, diff name",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:      ptr.To[gatewayv1.Kind]("Service"),
-					Group:     ptr.To[gatewayv1.Group](""),
-					Namespace: ptr.To[gatewayv1.Namespace]("parentRefNS"),
+					Kind:      new(gatewayv1.Kind("Service")),
+					Group:     new(gatewayv1.Group("")),
+					Namespace: new(gatewayv1.Namespace("parentRefNS")),
 					Name:      "othername",
 				},
 				gammaService: &corev1.Service{
@@ -220,8 +219,8 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "something else, diff kind",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:  ptr.To[gatewayv1.Kind]("AnotherKind"),
-					Group: ptr.To[gatewayv1.Group](""),
+					Kind:  new(gatewayv1.Kind("AnotherKind")),
+					Group: new(gatewayv1.Group("")),
 				},
 				gammaService: &corev1.Service{
 					TypeMeta: metav1.TypeMeta{
@@ -240,8 +239,8 @@ func TestIsGammaServiceEqual(t *testing.T) {
 			name: "something else, diff group",
 			args: args{
 				parent: gatewayv1.ParentReference{
-					Kind:  ptr.To[gatewayv1.Kind]("Service"),
-					Group: ptr.To[gatewayv1.Group]("badgroup.io"),
+					Kind:  new(gatewayv1.Kind("Service")),
+					Group: new(gatewayv1.Group("badgroup.io")),
 				},
 				gammaService: &corev1.Service{
 					TypeMeta: metav1.TypeMeta{

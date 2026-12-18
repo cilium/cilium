@@ -185,7 +185,7 @@ func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gateway
 		}
 		for _, ipAddress := range ips {
 			addresses = append(addresses, gatewayv1.GatewayStatusAddress{
-				Type:  GatewayAddressTypePtr(gatewayv1.IPAddressType),
+				Type:  new(gatewayv1.IPAddressType),
 				Value: ipAddress.String(),
 			})
 		}
@@ -198,13 +198,13 @@ func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gateway
 		for _, s := range svc.Status.LoadBalancer.Ingress {
 			if len(s.IP) != 0 {
 				addresses = append(addresses, gatewayv1.GatewayStatusAddress{
-					Type:  GatewayAddressTypePtr(gatewayv1.IPAddressType),
+					Type:  new(gatewayv1.IPAddressType),
 					Value: s.IP,
 				})
 			}
 			if len(s.Hostname) != 0 {
 				addresses = append(addresses, gatewayv1.GatewayStatusAddress{
-					Type:  GatewayAddressTypePtr(gatewayv1.HostnameAddressType),
+					Type:  new(gatewayv1.HostnameAddressType),
 					Value: s.Hostname,
 				})
 			}

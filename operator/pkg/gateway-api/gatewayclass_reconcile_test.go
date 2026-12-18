@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -54,7 +53,7 @@ var (
 					Group:     "v1",
 					Kind:      "ConfigMap",
 					Name:      "dummy-cm",
-					Namespace: ptr.To(gatewayv1.Namespace("default")),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 		},
@@ -68,7 +67,7 @@ var (
 					Group:     "cilium.io",
 					Kind:      "CiliumGatewayClassConfig",
 					Name:      "dummy-gateway-class-config",
-					Namespace: ptr.To(gatewayv1.Namespace("default")),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 		},
@@ -204,20 +203,20 @@ func Test_hasNamespacedName(t *testing.T) {
 	})
 	t.Run("has empty namespace string but has name", func(t *testing.T) {
 		ref := &gatewayv1.ParametersReference{
-			Namespace: ptr.To(gatewayv1.Namespace("")),
+			Namespace: new(gatewayv1.Namespace("")),
 			Name:      "fake",
 		}
 		require.False(t, hasNamespacedName(ref))
 	})
 	t.Run("has namespace but missing name", func(t *testing.T) {
 		ref := &gatewayv1.ParametersReference{
-			Namespace: ptr.To(gatewayv1.Namespace("fake")),
+			Namespace: new(gatewayv1.Namespace("fake")),
 		}
 		require.False(t, hasNamespacedName(ref))
 	})
 	t.Run("has both valid namespace and name", func(t *testing.T) {
 		ref := &gatewayv1.ParametersReference{
-			Namespace: ptr.To(gatewayv1.Namespace("fake")),
+			Namespace: new(gatewayv1.Namespace("fake")),
 			Name:      "fake",
 		}
 		require.True(t, hasNamespacedName(ref))

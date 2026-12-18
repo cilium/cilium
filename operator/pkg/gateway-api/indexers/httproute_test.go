@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
@@ -37,7 +36,7 @@ func TestIndexHTTPRouteByGateway(t *testing.T) {
 						ParentRefs: []gatewayv1.ParentReference{
 							{
 								Name:      "valid",
-								Namespace: ptr.To[gatewayv1.Namespace]("default"),
+								Namespace: new(gatewayv1.Namespace("default")),
 							},
 						},
 					},
@@ -80,9 +79,9 @@ func TestIndexHTTPRouteByGateway(t *testing.T) {
 						ParentRefs: []gatewayv1.ParentReference{
 							{
 								Name:      "invalid",
-								Namespace: ptr.To[gatewayv1.Namespace]("default"),
-								Kind:      ptr.To[gatewayv1.Kind]("OtherKind"),
-								Group:     ptr.To[gatewayv1.Group]("somegroup.io"),
+								Namespace: new(gatewayv1.Namespace("default")),
+								Kind:      new(gatewayv1.Kind("OtherKind")),
+								Group:     new(gatewayv1.Group("somegroup.io")),
 							},
 						},
 					},
@@ -118,7 +117,7 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 						ParentRefs: []gatewayv1.ParentReference{
 							{
 								Name:      "valid",
-								Namespace: ptr.To[gatewayv1.Namespace]("default"),
+								Namespace: new(gatewayv1.Namespace("default")),
 							},
 						},
 					},
@@ -128,10 +127,10 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 								{
 									BackendRef: gatewayv1.BackendRef{
 										BackendObjectReference: gatewayv1.BackendObjectReference{
-											Group:     ptr.To[gatewayv1.Group](mcsapiv1beta1.GroupName),
-											Kind:      ptr.To[gatewayv1.Kind]("ServiceImport"),
+											Group:     new(gatewayv1.Group(mcsapiv1beta1.GroupName)),
+											Kind:      new(gatewayv1.Kind("ServiceImport")),
 											Name:      "valid-serviceImport",
-											Namespace: ptr.To[gatewayv1.Namespace]("default"),
+											Namespace: new(gatewayv1.Namespace("default")),
 										},
 									},
 								},
@@ -156,7 +155,7 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 						ParentRefs: []gatewayv1.ParentReference{
 							{
 								Name:      "valid",
-								Namespace: ptr.To[gatewayv1.Namespace]("default"),
+								Namespace: new(gatewayv1.Namespace("default")),
 							},
 						},
 					},
@@ -166,8 +165,8 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 								{
 									BackendRef: gatewayv1.BackendRef{
 										BackendObjectReference: gatewayv1.BackendObjectReference{
-											Group: ptr.To[gatewayv1.Group](mcsapiv1beta1.GroupName),
-											Kind:  ptr.To[gatewayv1.Kind]("ServiceImport"),
+											Group: new(gatewayv1.Group(mcsapiv1beta1.GroupName)),
+											Kind:  new(gatewayv1.Kind("ServiceImport")),
 											Name:  "valid-serviceImport",
 										},
 									},
@@ -193,7 +192,7 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 						ParentRefs: []gatewayv1.ParentReference{
 							{
 								Name:      "valid",
-								Namespace: ptr.To[gatewayv1.Namespace]("default"),
+								Namespace: new(gatewayv1.Namespace("default")),
 							},
 						},
 					},
@@ -204,7 +203,7 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 									BackendRef: gatewayv1.BackendRef{
 										BackendObjectReference: gatewayv1.BackendObjectReference{
 											Name:      "valid-service",
-											Namespace: ptr.To[gatewayv1.Namespace]("default"),
+											Namespace: new(gatewayv1.Namespace("default")),
 										},
 									},
 								},
@@ -230,10 +229,10 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 									Type: gatewayv1.HTTPRouteFilterRequestMirror,
 									RequestMirror: &gatewayv1.HTTPRequestMirrorFilter{
 										BackendRef: gatewayv1.BackendObjectReference{
-											Group:     ptr.To[gatewayv1.Group](mcsapiv1beta1.GroupName),
-											Kind:      ptr.To[gatewayv1.Kind]("ServiceImport"),
+											Group:     new(gatewayv1.Group(mcsapiv1beta1.GroupName)),
+											Kind:      new(gatewayv1.Kind("ServiceImport")),
 											Name:      "mirror-import",
-											Namespace: ptr.To[gatewayv1.Namespace]("mirror-ns"),
+											Namespace: new(gatewayv1.Namespace("mirror-ns")),
 										},
 									},
 								},
@@ -241,8 +240,8 @@ func TestIndexHTTPRouteByBackendServiceImport(t *testing.T) {
 									Type: gatewayv1.HTTPRouteFilterExternalAuth,
 									ExternalAuth: &gatewayv1.HTTPExternalAuthFilter{
 										BackendRef: gatewayv1.BackendObjectReference{
-											Group: ptr.To[gatewayv1.Group](mcsapiv1beta1.GroupName),
-											Kind:  ptr.To[gatewayv1.Kind]("ServiceImport"),
+											Group: new(gatewayv1.Group(mcsapiv1beta1.GroupName)),
+											Kind:  new(gatewayv1.Kind("ServiceImport")),
 											Name:  "auth-import",
 										},
 									},
@@ -296,7 +295,7 @@ func TestGenerateIndexerHTTPRouteByBackendServiceIncludesFilterBackends(t *testi
 							RequestMirror: &gatewayv1.HTTPRequestMirrorFilter{
 								BackendRef: gatewayv1.BackendObjectReference{
 									Name:      "mirror-svc",
-									Namespace: ptr.To[gatewayv1.Namespace]("other-ns"),
+									Namespace: new(gatewayv1.Namespace("other-ns")),
 								},
 							},
 						},
@@ -305,7 +304,7 @@ func TestGenerateIndexerHTTPRouteByBackendServiceIncludesFilterBackends(t *testi
 							ExternalAuth: &gatewayv1.HTTPExternalAuthFilter{
 								BackendRef: gatewayv1.BackendObjectReference{
 									Name:      "auth-svc",
-									Namespace: ptr.To[gatewayv1.Namespace]("auth-ns"),
+									Namespace: new(gatewayv1.Namespace("auth-ns")),
 								},
 							},
 						},
@@ -334,8 +333,8 @@ var meshSplit = &gatewayv1.HTTPRoute{
 		CommonRouteSpec: gatewayv1.CommonRouteSpec{
 			ParentRefs: []gatewayv1.ParentReference{
 				{
-					Group: ptr.To[gatewayv1.Group](""),
-					Kind:  ptr.To[gatewayv1.Kind]("Service"),
+					Group: new(gatewayv1.Group("")),
+					Kind:  new(gatewayv1.Kind("Service")),
 					Name:  "echo",
 				},
 			},
@@ -345,8 +344,8 @@ var meshSplit = &gatewayv1.HTTPRoute{
 				Matches: []gatewayv1.HTTPRouteMatch{
 					{
 						Path: &gatewayv1.HTTPPathMatch{
-							Type:  ptr.To(gatewayv1.PathMatchExact),
-							Value: ptr.To("/v1"),
+							Type:  new(gatewayv1.PathMatchExact),
+							Value: new("/v1"),
 						},
 					},
 				},
@@ -355,7 +354,7 @@ var meshSplit = &gatewayv1.HTTPRoute{
 						BackendRef: gatewayv1.BackendRef{
 							BackendObjectReference: gatewayv1.BackendObjectReference{
 								Name: "echo-v1",
-								Port: ptr.To[gatewayv1.PortNumber](80),
+								Port: new(gatewayv1.PortNumber(80)),
 							},
 						},
 					},
@@ -365,8 +364,8 @@ var meshSplit = &gatewayv1.HTTPRoute{
 				Matches: []gatewayv1.HTTPRouteMatch{
 					{
 						Path: &gatewayv1.HTTPPathMatch{
-							Type:  ptr.To(gatewayv1.PathMatchExact),
-							Value: ptr.To("/v2"),
+							Type:  new(gatewayv1.PathMatchExact),
+							Value: new("/v2"),
 						},
 					},
 				},
@@ -375,7 +374,7 @@ var meshSplit = &gatewayv1.HTTPRoute{
 						BackendRef: gatewayv1.BackendRef{
 							BackendObjectReference: gatewayv1.BackendObjectReference{
 								Name: "echo-v2",
-								Port: ptr.To[gatewayv1.PortNumber](80),
+								Port: new(gatewayv1.PortNumber(80)),
 							},
 						},
 					},
@@ -430,8 +429,8 @@ func Test_IndexHTTPRouteByGammaService(t *testing.T) {
 						Name: "default",
 					},
 					{
-						Group: ptr.To[gatewayv1.Group](""),
-						Kind:  ptr.To[gatewayv1.Kind]("Service"),
+						Group: new(gatewayv1.Group("")),
+						Kind:  new(gatewayv1.Kind("Service")),
 						Name:  "echo",
 					},
 				}),
@@ -445,15 +444,15 @@ func Test_IndexHTTPRouteByGammaService(t *testing.T) {
 			args: args{
 				obj: meshSplitWithParentRefs([]gatewayv1.ParentReference{
 					{
-						Group: ptr.To[gatewayv1.Group](""),
-						Kind:  ptr.To[gatewayv1.Kind]("Service"),
+						Group: new(gatewayv1.Group("")),
+						Kind:  new(gatewayv1.Kind("Service")),
 						Name:  "echo",
 					},
 					{
-						Group:     ptr.To[gatewayv1.Group](""),
-						Kind:      ptr.To[gatewayv1.Kind]("Service"),
+						Group:     new(gatewayv1.Group("")),
+						Kind:      new(gatewayv1.Kind("Service")),
 						Name:      "otherservice",
-						Namespace: ptr.To[gatewayv1.Namespace]("othernamespace"),
+						Namespace: new(gatewayv1.Namespace("othernamespace")),
 					},
 				}),
 			},

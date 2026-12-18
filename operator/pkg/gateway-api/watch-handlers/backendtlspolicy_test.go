@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -50,7 +49,7 @@ func testBackendTLSPolicyEnqueuesRouteGateway(t *testing.T, kind string) {
 							BackendRef: gatewayv1.BackendRef{
 								BackendObjectReference: gatewayv1.BackendObjectReference{
 									Name: "backend",
-									Port: ptr.To(gatewayv1.PortNumber(8443)),
+									Port: new(gatewayv1.PortNumber(8443)),
 								},
 							},
 						},

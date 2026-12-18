@@ -11,7 +11,6 @@ import (
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -59,7 +58,7 @@ func TestCustomBackendValidator(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ref := gatewayv1.BackendObjectReference{
-				Group: ptr.To[gatewayv1.Group]("example.com"), Kind: ptr.To[gatewayv1.Kind]("Backend"), Name: "backend",
+				Group: new(gatewayv1.Group("example.com")), Kind: new(gatewayv1.Kind("Backend")), Name: "backend",
 			}
 			route := &gatewayv1.HTTPRoute{
 				ObjectMeta: metav1.ObjectMeta{Namespace: "route-ns", Generation: 1},

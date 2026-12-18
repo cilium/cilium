@@ -11,7 +11,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/workqueue"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -50,7 +49,7 @@ func TestSecretSyncHandlerEnqueueListenerSetTLSSecretsIncludingCrossNamespaceRef
 		Spec: gatewayv1.ListenerSetSpec{
 			ParentRef: gatewayv1.ParentGatewayReference{
 				Name:      gatewayv1.ObjectName(gateway.Name),
-				Namespace: ptr.To[gatewayv1.Namespace](gatewayv1.Namespace(gateway.Namespace)),
+				Namespace: new(gatewayv1.Namespace(gateway.Namespace)),
 			},
 			Listeners: []gatewayv1.ListenerEntry{
 				{
@@ -64,7 +63,7 @@ func TestSecretSyncHandlerEnqueueListenerSetTLSSecretsIncludingCrossNamespaceRef
 							},
 							{
 								Name:      "cross-ns-secret",
-								Namespace: ptr.To[gatewayv1.Namespace]("cross-secret-ns"),
+								Namespace: new(gatewayv1.Namespace("cross-secret-ns")),
 							},
 						},
 					},

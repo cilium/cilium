@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -27,38 +26,38 @@ func TestIsListenerSet(t *testing.T) {
 		{
 			name: "explicit Gateway kind",
 			ref: gatewayv1.ParentReference{
-				Kind: ptr.To[gatewayv1.Kind]("Gateway"),
+				Kind: new(gatewayv1.Kind("Gateway")),
 			},
 			want: false,
 		},
 		{
 			name: "ListenerSet kind with default group",
 			ref: gatewayv1.ParentReference{
-				Kind: ptr.To[gatewayv1.Kind]("ListenerSet"),
+				Kind: new(gatewayv1.Kind("ListenerSet")),
 			},
 			want: true,
 		},
 		{
 			name: "ListenerSet kind with explicit gateway-api group",
 			ref: gatewayv1.ParentReference{
-				Kind:  ptr.To[gatewayv1.Kind]("ListenerSet"),
-				Group: ptr.To[gatewayv1.Group](gatewayv1.GroupName),
+				Kind:  new(gatewayv1.Kind("ListenerSet")),
+				Group: new(gatewayv1.Group(gatewayv1.GroupName)),
 			},
 			want: true,
 		},
 		{
 			name: "ListenerSet kind with wrong group",
 			ref: gatewayv1.ParentReference{
-				Kind:  ptr.To[gatewayv1.Kind]("ListenerSet"),
-				Group: ptr.To[gatewayv1.Group]("example.com"),
+				Kind:  new(gatewayv1.Kind("ListenerSet")),
+				Group: new(gatewayv1.Group("example.com")),
 			},
 			want: false,
 		},
 		{
 			name: "Service kind",
 			ref: gatewayv1.ParentReference{
-				Kind:  ptr.To[gatewayv1.Kind]("Service"),
-				Group: ptr.To[gatewayv1.Group](""),
+				Kind:  new(gatewayv1.Kind("Service")),
+				Group: new(gatewayv1.Group("")),
 			},
 			want: false,
 		},
@@ -74,18 +73,18 @@ func TestIsListenerSet(t *testing.T) {
 func TestListenerEntryToListener(t *testing.T) {
 	entry := gatewayv1.ListenerEntry{
 		Name:     "https",
-		Hostname: ptr.To[gatewayv1.Hostname]("example.com"),
+		Hostname: new(gatewayv1.Hostname("example.com")),
 		Port:     443,
 		Protocol: gatewayv1.HTTPSProtocolType,
 		TLS: &gatewayv1.ListenerTLSConfig{
-			Mode: ptr.To(gatewayv1.TLSModeTerminate),
+			Mode: new(gatewayv1.TLSModeTerminate),
 			CertificateRefs: []gatewayv1.SecretObjectReference{
 				{Name: "my-cert"},
 			},
 		},
 		AllowedRoutes: &gatewayv1.AllowedRoutes{
 			Namespaces: &gatewayv1.RouteNamespaces{
-				From: ptr.To(gatewayv1.NamespacesFromAll),
+				From: new(gatewayv1.NamespacesFromAll),
 			},
 		},
 	}
@@ -131,7 +130,7 @@ func TestListenerSetParentGateway(t *testing.T) {
 				Spec: gatewayv1.ListenerSetSpec{
 					ParentRef: gatewayv1.ParentGatewayReference{
 						Name:      "my-gateway",
-						Namespace: ptr.To[gatewayv1.Namespace]("gw-namespace"),
+						Namespace: new(gatewayv1.Namespace("gw-namespace")),
 					},
 				},
 			},

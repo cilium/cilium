@@ -14,7 +14,6 @@ import (
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/model"
@@ -172,7 +171,7 @@ func (t *gatewayAPITranslator) desiredService(params *model.Service, owner *mode
 					Kind:       owner.Kind,
 					Name:       owner.Name,
 					UID:        types.UID(owner.UID),
-					Controller: ptr.To(true),
+					Controller: new(true),
 				},
 			},
 		},
@@ -352,11 +351,11 @@ func (t *gatewayAPITranslator) toIPFamilies(params *model.Service) []corev1.IPFa
 func (t *gatewayAPITranslator) toIPFamilyPolicy(params *model.Service) *corev1.IPFamilyPolicy {
 	if params == nil || params.IPFamilyPolicy == nil {
 		if t.cfg.IPConfig.IPv4Enabled && t.cfg.IPConfig.IPv6Enabled {
-			return ptr.To(corev1.IPFamilyPolicyPreferDualStack)
+			return new(corev1.IPFamilyPolicyPreferDualStack)
 		}
 		return nil
 	}
-	return ptr.To(corev1.IPFamilyPolicy(*params.IPFamilyPolicy))
+	return new(corev1.IPFamilyPolicy(*params.IPFamilyPolicy))
 }
 
 // toAllocateLoadBalancerNodePorts returns the AllocateLoadBalancerNodePorts from the given Service object.
@@ -402,7 +401,7 @@ func (t *gatewayAPITranslator) desiredL7DummyEndpointSlice(owner *model.FullyQua
 						Kind:       owner.Kind,
 						Name:       owner.Name,
 						UID:        types.UID(owner.UID),
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -416,13 +415,13 @@ func (t *gatewayAPITranslator) desiredL7DummyEndpointSlice(owner *model.FullyQua
 					// Ready must be explicit: K8s treats nil as ready, but some
 					// consumers (e.g. GKE NEG controller) require it set. See #44611.
 					Conditions: discoveryv1.EndpointConditions{
-						Ready: ptr.To(true),
+						Ready: new(true),
 					},
 				},
 			},
 			Ports: []discoveryv1.EndpointPort{
 				{
-					Port: ptr.To[int32](9999), // dummy
+					Port: new(int32(9999)), // dummy
 				},
 			},
 		},
@@ -476,7 +475,7 @@ func decorateCEC(cec *ciliumv2.CiliumEnvoyConfig, resource *model.FullyQualified
 			Kind:       resource.Kind,
 			Name:       resource.Name,
 			UID:        types.UID(resource.UID),
-			Controller: ptr.To(true),
+			Controller: new(true),
 		},
 	}
 

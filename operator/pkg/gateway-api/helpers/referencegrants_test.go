@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -51,26 +50,26 @@ func TestIsReferenceAllowed(t *testing.T) {
 			name:                 "explicit same namespace is allowed without a grant",
 			originatingNamespace: "gateway-ns",
 			refName:              "tls-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("gateway-ns"),
+			refNamespace:         new(gatewayv1.Namespace("gateway-ns")),
 			want:                 true,
 		},
 		{
 			name:                 "cross namespace is denied without a grant",
 			originatingNamespace: "gateway-ns",
 			refName:              "tls-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("secret-ns"),
+			refNamespace:         new(gatewayv1.Namespace("secret-ns")),
 			want:                 false,
 		},
 		{
 			name:                 "cross namespace is allowed by a matching grant",
 			originatingNamespace: "gateway-ns",
 			refName:              "tls-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("secret-ns"),
+			refNamespace:         new(gatewayv1.Namespace("secret-ns")),
 			grants: []gatewayv1.ReferenceGrant{
 				grantIn("secret-ns", gatewayv1.ReferenceGrantTo{
 					Group: corev1.GroupName,
 					Kind:  "Secret",
-					Name:  ptr.To[gatewayv1.ObjectName]("tls-secret"),
+					Name:  new(gatewayv1.ObjectName("tls-secret")),
 				}),
 			},
 			want: true,
@@ -79,7 +78,7 @@ func TestIsReferenceAllowed(t *testing.T) {
 			name:                 "a grant without a name allows any name of that kind",
 			originatingNamespace: "gateway-ns",
 			refName:              "any-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("secret-ns"),
+			refNamespace:         new(gatewayv1.Namespace("secret-ns")),
 			grants:               []gatewayv1.ReferenceGrant{grantIn("secret-ns", secretTo)},
 			want:                 true,
 		},
@@ -87,12 +86,12 @@ func TestIsReferenceAllowed(t *testing.T) {
 			name:                 "a grant naming another object does not allow this one",
 			originatingNamespace: "gateway-ns",
 			refName:              "tls-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("secret-ns"),
+			refNamespace:         new(gatewayv1.Namespace("secret-ns")),
 			grants: []gatewayv1.ReferenceGrant{
 				grantIn("secret-ns", gatewayv1.ReferenceGrantTo{
 					Group: corev1.GroupName,
 					Kind:  "Secret",
-					Name:  ptr.To[gatewayv1.ObjectName]("other-secret"),
+					Name:  new(gatewayv1.ObjectName("other-secret")),
 				}),
 			},
 			want: false,
@@ -101,7 +100,7 @@ func TestIsReferenceAllowed(t *testing.T) {
 			name:                 "a grant in the wrong namespace does not apply",
 			originatingNamespace: "gateway-ns",
 			refName:              "tls-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("secret-ns"),
+			refNamespace:         new(gatewayv1.Namespace("secret-ns")),
 			grants:               []gatewayv1.ReferenceGrant{grantIn("other-ns", secretTo)},
 			want:                 false,
 		},
@@ -109,7 +108,7 @@ func TestIsReferenceAllowed(t *testing.T) {
 			name:                 "a grant for another target kind does not apply",
 			originatingNamespace: "gateway-ns",
 			refName:              "tls-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("secret-ns"),
+			refNamespace:         new(gatewayv1.Namespace("secret-ns")),
 			grants: []gatewayv1.ReferenceGrant{
 				grantIn("secret-ns", gatewayv1.ReferenceGrantTo{Group: corev1.GroupName, Kind: "ConfigMap"}),
 			},
@@ -119,7 +118,7 @@ func TestIsReferenceAllowed(t *testing.T) {
 			name:                 "a grant from another source namespace does not apply",
 			originatingNamespace: "other-gateway-ns",
 			refName:              "tls-secret",
-			refNamespace:         ptr.To[gatewayv1.Namespace]("secret-ns"),
+			refNamespace:         new(gatewayv1.Namespace("secret-ns")),
 			grants:               []gatewayv1.ReferenceGrant{grantIn("secret-ns", secretTo)},
 			want:                 false,
 		},
