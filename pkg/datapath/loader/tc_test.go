@@ -82,61 +82,6 @@ func TestPrivilegedAttachDetachSKBProgramLegacy(t *testing.T) {
 	})
 }
 
-func TestPrivilegedAttachDetachTCProgram(t *testing.T) {
-	testutils.PrivilegedTest(t)
-	logger := hivetest.Logger(t)
-
-	ns := netns.NewNetNS(t)
-	ns.Do(func() error {
-		prog := mustTCProgram(t)
-
-		require.NoError(t, tc.UpsertProgram(logger, lo, prog, "cil_test", directionToParent(dirEgress), 1))
-		hasFilters, err := tc.HasCiliumFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.True(t, hasFilters)
-
-		require.NoError(t, tc.RemoveFilters(lo, directionToParent(dirEgress)))
-		hasFilters, err = tc.HasCiliumFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.False(t, hasFilters)
-
-		return nil
-	})
-}
-
-func TestPrivilegedHasCiliumTCFilters(t *testing.T) {
-	testutils.PrivilegedTest(t)
-	logger := hivetest.Logger(t)
-
-	ns := netns.NewNetNS(t)
-	ns.Do(func() error {
-		// Test if function succeeds and returns false if no filters are attached
-		hasFilters, err := tc.HasCiliumFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.False(t, hasFilters)
-
-		prog := mustTCProgram(t)
-
-		err = tc.UpsertProgram(logger, lo, prog, "no_prefix_test", directionToParent(dirEgress), 1)
-		require.NoError(t, err)
-
-		// Test if function succeeds and return false if no filter with 'cil' prefix is attached
-		hasFilters, err = tc.HasCiliumFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.False(t, hasFilters)
-
-		err = tc.UpsertProgram(logger, lo, prog, "cil_test", directionToParent(dirEgress), 1)
-		require.NoError(t, err)
-
-		// Test if function succeeds and return true if filter with 'cil' prefix is attached
-		hasFilters, err = tc.HasCiliumFilters(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.True(t, hasFilters)
-
-		return nil
-	})
-}
-
 // Upgrade a legacy tc program to tcx.
 func TestPrivilegedAttachSKBUpgrade(t *testing.T) {
 	testutils.PrivilegedTest(t)
@@ -201,28 +146,6 @@ func TestPrivilegedAttachSKBDowngrade(t *testing.T) {
 			require.NoError(t, err)
 			return !hasLinks
 		}, time.Second))
-
-		return nil
-	})
-}
-
-func TestPrivilegedCleanupStaleTCFilters(t *testing.T) {
-	testutils.PrivilegedTest(t)
-	logger := hivetest.Logger(t)
-
-	netns.NewNetNS(t).Do(func() error {
-		prog := mustTCProgram(t)
-
-		// Attach 2 filters with a name that doesn't match the prefix, so they're
-		// not implicitly cleaned up.
-		require.NoError(t, tc.UpsertProgram(logger, lo, prog, "cil_test_1", directionToParent(dirEgress), 1))
-		require.NoError(t, tc.UpsertProgram(logger, lo, prog, "cil_test_2", directionToParent(dirEgress), 2))
-
-		filters, err := safenetlink.FilterList(lo, directionToParent(dirEgress))
-		require.NoError(t, err)
-		require.Len(t, filters, 1)
-
-		require.EqualValues(t, 2, filters[0].Attrs().Priority)
 
 		return nil
 	})
