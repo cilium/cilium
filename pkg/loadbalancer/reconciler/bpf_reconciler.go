@@ -643,13 +643,16 @@ func (ops *BPFOps) deleteFrontend(fe *loadbalancer.Frontend) error {
 	}
 
 	// Delete all slots including master.
+	debug := ops.log.DebugEnabled()
 	for i := 0; i <= feState.slotCount; i++ {
 		svcKey.SetBackendSlot(i)
-		ops.log.Debug("Delete service slot",
-			logfields.ID, feID,
-			logfields.Address, fe.Address,
-			logfields.Slot, i,
-		)
+		if debug {
+			ops.log.Debug("Delete service slot",
+				logfields.ID, feID,
+				logfields.Address, fe.Address,
+				logfields.Slot, i,
+			)
+		}
 		err := ops.LBMaps.DeleteService(svcKey.ToNetwork())
 		if err != nil {
 			return fmt.Errorf("delete from services map: %w", err)
@@ -1305,6 +1308,7 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 
 	activeCount, terminatingCount, inactiveCount := 0, 0, 0
 	affinityDesired := false
+	debug := ops.log.DebugEnabled()
 
 	// Update backends that are new or changed.
 	slotID := 1
@@ -1341,11 +1345,13 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		}
 
 		if be.Revision > backendState.revision {
-			ops.log.Debug("Update backend",
-				logfields.Backend, be.Backend,
-				logfields.ID, beID,
-				logfields.Address, be.Address,
-			)
+			if debug {
+				ops.log.Debug("Update backend",
+					logfields.Backend, be.Backend,
+					logfields.ID, beID,
+					logfields.Address, be.Address,
+				)
+			}
 			err := ops.upsertBackend(beID, be.Backend)
 			if err != nil {
 				ops.backendStates[be.Address] = backendState
@@ -1357,9 +1363,11 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 
 		if svc.SessionAffinity && be.State == loadbalancer.BackendStateActive {
 			affinityDesired = true
-			ops.log.Debug("Update affinity",
-				logfields.ID, feID,
-				logfields.BackendID, beID)
+			if debug {
+				ops.log.Debug("Update affinity",
+					logfields.ID, feID,
+					logfields.BackendID, beID)
+			}
 			if err := ops.upsertAffinityMatch(feID, beID); err != nil {
 				return fmt.Errorf("upsert affinity match: %w", err)
 			}
@@ -1393,10 +1401,12 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		// changed.
 		// Since backends are iterated in the order of their state with active first
 		// the slot ids here are sequential.
-		ops.log.Debug("Update service slot",
-			logfields.ID, beID,
-			logfields.Slot, slotID,
-			logfields.BackendID, beID)
+		if debug {
+			ops.log.Debug("Update service slot",
+				logfields.ID, beID,
+				logfields.Slot, slotID,
+				logfields.BackendID, beID)
+		}
 
 		slotVal.SetBackendID(beID)
 		svcKey.SetBackendSlot(slotID)
