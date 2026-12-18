@@ -155,6 +155,11 @@
 #   Maintain the egress gateway control plane and datapath logic.
 # - @cilium/fqdn:
 #   Maintain the L7 DNS proxy integration.
+# - @cilium/identity-mgmt:
+#   Maintain security identity management across the cluster, including
+#   the cluster-wide allocation of security identities, propagation of labels
+#   information for workloads (CEP, CES), identity resources (CID), and
+#   allocation logic within Cilium components.
 # - @cilium/ipcache:
 #   Provide background on how the userspace IPCache structure fits into the
 #   overall agent architecture, ordering constraints with respect to network
@@ -519,7 +524,7 @@ Makefile* @cilium/build
 /Documentation/network/kubernetes/ipam* @cilium/sig-ipam @cilium/docs-structure
 /Documentation/network/kubernetes/kubeproxy-free.rst @cilium/sig-lb @cilium/docs-structure
 /Documentation/network/kubernetes/local-redirect-policy.rst @cilium/sig-lb @cilium/docs-structure
-/Documentation/network/kubernetes/ciliumendpointslice.rst @cilium/sig-scalability @cilium/docs-structure
+/Documentation/network/kubernetes/ciliumendpointslice.rst @cilium/identity-mgmt @cilium/docs-structure
 /Documentation/network/lb-ipam.rst @cilium/sig-lb @cilium/docs-structure
 /Documentation/network/multicast.rst @cilium/sig-datapath @cilium/docs-structure
 /Documentation/network/servicemesh/ @cilium/sig-servicemesh @cilium/docs-structure
@@ -578,11 +583,12 @@ Makefile* @cilium/build
 /operator/ @cilium/operator
 /operator/doublewrite @cilium/metrics
 /operator/endpointgc @cilium/endpoint
-/operator/identitygc @cilium/sig-policy
+/operator/identitygc @cilium/identity-mgmt
 /operator/metrics @cilium/metrics
 /operator/pkg/bgp @cilium/sig-bgp
-/operator/pkg/ciliumendpointslice @cilium/sig-scalability
+/operator/pkg/ciliumendpointslice @cilium/identity-mgmt
 /operator/pkg/ciliumenvoyconfig @cilium/sig-servicemesh
+/operator/pkg/ciliumidentity @cilium/identity-mgmt
 /operator/pkg/controller-runtime @cilium/envoy @cilium/sig-servicemesh
 /operator/pkg/gateway-api @cilium/sig-servicemesh
 /operator/pkg/ingress @cilium/sig-servicemesh
