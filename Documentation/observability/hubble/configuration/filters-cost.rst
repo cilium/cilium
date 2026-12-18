@@ -44,10 +44,11 @@ Only ``grpc`` has a limit by default, as any client of Hubble's API sends its
 own flow filters. The operator defines the flow filters of ``export`` and
 ``metrics`` in the configuration of the agent.
 
-The default limit of ``grpc`` fits, for example, about 250 label selectors or
-wildcard FQDN patterns, eight to ten HTTP path or DNS query regular expressions,
-three HTTP URL ones, or ten CEL expressions with a comprehension, five if they
-match on both endpoints. It rejects CEL expressions with nested comprehensions.
+The default limit of ``grpc`` fits, for example, about 250 endpoint label
+selectors or wildcard FQDN patterns, 140 node label selectors, eight to ten HTTP
+path or DNS query regular expressions, three HTTP URL ones, or eight CEL
+expressions with a comprehension, four if they match on both endpoints. It
+rejects CEL expressions with nested comprehensions.
 
 Rejected flow filters
 =====================

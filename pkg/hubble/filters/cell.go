@@ -50,10 +50,11 @@ const (
 //
 // GRPC's limit lets a request cost, against a flow, about as much as
 // evaluating 25000 verdict filters with one entry. It fits for example about
-// 250 label selectors or wildcard FQDN patterns, eight to ten HTTP path or DNS
-// query regular expressions, three HTTP URL ones, or ten CEL expressions with
-// a comprehension, five if they match on both endpoints. It rejects CEL
-// expressions with nested comprehensions.
+// 250 endpoint label selectors or wildcard FQDN patterns, 140 node label
+// selectors, eight to ten HTTP path or DNS query regular expressions, three
+// HTTP URL ones, or eight CEL expressions with a comprehension, four if they
+// match on both endpoints. It rejects CEL expressions with nested
+// comprehensions.
 var defaultCostLimits = map[Use]Cost{
 	GRPC: 25000,
 }

@@ -85,10 +85,11 @@ func parseSelector(selector string) (k8sLabels.Selector, error) {
 // the label filter assumes a flow's endpoint and node have. A lookup scans the
 // flow's labels, and the request cannot bound their number. An
 // endpoint has 10 to 17 labels of its security identity in a typical
-// cluster, and a node about 30, mostly set by its cloud provider.
+// cluster, and a node about 35 on EKS, mostly set by its cloud provider and
+// its autoscaler.
 const (
 	endpointLabelCount = 20
-	nodeLabelCount     = 30
+	nodeLabelCount     = 40
 )
 
 // labelScanCost is the cost of a lookup scanning one label of the flow:
