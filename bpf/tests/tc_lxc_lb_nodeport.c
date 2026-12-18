@@ -186,7 +186,8 @@ int lxc_v4_remote_nodeport_local_backend_check(const struct __ctx_buff *ctx)
 		.flags = TUPLE_F_OUT,
 	};
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -400,7 +401,8 @@ int lxc_v4_remote_nodeport_dsr_local_backend_check(const struct __ctx_buff *ctx)
 		.flags = TUPLE_F_OUT,
 	};
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -609,7 +611,8 @@ int lxc_v4_remote_nodeport_hairpin_check(const struct __ctx_buff *ctx)
 		.flags = TUPLE_F_OUT,
 	};
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -810,7 +813,8 @@ int lxc_v4_existing_conn_udp_first_check(const struct __ctx_buff *ctx)
 		.flags = TUPLE_F_OUT,
 	};
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found - CT entry should be created");
@@ -1028,7 +1032,8 @@ int lxc_v4_host_nodeport_local_backend_check(const struct __ctx_buff *ctx)
 		.flags = TUPLE_F_OUT,
 	};
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -1162,7 +1167,8 @@ int lxc_v6_remote_nodeport_local_backend_check(const struct __ctx_buff *ctx)
 	ipv6_addr_copy(&tuple.saddr, &backend_ip);
 	ipv6_addr_copy(&tuple.daddr, &client_ip);
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -1394,7 +1400,8 @@ int lxc_v6_remote_nodeport_dsr_local_backend_check(const struct __ctx_buff *ctx)
 	ipv6_addr_copy(&tuple.saddr, &backend_ip);
 	ipv6_addr_copy(&tuple.daddr, &client_ip);
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -1622,7 +1629,8 @@ int lxc_v6_remote_nodeport_hairpin_check(const struct __ctx_buff *ctx)
 	ipv6_addr_copy(&tuple.saddr, &client_ip);
 	ipv6_addr_copy(&tuple.daddr, &svc_loopback);
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -1838,7 +1846,8 @@ int lxc_v6_existing_conn_udp_first_check(const struct __ctx_buff *ctx)
 	ipv6_addr_copy(&tuple.saddr, &remote_node_ip);
 	ipv6_addr_copy(&tuple.daddr, &client_ip);
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found - CT entry should be created");
@@ -2072,7 +2081,8 @@ int lxc_v6_host_nodeport_local_backend_check(const struct __ctx_buff *ctx)
 	ipv6_addr_copy(&tuple.saddr, &backend_ip);
 	ipv6_addr_copy(&tuple.daddr, &client_ip);
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");

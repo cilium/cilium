@@ -415,7 +415,7 @@ static __always_inline bool lb_is_svc_proto(__u8 proto)
 }
 
 static __always_inline bool
-lb_need_dsr_info(const void *map, const void *tuple, __u8 nexthdr,
+lb_need_dsr_info(bool is_ipv6, __u32 cluster_id, const void *tuple, __u8 nexthdr,
 		 const struct ct_state *ct_state, bool new_backend)
 {
 	if (ct_state->need_dsr_info)
@@ -436,7 +436,7 @@ lb_need_dsr_info(const void *map, const void *tuple, __u8 nexthdr,
 	 * connection.
 	 */
 	if (new_backend) {
-		ct_update_need_dsr_info(map, tuple, true);
+		ct_update_need_dsr_info(is_ipv6, true, cluster_id, tuple, true);
 		return true;
 	}
 
@@ -1416,7 +1416,7 @@ lb6_to_lb4(struct __ctx_buff *ctx, const struct ipv6hdr *ip6)
 	return ipv6_to_ipv4(ctx, src4, dst4);
 }
 
-static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
+static __always_inline int lb6_local(__u32 cluster_id, struct __ctx_buff *ctx,
 				     fraginfo_t fraginfo, int l4_off,
 				     struct lb6_key *key,
 				     struct ipv6_ct_tuple *tuple,
@@ -1442,13 +1442,13 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 	/* See lb4_local() for the rationale of the forced-backend path. */
 	if (forced_backend) {
 		if (!lb6_svc_is_l7_punt_proxy(svc)) {
-			ret = ct_lazy_lookup6(map, tuple, ctx, fraginfo, l4_off,
+			ret = ct_lazy_lookup6(cluster_id, tuple, ctx, fraginfo, l4_off,
 					      CT_SERVICE, SCOPE_REVERSE,
 					      CT_ENTRY_SVC, state, &monitor);
 			if (ret < 0)
 				goto drop_err;
 			if (ret == CT_NEW) {
-				ret = ct_create6(map, NULL, tuple, ctx,
+				ret = ct_create6(cluster_id, false, tuple, ctx,
 						 CT_SERVICE, state, ext_err);
 				if (IS_ERR(ret))
 					goto drop_err;
@@ -1461,7 +1461,7 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 	}
 
 	/* See lb4_local comments re svc endpoint lookup process */
-	ret = ct_lazy_lookup6(map, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
+	ret = ct_lazy_lookup6(cluster_id, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
 			      SCOPE_REVERSE, CT_ENTRY_SVC, state, &monitor);
 	if (ret < 0)
 		goto drop_err;
@@ -1491,7 +1491,7 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 
 		state->backend_id = backend_id;
 
-		ret = ct_create6(map, NULL, tuple, ctx, CT_SERVICE, state, ext_err);
+		ret = ct_create6(cluster_id, false, tuple, ctx, CT_SERVICE, state, ext_err);
 		/* Fail closed, if the conntrack entry create fails drop
 		 * service lookup.
 		 */
@@ -1544,7 +1544,8 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 
 			new_backend = true;
 			state->rev_nat_index = svc->rev_nat_index;
-			ct_update_svc_entry(map, tuple, backend_id, svc->rev_nat_index);
+			ct_update_svc_entry(true, tuple->nexthdr == IPPROTO_TCP, cluster_id,
+					    tuple, backend_id, svc->rev_nat_index);
 		}
 
 		break;
@@ -1557,7 +1558,7 @@ static __always_inline int lb6_local(const void *map, struct __ctx_buff *ctx,
 		CONFIG(dsr_cfg).dispatch_mode == DSR_DISPATCH_GENEVE) &&
 		(lb6_svc_uses_dsr(svc) && need_dsr_info);
 	if (may_need_dsr_info)
-		*need_dsr_info = lb_need_dsr_info(map, tuple, tuple->nexthdr,
+		*need_dsr_info = lb_need_dsr_info(true, cluster_id, tuple, tuple->nexthdr,
 						  state, new_backend);
 
 	/* Restore flags so that SERVICE flag is only used in used when the
@@ -2233,7 +2234,7 @@ lb4_to_lb6(struct __ctx_buff *ctx, const struct iphdr *ip4, int l3_off)
 	return ipv4_to_ipv6(ctx, l3_off, &src6, &dst6);
 }
 
-static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
+static __always_inline int lb4_local(__u32 cluster_id, struct __ctx_buff *ctx,
 				     fraginfo_t fraginfo, int l4_off,
 				     struct lb4_key *key,
 				     struct ipv4_ct_tuple *tuple,
@@ -2264,13 +2265,13 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 		 * that just ages out unused.
 		 */
 		if (!lb4_svc_is_l7_punt_proxy(svc)) {
-			ret = ct_lazy_lookup4(map, tuple, ctx, fraginfo, l4_off,
+			ret = ct_lazy_lookup4(cluster_id, tuple, ctx, fraginfo, l4_off,
 					      CT_SERVICE, SCOPE_REVERSE,
 					      CT_ENTRY_SVC, state, &monitor);
 			if (ret < 0)
 				goto drop_err;
 			if (ret == CT_NEW) {
-				ret = ct_create4(map, NULL, tuple, ctx,
+				ret = ct_create4(cluster_id, false, tuple, ctx,
 						 CT_SERVICE, state, ext_err);
 				if (IS_ERR(ret))
 					goto drop_err;
@@ -2282,7 +2283,7 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 		return CTX_ACT_OK;
 	}
 
-	ret = ct_lazy_lookup4(map, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
+	ret = ct_lazy_lookup4(cluster_id, tuple, ctx, fraginfo, l4_off, CT_SERVICE,
 			      SCOPE_REVERSE, CT_ENTRY_SVC, state, &monitor);
 	if (ret < 0)
 		goto drop_err;
@@ -2312,7 +2313,7 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 
 		state->backend_id = backend_id;
 
-		ret = ct_create4(map, NULL, tuple, ctx, CT_SERVICE, state, ext_err);
+		ret = ct_create4(cluster_id, false, tuple, ctx, CT_SERVICE, state, ext_err);
 		/* Fail closed, if the conntrack entry create fails drop
 		 * service lookup.
 		 */
@@ -2365,7 +2366,8 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 
 			new_backend = true;
 			state->rev_nat_index = svc->rev_nat_index;
-			ct_update_svc_entry(map, tuple, backend_id, svc->rev_nat_index);
+			ct_update_svc_entry(false, tuple->nexthdr == IPPROTO_TCP, cluster_id,
+					    tuple, backend_id, svc->rev_nat_index);
 		}
 
 		break;
@@ -2378,7 +2380,7 @@ static __always_inline int lb4_local(const void *map, struct __ctx_buff *ctx,
 		CONFIG(dsr_cfg).dispatch_mode == DSR_DISPATCH_GENEVE) &&
 		(lb4_svc_uses_dsr(svc) && need_dsr_info);
 	if (may_need_dsr_info)
-		*need_dsr_info = lb_need_dsr_info(map, tuple, tuple->nexthdr,
+		*need_dsr_info = lb_need_dsr_info(false, cluster_id, tuple, tuple->nexthdr,
 						  state, new_backend);
 
 	/* Restore flags so that SERVICE flag is only used in used when the

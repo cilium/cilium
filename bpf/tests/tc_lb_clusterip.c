@@ -182,7 +182,8 @@ int lb4_routable_clusterip_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(*status_code == CTX_ACT_OK);
 
 	/* Ensure CT entry is updated accordingly (SVC). */
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	assert(ct_entry);
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == ctx_full_len(ctx) - sizeof(__u32));
@@ -315,7 +316,8 @@ int lb6_routable_clusterip_check(__maybe_unused const struct __ctx_buff *ctx)
 	assert(*status_code == CTX_ACT_OK);
 
 	/* Ensure CT entry is updated accordingly (SVC). */
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	assert(ct_entry);
 	assert(ct_entry->packets == 1);
 	assert(ct_entry->bytes == ctx_full_len(ctx) - sizeof(__u32));

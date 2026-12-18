@@ -99,7 +99,8 @@ int host_bpf_masq_v4_1_udp_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_UDP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -174,7 +175,8 @@ int host_bpf_masq_v6_1_udp_check(const struct __ctx_buff *ctx)
 	ipv6_addr_copy(&tuple.daddr, (union v6addr *)NODE_IP_V6);
 	ipv6_addr_copy(&tuple.saddr, (union v6addr *)SERVER_IP_V6);
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -452,7 +454,8 @@ int host_bpf_masq_v4_4_icmp_echo_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_ICMP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -522,7 +525,8 @@ int host_bpf_masq_v6_4_icmp_echo_check(const struct __ctx_buff *ctx)
 	ipv6_addr_copy(&tuple.daddr, (union v6addr *)NODE_IP_V6);
 	ipv6_addr_copy(&tuple.saddr, (union v6addr *)SERVER_IP_V6);
 
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");

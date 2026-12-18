@@ -655,9 +655,9 @@ nodeport_extract_dsr_v6(struct __ctx_buff *ctx,
 			/* SYN for a new connection that's not / no longer DSR.
 			 * If it's reopened, avoid sending subsequent traffic down the DSR path.
 			 */
-			ct_update_dsr(get_ct_map6(&tmp), &tmp, false);
+			ct_update_dsr(true, tmp.nexthdr == IPPROTO_TCP, CT_CLUSTER_LOCAL, &tmp, false);
 		} else {
-			*dsr = ct_has_dsr_egress_entry6(get_ct_map6(&tmp), &tmp);
+			*dsr = ct_has_dsr_egress_entry6(&tmp);
 			*port = 0;
 			return 0;
 		}
@@ -832,7 +832,7 @@ nodeport_dsr_ingress_ipv6(struct __ctx_buff *ctx, struct ipv6_ct_tuple *tuple, f
 	/* look up with SCOPE_FORWARD: */
 	__ipv6_ct_tuple_reverse(tuple);
 
-	ret = ct_lazy_lookup6(get_ct_map6(tuple), tuple, ctx, fraginfo,
+	ret = ct_lazy_lookup6(CT_CLUSTER_LOCAL, tuple, ctx, fraginfo,
 			      l4_off, CT_EGRESS, SCOPE_FORWARD,
 			      CT_ENTRY_DSR, NULL, &monitor);
 	if (ret < 0)
@@ -849,7 +849,7 @@ create_ct:
 		ct_state_new.src_sec_id = world_ipv6_id();
 		ct_state_new.dsr_internal = 1;
 
-		ret = ct_create6(get_ct_map6(tuple), NULL, tuple, ctx,
+		ret = ct_create6(CT_CLUSTER_LOCAL, false, tuple, ctx,
 				 CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -872,14 +872,14 @@ nodeport_rev_dnat_get_info_ipv6(struct __ctx_buff *ctx,
 {
 	const struct ct_entry *entry;
 
-	entry = ct_get_nodeport_egress_entry6(get_ct_map6(tuple), tuple);
+	entry = ct_get_nodeport_egress_entry6(tuple);
 	if (!entry)
 		return false;
 
 	if (entry->node_port) {
 		/* A direct connection to the backend reuses this tuple: */
 		if (!ct_entry_alive(entry) &&
-		    ct_has_live_ingress_entry6(get_ct_map6(tuple), tuple))
+		    ct_has_live_ingress_entry6(tuple))
 			return false;
 
 		if (entry->rev_nat_index) {
@@ -974,7 +974,7 @@ nodeport_rev_dnat_ipv6(struct __ctx_buff *ctx, enum ct_dir dir __maybe_unused,
 		return ret;
 	}
 
-	ret = ct_lazy_lookup6(get_ct_map6(&tuple), &tuple, ctx, fraginfo,
+	ret = ct_lazy_lookup6(CT_CLUSTER_LOCAL, &tuple, ctx, fraginfo,
 			      l4_off, CT_INGRESS, SCOPE_REVERSE,
 			      CT_ENTRY_NODEPORT, &ct_state, &monitor);
 	if (ret == CT_REPLY) {
@@ -1182,7 +1182,7 @@ static __always_inline int nodeport_svc_lb6(struct __ctx_buff *ctx,
 			forced_be_p = &forced_be;
 		}
 	}
-	ret = lb6_local(get_ct_map6(tuple), ctx, fraginfo, l4_off,
+	ret = lb6_local(CT_CLUSTER_LOCAL, ctx, fraginfo, l4_off,
 			key, tuple, svc, &ct_state_svc, &backend, &need_dsr_info,
 			ext_err, forced_be_p);
 	if (IS_ERR(ret)) {
@@ -1228,7 +1228,7 @@ static __always_inline int nodeport_svc_lb6(struct __ctx_buff *ctx,
 		/* only match CT entries that belong to the same service: */
 		ct_state.rev_nat_index = ct_state_svc.rev_nat_index;
 
-		ret = ct_lazy_lookup6(get_ct_map6(tuple), tuple, ctx, fraginfo,
+		ret = ct_lazy_lookup6(CT_CLUSTER_LOCAL, tuple, ctx, fraginfo,
 				      l4_off, CT_EGRESS, SCOPE_FORWARD,
 				      CT_ENTRY_NODEPORT, &ct_state, &monitor);
 		if (ret < 0)
@@ -1239,7 +1239,7 @@ static __always_inline int nodeport_svc_lb6(struct __ctx_buff *ctx,
 			ct_state.src_sec_id = world_ipv6_id();
 			ct_state.node_port = 1;
 
-			ret = ct_create6(get_ct_map6(tuple), NULL, tuple, ctx,
+			ret = ct_create6(CT_CLUSTER_LOCAL, false, tuple, ctx,
 					 CT_EGRESS, &ct_state, ext_err);
 			if (IS_ERR(ret))
 				return ret;
@@ -1810,13 +1810,13 @@ nodeport_extract_dsr_v4(struct __ctx_buff *ctx,
 			/* SYN for a new connection that's not / no longer DSR.
 			 * If it's reopened, avoid sending subsequent traffic down the DSR path.
 			 */
-			ct_update_dsr(get_ct_map4(&tmp), &tmp, false);
+			ct_update_dsr(false, tmp.nexthdr == IPPROTO_TCP, CT_CLUSTER_LOCAL, &tmp, false);
 		} else {
 			/* If the packet belongs to a tracked DSR connection,
 			 * trigger a CT update.
 			 * We don't have any DSR info to report back, and that's ok.
 			 */
-			*dsr = ct_has_dsr_egress_entry4(get_ct_map4(&tmp), &tmp);
+			*dsr = ct_has_dsr_egress_entry4(&tmp);
 			*port = 0;
 			return 0;
 		}
@@ -1961,7 +1961,7 @@ nodeport_dsr_ingress_ipv4(struct __ctx_buff *ctx, struct ipv4_ct_tuple *tuple, f
 	/* lookup with SCOPE_FORWARD: */
 	__ipv4_ct_tuple_reverse(tuple);
 
-	ret = ct_lazy_lookup4(get_ct_map4(tuple), tuple, ctx, fraginfo,
+	ret = ct_lazy_lookup4(CT_CLUSTER_LOCAL, tuple, ctx, fraginfo,
 			      l4_off, CT_EGRESS, SCOPE_FORWARD,
 			      CT_ENTRY_DSR, NULL, &monitor);
 	if (ret < 0)
@@ -1982,7 +1982,7 @@ create_ct:
 		ct_state_new.src_sec_id = world_ipv4_id();
 		ct_state_new.dsr_internal = 1;
 
-		ret = ct_create4(get_ct_map4(tuple), NULL, tuple, ctx,
+		ret = ct_create4(CT_CLUSTER_LOCAL, false, tuple, ctx,
 				 CT_EGRESS, &ct_state_new, ext_err);
 		if (IS_ERR(ret))
 			return ret;
@@ -2013,14 +2013,14 @@ nodeport_rev_dnat_get_info_ipv4(struct __ctx_buff *ctx,
 {
 	const struct ct_entry *entry;
 
-	entry = ct_get_nodeport_egress_entry4(get_ct_map4(tuple), tuple);
+	entry = ct_get_nodeport_egress_entry4(tuple);
 	if (!entry)
 		return false;
 
 	if (entry->node_port) {
 		/* A direct connection to the backend reuses this tuple: */
 		if (!ct_entry_alive(entry) &&
-		    ct_has_live_ingress_entry4(get_ct_map4(tuple), tuple))
+		    ct_has_live_ingress_entry4(tuple))
 			return false;
 
 		if (entry->rev_nat_index) {
@@ -2129,7 +2129,7 @@ nodeport_rev_dnat_ipv4(struct __ctx_buff *ctx, struct trace_ctx *trace,
 	else if (ret == CTX_ACT_REDIRECT)
 		goto redirect;
 
-	ret = ct_lazy_lookup4(get_ct_map4(&tuple), &tuple, ctx, fraginfo,
+	ret = ct_lazy_lookup4(CT_CLUSTER_LOCAL, &tuple, ctx, fraginfo,
 			      l4_off, CT_INGRESS, SCOPE_REVERSE,
 			      CT_ENTRY_NODEPORT, &ct_state, &monitor);
 	if (ret == CT_REPLY) {
@@ -2336,7 +2336,7 @@ static __always_inline int nodeport_svc_lb4(struct __ctx_buff *ctx,
 				tmp = &forced_be;
 			}
 		}
-		ret = lb4_local(get_ct_map4(tuple), ctx, fraginfo, l4_off,
+		ret = lb4_local(CT_CLUSTER_LOCAL, ctx, fraginfo, l4_off,
 				key, tuple, svc, &ct_state_svc, &backend,
 				&need_dsr_info, ext_err, tmp);
 		if (IS_ERR(ret)) {
@@ -2408,7 +2408,7 @@ static __always_inline int nodeport_svc_lb4(struct __ctx_buff *ctx,
 		ct_state.rev_nat_index = ct_state_svc.rev_nat_index;
 
 		/* Cache is_fragment in advance, lb4_local may invalidate ip4. */
-		ret = ct_lazy_lookup4(get_ct_map4(tuple), tuple, ctx, fraginfo,
+		ret = ct_lazy_lookup4(CT_CLUSTER_LOCAL, tuple, ctx, fraginfo,
 				      l4_off, CT_EGRESS, SCOPE_FORWARD,
 				      CT_ENTRY_NODEPORT, &ct_state, &monitor);
 		if (ret < 0)
@@ -2419,7 +2419,7 @@ static __always_inline int nodeport_svc_lb4(struct __ctx_buff *ctx,
 			ct_state.src_sec_id = src_sec_identity;
 			ct_state.node_port = 1;
 
-			ret = ct_create4(get_ct_map4(tuple), NULL, tuple, ctx,
+			ret = ct_create4(CT_CLUSTER_LOCAL, false, tuple, ctx,
 					 CT_EGRESS, &ct_state, ext_err);
 			if (IS_ERR(ret))
 				return ret;

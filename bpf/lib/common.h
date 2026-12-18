@@ -296,6 +296,9 @@ enum {
  */
 #define FROM_HOST_L7_LB 0xFACADE42
 
+/* Cluster ID selecting the global CT maps. */
+#define CT_CLUSTER_LOCAL	0
+
 #define TUPLE_F_OUT		0	/* Outgoing flow */
 #define TUPLE_F_IN		1	/* Incoming flow */
 #define TUPLE_F_RELATED		2	/* Flow represents related packets */

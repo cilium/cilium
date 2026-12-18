@@ -161,7 +161,8 @@ int hairpin_flow_forward_check(__maybe_unused const struct __ctx_buff *ctx)
 	/* Ports are stored in reverse order: */
 	ipv4_ct_tuple_swap_ports(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT_SERVICE entry found");
 
@@ -176,7 +177,8 @@ int hairpin_flow_forward_check(__maybe_unused const struct __ctx_buff *ctx)
 	/* Addrs are stored in reverse order: */
 	ipv4_ct_tuple_swap_addrs(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT_EGRESS entry found");
 	if (!ct_entry->lb_loopback)
@@ -286,7 +288,8 @@ int hairpin_flow_forward_ingress_check(__maybe_unused const struct __ctx_buff *c
 	/* Addrs are stored in reverse order: */
 	ipv4_ct_tuple_swap_addrs(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT_INGRESS entry found");
 	if (!ct_entry->lb_loopback)
@@ -628,7 +631,8 @@ int hairpin_flow_forward_check_v6(__maybe_unused const struct __ctx_buff *ctx)
 
 	ipv6_ct_tuple_swap_ports(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT_SERVICE entry found");
 
@@ -642,7 +646,8 @@ int hairpin_flow_forward_check_v6(__maybe_unused const struct __ctx_buff *ctx)
 
 	ipv6_ct_tuple_swap_addrs(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT_EGRESS entry found");
 	if (!ct_entry->lb_loopback)
@@ -743,7 +748,8 @@ int hairpin_flow_forward_ingress_check_v6(__maybe_unused const struct __ctx_buff
 
 	ipv6_ct_tuple_swap_addrs(&tuple);
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT_INGRESS entry found");
 	if (!ct_entry->lb_loopback)

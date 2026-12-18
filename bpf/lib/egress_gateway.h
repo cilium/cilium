@@ -518,7 +518,7 @@ int egress_gw_handle_request(struct __ctx_buff *ctx, __be16 proto,
 		}
 
 		/* Only handle outbound connections: */
-		is_reply = ct_is_reply4(get_ct_map4(&tuple4), &tuple4);
+		is_reply = ct_is_reply4(&tuple4);
 		if (is_reply)
 			return CTX_ACT_OK;
 
@@ -559,7 +559,7 @@ int egress_gw_handle_request(struct __ctx_buff *ctx, __be16 proto,
 		}
 
 		/* Only handle outbound connections: */
-		is_reply = ct_is_reply6(get_ct_map6(&tuple6), &tuple6);
+		is_reply = ct_is_reply6(&tuple6);
 		if (is_reply)
 			return CTX_ACT_OK;
 

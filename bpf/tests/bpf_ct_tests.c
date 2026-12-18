@@ -123,12 +123,12 @@ int test_ct4_rst1_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.saddr = ip4->saddr;
 		l4_off = l3_off + ipv4_hdrlen(ip4);
 
-		ret = ct_lookup4(get_ct_map4(&tuple), &tuple, ctx, ip4, l4_off,
+		ret = ct_lookup4(CT_CLUSTER_LOCAL, &tuple, ctx, ip4, l4_off,
 				 CT_EGRESS, SCOPE_BIDIR, &ct_state, &monitor);
 		switch (ret) {
 		case CT_NEW:
 			ct_state_new.node_port = ct_state.node_port;
-			ret = ct_create4(get_ct_map4(&tuple), &cilium_ct_any4_global, &tuple, ctx,
+			ret = ct_create4(CT_CLUSTER_LOCAL, true, &tuple, ctx,
 					 CT_EGRESS, &ct_state_new, NULL);
 			break;
 
@@ -137,7 +137,8 @@ int test_ct4_rst1_check(__maybe_unused struct __ctx_buff *ctx)
 			test_fail();
 		}
 
-		struct ct_entry *entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+		struct ct_entry *entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 		assert(entry);
 		assert(entry->tx_flags_seen == tcp_flags_to_u8(TCP_FLAG_SYN));
@@ -181,7 +182,7 @@ int test_ct4_rst1_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.saddr = ip4->saddr;
 		l4_off = l3_off + ipv4_hdrlen(ip4);
 
-		ct_lookup4(get_ct_map4(&tuple), &tuple, ctx, ip4, l4_off,
+		ct_lookup4(CT_CLUSTER_LOCAL, &tuple, ctx, ip4, l4_off,
 			   CT_INGRESS, SCOPE_BIDIR, NULL, &monitor);
 
 		if (data + pkt_size > data_end)
@@ -197,7 +198,8 @@ int test_ct4_rst1_check(__maybe_unused struct __ctx_buff *ctx)
 		tuple.dport = __bpf_htons(3020);
 		tuple.flags = 0;
 
-		struct ct_entry *entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+		struct ct_entry *entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 		assert(entry);
 		assert(entry->rx_flags_seen == tcp_flags_to_u8(TCP_FLAG_SYN | TCP_FLAG_RST));

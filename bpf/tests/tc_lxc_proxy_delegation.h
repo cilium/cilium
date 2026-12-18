@@ -123,7 +123,8 @@ proxy_delegation_check(const struct __ctx_buff *ctx, bool ipv4, bool delegated)
 		assert(ip4->saddr == CLIENT_IP);
 		assert(ip4->daddr == (delegated ? FRONTEND_IP : BACKEND_IP));
 		tcp = (void *)(ip4 + 1);
-		entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+		entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	} else {
 		struct ipv6hdr *ip6 = (void *)(eth + 1);
 		struct ipv6_ct_tuple tuple = {
@@ -146,7 +147,8 @@ proxy_delegation_check(const struct __ctx_buff *ctx, bool ipv4, bool delegated)
 		tcp = (void *)(ip6 + 1);
 		memcpy(&tuple.saddr, (const __u8 *)CLIENT_IPV6, sizeof(tuple.saddr));
 		memcpy(&tuple.daddr, (const __u8 *)FRONTEND_IPV6, sizeof(tuple.daddr));
-		entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+		entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	}
 
 	/* Delegation must skip backend selection and Service conntrack creation. */

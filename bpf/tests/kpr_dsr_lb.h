@@ -488,7 +488,8 @@ int kpr_v4_dsr_lb1_syn_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_one;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -731,7 +732,8 @@ int kpr_v4_dsr_lb2_data_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_two;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -846,7 +848,8 @@ int kpr_v4_dsr_lb3_mtu_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_three;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -982,7 +985,8 @@ int kpr_v4_dsr_lb3_mtu2_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_three;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -1091,7 +1095,8 @@ int kpr_v4_dsr_lb3_mtu3_gso_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_three;
 	tuple.dport = tcp_src_two;
 
-	ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -1243,7 +1248,8 @@ int kpr_v6_dsr_lb1_syn_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_one;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -1495,7 +1501,8 @@ int kpr_v6_dsr_lb2_data_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_two;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -1600,7 +1607,8 @@ int kpr_v6_dsr_lb3_mtu_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_three;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 
@@ -1737,7 +1745,8 @@ int kpr_v6_dsr_lb3_mtu2_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_three;
 	tuple.dport = tcp_src_one;
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 	if (CONFIG(dsr_cfg).dispatch_mode != DSR_DISPATCH_IPIP)
@@ -1847,7 +1856,8 @@ int kpr_v6_dsr_lb3_mtu3_gso_check(__maybe_unused const struct __ctx_buff *ctx)
 	tuple.sport = tcp_svc_three;
 	tuple.dport = tcp_src_two;
 
-	ct_entry = map_lookup_elem(get_ct_map6(&tuple), &tuple);
+	ct_entry = map_lookup_elem(get_ct_map(true, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 	if (!ct_entry)
 		test_fatal("no CT entry for DSR connection found");
 	if (CONFIG(dsr_cfg).dispatch_mode != DSR_DISPATCH_IPIP)

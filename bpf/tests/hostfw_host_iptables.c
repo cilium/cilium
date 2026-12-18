@@ -104,7 +104,8 @@ int hostfw_iptables_host_ipv4_01_pod_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_UDP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -173,7 +174,8 @@ int hostfw_iptables_host_ipv4_02_pod_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_UDP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -308,7 +310,8 @@ int hostfw_iptables_host_ipv4_04_host_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_UDP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");
@@ -377,7 +380,8 @@ int hostfw_iptables_host_ipv4_05_host_check(const struct __ctx_buff *ctx)
 		.nexthdr = IPPROTO_UDP,
 		.flags = TUPLE_F_OUT,
 	};
-	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	struct ct_entry *ct_entry = map_lookup_elem(get_ct_map(false, tuple.nexthdr == IPPROTO_TCP,
+			 CT_CLUSTER_LOCAL), &tuple);
 
 	if (!ct_entry)
 		test_fatal("no CT entry found");

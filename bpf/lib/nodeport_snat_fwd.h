@@ -232,7 +232,7 @@ static __always_inline int nodeport_snat_fwd_ipv4(struct __ctx_buff *ctx,
 				return ret;
 
 			if (ret != DROP_CT_UNKNOWN_PROTO &&
-			    ct_is_reply4(get_ct_map4(&args->tuple), &args->tuple))
+			    ct_is_reply4(&args->tuple))
 				return redirect_neigh(ep->parent_ifindex, NULL, 0, 0);
 		}
 	}
