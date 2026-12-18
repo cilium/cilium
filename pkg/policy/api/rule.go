@@ -4,6 +4,9 @@
 package api
 
 import (
+	"fmt"
+	"iter"
+
 	"github.com/cilium/cilium/pkg/labels"
 )
 
@@ -163,6 +166,72 @@ func (r *Rule) DeepEqual(o *Rule) bool {
 		return true
 	}
 	return r.deepEqual(o)
+}
+
+// TLSContexts returns an iterator over each non-nil terminating and originating TLS
+// context in the allow rules of r.
+func (r *Rule) TLSContexts() iter.Seq[*TLSContext] {
+	return func(yield func(*TLSContext) bool) {
+		visit := func(portRules PortRules) bool {
+			for i := range portRules {
+				for _, tls := range []*TLSContext{portRules[i].TerminatingTLS, portRules[i].OriginatingTLS} {
+					if tls != nil && !yield(tls) {
+						return false
+					}
+				}
+			}
+			return true
+		}
+		for i := range r.Ingress {
+			if !visit(r.Ingress[i].ToPorts) {
+				return
+			}
+		}
+		for i := range r.Egress {
+			if !visit(r.Egress[i].ToPorts) {
+				return
+			}
+		}
+	}
+}
+
+// ValidateTrustBundle validates TLS contexts that set a trust bundle. namespace is the
+// policy namespace, or empty for cluster-scoped policies.
+//
+// In namespaced policies, both Secrets must be in the policy namespace, as the TLS
+// secret is used as the proxy's identity. The trust bundle must be a separate Secret,
+// as a single Secret can not be used as both via SDS.
+func (r *Rule) ValidateTrustBundle(namespace string) error {
+	for tls := range r.TLSContexts() {
+		if tls.TrustBundle == nil {
+			continue
+		}
+		if tls.TrustBundle.Namespace == "" {
+			return fmt.Errorf("trustBundle %s must have a namespace", tls.TrustBundle.Name)
+		}
+		if tls.Secret == nil {
+			return fmt.Errorf("trustBundle %s/%s requires a TLS secret",
+				tls.TrustBundle.Namespace, tls.TrustBundle.Name)
+		}
+		// Trust bundles require SDS, and policy secret sync does not resolve an
+		// empty Secret namespace yet.
+		if tls.Secret.Namespace == "" {
+			return fmt.Errorf("TLS secret %s must have a namespace when trustBundle is set", tls.Secret.Name)
+		}
+		if namespace != "" && tls.Secret.Namespace != namespace {
+			return fmt.Errorf("TLS secret %s/%s must be in the policy namespace %s when trustBundle is set",
+				tls.Secret.Namespace, tls.Secret.Name, namespace)
+		}
+		if tls.Secret.Namespace == tls.TrustBundle.Namespace && tls.Secret.Name == tls.TrustBundle.Name {
+			return fmt.Errorf("trustBundle %s/%s must not be the same Secret as the TLS secret",
+				tls.TrustBundle.Namespace, tls.TrustBundle.Name)
+		}
+		if namespace != "" && tls.TrustBundle.Namespace != namespace {
+			return fmt.Errorf("trustBundle %s/%s must be in the policy namespace %s",
+				tls.TrustBundle.Namespace, tls.TrustBundle.Name, namespace)
+		}
+	}
+	return nil
 }
 
 // NewRule builds a new rule with no selector and no policy.
