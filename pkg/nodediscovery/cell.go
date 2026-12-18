@@ -55,7 +55,8 @@ var defaultConfig = config{
 	ENIENAExpress:              defaults.ENIENAExpress,
 	ENIENAExpressUDP:           defaults.ENIENAExpressUDP,
 
-	AzureInterfaceName: "",
+	AzureInterfaceName:           "",
+	AzureDisablePrefixDelegation: false,
 
 	AlibabaCloudVSwitches:         []string{},
 	AlibabaCloudVSwitchTags:       map[string]string{},
@@ -81,7 +82,8 @@ type config struct {
 	ENIENAExpress              string
 	ENIENAExpressUDP           bool
 
-	AzureInterfaceName string
+	AzureInterfaceName           string
+	AzureDisablePrefixDelegation bool
 
 	AlibabaCloudVSwitches         []string
 	AlibabaCloudVSwitchTags       map[string]string
@@ -123,6 +125,7 @@ func (c config) Flags(flags *pflag.FlagSet) {
 	flags.Bool("eni-ena-express-udp", c.ENIENAExpressUDP, "Whether UDP traffic uses ENA Express on ENIs attached to the instance when eni-ena-express is enabled at the node level")
 
 	flags.String("azure-interface-name", c.AzureInterfaceName, "InterfaceName the cilium-operator will use to allocate all the IPs on at the node level")
+	flags.Bool("azure-disable-prefix-delegation", c.AzureDisablePrefixDelegation, "Whether Azure prefix delegation should be disabled on this node at the node level")
 
 	flags.StringSlice("alibabacloud-vswitches", c.AlibabaCloudVSwitches, "List of VSwitches to use for ENI and IP allocation at the node level")
 	flags.StringToString("alibabacloud-vswitch-tags", c.AlibabaCloudVSwitchTags, "List of tags to use when evaluating what VSwitches to use for ENI and IP allocation at the node level")

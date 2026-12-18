@@ -123,6 +123,11 @@ spec:
               azure:
                 description: Azure is the Azure IPAM specific configuration.
                 properties:
+                  disable-prefix-delegation:
+                    description: |-
+                      DisablePrefixDelegation determines whether Azure prefix delegation
+                      should be disabled on this node.
+                    type: boolean
                   interface-name:
                     description: |-
                       InterfaceName is the name of the interface the cilium-operator
@@ -736,6 +741,24 @@ spec:
                         name:
                           description: Name is the name of the interface
                           type: string
+                        prefixes:
+                          description: Prefixes is the list of IP prefixes associated
+                            with the interface
+                          items:
+                            description: AzurePrefix is an IP prefix assigned to an
+                              AzureInterface
+                            properties:
+                              cidr:
+                                description: CIDR is the IP prefix
+                                format: cidr
+                                maxLength: 43
+                                type: string
+                              state:
+                                description: State is the provisioning state of the
+                                  prefix
+                                type: string
+                            type: object
+                          type: array
                         security-group:
                           description: SecurityGroup is the security group associated
                             with the interface
