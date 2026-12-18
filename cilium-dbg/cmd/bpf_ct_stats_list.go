@@ -23,8 +23,12 @@ var bpfCtStatsListCmd = &cobra.Command{
 	Aliases: []string{"ls"},
 	Short:   "List connection tracking per-direction statistics",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		t, id, err := parseArgs(args)
+		if err != nil {
+			return fmt.Errorf("Invalid argument: %s", err.Error())
+		}
 		common.RequireRootPrivilege("cilium bpf ct stats list")
-		return dumpCtStats(getMaps("global", 0))
+		return dumpCtStats(getMaps(t, id))
 	},
 }
 
