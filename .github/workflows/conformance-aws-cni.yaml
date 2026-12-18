@@ -103,14 +103,14 @@ jobs:
       - name: Generate Matrix
         env:
           PR_NUMBER: ${{ inputs.PR-number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           cd /tmp/generated/aws-cni
 
-          # Use complete matrix in case of scheduled run
-          # main -> event_name = schedule
-          # other stable branches -> PR-number starting with v (e.g. v1.14)
+          # Use the complete matrix for the repository's default branch and stable branches.
+          # Stable branches are identified by a PR-number starting with v (e.g. v1.14).
           # shellcheck disable=SC2193
-          if [[ "${{ github.event_name }}" == "schedule" || "${PR_NUMBER}" == v* ]];then
+          if [[ "${PR_NUMBER}" == v* || "${PR_NUMBER}" == "${DEFAULT_BRANCH}" ]];then
             cp aws-cni.json /tmp/matrix.json
           else
             jq '{ "include": [ .include[] | select(.default) ] }' aws-cni.json > /tmp/matrix.json

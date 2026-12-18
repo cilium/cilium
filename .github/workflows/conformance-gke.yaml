@@ -156,12 +156,12 @@ jobs:
         env:
           PR_NUMBER: ${{ inputs.PR-number }}
           EXTRA_ARGS: ${{ inputs.extra-args }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           cd /tmp/generated/gke
 
-          # Use complete matrix in case of scheduled run
-          # main -> event_name = schedule
-          # other stable branches -> PR-number starting with v (e.g. v1.14)
+          # Use the complete matrix for the repository's default branch and stable branches.
+          # Stable branches are identified by a PR-number starting with v (e.g. v1.14).
           # ariane passes a comment's capture as a JSON string such as "versions=all", callers pass an object.
           ARGS=$(jq -Rc '. as $raw | (try fromjson catch $raw) | if type == "object" then . elif type == "string" and contains("=") then (split("=") | {(.[0]): .[1]}) else {} end' <<< "${EXTRA_ARGS}")
           echo "GKE_EXTRA_ARGS=${ARGS}" >> "${GITHUB_ENV}"
@@ -173,7 +173,7 @@ jobs:
           ADV_FEAT=$(jq -r '.["advanced-features"] // false' <<< "${ARGS}")
 
           # shellcheck disable=SC2193
-          if [[ "${{ github.event_name }}" == "schedule" || "${PR_NUMBER}" == v* || "$VERSIONS" == "all" ]];then
+          if [[ "${PR_NUMBER}" == v* || "${PR_NUMBER}" == "${DEFAULT_BRANCH}" || "$VERSIONS" == "all" ]];then
             cp gke.json /tmp/matrix.json
           else
             jq '{ "k8s": [ .k8s[] | select(.default) ], "config": .config}' gke.json > /tmp/matrix.json

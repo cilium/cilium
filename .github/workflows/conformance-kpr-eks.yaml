@@ -169,12 +169,12 @@ jobs:
   # and emitting a warning annotation. Set QUARANTINE_NETKIT to "false" to
   # re-arm them once the failures are fixed.
   #
-  # Both jobs run on scheduled events only (they are skipped on
-  # workflow_dispatch and PR ci-* comments); the status gate below tolerates
-  # that skip.
+  # These jobs run only when PR-number matches the repository's default branch.
+  # They are skipped for stable-branch and PR-triggered runs; the status gate
+  # below tolerates that skip.
   conformance-eks-kpr-netkit:
     name: Conformance EKS with KPR + Netkit
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ inputs.PR-number == github.event.repository.default_branch }}
     needs: [wait-for-images, config]
     uses: ./.github/workflows/conformance-eks.yaml
     secrets: inherit
@@ -189,7 +189,7 @@ jobs:
 
   conformance-eks-kpr-netkit-l2:
     name: Conformance EKS with KPR + Netkit-L2
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ inputs.PR-number == github.event.repository.default_branch }}
     needs: [wait-for-images, config]
     uses: ./.github/workflows/conformance-eks.yaml
     secrets: inherit

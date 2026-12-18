@@ -71,7 +71,7 @@ concurrency:
   # - Event type
   # - A unique identifier depending on event type:
   #   - workflow_dispatch: PR number.
-  # The 'ginkgo' string added to both schedule and workflow_dispatch ensures
+  # The 'ginkgo' string added to workflow_dispatch ensures
   # that for workflow_call events it doesn't conflict with other potential
   # parallel workflow_call done to other workflows from the same parent
   # workflow. As otherwise the group name would be identical.
@@ -240,8 +240,10 @@ jobs:
 
       - name: Generate Matrix
         id: set-matrix
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if ${{ github.event_name == 'schedule' }}; then
+          if [[ "${PR_NUMBER}" == "${DEFAULT_BRANCH}" ]];then
             k8s_versions_to_run='main-scheduled.json'
           else
             k8s_versions_to_run='main-prs.json'
