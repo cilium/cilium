@@ -489,7 +489,7 @@ func (p *PoolAllocator) DeletePool(poolName string) error {
 	defer p.metrics.deletePool(poolName)
 
 	if _, exists := p.pools[poolName]; !exists {
-		return fmt.Errorf("pool %q requested for deletion doesn't exist", poolName)
+		return nil
 	}
 
 	for node, pools := range p.nodes {

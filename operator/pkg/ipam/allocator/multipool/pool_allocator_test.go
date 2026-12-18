@@ -354,9 +354,9 @@ func TestPoolAllocator_AddUpsertDelete(t *testing.T) {
 	require.True(t, mars.hasCIDR(netip.MustParsePrefix("fe00:100::/80")))
 	require.False(t, mars.hasCIDR(netip.MustParsePrefix("fb00:200::/80")))
 
-	// Deleting a non-existing pool fails
+	// Deleting a non-existing pool is a no-op
 	err = p.DeletePool("saturn")
-	require.ErrorContains(t, err, `pool "saturn" requested for deletion doesn't exist`)
+	require.NoError(t, err)
 
 	// Deleting an existing pool removes it completely
 	err = p.DeletePool("mars")
