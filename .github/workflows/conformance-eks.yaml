@@ -94,9 +94,8 @@ concurrency:
   #   For workflow_call events, this is the name of the *parent* workflow.
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
   #   - workflow_dispatch: PR number.
-  # The 'eks' suffix added to both schedule and workflow_dispatch ensures
+  # The 'eks' suffix added to workflow_dispatch ensures
   # that for workflow_call events it doesn't conflict with other potential
   # parallel workflow_call done to other workflows from the same parent
   # workflow. As otherwise the group name would be identical.
@@ -108,7 +107,6 @@ concurrency:
     eks
     ${{ github.event_name }}
     ${{
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
     ${{ inputs.UID }}

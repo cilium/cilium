@@ -75,7 +75,6 @@ concurrency:
   #   For workflow_call events, this is the name of the *parent* workflow.
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
   #   - workflow_dispatch: PR number.
   # The 'ginkgo' string added to both schedule and workflow_dispatch ensures
   # that for workflow_call events it doesn't conflict with other potential
@@ -89,7 +88,6 @@ concurrency:
     ginkgo
     ${{ github.event_name }}
     ${{
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
   cancel-in-progress: true
