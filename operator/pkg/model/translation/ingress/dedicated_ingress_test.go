@@ -17,7 +17,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	k8syaml "sigs.k8s.io/yaml"
 
 	"github.com/cilium/cilium/operator/pkg/model"
@@ -49,7 +48,7 @@ func Test_getService(t *testing.T) {
 						Kind:       "Ingress",
 						Name:       "dummy-ingress",
 						UID:        "d4bd3dc3-2ac5-4ab4-9dca-89c62c60177e",
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -67,7 +66,7 @@ func Test_getService(t *testing.T) {
 						Port:     443,
 					},
 				},
-				IPFamilyPolicy: ptr.To(corev1.IPFamilyPolicyPreferDualStack),
+				IPFamilyPolicy: new(corev1.IPFamilyPolicyPreferDualStack),
 			},
 		}, res)
 	})
@@ -86,7 +85,7 @@ func Test_getService(t *testing.T) {
 						Kind:       "Ingress",
 						Name:       "dummy-ingress",
 						UID:        "d4bd3dc3-2ac5-4ab4-9dca-89c62c60177e",
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -99,7 +98,7 @@ func Test_getService(t *testing.T) {
 						Port:     443,
 					},
 				},
-				IPFamilyPolicy: ptr.To(corev1.IPFamilyPolicyPreferDualStack),
+				IPFamilyPolicy: new(corev1.IPFamilyPolicyPreferDualStack),
 			},
 		}, res)
 	})
@@ -120,7 +119,7 @@ func Test_getService(t *testing.T) {
 						Kind:       "Ingress",
 						Name:       "dummy-ingress",
 						UID:        "d4bd3dc3-2ac5-4ab4-9dca-89c62c60177e",
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -138,7 +137,7 @@ func Test_getService(t *testing.T) {
 						Port:     443,
 					},
 				},
-				IPFamilyPolicy: ptr.To(corev1.IPFamilyPolicyPreferDualStack),
+				IPFamilyPolicy: new(corev1.IPFamilyPolicyPreferDualStack),
 			},
 		}, res)
 	})
@@ -163,7 +162,7 @@ func Test_getService(t *testing.T) {
 						Kind:       "Ingress",
 						Name:       "dummy-ingress",
 						UID:        "d4bd3dc3-2ac5-4ab4-9dca-89c62c60177e",
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -183,7 +182,7 @@ func Test_getService(t *testing.T) {
 						NodePort: 3001,
 					},
 				},
-				IPFamilyPolicy: ptr.To(corev1.IPFamilyPolicyPreferDualStack),
+				IPFamilyPolicy: new(corev1.IPFamilyPolicyPreferDualStack),
 			},
 		}, res)
 	})
@@ -213,7 +212,7 @@ func Test_getEndpointForIngress(t *testing.T) {
 						Kind:       "Ingress",
 						Name:       "dummy-ingress",
 						UID:        "d4bd3dc3-2ac5-4ab4-9dca-89c62c60177e",
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -225,11 +224,11 @@ func Test_getEndpointForIngress(t *testing.T) {
 					// Related github issue https://github.com/cilium/cilium/issues/19262
 					Addresses: []string{"192.192.192.192"}, // dummy
 					Conditions: discoveryv1.EndpointConditions{
-						Ready: ptr.To(true),
+						Ready: new(true),
 					},
 				},
 			},
-			Ports: []discoveryv1.EndpointPort{{Port: ptr.To[int32](9999)}}, // dummy port
+			Ports: []discoveryv1.EndpointPort{{Port: new(int32(9999))}}, // dummy port
 		},
 	}, res)
 }

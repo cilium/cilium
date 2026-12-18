@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/model"
@@ -72,13 +71,13 @@ func TestGammaSourceServiceScoping(t *testing.T) {
 						Name:        "http",
 						Port:        80,
 						Protocol:    corev1.ProtocolTCP,
-						AppProtocol: ptr.To("http"),
+						AppProtocol: new("http"),
 					},
 					{
 						Name:        "grpc",
 						Port:        8080,
 						Protocol:    corev1.ProtocolTCP,
-						AppProtocol: ptr.To("grpc"),
+						AppProtocol: new("grpc"),
 					},
 				},
 			},
@@ -87,8 +86,8 @@ func TestGammaSourceServiceScoping(t *testing.T) {
 
 	serviceParent := func(name string) gatewayv1.ParentReference {
 		return gatewayv1.ParentReference{
-			Group: ptr.To(gatewayv1.Group(corev1.GroupName)),
-			Kind:  ptr.To(gatewayv1.Kind("Service")),
+			Group: new(gatewayv1.Group(corev1.GroupName)),
+			Kind:  new(gatewayv1.Kind("Service")),
 			Name:  gatewayv1.ObjectName(name),
 		}
 	}
@@ -109,7 +108,7 @@ func TestGammaSourceServiceScoping(t *testing.T) {
 						BackendRef: gatewayv1.BackendRef{
 							BackendObjectReference: gatewayv1.BackendObjectReference{
 								Name: "backend",
-								Port: ptr.To(gatewayv1.PortNumber(8080)),
+								Port: new(gatewayv1.PortNumber(8080)),
 							},
 						},
 					}},
@@ -125,7 +124,7 @@ func TestGammaSourceServiceScoping(t *testing.T) {
 						BackendRef: gatewayv1.BackendRef{
 							BackendObjectReference: gatewayv1.BackendObjectReference{
 								Name: "backend",
-								Port: ptr.To(gatewayv1.PortNumber(8080)),
+								Port: new(gatewayv1.PortNumber(8080)),
 							},
 						},
 					}},

@@ -24,7 +24,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -693,7 +692,7 @@ func Test_grpcWebTranslationEnabled(t *testing.T) {
 				Spec: v2alpha1.CiliumGatewayClassConfigSpec{
 					HTTPOptions: &v2alpha1.HTTPOptions{
 						GRPCWebTranslation: &v2alpha1.GRPCWebTranslationConfig{
-							Enabled: ptr.To(true),
+							Enabled: new(true),
 						},
 					},
 				},
@@ -706,7 +705,7 @@ func Test_grpcWebTranslationEnabled(t *testing.T) {
 				Spec: v2alpha1.CiliumGatewayClassConfigSpec{
 					HTTPOptions: &v2alpha1.HTTPOptions{
 						GRPCWebTranslation: &v2alpha1.GRPCWebTranslationConfig{
-							Enabled: ptr.To(false),
+							Enabled: new(false),
 						},
 					},
 				},
@@ -784,7 +783,7 @@ func Test_gatewayReconciler_Reconcile_GRPCRouteOrdering(t *testing.T) {
 				Name:     "http",
 				Protocol: gatewayv1.HTTPProtocolType,
 				Port:     80,
-				Hostname: ptr.To[gatewayv1.Hostname]("example.com"),
+				Hostname: new(gatewayv1.Hostname("example.com")),
 			}},
 		},
 	}
@@ -826,8 +825,8 @@ func Test_gatewayReconciler_Reconcile_GRPCRouteOrdering(t *testing.T) {
 					Rules: []gatewayv1.GRPCRouteRule{{
 						Matches: []gatewayv1.GRPCRouteMatch{{
 							Method: &gatewayv1.GRPCMethodMatch{
-								Service: ptr.To("service.Echo"),
-								Method:  ptr.To("Ping"),
+								Service: new("service.Echo"),
+								Method:  new("Ping"),
 							},
 							Headers: []gatewayv1.GRPCHeaderMatch{{
 								Name:  route.header,
@@ -838,7 +837,7 @@ func Test_gatewayReconciler_Reconcile_GRPCRouteOrdering(t *testing.T) {
 							BackendRef: gatewayv1.BackendRef{
 								BackendObjectReference: gatewayv1.BackendObjectReference{
 									Name: gatewayv1.ObjectName(route.name),
-									Port: ptr.To[gatewayv1.PortNumber](8080),
+									Port: new(gatewayv1.PortNumber(8080)),
 								},
 							},
 						}},
@@ -998,7 +997,7 @@ func Test_gatewayReconciler_Reconcile_cleansUpResourcesOnHandoff(t *testing.T) {
 							Kind:       "Gateway",
 							Name:       gw.Name,
 							UID:        gw.UID,
-							Controller: ptr.To(true),
+							Controller: new(true),
 						},
 					},
 				},
@@ -1016,7 +1015,7 @@ func Test_gatewayReconciler_Reconcile_cleansUpResourcesOnHandoff(t *testing.T) {
 							Kind:       "Gateway",
 							Name:       gw.Name,
 							UID:        gw.UID,
-							Controller: ptr.To(true),
+							Controller: new(true),
 						},
 					},
 				},
@@ -1088,7 +1087,7 @@ func Test_gatewayReconciler_Reconcile_deletesOwnedCECWithoutListeners(t *testing
 				Kind:       "Gateway",
 				Name:       gw.Name,
 				UID:        gw.UID,
-				Controller: ptr.To(true),
+				Controller: new(true),
 			}},
 		},
 	}
@@ -1191,7 +1190,7 @@ func Test_gatewayReconciler_ensureEnvoyConfig_deletesStaleCEC(t *testing.T) {
 						Kind:       "Gateway",
 						Name:       gw.Name,
 						UID:        gw.UID,
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},
@@ -1266,7 +1265,7 @@ func Test_gatewayReconciler_setListenerStatus(t *testing.T) {
 					Port:     443,
 					Protocol: gatewayv1.HTTPSProtocolType,
 					TLS: &gatewayv1.ListenerTLSConfig{
-						Mode: ptr.To(gatewayv1.TLSModeTerminate),
+						Mode: new(gatewayv1.TLSModeTerminate),
 					},
 				},
 			},
@@ -1552,7 +1551,7 @@ func Test_setListenerStatus_FrontendTLSConfigMapReferenceGrant(t *testing.T) {
 					To: []gatewayv1.ReferenceGrantTo{{
 						Group: corev1.GroupName,
 						Kind:  "ConfigMap",
-						Name:  ptr.To(configMapName),
+						Name:  new(configMapName),
 					}},
 				},
 			},
@@ -1593,7 +1592,7 @@ func Test_setListenerStatus_FrontendTLSConfigMapReferenceGrant(t *testing.T) {
 					To: []gatewayv1.ReferenceGrantTo{{
 						Group: corev1.GroupName,
 						Kind:  "ConfigMap",
-						Name:  ptr.To(gatewayv1.ObjectName("different-ca")),
+						Name:  new(gatewayv1.ObjectName("different-ca")),
 					}},
 				},
 			},
@@ -1935,7 +1934,7 @@ func Test_gatewayStatusManager_SetStaticAddressStatus(t *testing.T) {
 			Spec: gatewayv1.GatewaySpec{
 				Addresses: []gatewayv1.GatewaySpecAddress{
 					{
-						Type:  ptr.To(gatewayv1.IPAddressType),
+						Type:  new(gatewayv1.IPAddressType),
 						Value: addr,
 					},
 				},

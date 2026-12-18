@@ -12,7 +12,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/workqueue"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -41,8 +40,8 @@ func TestEnqueueRequestForGAMMAHTTPRouteOnlyMatchesServiceParents(t *testing.T) 
 
 	serviceParent := func(name string) gatewayv1.ParentReference {
 		return gatewayv1.ParentReference{
-			Group: ptr.To[gatewayv1.Group](corev1.GroupName),
-			Kind:  ptr.To[gatewayv1.Kind]("Service"),
+			Group: new(gatewayv1.Group(corev1.GroupName)),
+			Kind:  new(gatewayv1.Kind("Service")),
 			Name:  gatewayv1.ObjectName(name),
 		}
 	}
@@ -60,24 +59,24 @@ func TestEnqueueRequestForGAMMAHTTPRouteOnlyMatchesServiceParents(t *testing.T) 
 		{
 			name: "ListenerSet parent does not enqueue a same-named Service",
 			parent: gatewayv1.ParentReference{
-				Group: ptr.To[gatewayv1.Group](gatewayv1.GroupName),
-				Kind:  ptr.To[gatewayv1.Kind]("ListenerSet"),
+				Group: new(gatewayv1.Group(gatewayv1.GroupName)),
+				Kind:  new(gatewayv1.Kind("ListenerSet")),
 				Name:  "shared-name",
 			},
 		},
 		{
 			name: "Gateway parent does not enqueue a same-named Service",
 			parent: gatewayv1.ParentReference{
-				Group: ptr.To[gatewayv1.Group](gatewayv1.GroupName),
-				Kind:  ptr.To[gatewayv1.Kind]("Gateway"),
+				Group: new(gatewayv1.Group(gatewayv1.GroupName)),
+				Kind:  new(gatewayv1.Kind("Gateway")),
 				Name:  "shared-name",
 			},
 		},
 		{
 			name: "unrelated parent kind does not enqueue a same-named Service",
 			parent: gatewayv1.ParentReference{
-				Group: ptr.To[gatewayv1.Group]("example.com"),
-				Kind:  ptr.To[gatewayv1.Kind]("SomeOtherKind"),
+				Group: new(gatewayv1.Group("example.com")),
+				Kind:  new(gatewayv1.Kind("SomeOtherKind")),
 				Name:  "shared-name",
 			},
 		},

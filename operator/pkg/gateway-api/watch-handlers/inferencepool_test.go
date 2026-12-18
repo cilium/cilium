@@ -13,7 +13,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/workqueue"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -52,8 +51,8 @@ func TestGatewayRequestForInferencePool(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
 					BackendObjectReference: gatewayv1.BackendObjectReference{
-						Kind:  ptr.To(gatewayv1.Kind("InferencePool")),
-						Group: ptr.To(gatewayv1.Group(gateway_inf_ext.GroupName)),
+						Kind:  new(gatewayv1.Kind("InferencePool")),
+						Group: new(gatewayv1.Group(gateway_inf_ext.GroupName)),
 						Name:  "llm-pool",
 					},
 				}}},
@@ -127,8 +126,8 @@ func TestEnqueueRequestForOwningInferencePool(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
 					BackendObjectReference: gatewayv1.BackendObjectReference{
-						Kind:  ptr.To(gatewayv1.Kind("InferencePool")),
-						Group: ptr.To(gatewayv1.Group(gateway_inf_ext.GroupName)),
+						Kind:  new(gatewayv1.Kind("InferencePool")),
+						Group: new(gatewayv1.Group(gateway_inf_ext.GroupName)),
 						Name:  "llm-pool",
 					},
 				}}},
@@ -188,8 +187,8 @@ func TestEnqueueRequestForOwningEndpointSlice(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
 					BackendObjectReference: gatewayv1.BackendObjectReference{
-						Kind:  ptr.To(gatewayv1.Kind("InferencePool")),
-						Group: ptr.To(gatewayv1.Group(gateway_inf_ext.GroupName)),
+						Kind:  new(gatewayv1.Kind("InferencePool")),
+						Group: new(gatewayv1.Group(gateway_inf_ext.GroupName)),
 						Name:  "llm-pool",
 					},
 				}}},
@@ -206,7 +205,7 @@ func TestEnqueueRequestForOwningEndpointSlice(t *testing.T) {
 				Kind:       "InferencePool",
 				Name:       "llm-pool",
 				UID:        types.UID("test-uid"),
-				Controller: ptr.To(true),
+				Controller: new(true),
 			}},
 		},
 	}

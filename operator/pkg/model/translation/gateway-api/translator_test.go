@@ -19,7 +19,6 @@ import (
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	k8syaml "sigs.k8s.io/yaml"
 
@@ -411,7 +410,7 @@ func Test_translator_Translate_L4MaglevWeightAnnotation(t *testing.T) {
 	// Weighted L4 backend -> maglev annotation set (datapath honors weights).
 	input := &model.Model{L4: l4(model.Backend{
 		Name: "echo", Namespace: "default",
-		Port: &model.BackendPort{Port: 9090}, Weight: ptr.To(int32(50)),
+		Port: &model.BackendPort{Port: 9090}, Weight: new(int32(50)),
 	})}
 	_, svc, eps, err := trans.Translate(input)
 	require.NoError(t, err)
@@ -559,7 +558,7 @@ func Test_getService(t *testing.T) {
 							Kind:       "Gateway",
 							Name:       "test-node-selector",
 							UID:        types.UID("2a79c3f5-c7d1-42c6-b60f-c828f7d78827"),
-							Controller: ptr.To(true),
+							Controller: new(true),
 						},
 					},
 				},
@@ -611,7 +610,7 @@ func Test_getService(t *testing.T) {
 							Kind:       "Gateway",
 							Name:       "test-nodeport-selector",
 							UID:        types.UID("46965fd5-af46-4b55-9cfd-fdbebbaf2ff6"),
-							Controller: ptr.To(true),
+							Controller: new(true),
 						},
 					},
 				},
@@ -665,7 +664,7 @@ func Test_getService(t *testing.T) {
 							Kind:       "Gateway",
 							Name:       "test-explicit-node-selector",
 							UID:        types.UID("12345678-1234-1234-1234-123456789abc"),
-							Controller: ptr.To(true),
+							Controller: new(true),
 						},
 					},
 				},
@@ -712,7 +711,7 @@ func Test_getService(t *testing.T) {
 							Kind:       "Gateway",
 							Name:       "test-long-long-long-long-long-long-long-long-long-long-long-long-name",
 							UID:        types.UID("57889650-380b-4c05-9a2e-3baee7fd5271"),
-							Controller: ptr.To(true),
+							Controller: new(true),
 						},
 					},
 				},
@@ -756,7 +755,7 @@ func Test_getService(t *testing.T) {
 							Kind:       "Gateway",
 							Name:       "test-externaltrafficpolicy-local",
 							UID:        types.UID("41b82697-2d8d-4776-81b6-44d0bbac7faa"),
-							Controller: ptr.To(true),
+							Controller: new(true),
 						},
 					},
 				},
@@ -819,7 +818,7 @@ func Test_desiredL7DummyEndpointSlice(t *testing.T) {
 					Kind:       "Gateway",
 					Name:       "dummy-gateway",
 					UID:        types.UID("57889650-380b-4c05-9a2e-3baee7fd5271"),
-					Controller: ptr.To(true),
+					Controller: new(true),
 				},
 			},
 		},
@@ -828,12 +827,12 @@ func Test_desiredL7DummyEndpointSlice(t *testing.T) {
 			{
 				Addresses: []string{"192.192.192.192"},
 				Conditions: discoveryv1.EndpointConditions{
-					Ready: ptr.To(true),
+					Ready: new(true),
 				},
 			},
 		},
 		Ports: []discoveryv1.EndpointPort{
-			{Port: ptr.To[int32](9999)},
+			{Port: new(int32(9999))},
 		},
 	}}, got)
 }

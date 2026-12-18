@@ -13,7 +13,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
@@ -43,8 +42,8 @@ func TestSetInferencePoolStatuses(t *testing.T) {
 		Spec: gatewayv1.HTTPRouteSpec{Rules: []gatewayv1.HTTPRouteRule{{
 			BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
 				BackendObjectReference: gatewayv1.BackendObjectReference{
-					Group: ptr.To[gatewayv1.Group]("inference.networking.k8s.io"),
-					Kind:  ptr.To[gatewayv1.Kind]("InferencePool"),
+					Group: new(gatewayv1.Group("inference.networking.k8s.io")),
+					Kind:  new(gatewayv1.Kind("InferencePool")),
 					Name:  "pool",
 				},
 			}}},

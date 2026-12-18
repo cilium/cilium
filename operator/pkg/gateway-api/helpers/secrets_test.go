@@ -9,7 +9,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
@@ -149,7 +148,7 @@ func Test_getGatewaysForSecretInListenerSet(t *testing.T) {
 					Name:     "https",
 					Port:     443,
 					Protocol: gatewayv1.HTTPSProtocolType,
-					Hostname: ptr.To[gatewayv1.Hostname]("ls.example.com"),
+					Hostname: new(gatewayv1.Hostname("ls.example.com")),
 					TLS: &gatewayv1.ListenerTLSConfig{
 						CertificateRefs: []gatewayv1.SecretObjectReference{
 							{Name: "ls-tls-secret"},

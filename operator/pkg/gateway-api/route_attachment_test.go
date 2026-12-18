@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
@@ -34,7 +33,7 @@ func TestRouteAttachmentIsScopedToController(t *testing.T) {
 		} {
 			for _, order := range []string{"foreign-first", "owned-first"} {
 				t.Run(string(parentKind)+"/"+tt.name+"/"+order, func(t *testing.T) {
-					parent := gatewayv1.ParentReference{Name: "gateway", Kind: ptr.To(parentKind)}
+					parent := gatewayv1.ParentReference{Name: "gateway", Kind: new(parentKind)}
 					var listenerSets []gatewayv1.ListenerSet
 					var listenerSource *model.FullyQualifiedResource
 					switch parentKind {
@@ -43,7 +42,7 @@ func TestRouteAttachmentIsScopedToController(t *testing.T) {
 						listenerSets = []gatewayv1.ListenerSet{{ObjectMeta: metav1.ObjectMeta{Name: "listeners", Namespace: "default"}}}
 						listenerSource = &model.FullyQualifiedResource{Kind: "ListenerSet", Name: "listeners", Namespace: "default"}
 					case "Service":
-						parent.Group = ptr.To(gatewayv1.Group(""))
+						parent.Group = new(gatewayv1.Group(""))
 					}
 					parents := []gatewayv1.RouteParentStatus{{
 						ParentRef: parent, ControllerName: "example.com/other-controller",

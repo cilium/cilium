@@ -21,7 +21,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/wrapperspb"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/operator/pkg/model"
 )
@@ -479,7 +478,7 @@ func Test_hostRewriteMutation(t *testing.T) {
 			Route: &envoy_config_route_v3.RouteAction{},
 		}
 		rewrite := &model.HTTPURLRewriteFilter{
-			HostName: ptr.To("example.com"),
+			HostName: new("example.com"),
 		}
 
 		res := hostRewriteMutation(rewrite)(route)
@@ -769,7 +768,7 @@ func Test_retryMutation(t *testing.T) {
 		}
 		retry := &model.HTTPRetry{
 			Codes:    []uint32{500, 503},
-			Attempts: ptr.To(3),
+			Attempts: new(3),
 		}
 
 		res := retryMutation(retry)(route)
@@ -785,8 +784,8 @@ func Test_retryMutation(t *testing.T) {
 		}
 		retry := &model.HTTPRetry{
 			Codes:    []uint32{500, 503},
-			Attempts: ptr.To(3),
-			Backoff:  ptr.To(10 * time.Second),
+			Attempts: new(3),
+			Backoff:  new(10 * time.Second),
 		}
 
 		res := retryMutation(retry)(route)
@@ -803,7 +802,7 @@ func Test_retryMutation(t *testing.T) {
 			Route: &envoy_config_route_v3.RouteAction{},
 		}
 		retry := &model.HTTPRetry{
-			Attempts: ptr.To(3),
+			Attempts: new(3),
 		}
 
 		res := retryMutation(retry)(route)
@@ -858,9 +857,9 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				Name:      "Redirect",
 				PathMatch: model.StringMatch{Prefix: "/"},
 				RequestRedirect: &model.HTTPRequestRedirectFilter{
-					Scheme:     ptr.To("https"),
-					Port:       ptr.To(int32(443)),
-					StatusCode: ptr.To(302),
+					Scheme:     new("https"),
+					Port:       new(int32(443)),
+					StatusCode: new(302),
 				},
 			},
 			{
@@ -912,9 +911,9 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				Name:      "Redirect",
 				PathMatch: model.StringMatch{Prefix: "/"},
 				RequestRedirect: &model.HTTPRequestRedirectFilter{
-					Scheme:     ptr.To("https"),
-					Port:       ptr.To(int32(443)),
-					StatusCode: ptr.To(302),
+					Scheme:     new("https"),
+					Port:       new(int32(443)),
+					StatusCode: new(302),
 				},
 			},
 		}
@@ -945,9 +944,9 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				Name:      "Redirect",
 				PathMatch: model.StringMatch{Prefix: "/"},
 				RequestRedirect: &model.HTTPRequestRedirectFilter{
-					Scheme:     ptr.To("https"),
-					Port:       ptr.To(int32(443)),
-					StatusCode: ptr.To(302),
+					Scheme:     new("https"),
+					Port:       new(int32(443)),
+					StatusCode: new(302),
 				},
 			},
 			{
@@ -1158,8 +1157,8 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 			{
 				PathMatch: model.StringMatch{Prefix: "/"},
 				RequestRedirect: &model.HTTPRequestRedirectFilter{
-					Scheme:     ptr.To("https"),
-					StatusCode: ptr.To(302),
+					Scheme:     new("https"),
+					StatusCode: new(302),
 				},
 				SessionPersistence: &model.HTTPSessionPersistence{
 					Cookie: &model.HTTPCookieSessionPersistence{

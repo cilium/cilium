@@ -6,7 +6,6 @@ package testhelpers
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
@@ -46,7 +45,7 @@ var ControllerTestFixture = []client.Object{
 			Listeners: []gatewayv1.Listener{
 				{
 					Name:     "https",
-					Hostname: ptr.To[gatewayv1.Hostname]("example.com"),
+					Hostname: new(gatewayv1.Hostname("example.com")),
 					Port:     443,
 					TLS: &gatewayv1.ListenerTLSConfig{
 						CertificateRefs: []gatewayv1.SecretObjectReference{
@@ -70,7 +69,7 @@ var ControllerTestFixture = []client.Object{
 			Listeners: []gatewayv1.Listener{
 				{
 					Name:     "https",
-					Hostname: ptr.To[gatewayv1.Hostname]("example2.com"),
+					Hostname: new(gatewayv1.Hostname("example2.com")),
 					Port:     443,
 					TLS: &gatewayv1.ListenerTLSConfig{
 						CertificateRefs: []gatewayv1.SecretObjectReference{},
@@ -129,7 +128,7 @@ var ControllerTestFixture = []client.Object{
 					Port: 80,
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromSame),
+							From: new(gatewayv1.NamespacesFromSame),
 						},
 					},
 				},
@@ -151,7 +150,7 @@ var ControllerTestFixture = []client.Object{
 					Port: 80,
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromAll),
+							From: new(gatewayv1.NamespacesFromAll),
 						},
 					},
 				},
@@ -173,7 +172,7 @@ var ControllerTestFixture = []client.Object{
 					Port: 80,
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromSelector),
+							From: new(gatewayv1.NamespacesFromSelector),
 							Selector: &metav1.LabelSelector{
 								MatchLabels: map[string]string{
 									"gateway": "allowed",
@@ -200,7 +199,7 @@ var ControllerTestFixture = []client.Object{
 					Port: 80,
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromSelector),
+							From: new(gatewayv1.NamespacesFromSelector),
 						},
 					},
 				},

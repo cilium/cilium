@@ -14,7 +14,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -49,9 +48,9 @@ func frontend(portName string, proto corev1.Protocol, backendPort string) *disco
 		AddressType: discoveryv1.AddressTypeIPv4,
 		Ports: []discoveryv1.EndpointPort{
 			{
-				Name:     ptr.To(portName),
-				Protocol: ptr.To(proto),
-				Port:     ptr.To(int32(0)),
+				Name:     new(portName),
+				Protocol: new(proto),
+				Port:     new(int32(0)),
 			},
 		},
 	}
@@ -86,9 +85,9 @@ func backendEPS(name string, portName string, proto corev1.Protocol, port int32,
 		AddressType: discoveryv1.AddressTypeIPv4,
 		Ports: []discoveryv1.EndpointPort{
 			{
-				Name:     ptr.To(portName),
-				Protocol: ptr.To(proto),
-				Port:     ptr.To(port),
+				Name:     new(portName),
+				Protocol: new(proto),
+				Port:     new(port),
 			},
 		},
 		Endpoints: []discoveryv1.Endpoint{
@@ -115,7 +114,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				backendService(80, "http", corev1.ProtocolTCP, intstr.FromInt(8080)),
 				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 			},
-			wantPort:      ptr.To(int32(8080)),
+			wantPort:      new(int32(8080)),
 			wantAddresses: [][]string{{"10.0.0.1"}},
 		},
 		{
@@ -125,7 +124,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				backendService(80, "", corev1.ProtocolTCP, intstr.FromInt(8080)),
 				backendEPS("backend-eps", "", corev1.ProtocolTCP, 8080, "10.0.0.2"),
 			},
-			wantPort:      ptr.To(int32(8080)),
+			wantPort:      new(int32(8080)),
 			wantAddresses: [][]string{{"10.0.0.2"}},
 		},
 		{
@@ -137,7 +136,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				backendEPS("backend-eps-a", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 				backendEPS("backend-eps-dup", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 			},
-			wantPort:      ptr.To(int32(8080)),
+			wantPort:      new(int32(8080)),
 			wantAddresses: [][]string{{"10.0.0.1"}, {"10.0.0.9"}},
 		},
 		{
@@ -145,7 +144,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 			objects: []client.Object{
 				frontend("http", corev1.ProtocolTCP, "80"),
 			},
-			wantPort:      ptr.To(int32(0)), // untouched, stays at seeded value
+			wantPort:      new(int32(0)), // untouched, stays at seeded value
 			wantAddresses: nil,
 		},
 		{
@@ -155,7 +154,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				backendService(443, "https", corev1.ProtocolTCP, intstr.FromInt(8443)),
 				backendEPS("backend-eps", "https", corev1.ProtocolTCP, 8443, "10.0.0.1"),
 			},
-			wantPort:      ptr.To(int32(0)),
+			wantPort:      new(int32(0)),
 			wantAddresses: nil,
 		},
 		{
@@ -165,7 +164,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				backendService(80, "http", corev1.ProtocolTCP, intstr.FromInt(8080)),
 				// Service exists and exposes the port, but no backend slice yet.
 			},
-			wantPort:      ptr.To(int32(0)),
+			wantPort:      new(int32(0)),
 			wantAddresses: nil,
 		},
 		{
@@ -189,11 +188,11 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 					f.Name = "other-frontend"
 					f.Labels[gwModel.EndpointSliceServiceNameLabel] = testBackendName
 					f.Endpoints = []discoveryv1.Endpoint{{Addresses: []string{"192.168.0.1"}}}
-					f.Ports[0].Port = ptr.To(int32(9999))
+					f.Ports[0].Port = new(int32(9999))
 					return f
 				}(),
 			},
-			wantPort:      ptr.To(int32(8080)),
+			wantPort:      new(int32(8080)),
 			wantAddresses: [][]string{{"10.0.0.1"}},
 		},
 		{
@@ -203,7 +202,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				backendService(53, "dns", corev1.ProtocolUDP, intstr.FromInt(5353)),
 				backendEPS("backend-eps", "dns", corev1.ProtocolUDP, 5353, "10.0.0.5"),
 			},
-			wantPort:      ptr.To(int32(5353)),
+			wantPort:      new(int32(5353)),
 			wantAddresses: [][]string{{"10.0.0.5"}},
 		},
 		{
@@ -219,7 +218,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				}(),
 				backendEPS("backend-eps-v4", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 			},
-			wantPort:      ptr.To(int32(8080)),
+			wantPort:      new(int32(8080)),
 			wantAddresses: [][]string{{"10.0.0.1"}},
 		},
 		{
@@ -239,7 +238,7 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				// an IPv4 backend slice that must be ignored for an IPv6 frontend.
 				backendEPS("backend-eps-v4", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 			},
-			wantPort:      ptr.To(int32(8080)),
+			wantPort:      new(int32(8080)),
 			wantAddresses: [][]string{{"2001:db8::1"}},
 		},
 		{
@@ -251,16 +250,16 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				func() client.Object {
 					f := frontend("http", corev1.ProtocolTCP, "80")
 					f.Ports = append(f.Ports, discoveryv1.EndpointPort{
-						Name:     ptr.To("http-2"),
-						Protocol: ptr.To(corev1.ProtocolTCP),
-						Port:     ptr.To(int32(0)),
+						Name:     new("http-2"),
+						Protocol: new(corev1.ProtocolTCP),
+						Port:     new(int32(0)),
 					})
 					return f
 				}(),
 				backendService(80, "http", corev1.ProtocolTCP, intstr.FromInt(8080)),
 				backendEPS("backend-eps", "http", corev1.ProtocolTCP, 8080, "10.0.0.1"),
 			},
-			wantPort:      ptr.To(int32(8080)),
+			wantPort:      new(int32(8080)),
 			wantNumPorts:  2,
 			wantAddresses: [][]string{{"10.0.0.1"}},
 		},
@@ -354,33 +353,33 @@ func Test_matchEndpointSlicePort(t *testing.T) {
 		{
 			name: "name match preferred",
 			ports: []discoveryv1.EndpointPort{
-				{Name: ptr.To("http"), Protocol: &tcp, Port: ptr.To(int32(8080))},
-				{Name: ptr.To("other"), Protocol: &tcp, Port: ptr.To(int32(9090))},
+				{Name: new("http"), Protocol: &tcp, Port: new(int32(8080))},
+				{Name: new("other"), Protocol: &tcp, Port: new(int32(9090))},
 			},
 			svcPort: corev1.ServicePort{Name: "http", Protocol: tcp, TargetPort: intstr.FromInt(1)},
-			want:    ptr.To(int32(8080)),
+			want:    new(int32(8080)),
 		},
 		{
 			name: "numeric targetPort fallback",
 			ports: []discoveryv1.EndpointPort{
-				{Name: ptr.To(""), Protocol: &tcp, Port: ptr.To(int32(8080))},
+				{Name: new(""), Protocol: &tcp, Port: new(int32(8080))},
 			},
 			svcPort: corev1.ServicePort{Protocol: tcp, TargetPort: intstr.FromInt(8080)},
-			want:    ptr.To(int32(8080)),
+			want:    new(int32(8080)),
 		},
 		{
 			name: "single port no match uses first",
 			ports: []discoveryv1.EndpointPort{
-				{Name: ptr.To("mismatch"), Protocol: &tcp, Port: ptr.To(int32(7070))},
+				{Name: new("mismatch"), Protocol: &tcp, Port: new(int32(7070))},
 			},
 			svcPort: corev1.ServicePort{Name: "http", Protocol: tcp, TargetPort: intstr.FromString("named")},
-			want:    ptr.To(int32(7070)),
+			want:    new(int32(7070)),
 		},
 		{
 			name: "no match returns nil",
 			ports: []discoveryv1.EndpointPort{
-				{Name: ptr.To("a"), Protocol: &tcp, Port: ptr.To(int32(1))},
-				{Name: ptr.To("b"), Protocol: &tcp, Port: ptr.To(int32(2))},
+				{Name: new("a"), Protocol: &tcp, Port: new(int32(1))},
+				{Name: new("b"), Protocol: &tcp, Port: new(int32(2))},
 			},
 			svcPort: corev1.ServicePort{Name: "http", Protocol: tcp, TargetPort: intstr.FromString("named")},
 			want:    nil,
@@ -390,8 +389,8 @@ func Test_matchEndpointSlicePort(t *testing.T) {
 			// fallback does not kick in, so the result is nil.
 			name: "proto mismatch skips port",
 			ports: []discoveryv1.EndpointPort{
-				{Name: ptr.To("http"), Protocol: ptr.To(corev1.ProtocolUDP), Port: ptr.To(int32(8080))},
-				{Name: ptr.To("extra"), Protocol: ptr.To(corev1.ProtocolUDP), Port: ptr.To(int32(9090))},
+				{Name: new("http"), Protocol: new(corev1.ProtocolUDP), Port: new(int32(8080))},
+				{Name: new("extra"), Protocol: new(corev1.ProtocolUDP), Port: new(int32(9090))},
 			},
 			svcPort: corev1.ServicePort{Name: "http", Protocol: tcp, TargetPort: intstr.FromInt(8080)},
 			want:    nil,
@@ -400,10 +399,10 @@ func Test_matchEndpointSlicePort(t *testing.T) {
 			// single-port fallback returns the only port even on proto mismatch.
 			name: "single port fallback ignores proto",
 			ports: []discoveryv1.EndpointPort{
-				{Name: ptr.To("http"), Protocol: ptr.To(corev1.ProtocolUDP), Port: ptr.To(int32(8080))},
+				{Name: new("http"), Protocol: new(corev1.ProtocolUDP), Port: new(int32(8080))},
 			},
 			svcPort: corev1.ServicePort{Name: "nomatch", Protocol: tcp, TargetPort: intstr.FromString("named")},
-			want:    ptr.To(int32(8080)),
+			want:    new(int32(8080)),
 		},
 	}
 
@@ -419,6 +418,6 @@ func Test_portProtocol(t *testing.T) {
 	require.Equal(t, corev1.ProtocolTCP, portProtocol(nil))
 	require.Equal(t, corev1.ProtocolTCP, portProtocol([]discoveryv1.EndpointPort{{}}))
 	require.Equal(t, corev1.ProtocolUDP, portProtocol([]discoveryv1.EndpointPort{
-		{Protocol: ptr.To(corev1.ProtocolUDP)},
+		{Protocol: new(corev1.ProtocolUDP)},
 	}))
 }

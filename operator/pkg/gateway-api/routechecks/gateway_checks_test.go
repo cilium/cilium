@@ -9,7 +9,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -37,7 +36,7 @@ var kindRestrictedGateway = &gatewayv1.Gateway{
 				AllowedRoutes: &gatewayv1.AllowedRoutes{
 					Kinds: []gatewayv1.RouteGroupKind{
 						{
-							Group: ptr.To[gatewayv1.Group](gatewayv1.GroupName),
+							Group: new(gatewayv1.Group(gatewayv1.GroupName)),
 							Kind:  "HTTPRoute",
 						},
 					},
@@ -50,7 +49,7 @@ var kindRestrictedGateway = &gatewayv1.Gateway{
 				AllowedRoutes: &gatewayv1.AllowedRoutes{
 					Kinds: []gatewayv1.RouteGroupKind{
 						{
-							Group: ptr.To[gatewayv1.Group](gatewayv1.GroupName),
+							Group: new(gatewayv1.Group(gatewayv1.GroupName)),
 							Kind:  "GRPCRoute",
 						},
 					},
@@ -75,10 +74,10 @@ var mixedNamespaceGateway = &gatewayv1.Gateway{
 				Name:     "http-selector",
 				Port:     8082,
 				Protocol: gatewayv1.HTTPProtocolType,
-				Hostname: ptr.To[gatewayv1.Hostname]("*.http-selector.io"),
+				Hostname: new(gatewayv1.Hostname("*.http-selector.io")),
 				AllowedRoutes: &gatewayv1.AllowedRoutes{
 					Namespaces: &gatewayv1.RouteNamespaces{
-						From: ptr.To(gatewayv1.NamespacesFromSelector),
+						From: new(gatewayv1.NamespacesFromSelector),
 						Selector: &metav1.LabelSelector{
 							MatchLabels: map[string]string{
 								"kubernetes.io/metadata.name": "default",
@@ -91,10 +90,10 @@ var mixedNamespaceGateway = &gatewayv1.Gateway{
 				Name:     "http-all",
 				Port:     8081,
 				Protocol: gatewayv1.HTTPProtocolType,
-				Hostname: ptr.To[gatewayv1.Hostname]("*.http-all.io"),
+				Hostname: new(gatewayv1.Hostname("*.http-all.io")),
 				AllowedRoutes: &gatewayv1.AllowedRoutes{
 					Namespaces: &gatewayv1.RouteNamespaces{
-						From: ptr.To(gatewayv1.NamespacesFromAll),
+						From: new(gatewayv1.NamespacesFromAll),
 					},
 				},
 			},
@@ -124,7 +123,7 @@ var mixedKindGateway = &gatewayv1.Gateway{
 				AllowedRoutes: &gatewayv1.AllowedRoutes{
 					Kinds: []gatewayv1.RouteGroupKind{
 						{
-							Group: ptr.To[gatewayv1.Group](gatewayv1.GroupName),
+							Group: new(gatewayv1.Group(gatewayv1.GroupName)),
 							Kind:  "TCPRoute",
 						},
 					},
@@ -173,10 +172,10 @@ var gatewayFixtures = []client.Object{
 					Name:     "http-same",
 					Port:     8080,
 					Protocol: gatewayv1.HTTPProtocolType,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.http-same.io"),
+					Hostname: new(gatewayv1.Hostname("*.http-same.io")),
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromSame),
+							From: new(gatewayv1.NamespacesFromSame),
 						},
 					},
 				},
@@ -185,10 +184,10 @@ var gatewayFixtures = []client.Object{
 					Name:     "http-selector",
 					Port:     8082,
 					Protocol: gatewayv1.HTTPProtocolType,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.http-selector.io"),
+					Hostname: new(gatewayv1.Hostname("*.http-selector.io")),
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromSelector),
+							From: new(gatewayv1.NamespacesFromSelector),
 							Selector: &metav1.LabelSelector{
 								MatchLabels: map[string]string{
 									"allowed": "true",
@@ -201,10 +200,10 @@ var gatewayFixtures = []client.Object{
 					Name:     "https-same",
 					Port:     8443,
 					Protocol: gatewayv1.HTTPSProtocolType,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.https-same.io"),
+					Hostname: new(gatewayv1.Hostname("*.https-same.io")),
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromSame),
+							From: new(gatewayv1.NamespacesFromSame),
 						},
 					},
 				},
@@ -213,10 +212,10 @@ var gatewayFixtures = []client.Object{
 					Name:     "https-selector",
 					Port:     8445,
 					Protocol: gatewayv1.HTTPSProtocolType,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.https-selector.io"),
+					Hostname: new(gatewayv1.Hostname("*.https-selector.io")),
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromSelector),
+							From: new(gatewayv1.NamespacesFromSelector),
 							Selector: &metav1.LabelSelector{
 								MatchLabels: map[string]string{
 									"allowed": "true",
@@ -240,10 +239,10 @@ var gatewayFixtures = []client.Object{
 					Name:     "http-all",
 					Port:     8081,
 					Protocol: gatewayv1.HTTPProtocolType,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.http-all.io"),
+					Hostname: new(gatewayv1.Hostname("*.http-all.io")),
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromAll),
+							From: new(gatewayv1.NamespacesFromAll),
 						},
 					},
 				},
@@ -251,10 +250,10 @@ var gatewayFixtures = []client.Object{
 					Name:     "https-all",
 					Port:     8444,
 					Protocol: gatewayv1.HTTPSProtocolType,
-					Hostname: ptr.To[gatewayv1.Hostname]("*.https-all.io"),
+					Hostname: new(gatewayv1.Hostname("*.https-all.io")),
 					AllowedRoutes: &gatewayv1.AllowedRoutes{
 						Namespaces: &gatewayv1.RouteNamespaces{
-							From: ptr.To(gatewayv1.NamespacesFromAll),
+							From: new(gatewayv1.NamespacesFromAll),
 						},
 					},
 				},
@@ -308,7 +307,7 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 	overlappingGateway := mixedNamespaceGateway.DeepCopy()
 	overlappingGateway.Name = "overlapping-gateway"
 	overlappingGateway.Spec.Listeners[0].AllowedRoutes.Namespaces.Selector.MatchLabels = map[string]string{"allowed": "true"}
-	overlappingGateway.Spec.Listeners[1].Hostname = ptr.To[gatewayv1.Hostname]("app.http-selector.io")
+	overlappingGateway.Spec.Listeners[1].Hostname = new(gatewayv1.Hostname("app.http-selector.io"))
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -347,7 +346,7 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "non-existing-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: false,
@@ -365,8 +364,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-invalid"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-invalid")),
 				},
 			},
 			want: false,
@@ -384,8 +383,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-invalid"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-invalid")),
 				},
 			},
 			want: false,
@@ -408,7 +407,7 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "dummy-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: false,
@@ -431,8 +430,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-all-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-all"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-all")),
 				},
 			},
 			want: true,
@@ -455,8 +454,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-same"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-same")),
 				},
 			},
 			want: true,
@@ -479,8 +478,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-same"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-same")),
 				},
 			},
 			want: false,
@@ -503,8 +502,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-selector"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-selector")),
 				},
 			},
 			want: true,
@@ -527,8 +526,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-selector"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-selector")),
 				},
 			},
 			want: false,
@@ -548,7 +547,7 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "dummy-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: true,
@@ -567,7 +566,7 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "dummy-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: false,
@@ -590,8 +589,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-all-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("https-all"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("https-all")),
 				},
 			},
 			want: true,
@@ -614,8 +613,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("https-same"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("https-same")),
 				},
 			},
 			want: true,
@@ -638,8 +637,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("https-same"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("https-same")),
 				},
 			},
 			want: false,
@@ -662,8 +661,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("https-selector"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("https-selector")),
 				},
 			},
 			want: true,
@@ -686,8 +685,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "dummy-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("https-selector"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("https-selector")),
 				},
 			},
 			want: false,
@@ -705,7 +704,7 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "mixed-ns-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: true,
@@ -728,8 +727,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "mixed-ns-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-all"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-all")),
 				},
 			},
 			want: true,
@@ -746,8 +745,8 @@ func TestCheckGatewayAllowedForNamespace(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "overlapping-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http-selector"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http-selector")),
 				},
 			},
 			want: true,
@@ -800,7 +799,7 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "non-existing-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: false,
@@ -818,8 +817,8 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "no-kind-restricted-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http")),
 				},
 			},
 			want: true,
@@ -837,8 +836,8 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "kind-restricted-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("https"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("https")),
 				},
 			},
 			want: true,
@@ -856,8 +855,8 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "kind-restricted-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("grpcs"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("grpcs")),
 				},
 			},
 			want: false,
@@ -876,7 +875,7 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "mixed-kind-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: true,
@@ -894,8 +893,8 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "mixed-kind-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("http"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("http")),
 				},
 			},
 			want: true,
@@ -913,8 +912,8 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:        "mixed-kind-gateway",
-					Namespace:   ptr.To[gatewayv1.Namespace]("default"),
-					SectionName: ptr.To[gatewayv1.SectionName]("tcp"),
+					Namespace:   new(gatewayv1.Namespace("default")),
+					SectionName: new(gatewayv1.SectionName("tcp")),
 				},
 			},
 			want: false,
@@ -932,7 +931,7 @@ func TestCheckGatewayRouteKindAllowed(t *testing.T) {
 				},
 				parentRef: gatewayv1.ParentReference{
 					Name:      "kind-restricted-gateway",
-					Namespace: ptr.To[gatewayv1.Namespace]("default"),
+					Namespace: new(gatewayv1.Namespace("default")),
 				},
 			},
 			want: true,

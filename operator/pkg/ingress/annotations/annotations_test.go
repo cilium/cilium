@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 )
 
 func TestGetAnnotationServiceType(t *testing.T) {
@@ -164,7 +163,7 @@ func TestGetAnnotationRequestTimeout(t *testing.T) {
 					},
 				},
 			},
-			want: ptr.To(time.Second * 10),
+			want: new(time.Second * 10),
 		},
 		{
 			name: "request timeout annotation with invalid value",
@@ -223,7 +222,7 @@ func TestGetAnnotationSecureNodePort(t *testing.T) {
 					},
 				},
 			},
-			want: uint32p(1000),
+			want: new(uint32(1000)),
 		},
 		{
 			name: "secure node port annotation with invalid value",
@@ -281,7 +280,7 @@ func TestGetAnnotationInsecureNodePort(t *testing.T) {
 					},
 				},
 			},
-			want: uint32p(1000),
+			want: new(uint32(1000)),
 		},
 		{
 			name: "insecure node port annotation with invalid value",
@@ -338,7 +337,7 @@ func TestGetAnnotationHostListenerPort(t *testing.T) {
 					},
 				},
 			},
-			want: uint32p(1000),
+			want: new(uint32(1000)),
 		},
 		{
 			name: "host listener port annotation with invalid non-numeric value",
@@ -487,7 +486,7 @@ func TestGetAnnotationEnforceHTTPSEnabled(t *testing.T) {
 					},
 				},
 			},
-			want: ptr.To(true),
+			want: new(true),
 		},
 		{
 			name: "SSL Passthrough annotation present and disabled",
@@ -500,7 +499,7 @@ func TestGetAnnotationEnforceHTTPSEnabled(t *testing.T) {
 					},
 				},
 			},
-			want: ptr.To(false),
+			want: new(false),
 		},
 		{
 			name: "SSL Passthrough annotation present and true",
@@ -513,7 +512,7 @@ func TestGetAnnotationEnforceHTTPSEnabled(t *testing.T) {
 					},
 				},
 			},
-			want: ptr.To(true),
+			want: new(true),
 		},
 		{
 			name: "SSL Passthrough annotation present and false",
@@ -526,7 +525,7 @@ func TestGetAnnotationEnforceHTTPSEnabled(t *testing.T) {
 					},
 				},
 			},
-			want: ptr.To(false),
+			want: new(false),
 		},
 		{
 			name: "SSL Passthrough annotation present and invalid",
@@ -577,7 +576,7 @@ func TestGetAnnotationLoadBalancerClass(t *testing.T) {
 					},
 				},
 			},
-			want: stringp("foo"),
+			want: new("foo"),
 		},
 	}
 	for _, tt := range tests {
@@ -588,14 +587,6 @@ func TestGetAnnotationLoadBalancerClass(t *testing.T) {
 			}
 		})
 	}
-}
-
-func uint32p(u uint32) *uint32 {
-	return &u
-}
-
-func stringp(s string) *string {
-	return &s
 }
 
 func isStringpEqual(a, b *string) bool {

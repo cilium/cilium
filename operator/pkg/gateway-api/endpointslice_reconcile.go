@@ -15,7 +15,6 @@ import (
 	discoveryv1 "k8s.io/api/discovery/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -201,7 +200,7 @@ func (r *endpointSliceReconciler) resolveBackendEndpoints(ctx context.Context, n
 			continue
 		}
 		if resolvedPort == nil {
-			resolvedPort = ptr.To(*bePort)
+			resolvedPort = new(*bePort)
 		}
 		for _, ep := range be.Endpoints {
 			if len(ep.Addresses) == 0 {

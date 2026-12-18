@@ -220,7 +220,7 @@ func TestCheckBackendIsExistingServiceSetsResolvedRefsFalseForUnknownServicePort
 					BackendRef: gatewayv1.BackendRef{
 						BackendObjectReference: gatewayv1.BackendObjectReference{
 							Name: "backend-svc",
-							Port: ptrTo(gatewayv1.PortNumber(8080)),
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				}},
@@ -262,8 +262,4 @@ func TestCheckBackendIsExistingServiceSetsResolvedRefsFalseForUnknownServicePort
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
 	assert.Equal(t, string(gatewayv1.RouteReasonBackendNotFound), cond.Reason)
 	assert.Equal(t, "Service port 8080 could not be resolved for backend default/backend-svc", cond.Message)
-}
-
-func ptrTo[T any](value T) *T {
-	return &value
 }

@@ -11,7 +11,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/operator/pkg/ingress/annotations"
 	"github.com/cilium/cilium/operator/pkg/model"
@@ -44,7 +43,7 @@ func Ingress(log *slog.Logger, ing networkingv1.Ingress, defaultSecretNamespace,
 	// Setup timeout for use in all routes
 	timeout := model.Timeout{}
 	if defaultRequestTimeout != 0 {
-		timeout.Request = ptr.To(defaultRequestTimeout)
+		timeout.Request = new(defaultRequestTimeout)
 	}
 	if v, err := annotations.GetAnnotationRequestTimeout(&ing); err != nil {
 		// If the annotation is invalid, we log a warning and use the default value
@@ -54,7 +53,7 @@ func Ingress(log *slog.Logger, ing networkingv1.Ingress, defaultSecretNamespace,
 			logfields.Name, ing.Name,
 		)
 	} else if v != nil {
-		timeout.Request = ptr.To(*v)
+		timeout.Request = new(*v)
 	}
 
 	if ing.Spec.DefaultBackend != nil {

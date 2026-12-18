@@ -15,7 +15,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -68,10 +67,10 @@ func TestBackendTLSPolicyInput_ValidateSpec(t *testing.T) {
 	controllerName := gatewayv1.GatewayController("io.cilium/gateway-controller")
 
 	echoaAncestorRef := gatewayv1.ParentReference{
-		Group:     ptr.To[gatewayv1.Group]("gateway.networking.k8s.io"),
-		Kind:      ptr.To[gatewayv1.Kind]("Gateway"),
+		Group:     new(gatewayv1.Group("gateway.networking.k8s.io")),
+		Kind:      new(gatewayv1.Kind("Gateway")),
 		Name:      "echo-a",
-		Namespace: ptr.To[gatewayv1.Namespace]("default"),
+		Namespace: new(gatewayv1.Namespace("default")),
 	}
 
 	backendTLSPolicyTypeMeta := metav1.TypeMeta{
@@ -104,7 +103,7 @@ func TestBackendTLSPolicyInput_ValidateSpec(t *testing.T) {
 								Name:  gatewayv1.ObjectName("echo-ca"),
 							},
 						},
-						WellKnownCACertificates: ptr.To[gatewayv1.WellKnownCACertificatesType]("System"),
+						WellKnownCACertificates: new(gatewayv1.WellKnownCACertificatesType("System")),
 					},
 				},
 			},

@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -24,15 +23,15 @@ func TestPruneRouteParentStatuses(t *testing.T) {
 	// currentParentSpec and currentParentStatus have identical values but distinct
 	// pointer instances, simulating spec vs status after an APIServer round-trip.
 	currentParentSpec := gatewayv1.ParentReference{
-		Group:     ptr.To[gatewayv1.Group]("gateway.networking.k8s.io"),
-		Kind:      ptr.To[gatewayv1.Kind]("Gateway"),
-		Namespace: ptr.To[gatewayv1.Namespace]("default"),
+		Group:     new(gatewayv1.Group("gateway.networking.k8s.io")),
+		Kind:      new(gatewayv1.Kind("Gateway")),
+		Namespace: new(gatewayv1.Namespace("default")),
 		Name:      "current-gateway",
 	}
 	currentParentStatus := gatewayv1.ParentReference{
-		Group:     ptr.To[gatewayv1.Group]("gateway.networking.k8s.io"),
-		Kind:      ptr.To[gatewayv1.Kind]("Gateway"),
-		Namespace: ptr.To[gatewayv1.Namespace]("default"),
+		Group:     new(gatewayv1.Group("gateway.networking.k8s.io")),
+		Kind:      new(gatewayv1.Kind("Gateway")),
+		Namespace: new(gatewayv1.Namespace("default")),
 		Name:      "current-gateway",
 	}
 	ourDetachedParent := gatewayv1.ParentReference{
@@ -125,19 +124,19 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 		{
 			name: "HTTPRoute/path-regex",
 			httpRule: &gatewayv1.HTTPRouteRule{Matches: []gatewayv1.HTTPRouteMatch{{
-				Path: &gatewayv1.HTTPPathMatch{Type: ptr.To(gatewayv1.PathMatchRegularExpression), Value: ptr.To("[")},
+				Path: &gatewayv1.HTTPPathMatch{Type: new(gatewayv1.PathMatchRegularExpression), Value: new("[")},
 			}}},
 		},
 		{
 			name: "HTTPRoute/header-regex",
 			httpRule: &gatewayv1.HTTPRouteRule{Matches: []gatewayv1.HTTPRouteMatch{{
-				Headers: []gatewayv1.HTTPHeaderMatch{{Name: "x-test", Type: ptr.To(gatewayv1.HeaderMatchRegularExpression), Value: "["}},
+				Headers: []gatewayv1.HTTPHeaderMatch{{Name: "x-test", Type: new(gatewayv1.HeaderMatchRegularExpression), Value: "["}},
 			}}},
 		},
 		{
 			name: "HTTPRoute/query-regex",
 			httpRule: &gatewayv1.HTTPRouteRule{Matches: []gatewayv1.HTTPRouteMatch{{
-				QueryParams: []gatewayv1.HTTPQueryParamMatch{{Name: "test", Type: ptr.To(gatewayv1.QueryParamMatchRegularExpression), Value: "["}},
+				QueryParams: []gatewayv1.HTTPQueryParamMatch{{Name: "test", Type: new(gatewayv1.QueryParamMatchRegularExpression), Value: "["}},
 			}}},
 		},
 		{
@@ -150,19 +149,19 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 		{
 			name: "GRPCRoute/service-regex",
 			grpcRule: &gatewayv1.GRPCRouteRule{Matches: []gatewayv1.GRPCRouteMatch{{
-				Method: &gatewayv1.GRPCMethodMatch{Type: ptr.To(gatewayv1.GRPCMethodMatchRegularExpression), Service: ptr.To("[")},
+				Method: &gatewayv1.GRPCMethodMatch{Type: new(gatewayv1.GRPCMethodMatchRegularExpression), Service: new("[")},
 			}}},
 		},
 		{
 			name: "GRPCRoute/method-regex",
 			grpcRule: &gatewayv1.GRPCRouteRule{Matches: []gatewayv1.GRPCRouteMatch{{
-				Method: &gatewayv1.GRPCMethodMatch{Type: ptr.To(gatewayv1.GRPCMethodMatchRegularExpression), Method: ptr.To("[")},
+				Method: &gatewayv1.GRPCMethodMatch{Type: new(gatewayv1.GRPCMethodMatchRegularExpression), Method: new("[")},
 			}}},
 		},
 		{
 			name: "GRPCRoute/header-regex",
 			grpcRule: &gatewayv1.GRPCRouteRule{Matches: []gatewayv1.GRPCRouteMatch{{
-				Headers: []gatewayv1.GRPCHeaderMatch{{Name: "x-test", Type: ptr.To(gatewayv1.GRPCHeaderMatchRegularExpression), Value: "["}},
+				Headers: []gatewayv1.GRPCHeaderMatch{{Name: "x-test", Type: new(gatewayv1.GRPCHeaderMatchRegularExpression), Value: "["}},
 			}}},
 		},
 		{

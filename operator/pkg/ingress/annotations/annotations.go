@@ -10,7 +10,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/pkg/annotation"
 )
@@ -185,11 +184,11 @@ func GetAnnotationForceHTTPSEnabled(ingress *networkingv1.Ingress) *bool {
 	}
 
 	if val == enabled {
-		return ptr.To(true)
+		return new(true)
 	}
 
 	if val == disabled {
-		return ptr.To(false)
+		return new(false)
 	}
 
 	boolVal, err := strconv.ParseBool(val)
@@ -198,8 +197,8 @@ func GetAnnotationForceHTTPSEnabled(ingress *networkingv1.Ingress) *bool {
 	}
 
 	if boolVal {
-		return ptr.To(true)
+		return new(true)
 	}
 
-	return ptr.To(false)
+	return new(false)
 }

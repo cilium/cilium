@@ -12,10 +12,6 @@ import (
 	"github.com/cilium/cilium/operator/pkg/model"
 )
 
-func GatewayAddressTypePtr(addr gatewayv1.AddressType) *gatewayv1.AddressType {
-	return &addr
-}
-
 func computeHostsForListener[T ~string](listener *gatewayv1.Listener, hostnames []T, excludeHostNames []T) []string {
 	return model.ComputeHosts(toStringSlice(hostnames), (*string)(listener.Hostname), toStringSlice(excludeHostNames))
 }

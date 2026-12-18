@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
@@ -32,7 +31,7 @@ func TestIndexTLSRouteByGateway(t *testing.T) {
 						ParentRefs: []gatewayv1.ParentReference{
 							{
 								Name:      "valid",
-								Namespace: ptr.To[gatewayv1.Namespace]("default"),
+								Namespace: new(gatewayv1.Namespace("default")),
 							},
 						},
 					},
@@ -75,9 +74,9 @@ func TestIndexTLSRouteByGateway(t *testing.T) {
 						ParentRefs: []gatewayv1.ParentReference{
 							{
 								Name:      "invalid",
-								Namespace: ptr.To[gatewayv1.Namespace]("default"),
-								Kind:      ptr.To[gatewayv1.Kind]("OtherKind"),
-								Group:     ptr.To[gatewayv1.Group]("somegroup.io"),
+								Namespace: new(gatewayv1.Namespace("default")),
+								Kind:      new(gatewayv1.Kind("OtherKind")),
+								Group:     new(gatewayv1.Group("somegroup.io")),
 							},
 						},
 					},
@@ -114,10 +113,10 @@ func TestIndexTLSRouteByBackendServiceImport(t *testing.T) {
 							BackendRefs: []gatewayv1.BackendRef{
 								{
 									BackendObjectReference: gatewayv1.BackendObjectReference{
-										Group:     ptr.To[gatewayv1.Group](mcsapiv1beta1.GroupName),
-										Kind:      ptr.To[gatewayv1.Kind]("ServiceImport"),
+										Group:     new(gatewayv1.Group(mcsapiv1beta1.GroupName)),
+										Kind:      new(gatewayv1.Kind("ServiceImport")),
 										Name:      "backend-import",
-										Namespace: ptr.To[gatewayv1.Namespace]("backend-ns"),
+										Namespace: new(gatewayv1.Namespace("backend-ns")),
 									},
 								},
 								{

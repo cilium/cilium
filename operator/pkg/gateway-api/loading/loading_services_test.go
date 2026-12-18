@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -59,7 +58,7 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 							BackendRef: gatewayv1.BackendRef{
 								BackendObjectReference: gatewayv1.BackendObjectReference{
 									Name: gatewayv1.ObjectName("backend-service"),
-									Port: ptr.To[gatewayv1.PortNumber](80),
+									Port: new(gatewayv1.PortNumber(80)),
 								},
 							},
 						},
@@ -69,10 +68,10 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 							Type: gatewayv1.HTTPRouteFilterRequestMirror,
 							RequestMirror: &gatewayv1.HTTPRequestMirrorFilter{
 								BackendRef: gatewayv1.BackendObjectReference{
-									Group: ptr.To[gatewayv1.Group](mcsapiv1beta1.GroupName),
-									Kind:  ptr.To[gatewayv1.Kind]("ServiceImport"),
+									Group: new(gatewayv1.Group(mcsapiv1beta1.GroupName)),
+									Kind:  new(gatewayv1.Kind("ServiceImport")),
 									Name:  gatewayv1.ObjectName("mirror-serviceimport"),
-									Port:  ptr.To[gatewayv1.PortNumber](8080),
+									Port:  new(gatewayv1.PortNumber(8080)),
 								},
 							},
 						},
@@ -100,7 +99,7 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 							BackendRef: gatewayv1.BackendRef{
 								BackendObjectReference: gatewayv1.BackendObjectReference{
 									Name: gatewayv1.ObjectName("unrelated-route-service"),
-									Port: ptr.To[gatewayv1.PortNumber](80),
+									Port: new(gatewayv1.PortNumber(80)),
 								},
 							},
 						},

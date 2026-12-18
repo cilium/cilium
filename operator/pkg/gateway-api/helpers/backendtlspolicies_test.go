@@ -10,7 +10,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -166,7 +165,7 @@ func Test_buildBackendTLSPolicyLookup(t *testing.T) {
 						Kind:  "Service",
 						Name:  "service-one",
 					},
-					SectionName: ptr.To[gatewayv1.SectionName]("https1"),
+					SectionName: new(gatewayv1.SectionName("https1")),
 				},
 				{
 					LocalPolicyTargetReference: gatewayv1.LocalPolicyTargetReference{
@@ -174,7 +173,7 @@ func Test_buildBackendTLSPolicyLookup(t *testing.T) {
 						Kind:  "Service",
 						Name:  "service-one",
 					},
-					SectionName: ptr.To[gatewayv1.SectionName]("https2"),
+					SectionName: new(gatewayv1.SectionName("https2")),
 				},
 			},
 		},
@@ -198,7 +197,7 @@ func Test_buildBackendTLSPolicyLookup(t *testing.T) {
 						Kind:  "Service",
 						Name:  "service-one",
 					},
-					SectionName: ptr.To[gatewayv1.SectionName]("https1"),
+					SectionName: new(gatewayv1.SectionName("https1")),
 				},
 			},
 		},
@@ -222,7 +221,7 @@ func Test_buildBackendTLSPolicyLookup(t *testing.T) {
 						Kind:  "Service",
 						Name:  "service-one",
 					},
-					SectionName: ptr.To[gatewayv1.SectionName]("https1"),
+					SectionName: new(gatewayv1.SectionName("https1")),
 				},
 			},
 		},

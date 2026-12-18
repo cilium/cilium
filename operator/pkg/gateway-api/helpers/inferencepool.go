@@ -11,7 +11,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/ptr"
 	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 )
 
@@ -44,7 +43,7 @@ func DesiredShadowService(infPool *gateway_inf_ext.InferencePool) *corev1.Servic
 					Kind:       "InferencePool",
 					Name:       infPool.Name,
 					UID:        types.UID(infPool.UID),
-					Controller: ptr.To(true),
+					Controller: new(true),
 				},
 			},
 		},

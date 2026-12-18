@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/model"
@@ -28,10 +27,10 @@ func muxedListener(
 		Port:     port,
 	}
 	if hostname != "" {
-		l.Hostname = ptr.To(gatewayv1.Hostname(hostname))
+		l.Hostname = new(gatewayv1.Hostname(hostname))
 	}
 	if protocol == gatewayv1.HTTPSProtocolType {
-		l.TLS = &gatewayv1.ListenerTLSConfig{Mode: ptr.To(gatewayv1.TLSModeTerminate)}
+		l.TLS = &gatewayv1.ListenerTLSConfig{Mode: new(gatewayv1.TLSModeTerminate)}
 	}
 	return l
 }
@@ -42,13 +41,13 @@ func tlsPassthroughListener(
 	hostname string,
 ) *gatewayv1.Listener {
 	l := muxedListener(name, gatewayv1.TLSProtocolType, port, hostname)
-	l.TLS = &gatewayv1.ListenerTLSConfig{Mode: ptr.To(gatewayv1.TLSModePassthrough)}
+	l.TLS = &gatewayv1.ListenerTLSConfig{Mode: new(gatewayv1.TLSModePassthrough)}
 	return l
 }
 
 func tlsTerminateListener(name string, port gatewayv1.PortNumber, hostname string) *gatewayv1.Listener {
 	l := muxedListener(name, gatewayv1.TLSProtocolType, port, hostname)
-	l.TLS = &gatewayv1.ListenerTLSConfig{Mode: ptr.To(gatewayv1.TLSModeTerminate)}
+	l.TLS = &gatewayv1.ListenerTLSConfig{Mode: new(gatewayv1.TLSModeTerminate)}
 	return l
 }
 

@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -17,13 +16,13 @@ func Test_sectionNameMatched(t *testing.T) {
 	httpListener := &gatewayv1.Listener{
 		Name:     "http",
 		Port:     80,
-		Hostname: ptr.To[gatewayv1.Hostname]("*.cilium.io"),
+		Hostname: new(gatewayv1.Hostname("*.cilium.io")),
 		Protocol: "HTTP",
 	}
 	httpNoMatchListener := &gatewayv1.Listener{
 		Name:     "http-no-match",
 		Port:     8080,
-		Hostname: ptr.To[gatewayv1.Hostname]("*.cilium.io"),
+		Hostname: new(gatewayv1.Hostname("*.cilium.io")),
 		Protocol: "HTTP",
 	}
 	gw := &gatewayv1.Gateway{
@@ -58,9 +57,9 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind:        (*gatewayv1.Kind)(ptr.To("Gateway")),
+					Kind:        (*gatewayv1.Kind)(new("Gateway")),
 					Name:        "valid-gateway",
-					SectionName: (*gatewayv1.SectionName)(ptr.To("http")),
+					SectionName: (*gatewayv1.SectionName)(new("http")),
 				}},
 			},
 			want: true,
@@ -70,9 +69,9 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpNoMatchListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind:        (*gatewayv1.Kind)(ptr.To("Gateway")),
+					Kind:        (*gatewayv1.Kind)(new("Gateway")),
 					Name:        "valid-gateway",
-					SectionName: (*gatewayv1.SectionName)(ptr.To("http")),
+					SectionName: (*gatewayv1.SectionName)(new("http")),
 				}},
 			},
 			want: false,
@@ -82,9 +81,9 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind: (*gatewayv1.Kind)(ptr.To("Gateway")),
+					Kind: (*gatewayv1.Kind)(new("Gateway")),
 					Name: "valid-gateway",
-					Port: (*gatewayv1.PortNumber)(ptr.To[int32](80)),
+					Port: (*gatewayv1.PortNumber)(new(int32(80))),
 				}},
 			},
 			want: true,
@@ -94,9 +93,9 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpNoMatchListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind: (*gatewayv1.Kind)(ptr.To("Gateway")),
+					Kind: (*gatewayv1.Kind)(new("Gateway")),
 					Name: "valid-gateway",
-					Port: (*gatewayv1.PortNumber)(ptr.To[int32](80)),
+					Port: (*gatewayv1.PortNumber)(new(int32(80))),
 				}},
 			},
 			want: false,
@@ -106,10 +105,10 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind:        (*gatewayv1.Kind)(ptr.To("Gateway")),
+					Kind:        (*gatewayv1.Kind)(new("Gateway")),
 					Name:        "valid-gateway",
-					SectionName: (*gatewayv1.SectionName)(ptr.To("http")),
-					Port:        (*gatewayv1.PortNumber)(ptr.To[int32](80)),
+					SectionName: (*gatewayv1.SectionName)(new("http")),
+					Port:        (*gatewayv1.PortNumber)(new(int32(80))),
 				}},
 			},
 			want: true,
@@ -119,7 +118,7 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind: (*gatewayv1.Kind)(ptr.To("Gateway")),
+					Kind: (*gatewayv1.Kind)(new("Gateway")),
 					Name: "valid-gateway",
 				}},
 			},
@@ -130,7 +129,7 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpNoMatchListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind: (*gatewayv1.Kind)(ptr.To("Gateway")),
+					Kind: (*gatewayv1.Kind)(new("Gateway")),
 					Name: "valid-gateway",
 				}},
 			},
@@ -141,8 +140,8 @@ func Test_sectionNameMatched(t *testing.T) {
 			args: args{
 				listener: httpListener,
 				refs: []gatewayv1.ParentReference{{
-					Kind:  (*gatewayv1.Kind)(ptr.To("Service")),
-					Group: (*gatewayv1.Group)(ptr.To("")),
+					Kind:  (*gatewayv1.Kind)(new("Service")),
+					Group: (*gatewayv1.Group)(new("")),
 					Name:  "valid-gateway",
 				}},
 			},
