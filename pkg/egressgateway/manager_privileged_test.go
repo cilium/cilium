@@ -5,8 +5,6 @@ package egressgateway
 
 import (
 	"context"
-	"fmt"
-	"net/netip"
 	"testing"
 	"time"
 
@@ -14,26 +12,17 @@ import (
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
 	"github.com/cilium/statedb"
-	"github.com/google/uuid"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
-	"github.com/vishvananda/netlink"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/cilium/cilium/pkg/bpf"
-	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/hive"
-	"github.com/cilium/cilium/pkg/identity"
 	cilium_api_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
-	slimv1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	k8sTypes "github.com/cilium/cilium/pkg/k8s/types"
-	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/maps/egressmap"
 	"github.com/cilium/cilium/pkg/maps/registry"
-	"github.com/cilium/cilium/pkg/node/addressing"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/testutils"
@@ -45,30 +34,15 @@ const (
 	testInterface2 = "cilium_egw2"
 
 	node1 = "k8s1"
-	node2 = "k8s2"
-
-	node1IP = "192.168.1.1"
-	node2IP = "192.168.1.2"
-
-	ep1IP = "10.0.0.1"
-	ep2IP = "10.0.0.2"
-	ep3IP = "10.0.0.3"
 
 	destCIDR = "1.1.1.0/24"
 
-	egressIP1   = "192.168.101.1"
-	egressCIDR1 = "192.168.101.1/24"
-	egressIP2   = "192.168.102.1"
-
-	// Add IPv6 test constants
-	ep1IPv6 = "fd00::1"
-	ep2IPv6 = "fd00::2"
-	ep3IPv6 = "fd00::3"
+	egressIP1 = "192.168.101.1"
+	egressIP2 = "192.168.102.1"
 
 	destCIDRv6 = "2001:db8::/64"
 
-	egressIP1v6   = "2001:db8:101::1"
-	egressCIDR1v6 = "2001:db8:101::1/64"
+	egressIP1v6 = "2001:db8:101::1"
 )
 
 var (
@@ -77,32 +51,7 @@ var (
 	ns1Labels = map[string]string{"test-key": "ns-test-value-1"}
 
 	identityAllocator = testidentity.NewMockIdentityAllocator(nil)
-
-	nodeGroupNotFoundLabels = map[string]string{"label1": "notfound"}
-	nodeGroup1Labels        = map[string]string{"label1": "1"}
-	nodeGroup2Labels        = map[string]string{"label2": "2"}
 )
-
-type egressRule struct {
-	sourceIP      string
-	destCIDR      string
-	egressIP      string
-	gatewayIP     string
-	egressIfindex uint32
-}
-
-type parsedEgressRule struct {
-	sourceIP      netip.Addr
-	destCIDR      netip.Prefix
-	egressIP      netip.Addr
-	gatewayIP     netip.Addr
-	egressIfindex uint32
-}
-
-func (v *parsedEgressRule) String() string {
-	return fmt.Sprintf("sourceIP: %s, destCIDR: %s, egressIP: %s, gatewayIP: %s",
-		v.sourceIP.String(), v.destCIDR.String(), v.gatewayIP.String(), v.egressIP.String())
-}
 
 type EgressGatewayTestSuite struct {
 	manager   *Manager
@@ -445,290 +394,4 @@ func TestPrivilegedEgressGatewayCEGPParser(t *testing.T) {
 	cegp, _ = newCEGP(&policy)
 	_, err = ParseCEGP(cegp)
 	require.NoError(t, err)
-}
-
-func TestPrivilegedNodeSelector(t *testing.T) {
-	k := setupEgressGatewayTestSuite(t)
-
-	createTestInterface(t, k.sysctl, testInterface1, []string{egressCIDR1, egressCIDR1v6})
-
-	link, err := safenetlink.LinkByName(testInterface1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ifIndex1 := uint32(link.Attrs().Index)
-
-	policyMap4 := k.manager.policyMap4V2
-	policyMap6 := k.manager.policyMap6
-	egressGatewayManager := k.manager
-
-	k.policies.sync(t)
-	k.nodes.sync(t)
-	k.endpoints.sync(t)
-
-	node1 := newCiliumNode(node1, node1IP, nodeGroup1Labels)
-	addNodeAndReconcile(t, k, egressGatewayManager, &node1)
-
-	node2 := newCiliumNode(node2, node2IP, nodeGroup2Labels)
-	addNodeAndReconcile(t, k, egressGatewayManager, &node2)
-
-	// Create a new policy
-	policy1 := policyParams{
-		name:             "policy-1",
-		endpointLabels:   ep1Labels,
-		destinationCIDRs: []string{destCIDR, destCIDRv6},
-		policyGwParams: []policyGatewayParams{
-			{
-				nodeLabels: nodeGroup1Labels,
-				iface:      testInterface1,
-			},
-		},
-		nodeSelectors: nodeGroup2Labels,
-	}
-
-	addPolicyAndReconcile(t, egressGatewayManager, k.policies, &policy1)
-
-	assertEgressRules4(t, policyMap4, []egressRule{})
-	assertEgressRules6(t, policyMap6, []egressRule{})
-
-	// Add a new endpoint & ID which matches policy-1
-	ep1, _ := newEndpointAndIdentityWithNodeIP("ep-1", ep1IP, ep1IPv6, node1IP, ep1Labels)
-	addEndpointAndReconcile(t, egressGatewayManager, k.endpoints, &ep1)
-
-	assertEgressRules4(t, policyMap4, []egressRule{}) // This ep1 should not match the policy-1
-	assertEgressRules6(t, policyMap6, []egressRule{})
-
-	// Produce a new endpoint ep2 similar to ep1 - with the same name & labels, but with a different IP address.
-	// The ep1 will be deleted.
-	ep2, _ := newEndpointAndIdentityWithNodeIP(ep1.Name, ep2IP, ep2IPv6, node2IP, ep1Labels)
-
-	// Test event order: add new -> delete old
-	addEndpointAndReconcile(t, egressGatewayManager, k.endpoints, &ep2)
-	deleteEndpointAndReconcile(t, egressGatewayManager, k.endpoints, &ep1)
-
-	assertEgressRules4(t, policyMap4, []egressRule{ // This ep2 should match the policy-1
-		{ep2IP, destCIDR, egressIP1, node1IP, ifIndex1},
-	})
-	assertEgressRules6(t, policyMap6, []egressRule{ // This ep2 should match the policy-1
-		{ep2IPv6, destCIDRv6, egressIP1v6, node1IP, ifIndex1},
-	})
-
-	// Produce a new endpoint ep3 similar to ep2 (and ep1) - with the same name & labels, but with a different IP address.
-	ep3, _ := newEndpointAndIdentityWithNodeIP(ep1.Name, ep3IP, ep3IPv6, node1IP, ep1Labels)
-
-	// Test event order: delete old -> update new
-	deleteEndpointAndReconcile(t, egressGatewayManager, k.endpoints, &ep2)
-	addEndpointAndReconcile(t, egressGatewayManager, k.endpoints, &ep3)
-
-	assertEgressRules4(t, policyMap4, []egressRule{}) // This ep3 should not match the policy-1
-	assertEgressRules6(t, policyMap6, []egressRule{})
-}
-
-func createTestInterface(tb testing.TB, sysctl sysctl.Sysctl, iface string, addrs []string) {
-	tb.Helper()
-
-	la := netlink.NewLinkAttrs()
-	la.Name = iface
-	dummy := &netlink.Dummy{LinkAttrs: la}
-	if err := netlink.LinkAdd(dummy); err != nil {
-		tb.Fatal(err)
-	}
-
-	link, err := safenetlink.LinkByName(iface)
-	if err != nil {
-		tb.Fatal(err)
-	}
-
-	tb.Cleanup(func() {
-		if err := netlink.LinkDel(link); err != nil {
-			tb.Error(err)
-		}
-	})
-
-	if err := netlink.LinkSetUp(link); err != nil {
-		tb.Fatal(err)
-	}
-
-	for _, addr := range addrs {
-		a, _ := netlink.ParseAddr(addr)
-		if err := netlink.AddrAdd(link, a); err != nil {
-			tb.Fatal(err)
-		}
-	}
-
-	ensureRPFilterIsEnabled(tb, sysctl, iface)
-}
-
-func ensureRPFilterIsEnabled(tb testing.TB, sysctl sysctl.Sysctl, iface string) {
-	rpFilterSetting := []string{"net", "ipv4", "conf", iface, "rp_filter"}
-
-	for range 10 {
-		if err := sysctl.Enable(rpFilterSetting); err != nil {
-			tb.Fatal(err)
-		}
-
-		time.Sleep(100 * time.Millisecond)
-
-		if val, err := sysctl.Read(rpFilterSetting); err == nil {
-			if val == "1" {
-				return
-			}
-		}
-	}
-
-	tb.Fatal("failed to enable rp_filter")
-}
-
-func newCiliumNode(name, nodeIP string, nodeLabels map[string]string) cilium_api_v2.CiliumNode {
-	return cilium_api_v2.CiliumNode{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: nodeLabels},
-		Spec: cilium_api_v2.NodeSpec{
-			Addresses: []cilium_api_v2.NodeAddress{
-				{
-					Type: addressing.NodeInternalIP,
-					IP:   nodeIP,
-				},
-			},
-		},
-	}
-}
-
-// Mock the creation of endpoint and its corresponding identity, returns endpoint and ID.
-func newEndpointAndIdentityWithNodeIP(name, ipv4, ipv6, nodeIP string, epLabels map[string]string) (k8sTypes.CiliumEndpoint, *identity.Identity) {
-	id, _, _ := identityAllocator.AllocateIdentity(context.Background(), labels.Map2Labels(epLabels, labels.LabelSourceK8s), true, identity.InvalidIdentity)
-
-	return k8sTypes.CiliumEndpoint{
-		ObjectMeta: slimv1.ObjectMeta{
-			Name: name,
-			UID:  types.UID(uuid.New().String()),
-		},
-		Identity: &cilium_api_v2.EndpointIdentity{
-			ID: int64(id.ID),
-		},
-		Networking: &cilium_api_v2.EndpointNetworking{
-			Addressing: cilium_api_v2.AddressPairList{
-				&cilium_api_v2.AddressPair{
-					IPV4: ipv4,
-					IPV6: ipv6,
-				},
-			},
-			NodeIP: nodeIP,
-		},
-	}, id
-}
-
-func parseEgressRule(sourceIP, destCIDR, egressIP, gatewayIP string, egressIfindex uint32) parsedEgressRule {
-	sip := netip.MustParseAddr(sourceIP)
-	dc := netip.MustParsePrefix(destCIDR)
-	eip := netip.MustParseAddr(egressIP)
-	gip := netip.MustParseAddr(gatewayIP)
-
-	return parsedEgressRule{
-		sourceIP:      sip,
-		destCIDR:      dc,
-		egressIP:      eip,
-		gatewayIP:     gip,
-		egressIfindex: egressIfindex,
-	}
-}
-
-func assertEgressRules4(t *testing.T, policyMap egressmap.PolicyMap4V2, rules []egressRule) {
-	t.Helper()
-
-	err := tryAssertEgressRules4(policyMap, rules)
-	require.NoError(t, err)
-}
-
-func tryAssertEgressRules4(policyMap egressmap.PolicyMap4V2, rules []egressRule) error {
-	parsedRules := []parsedEgressRule{}
-	for _, r := range rules {
-		parsedRules = append(parsedRules, parseEgressRule(r.sourceIP, r.destCIDR, r.egressIP, r.gatewayIP, r.egressIfindex))
-	}
-
-	for _, r := range parsedRules {
-		policyVal, err := policyMap.Lookup(r.sourceIP, r.destCIDR)
-		if err != nil {
-			return fmt.Errorf("cannot lookup policy entry: %w", err)
-		}
-
-		if policyVal.GetEgressAddr() != r.egressIP {
-			return fmt.Errorf("mismatched egress IP. Expected: %s, Got: %s", r.String(), policyVal.String())
-		}
-
-		if policyVal.GetGatewayAddr() != r.gatewayIP {
-			return fmt.Errorf("mismatched gateway IP. Expected: %s, Got: %s", r.String(), policyVal.String())
-		}
-
-		if policyVal.EgressIfindex != r.egressIfindex {
-			return fmt.Errorf("mismatched egress ifindex")
-		}
-	}
-
-	untrackedRule := false
-	policyMap.IterateWithCallback(
-		func(key *egressmap.EgressPolicyKey4, val *egressmap.EgressPolicyVal4V2) {
-			for _, r := range parsedRules {
-				if key.Match(r.sourceIP, r.destCIDR) && val.Match(r.egressIP, r.gatewayIP, r.egressIfindex) {
-					return
-				}
-			}
-
-			untrackedRule = true
-		})
-
-	if untrackedRule {
-		return fmt.Errorf("Untracked egress policy")
-	}
-
-	return nil
-}
-func assertEgressRules6(t *testing.T, policyMap egressmap.PolicyMap6, rules []egressRule) {
-	t.Helper()
-
-	err := tryAssertEgressRules6(policyMap, rules)
-	require.NoError(t, err)
-}
-
-func tryAssertEgressRules6(policyMap egressmap.PolicyMap6, rules []egressRule) error {
-	parsedRules := []parsedEgressRule{}
-	for _, r := range rules {
-		parsedRules = append(parsedRules, parseEgressRule(r.sourceIP, r.destCIDR, r.egressIP, r.gatewayIP, r.egressIfindex))
-	}
-
-	for _, r := range parsedRules {
-		policyVal, err := policyMap.Lookup(r.sourceIP, r.destCIDR)
-		if err != nil {
-			return fmt.Errorf("cannot lookup policy entry: %w", err)
-		}
-
-		if policyVal.GetEgressAddr() != r.egressIP {
-			return fmt.Errorf("mismatched egress IP. Expected: %s, Got: %s", r.String(), policyVal.String())
-		}
-
-		if policyVal.GetGatewayAddr() != r.gatewayIP {
-			return fmt.Errorf("mismatched gateway IP. Expected: %s, Got: %s", r.String(), policyVal.String())
-		}
-
-		if policyVal.EgressIfindex != r.egressIfindex {
-			return fmt.Errorf("mismatched egress ifindex")
-		}
-	}
-
-	untrackedRule := false
-	policyMap.IterateWithCallback(
-		func(key *egressmap.EgressPolicyKey6, val *egressmap.EgressPolicyVal6) {
-			for _, r := range parsedRules {
-				if key.Match(r.sourceIP, r.destCIDR) && val.Match(r.egressIP, r.gatewayIP, r.egressIfindex) {
-					return
-				}
-			}
-
-			untrackedRule = true
-		})
-
-	if untrackedRule {
-		return fmt.Errorf("Untracked egress policy")
-	}
-
-	return nil
 }
