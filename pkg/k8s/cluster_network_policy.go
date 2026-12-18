@@ -60,6 +60,21 @@ func kcnpProcessNamespaceSelector(namespaces *metav1.LabelSelector) *slim_metav1
 	return processNamespaceSelector(toSlimLabelSelector(namespaces))
 }
 
+// kcnpDNSSelector returns the selector for the cluster DNS workload trusted by
+// the DNS-proxy rule generated for domainNames peers. It is pinned to the
+// kube-system namespace and the local cluster, so pods in other namespaces or
+// clusters that carry the k8s-app=kube-dns label are not trusted as resolvers.
+func kcnpDNSSelector(clusterName string) types.Selectors {
+	es := api.NewESFromLabels(
+		labels.NewLabel("k8s-app", "kube-dns", labels.LabelSourceK8s),
+		labels.NewLabel(k8sConst.PodNamespaceLabel, metav1.NamespaceSystem, labels.LabelSourceK8s),
+	)
+	if clusterName != cmtypes.PolicyAnyCluster {
+		es.AddMatch(clusterPrefixLbl, clusterName)
+	}
+	return types.ToSelectors(es)
+}
+
 // kcnpParseNamespacedPod converts a NamespacedPod into an EndpointSelector,
 // which selects all the specified pods in the specified namespaces. If a
 // cluster name is provided and the pod selector does not already explicitly
@@ -345,7 +360,7 @@ func ParseClusterNetworkPolicy(logger *slog.Logger, clusterName string, cnp *pol
 						Ingress: false,
 						Verdict: types.Allow,
 						// TODO: Make this configurable
-						L3: types.ToSelectors(api.NewESFromLabels(labels.ParseSelectLabel("k8s-app=kube-dns"))),
+						L3: kcnpDNSSelector(clusterName),
 						L4: api.PortRules{{
 							Ports: []api.PortProtocol{
 								{Port: "dns"},
