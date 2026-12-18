@@ -138,7 +138,14 @@ func initAndValidateDaemonConfig(params daemonConfigParams) error {
 
 func needsCiliumNodeBeforeIPAM(mode string) bool {
 	switch mode {
-	case ipamOption.IPAMClusterPool, ipamOption.IPAMMultiPool, ipamOption.IPAMENI, ipamOption.IPAMAzure, ipamOption.IPAMAlibabaCloud:
+	case ipamOption.IPAMClusterPool,
+		ipamOption.IPAMMultiPool,
+		ipamOption.IPAMENI,
+		ipamOption.IPAMAzure,
+		ipamOption.IPAMAlibabaCloud,
+		// The pod CIDRs are written to the CiliumNode by an external IPAM owner,
+		// which needs the resource to exist before the agent waits for them.
+		ipamOption.IPAMDelegatedPlugin:
 		return true
 	default:
 		return false
