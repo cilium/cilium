@@ -66,6 +66,15 @@ following command:
 
 .. _GHSA-pwqm-x5x6-5586: https://github.com/cilium/cilium/security/advisories/GHSA-pwqm-x5x6-5586
 
+.. note::
+
+   For AEAD algorithms such as ``rfc4106(gcm(aes))``, the secret has the format
+   ``<spi>+ <algorithm> <key material> <icv-length>``. The trailing ``128`` is
+   the length in bits of the Integrity Check Value (ICV, the authentication
+   tag), not the size of the AES key. The AES key size is given by the length
+   of the key material: 20 bytes (16-byte key + 4-byte salt) select AES-128,
+   and 36 bytes (32-byte key + 4-byte salt) select AES-256.
+
 The secret can be seen with ``kubectl -n kube-system get secrets`` and will be
 listed as ``cilium-ipsec-keys``.
 
@@ -193,8 +202,11 @@ Key Rotation
 
 .. attention::
 
-   It is not recommended to change algorithms that involve different authentication
-   key lengths during key rotations. If this is attempted, Cilium will delay the
+   It is not recommended to change algorithms that involve different ICV lengths
+   (AEAD algorithms) or authentication key lengths (other algorithms) during key
+   rotations. Changing only the size of the AES key, e.g., from AES-128 to
+   AES-256 with the same ICV length, is supported. If a different length is
+   attempted, Cilium will delay the
    application of the new key until the agent restarts and will continue using the
    previous key. This is designed to maintain uninterrupted IPv6 pod-to-pod connectivity.
 
@@ -225,7 +237,7 @@ which you can do with the agent flag ``ipsec-key-rotation-duration``.
 
 In large clusters, key rotation can cause a "thundering herd" effect where all
 agents detect the key change simultaneously and update their CiliumNode resources
-at once, potentially overwhelming the Kubernetes API server. To mitigate this, 
+at once, potentially overwhelming the Kubernetes API server. To mitigate this,
 Cilium applies a random jitter delay before loading new keys. The jitter is
 randomly selected from ``[0, keyRotationDuration/10]``, ensuring agents have
 sufficient time to load new keys before the old keys are removed while spreading
