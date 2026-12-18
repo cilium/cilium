@@ -50,6 +50,7 @@
 #include "lib/fib.h"
 #include "lib/nodeport.h"
 #include "lib/policy_log.h"
+#include "lib/crap.h"
 #include "lib/vtep.h"
 #include "lib/subnet.h"
 #include "lib/socket_lb.h"
@@ -1281,12 +1282,73 @@ TAIL_CT_LOOKUP4(CILIUM_CALL_IPV4_CT_EGRESS, tail_ipv4_ct_egress, CT_EGRESS,
 static __always_inline int __tail_handle_ipv4(struct __ctx_buff *ctx,
 					      __s8 *ext_err)
 {
+	struct trace_ctx __maybe_unused trace = {
+		.reason = TRACE_REASON_UNKNOWN,
+		.monitor = TRACE_PAYLOAD_LEN,
+	};
 	void *data, *data_end;
 	struct iphdr *ip4;
 	bool from_l7lb = false;
 
 	if (!revalidate_data(ctx, &data, &data_end, &ip4))
 		return DROP_INVALID;
+
+#ifdef TUNNEL_MODE
+	const struct remote_endpoint_info *info;
+	const struct endpoint_info *ep;
+	struct crap_key key;
+	struct crap_value *tv;
+
+	/* A CRAP backend replies with the CRAP IP as source. Let such packets
+	 * bypass the regular egress path, but only when this endpoint is a
+	 * backend of that CRAP IP. Anything else falls through to the source
+	 * IP verification below.
+	 */
+	key.dst_ip = ip4->saddr;
+
+	tv = map_lookup_elem(&cilium_crap_map, &key);
+	if (tv && crap_value_has_pod(tv, CONFIG(endpoint_ipv4).be32))
+		return CTX_ACT_OK;
+
+	key.dst_ip = ip4->daddr;
+
+	tv = map_lookup_elem(&cilium_crap_map, &key);
+	if (tv) {
+		__u16 dport;
+
+		if (!crap_check_proto_and_load_dport(ctx, ip4, &dport))
+			goto skip_crap;
+
+#pragma unroll
+		for (int i = 0; i < MAX_CRAP_RULES_PER_IP; i++) {
+			struct crap_rule *rule = &tv->rules[i];
+
+			if (!crap_rule_is_valid(rule))
+				break;
+
+			if (!crap_rule_port_match(dport, rule))
+				continue;
+
+			ep = __lookup_ip4_endpoint(rule->pod_ip);
+			if (ep) {
+				int l3_off = ETH_HLEN;
+
+				return ipv4_local_delivery(ctx, l3_off, SECLABEL_IPV4,
+							   MARK_MAGIC_IDENTITY, ip4, ep,
+							   METRIC_EGRESS, false, false, 0);
+			}
+
+			info = lookup_ip4_remote_endpoint(rule->pod_ip, 0);
+			if (info && info->flag_has_tunnel_ep && !info->flag_skip_tunnel) {
+				return encap_and_redirect_with_nodeid(ctx, info, SECLABEL_IPV4,
+								      info->sec_identity, &trace,
+								      bpf_htons(ETH_P_IP));
+			}
+		}
+	}
+
+skip_crap:
+#endif /* TUNNEL_MODE */
 
 	/* If IPv4 fragmentation is disabled AND an IPv4 fragmented packet is
 	 * received, then drop the packet.

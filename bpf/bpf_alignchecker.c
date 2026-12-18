@@ -131,3 +131,7 @@ add_type(struct device_state);
 #include "lib/lpm.h"
 add_type(struct lpm_v4_key);
 add_type(struct lpm_v6_key);
+#include "lib/crap.h"
+add_type(struct crap_key);
+add_type(struct crap_rule);
+add_type(struct crap_value);

@@ -98,6 +98,7 @@ import (
 	"github.com/cilium/cilium/pkg/pprof"
 	"github.com/cilium/cilium/pkg/proxy"
 	"github.com/cilium/cilium/pkg/qos"
+	"github.com/cilium/cilium/pkg/raw"
 	"github.com/cilium/cilium/pkg/signal"
 	"github.com/cilium/cilium/pkg/source"
 	"github.com/cilium/cilium/pkg/status"
@@ -439,6 +440,8 @@ var (
 
 		// Subnet topology watcher and management.
 		subnet.Cell,
+		// CRAP cell
+		raw.Cell,
 	)
 )
 
