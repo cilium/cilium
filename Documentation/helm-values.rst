@@ -2164,6 +2164,10 @@
      - - Defines max file size of output file before it gets rotated.
      - int
      - ``10``\
+   * - :spelling:ignore:`hubble.filtersCostLimits`
+     - Cost limit of the flow filters of each use, ``0`` for no limit: ``grpc`` for the requests to Hubble's gRPC API, from Hubble Relay or from the Hubble CLI within the cilium pod, ``export`` for the flow exporters and ``metrics`` for the flow metrics. A use not set keeps its default: only ``grpc`` has a limit by default, ``25000``.
+     - object
+     - ``{}``\
    * - :spelling:ignore:`hubble.hostUsers`
      - Enable hostUsers for Hubble. This will allow use of user-namespaces for hubble components. Not all clusters support user-namespaces. See: https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/
      - bool
