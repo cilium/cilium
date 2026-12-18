@@ -7,6 +7,7 @@ import (
 	"flag"
 	"log/slog"
 	"os"
+	"runtime"
 	"runtime/pprof"
 
 	"github.com/cilium/cilium/pkg/loadbalancer"
@@ -30,6 +31,7 @@ var reflectorWaitTime = flag.Duration("reflector-wait-time", loadbalancer.Defaul
 	"maximum time the loadbalancer reflector waits before emitting a partial event batch")
 
 var cpuprofile = flag.String("cpuprofile", "", "write cpu profile to `file`")
+var memprofile = flag.String("memprofile", "", "write memory profile to `file`")
 var loglevel = flag.String("log-level", "error", "log-level")
 var validate = flag.Bool("validate", false, "validate results (load test rather than benchmark)")
 
@@ -63,4 +65,15 @@ func main() {
 		LogLevel:                         level,
 		Validate:                         *validate,
 	})
+	if *memprofile != "" {
+		f, err := os.Create(*memprofile)
+		if err != nil {
+			logging.Fatal(slog.Default(), "could not create memory profile: ", err)
+		}
+		defer f.Close()
+		runtime.GC()
+		if err := pprof.WriteHeapProfile(f); err != nil {
+			logging.Fatal(slog.Default(), "could not write memory profile: ", err)
+		}
+	}
 }
