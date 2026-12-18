@@ -834,7 +834,7 @@ nodeport_dsr_ingress_ipv6(struct __ctx_buff *ctx, struct ipv6_ct_tuple *tuple, f
 
 	ret = ct_lazy_lookup6(get_ct_map6(tuple), tuple, ctx, fraginfo,
 			      l4_off, CT_EGRESS, SCOPE_FORWARD,
-			      CT_ENTRY_DSR, NULL, &monitor);
+			      CT_ENTRY_DSR, &ct_state_new, &monitor);
 	if (ret < 0)
 		return ret;
 
@@ -855,7 +855,12 @@ create_ct:
 			return ret;
 		break;
 	case CT_ESTABLISHED:
-		if (tuple->nexthdr == IPPROTO_TCP && port)
+		/* Refresh only when DSR metadata changed; recreating a matching
+		 * entry would reset its TCP state to SYN.
+		 */
+		if (tuple->nexthdr == IPPROTO_TCP && port &&
+		    (!ipv6_addr_equals(&ct_state_new.nat_addr, addr) ||
+		     ct_state_new.nat_port != port))
 			goto create_ct;
 		break;
 	default:
@@ -1963,7 +1968,7 @@ nodeport_dsr_ingress_ipv4(struct __ctx_buff *ctx, struct ipv4_ct_tuple *tuple, f
 
 	ret = ct_lazy_lookup4(get_ct_map4(tuple), tuple, ctx, fraginfo,
 			      l4_off, CT_EGRESS, SCOPE_FORWARD,
-			      CT_ENTRY_DSR, NULL, &monitor);
+			      CT_ENTRY_DSR, &ct_state_new, &monitor);
 	if (ret < 0)
 		return ret;
 
@@ -1988,16 +1993,13 @@ create_ct:
 			return ret;
 		break;
 	case CT_ESTABLISHED:
-		/* For TCP we only expect DSR info on the SYN, so CT_ESTABLISHED
-		 * is unexpected and we need to refresh the CT entry.
+		/* Refresh only when DSR metadata changed; recreating a matching
+		 * entry would reset its TCP state to SYN.
 		 */
-		if (tuple->nexthdr == IPPROTO_TCP && port)
+		if (tuple->nexthdr == IPPROTO_TCP && port &&
+		    (ct_state_new.nat_addr.p4 != addr ||
+		     ct_state_new.nat_port != port))
 			goto create_ct;
-
-		/* Otherwise we tolerate DSR info on an established connection.
-		 * TODO: obtain NAT info from CT lookup, and compare it against
-		 *	 DSR info. Re-create on mismatch.
-		 */
 		break;
 	default:
 		return DROP_UNKNOWN_CT;
