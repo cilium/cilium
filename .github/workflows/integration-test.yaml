@@ -26,6 +26,7 @@ on:
     - ft/main/**
     paths-ignore:
     - 'Documentation/**'
+
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
 permissions:
@@ -78,9 +79,9 @@ jobs:
         with:
           sha: ${{ inputs.SHA || github.sha }}
 
-  # Push and schedule runs write the cache here, and other runs read it in integration-test-dispatch.
+  # Push runs write the cache here, and other runs read it in integration-test-dispatch.
   integration-test:
-    if: github.event_name == 'push' || github.event_name == 'schedule'
+    if: github.event_name == 'push'
     name: Integration Test
     cache-mode: write
     env: &integration-test-env
@@ -222,7 +223,7 @@ jobs:
           junit-directory: "cilium-junits"
 
   integration-test-dispatch:
-    if: github.event_name != 'push' && github.event_name != 'schedule'
+    if: github.event_name != 'push'
     name: Integration Test
     env: *integration-test-env
     strategy: *integration-test-strategy

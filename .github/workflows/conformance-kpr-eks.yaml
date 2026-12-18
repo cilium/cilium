@@ -20,6 +20,7 @@ on:
         description: "[JSON object] Arbitrary arguments passed from the trigger comment via regex capture group. Parse with 'fromJson(inputs.extra-args).argName' in workflow."
         required: false
         default: '{}'
+
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
 permissions:
@@ -70,7 +71,6 @@ env:
 
 jobs:
   echo-inputs:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
     name: Echo Workflow Dispatch Inputs
     runs-on: ubuntu-26.04
     steps:
@@ -97,7 +97,7 @@ jobs:
       - name: Set initial commit status
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
   wait-for-images:
     name: Wait for images
@@ -107,13 +107,13 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
 
       - name: Wait for images
         uses: ./.github/actions/wait-for-images
         with:
-          SHA: ${{ inputs.SHA || github.sha }}
+          SHA: ${{ inputs.SHA }}
           images: cilium-ci operator-generic-ci hubble-relay-ci
           login-host: ${{ vars.DOCKER_READ_HOST }}
           login-username: ${{ vars.DOCKER_READ_USERNAME }}
@@ -128,8 +128,8 @@ jobs:
     with:
       PR-number: ${{ inputs.PR-number || github.ref_name }}
       UID: 1
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      SHA: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      SHA: ${{ inputs.SHA }}
       extra-args: '{"kpr": true, "bpf-masq-v4": true, "advanced-features": true}'
       test-concurrency: 2
 
@@ -141,8 +141,8 @@ jobs:
     with:
       PR-number: ${{ inputs.PR-number || github.ref_name }}
       UID: 2
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      SHA: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      SHA: ${{ inputs.SHA }}
       # Skipping IPv6 + IPsec config as it is known to not work.
       # TODO: Remove the skip flag when https://github.com/cilium/cilium/issues/49834 is resolved.
       extra-args: '{"kpr": true, "bpf-masq-v4": true, "advanced-features": true, "ipsec": true, "skip-ipv6": true}'
@@ -156,8 +156,8 @@ jobs:
     with:
       PR-number: ${{ inputs.PR-number || github.ref_name }}
       UID: 3
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      SHA: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      SHA: ${{ inputs.SHA }}
       extra-args: '{"kpr": true, "bpf-masq-v4": true, "advanced-features": true, "wireguard": true}'
       test-concurrency: 2
 
@@ -181,8 +181,8 @@ jobs:
     with:
       PR-number: ${{ inputs.PR-number || github.ref_name }}
       UID: 4
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      SHA: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      SHA: ${{ inputs.SHA }}
       extra-args: '{"kpr": true, "bpf-datapath": "netkit", "bpf-masq-v4": true }'
       test-concurrency: 2
       quarantine: ${{ needs.config.outputs.quarantine_netkit == 'true' }}
@@ -196,8 +196,8 @@ jobs:
     with:
       PR-number: ${{ inputs.PR-number || github.ref_name }}
       UID: 5
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      SHA: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      SHA: ${{ inputs.SHA }}
       extra-args: '{"kpr": true, "bpf-datapath": "netkit-l2", "bpf-masq-v4": true }'
       test-concurrency: 2
       quarantine: ${{ needs.config.outputs.quarantine_netkit == 'true' }}
@@ -224,8 +224,8 @@ jobs:
     uses: ./.github/workflows/common-post-jobs.yaml
     secrets: inherit
     with:
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      sha: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      sha: ${{ inputs.SHA }}
       # The core KPR jobs must pass on every trigger. The quarantined netkit
       # jobs are tolerated while QUARANTINE_NETKIT is "true": each netkit result
       # is OR'd with the quarantine flag exported by the config job, so a
