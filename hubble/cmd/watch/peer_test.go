@@ -38,6 +38,13 @@ func Test_processResponse(t *testing.T) {
 			expectedOutput: "PEER_ADDED   1.2.3.4 foo.bar\n",
 		},
 		{
+			name: "peer list done is not printed",
+			changeNotification: &peerpb.ChangeNotification{
+				Type: peerpb.ChangeNotificationType_PEER_LIST_DONE,
+			},
+			expectedOutput: "",
+		},
+		{
 			name:           "sad path with unknown change notification",
 			expectedOutput: "UNKNOWN       \n",
 		},
