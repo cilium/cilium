@@ -26,17 +26,17 @@ func TestParseCostLimits(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:   "no use set",
+			name:   "defaults",
 			values: map[string]string{},
-			want:   map[Use]Cost{GRPC: NoLimit, Export: NoLimit, Metrics: NoLimit},
+			want:   map[Use]Cost{GRPC: 25000, Export: NoLimit, Metrics: NoLimit},
 		},
 		{
-			name:   "one use set, the others without limit",
+			name:   "one use set, the others keep their default",
 			values: map[string]string{"export": "5000"},
-			want:   map[Use]Cost{GRPC: NoLimit, Export: 5000, Metrics: NoLimit},
+			want:   map[Use]Cost{GRPC: 25000, Export: 5000, Metrics: NoLimit},
 		},
 		{
-			name:   "zero for no limit",
+			name:   "zero for no limit, over a default",
 			values: map[string]string{"grpc": "0"},
 			want:   map[Use]Cost{GRPC: NoLimit, Export: NoLimit, Metrics: NoLimit},
 		},

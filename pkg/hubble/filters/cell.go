@@ -41,6 +41,23 @@ const (
 	Metrics Use = "metrics"
 )
 
+// defaultCostLimits are the cost limits of the uses that the
+// hubble-filters-cost-limits flag doesn't set. Only GRPC has one, as any
+// client of Hubble's gRPC API sends its own flow filters. Export and Metrics
+// have none: the operator defines their filters in the agent's
+// configuration, so a limit would only reject configurations that work
+// today.
+//
+// GRPC's limit lets a request cost, against a flow, about as much as
+// evaluating 25000 verdict filters with one entry. It fits for example about
+// 250 label selectors or wildcard FQDN patterns, eight to ten HTTP path or DNS
+// query regular expressions, three HTTP URL ones, or ten CEL expressions with
+// a comprehension, five if they match on both endpoints. It rejects CEL
+// expressions with nested comprehensions.
+var defaultCostLimits = map[Use]Cost{
+	GRPC: 25000,
+}
+
 // UseOut declares a Use to Cell, which accepts only the keys of the
 // hubble-filters-cost-limits flag that a component declares.
 type UseOut struct {
@@ -70,8 +87,8 @@ var defaultConfig = config{
 
 func (def config) Flags(flags *pflag.FlagSet) {
 	flags.StringToString("hubble-filters-cost-limits", def.CostLimits,
-		"Cost limit of the flow filters of each use, 0 for no limit, for example grpc=100000,export=0. "+
-			"A use the flag doesn't set has no limit.")
+		fmt.Sprintf("Cost limit of the flow filters of each use, 0 for no limit, for example grpc=50000,export=50000. "+
+			"By default, only grpc has a limit, %d.", defaultCostLimits[GRPC]))
 }
 
 // CostLimits are the cost limits of the flow filters of each Use.
@@ -100,10 +117,16 @@ func newCostLimits(params costLimitsParams) (CostLimits, error) {
 }
 
 // parseCostLimits returns the cost limits of uses, from the values of the
-// hubble-filters-cost-limits flag. It rejects a key that isn't one of uses,
-// and a value that isn't a non-negative integer.
+// hubble-filters-cost-limits flag, and defaultCostLimits for the uses it
+// doesn't set. It rejects a key that isn't one of uses, and a value that
+// isn't a non-negative integer.
 func parseCostLimits(values map[string]string, uses []Use) (CostLimits, error) {
-	limits := make(map[Use]Cost, len(values))
+	limits := make(map[Use]Cost, len(uses))
+	for _, use := range uses {
+		if limit, ok := defaultCostLimits[use]; ok {
+			limits[use] = limit
+		}
+	}
 	for key, value := range values {
 		if !slices.Contains(uses, Use(key)) {
 			var known []string
