@@ -18,8 +18,10 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/defaults"
+	"github.com/cilium/cilium/cilium-cli/utils/features"
 	"github.com/cilium/cilium/pkg/container/set"
 )
 
@@ -311,61 +313,56 @@ func TestExtractPackageFromLog(t *testing.T) {
 	}
 }
 
-func TestComputeExpectedDropReasons(t *testing.T) {
+func TestUnexpectedDrops(t *testing.T) {
 	defaultReasons := []string{"reason0", "reason1"}
+	metrics := []*models.Metric{
+		{Name: dropCountMetric, Labels: map[string]string{"reason": "reason0", "direction": "INGRESS"}, Value: 1},
+		{Name: dropCountMetric, Labels: map[string]string{"reason": "reason1", "direction": "EGRESS"}, Value: 2},
+		{Name: dropCountMetric, Labels: map[string]string{"reason": "reason2", "direction": "EGRESS"}, Value: 3},
+		// The 'cilium metrics list' match pattern is a regexp, so other metrics
+		// can be returned. They must be ignored.
+		{Name: dropCountMetric + "_other", Labels: map[string]string{"reason": "reason3"}, Value: 4},
+		nil,
+	}
 	tests := []struct {
-		inputReasons    []string
-		expectedReasons []string
+		inputReasons     []string
+		unexpectedReason []string
 	}{
-		// Empty list of reasons.
+		// Empty list of reasons: nothing is expected.
 		{
-			inputReasons:    []string{},
-			expectedReasons: []string{},
+			inputReasons:     []string{},
+			unexpectedReason: []string{"reason0", "reason1", "reason2"},
 		},
 		// Add a reason to default list.
 		{
-			inputReasons:    []string{"+reason2"},
-			expectedReasons: []string{"reason0", "reason1", "reason2"},
+			inputReasons:     []string{"+reason2"},
+			unexpectedReason: nil,
 		},
 		// Remove a reason from default list.
 		{
-			inputReasons:    []string{"-reason1"},
-			expectedReasons: []string{"reason0"},
+			inputReasons:     []string{"-reason1"},
+			unexpectedReason: []string{"reason1", "reason2"},
 		},
 		// Add a reason then remove it.
 		{
-			inputReasons:    []string{"+reason2", "-reason2"},
-			expectedReasons: []string{"reason0", "reason1"},
+			inputReasons:     []string{"+reason2", "-reason2"},
+			unexpectedReason: []string{"reason2"},
 		},
 		// Remove a reason then add it back.
 		{
-			inputReasons:    []string{"-reason1", "+reason1"},
-			expectedReasons: []string{"reason0", "reason1"},
+			inputReasons:     []string{"-reason1", "+reason1"},
+			unexpectedReason: []string{"reason2"},
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(fmt.Sprintf("InputReasons: %v", test.inputReasons), func(t *testing.T) {
-			result := computeExpectedDropReasons(defaultReasons, test.inputReasons)
-
-			// computeExpectedDropReasons doesn't guarantee the order of the
-			// emitted string so instead we check the length and that all
-			// expected elements are listed.
-
-			for _, expReason := range test.expectedReasons {
-				if !strings.Contains(result, fmt.Sprintf("%q", expReason)) {
-					t.Errorf("Expected filter to contain %q, but got: %v", expReason, result)
-				}
+			expected := features.ComputeFailureExceptions(defaultReasons, test.inputReasons)
+			var got []string
+			for _, m := range unexpectedDrops(metrics, expected) {
+				got = append(got, m.Labels["reason"])
 			}
-
-			// We know the expected length because all our test reasons are the same length.
-			expectedLength := len(test.expectedReasons) * 9
-			if len(test.expectedReasons) > 1 {
-				expectedLength += (len(test.expectedReasons) - 1) * 2
-			}
-			if len(result) != expectedLength {
-				t.Errorf("Expected filter of length %d, but got: %v", expectedLength, result)
-			}
+			assert.Equal(t, test.unexpectedReason, got)
 		})
 	}
 }

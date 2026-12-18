@@ -4,9 +4,11 @@
 package tests
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -366,27 +368,45 @@ func (e *networkDriverEnv) podNode(ctx context.Context, name string) string {
 	return p.Spec.NodeName
 }
 
-// hostLinks returns the dummy links present in node's host netns, read
-// through the node's Cilium agent.
+// hostLinks returns the dummy links present in node's host netns, read from
+// the devices table of the node's Cilium agent. The table mirrors every link
+// of the host netns, selected or not.
 func (e *networkDriverEnv) hostLinks(ctx context.Context, node string) []string {
 	agent, ok := e.agents[node]
 	if !ok {
 		e.t.Fatalf("No Cilium agent on node %s", node)
 	}
 	out, err := agent.K8sClient.ExecInPod(ctx, agent.Pod.Namespace, agent.Pod.Name,
-		defaults.AgentContainerName, []string{"ip", "-o", "link", "show", "type", "dummy"})
+		defaults.AgentContainerName, []string{"cilium-dbg", "shell", "--", "db/show", "devices", "--format=json"})
 	if err != nil {
-		e.t.Fatalf("Listing dummy links on %s: %s", node, err)
+		e.t.Fatalf("Listing devices on %s: %s", node, err)
 	}
-	var names []string
-	for line := range strings.SplitSeq(strings.TrimSpace(out.String()), "\n") {
-		f := strings.Fields(line)
-		if len(f) < 2 {
-			continue
-		}
-		names = append(names, strings.TrimSuffix(strings.SplitN(f[1], "@", 2)[0], ":"))
+	names, err := dummyLinkNames(out.Bytes())
+	if err != nil {
+		e.t.Fatalf("Parsing devices on %s: %s", node, err)
 	}
 	return names
+}
+
+// dummyLinkNames returns the names of the dummy devices in the output of
+// 'db/show devices --format=json', a stream of JSON objects.
+func dummyLinkNames(out []byte) ([]string, error) {
+	var names []string
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var dev struct {
+			Name string
+			Type string
+		}
+		if err := dec.Decode(&dev); err == io.EOF {
+			return names, nil
+		} else if err != nil {
+			return nil, err
+		}
+		if dev.Type == "dummy" {
+			names = append(names, dev.Name)
+		}
+	}
 }
 
 // expectDevicesNotOnHost checks none of the dummy devices node publishes is

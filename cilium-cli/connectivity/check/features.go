@@ -60,7 +60,7 @@ func (ct *ConnectivityTest) extractFeaturesFromRuntimeConfig(ctx context.Context
 	namespace := ciliumPod.Pod.Namespace
 
 	stdout, err := ct.execInPodRetry(ctx, ciliumPod.K8sClient, namespace, ciliumPod.Pod.Name,
-		defaults.AgentContainerName, []string{"cat", "/var/run/cilium/state/agent-runtime-config.json"},
+		defaults.AgentContainerName, []string{"cilium", "config", "--read-only", "-o", "json"},
 		k8s.ExecRetryOptions{AttemptTimeout: defaults.ExecAttemptTimeout, RequireOutput: true, Validate: k8s.ValidJSON})
 	if err != nil {
 		return fmt.Errorf("failed to fetch cilium runtime config: %w", err)
@@ -215,17 +215,15 @@ func (ct *ConnectivityTest) extractFeaturesFromCiliumStatus(ctx context.Context,
 	return nil
 }
 
-func (ct *ConnectivityTest) extractFeaturesFromUname(ctx context.Context, ciliumPod Pod, result features.Set) error {
-	stdout, err := ct.execInPodRetry(ctx, ciliumPod.K8sClient, ciliumPod.Pod.Namespace, ciliumPod.Pod.Name,
-		defaults.AgentContainerName, []string{"uname", "-r"},
-		k8s.ExecRetryOptions{AttemptTimeout: defaults.ExecAttemptTimeout, RequireOutput: true})
+func (ct *ConnectivityTest) extractFeaturesFromKernelVersion(ctx context.Context, ciliumPod Pod, result features.Set) error {
+	node, err := ciliumPod.K8sClient.GetNode(ctx, ciliumPod.Pod.Spec.NodeName, metav1.GetOptions{})
 	if err != nil {
-		return fmt.Errorf("failed to fetch uname -r: %w", err)
+		return fmt.Errorf("failed to get node %s: %w", ciliumPod.Pod.Spec.NodeName, err)
 	}
 
-	kernelVersion, err := version.ParseKernelVersion(stdout.String())
+	kernelVersion, err := version.ParseKernelVersion(node.Status.NodeInfo.KernelVersion)
 	if err != nil {
-		return fmt.Errorf("failed to parse kernel version: %w", err)
+		return fmt.Errorf("failed to parse kernel version of node %s: %w", node.Name, err)
 	}
 
 	result[features.RHEL] = features.Status{
@@ -388,7 +386,7 @@ func (ct *ConnectivityTest) detectFeatures(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		err = ct.extractFeaturesFromUname(ctx, ciliumPod, features)
+		err = ct.extractFeaturesFromKernelVersion(ctx, ciliumPod, features)
 		if err != nil {
 			return err
 		}

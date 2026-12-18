@@ -6,6 +6,7 @@ package tests
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
+	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/defaults"
 	"github.com/cilium/cilium/cilium-cli/k8s"
@@ -369,11 +371,8 @@ func (n *noUnexpectedPacketDrops) Name() string {
 func (n *noUnexpectedPacketDrops) Run(ctx context.Context, t *check.Test) {
 	ct := t.Context()
 
-	filter := computeExpectedDropReasons(defaults.ExpectedDropReasons, n.expectedDrops)
-	cmd := []string{
-		"/bin/sh", "-c",
-		fmt.Sprintf("cilium metrics list -o json | jq '.[] | select((.name == \"cilium_drop_count_total\") and (.labels.reason | IN(%s) | not))'", filter),
-	}
+	expected := features.ComputeFailureExceptions(defaults.ExpectedDropReasons, n.expectedDrops)
+	cmd := []string{"cilium", "metrics", "list", "-o", "json", "-p", dropCountMetric}
 
 	for _, pod := range ct.CiliumPods() {
 		t.NewGenericAction(n, fmt.Sprintf("%s/%s", pod.K8sClient.ClusterName(), pod.NodeName())).Run(func(a *check.Action) {
@@ -381,26 +380,35 @@ func (n *noUnexpectedPacketDrops) Run(ctx context.Context, t *check.Test) {
 			if err != nil {
 				a.Fatalf("Error fetching packet drop counts: %s", err)
 			}
-			countStr := strings.TrimSpace(stdout.String())
-			if countStr != "" {
-				a.Failf("Found unexpected packet drops:\n%s", countStr)
+			var metrics []*models.Metric
+			if err := json.Unmarshal(stdout.Bytes(), &metrics); err != nil {
+				a.Fatalf("Error parsing packet drop counts: %s", err)
+			}
+			if drops := unexpectedDrops(metrics, expected); len(drops) > 0 {
+				var b strings.Builder
+				for _, d := range drops {
+					fmt.Fprintf(&b, "%s %v %g\n", d.Name, d.Labels, d.Value)
+				}
+				a.Failf("Found unexpected packet drops:\n%s", b.String())
 			}
 		})
 	}
 }
 
-func computeExpectedDropReasons(defaultReasons, inputReasons []string) string {
-	filter := ""
-	dropReasons := features.ComputeFailureExceptions(defaultReasons, inputReasons)
+const dropCountMetric = "cilium_drop_count_total"
 
-	if len(dropReasons) > 0 {
-		// Build output string in form of '"reason1", "reason2"'.
-		filter = fmt.Sprintf("%q", dropReasons[0])
-		for _, reason := range dropReasons[1:] {
-			filter = fmt.Sprintf("%s, %q", filter, reason)
+// unexpectedDrops returns the drop count metrics whose reason is not in
+// expectedReasons. The match pattern passed to 'cilium metrics list' is a
+// regexp, so metrics with other names are filtered out here too.
+func unexpectedDrops(metrics []*models.Metric, expectedReasons []string) []*models.Metric {
+	var out []*models.Metric
+	for _, m := range metrics {
+		if m == nil || m.Name != dropCountMetric || slices.Contains(expectedReasons, m.Labels["reason"]) {
+			continue
 		}
+		out = append(out, m)
 	}
-	return filter
+	return out
 }
 
 func (n *noErrorsInLogs) allCiliumPods(ctx context.Context, t *check.Test) (map[podID]podInfo, error) {

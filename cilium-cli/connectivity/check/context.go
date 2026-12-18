@@ -509,8 +509,9 @@ func (ct *ConnectivityTest) PrintReport(ctx context.Context) error {
 
 		wg.Add(len(ct.CiliumPods()))
 		for _, ciliumPod := range ct.CiliumPods() {
-			// Only the echo reaches stdout, so RequireOutput catches a stream cut before the flush finished.
-			cmd := []string{"sh", "-c", "cilium bpf ct flush >/dev/null && echo done"}
+			// The command prints a line per flushed map, so RequireOutput catches a stream
+			// cut before the first map was flushed. Flushing is safe to repeat.
+			cmd := []string{"cilium", "bpf", "ct", "flush"}
 			go func(ctx context.Context, pod Pod) {
 				defer wg.Done()
 
