@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/cilium/cilium/api/v1/flow"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/metrics/api"
 	monitorAPI "github.com/cilium/cilium/pkg/monitor/api"
 )
@@ -154,4 +155,31 @@ func TestFlowHandler(t *testing.T) {
 		assert.Equal(t, "DROPPED", *metric.Label[5].Value)
 	})
 
+}
+
+// TestFlowHandlerFiltersCostLimit checks that the handler rejects filters
+// whose cost exceeds the limit of its configuration, when it is
+// initialized and when its configuration is updated, and accepts those that
+// fit in it. A verdict entry costs filters.CheapCost(1).
+func TestFlowHandlerFiltersCostLimit(t *testing.T) {
+	configWithVerdicts := func(verdicts ...pb.Verdict) *api.MetricConfig {
+		metric := &api.MetricConfig{IncludeFilters: []*pb.FlowFilter{{Verdict: verdicts}}}
+		// As the agent sets it.
+		(&api.Config{Metrics: []*api.MetricConfig{metric}}).SetFiltersCostLimit(filters.CheapCost(1))
+		return metric
+	}
+	fits := configWithVerdicts(pb.Verdict_DROPPED)
+	exceeds := configWithVerdicts(pb.Verdict_DROPPED, pb.Verdict_FORWARDED)
+
+	t.Run("Init", func(t *testing.T) {
+		require.NoError(t, (&flowHandler{}).Init(prometheus.NewRegistry(), fits), "filters within the limit")
+		require.ErrorIs(t, (&flowHandler{}).Init(prometheus.NewRegistry(), exceeds), filters.ErrOverBudget, "filters over the limit")
+	})
+
+	t.Run("HandleConfigurationUpdate", func(t *testing.T) {
+		h := &flowHandler{}
+		require.NoError(t, h.Init(prometheus.NewRegistry(), fits))
+		require.NoError(t, h.HandleConfigurationUpdate(fits), "filters within the limit")
+		require.ErrorIs(t, h.HandleConfigurationUpdate(exceeds), filters.ErrOverBudget, "filters over the limit")
+	})
 }

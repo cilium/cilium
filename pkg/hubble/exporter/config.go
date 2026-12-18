@@ -17,6 +17,7 @@ import (
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -56,11 +57,15 @@ var _ ExporterFactory = (*exporterFactory)(nil)
 
 type exporterFactory struct {
 	logger *slog.Logger
+	// filtersCostLimit is the cost limit of the flow filters of each
+	// exporter, filters.NoLimit for none.
+	filtersCostLimit filters.Cost
 }
 
-// NewExporterFactory is a FlowLogExporter factory for FlowLogConfig.
-func NewExporterFactory(logger *slog.Logger) *exporterFactory {
-	return &exporterFactory{logger}
+// NewExporterFactory is a FlowLogExporter factory for FlowLogConfig, whose
+// flow filters must fit in filtersCostLimit, filters.NoLimit for none.
+func NewExporterFactory(logger *slog.Logger, filtersCostLimit filters.Cost) *exporterFactory {
+	return &exporterFactory{logger: logger, filtersCostLimit: filtersCostLimit}
 }
 
 // Create implements ExporterFactory.
@@ -73,7 +78,7 @@ func (f *exporterFactory) Create(config ExporterConfig) (FlowLogExporter, error)
 
 func (f *exporterFactory) create(config *FlowLogConfig) (*exporter, error) {
 	exporterOpts := []Option{
-		WithFilters(f.logger, config.IncludeFilters, config.ExcludeFilters),
+		WithFilters(f.logger, config.IncludeFilters, config.ExcludeFilters, f.filtersCostLimit),
 		WithFieldMask(config.FieldMask),
 		WithFieldAggregate(config.FieldAggregate),
 		WithAggregationInterval(time.Duration(config.AggregationInterval)),

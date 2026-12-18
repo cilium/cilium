@@ -81,6 +81,48 @@ func parseSelector(selector string) (k8sLabels.Selector, error) {
 	return k8sLabels.Parse(translated)
 }
 
+// endpointLabelCount and nodeLabelCount are the numbers of labels the cost of
+// the label filter assumes a flow's endpoint and node have. A lookup scans the
+// flow's labels, and the request cannot bound their number. An
+// endpoint has 10 to 17 labels of its security identity in a typical
+// cluster, and a node about 35 on EKS, mostly set by its cloud provider and
+// its autoscaler.
+const (
+	endpointLabelCount = 20
+	nodeLabelCount     = 40
+)
+
+// labelScanCost is the cost of a lookup scanning one label of the flow:
+// parsing it and comparing its key. It takes about 2.75 units.
+const labelScanCost Cost = 4
+
+// labelRequirementCost is the cost of a selector's requirement besides
+// scanning the flow's labels: its lookup parses its key on each evaluation.
+// It takes about 6.4 units.
+const labelRequirementCost Cost = 10
+
+// labelSelectorsCost returns the cost of evaluating selectors against a flow
+// with flowLabels labels. Each requirement looks its key up among the flow's
+// labels, one label at a time, and compares the label's value with each of
+// its values. Charge a full scan for each requirement, as a key the flow
+// lacks is only found missing after the last label.
+func labelSelectorsCost(selectors []k8sLabels.Selector, flowLabels int) Cost {
+	var cost Cost
+	for _, selector := range selectors {
+		requirements, _ := selector.Requirements()
+		for _, requirement := range requirements {
+			// Parsing the requirement's key.
+			cost += labelRequirementCost
+			// Scanning every label of the flow for that key.
+			cost += labelScanCost * Cost(flowLabels)
+			// Comparing the label's value with each of the requirement's
+			// values.
+			cost += CheapCost(len(requirement.ValuesUnsorted()))
+		}
+	}
+	return cost
+}
+
 // parseSelectors parses each of labelSelectors.
 func parseSelectors(labelSelectors []string) ([]k8sLabels.Selector, error) {
 	selectors := make([]k8sLabels.Selector, 0, len(labelSelectors))
@@ -109,31 +151,47 @@ func filterByLabelSelectors(selectors []k8sLabels.Selector, getLabels func(*v1.E
 type LabelsFilter struct{}
 
 // OnBuildFilter builds a labels filter
-func (l *LabelsFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (l *LabelsFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
+	// labelFields are the FlowFilter fields of label selectors, each with
+	// the labels of the flow it selects.
+	labelFields := []struct {
+		// name is the name of the field in error messages.
+		name      string
+		selectors []string
+		getLabels func(*v1.Event) k8sLabels.Labels
+		// flowLabels is the number of labels the cost assumes the flow has.
+		flowLabels int
+	}{
+		{name: "source label",
+			selectors:  ff.GetSourceLabel(),
+			getLabels:  sourceLabels,
+			flowLabels: endpointLabelCount,
+		},
+		{name: "destination label",
+			selectors:  ff.GetDestinationLabel(),
+			getLabels:  destinationLabels,
+			flowLabels: endpointLabelCount,
+		},
+		{name: "node label",
+			selectors:  ff.GetNodeLabels(),
+			getLabels:  nodeLabels,
+			flowLabels: nodeLabelCount,
+		},
+	}
+
 	var fs []FilterFunc
-
-	if ff.GetSourceLabel() != nil {
-		selectors, err := parseSelectors(ff.GetSourceLabel())
-		if err != nil {
-			return nil, fmt.Errorf("invalid source label filter: %w", err)
+	for _, field := range labelFields {
+		if field.selectors == nil {
+			continue
 		}
-		fs = append(fs, filterByLabelSelectors(selectors, sourceLabels))
-	}
-
-	if ff.GetDestinationLabel() != nil {
-		selectors, err := parseSelectors(ff.GetDestinationLabel())
+		selectors, err := parseSelectors(field.selectors)
 		if err != nil {
-			return nil, fmt.Errorf("invalid destination label filter: %w", err)
+			return nil, fmt.Errorf("invalid %s filter: %w", field.name, err)
 		}
-		fs = append(fs, filterByLabelSelectors(selectors, destinationLabels))
-	}
-
-	if ff.GetNodeLabels() != nil {
-		selectors, err := parseSelectors(ff.GetNodeLabels())
-		if err != nil {
-			return nil, fmt.Errorf("invalid node label filter: %w", err)
+		if err := b.Charge(labelSelectorsCost(selectors, field.flowLabels)); err != nil {
+			return nil, err
 		}
-		fs = append(fs, filterByLabelSelectors(selectors, nodeLabels))
+		fs = append(fs, filterByLabelSelectors(selectors, field.getLabels))
 	}
 
 	return fs, nil

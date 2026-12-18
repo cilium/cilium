@@ -16,6 +16,7 @@ import (
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 	"github.com/cilium/cilium/pkg/hubble"
 	"github.com/cilium/cilium/pkg/hubble/exporter"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -25,6 +26,7 @@ var Cell = cell.Module(
 	"Exports hubble events to remote destination",
 
 	cell.Provide(NewValidatedConfig),
+	cell.Provide(filters.ProvideUse(filters.Export)),
 	cell.Provide(newHubbleStaticExporter),
 	cell.Provide(newHubbleDynamicExporter),
 	cell.Config(DefaultConfig),
@@ -103,9 +105,10 @@ type hubbleExportersParams struct {
 
 	Logger *slog.Logger
 
-	JobGroup  job.Group
-	Lifecycle cell.Lifecycle
-	Config    ValidatedConfig
+	JobGroup          job.Group
+	Lifecycle         cell.Lifecycle
+	Config            ValidatedConfig
+	FiltersCostLimits filters.CostLimits
 }
 
 type hubbleExportersOut struct {
@@ -145,7 +148,7 @@ func newHubbleStaticExporter(params hubbleExportersParams) (hubbleExportersOut, 
 			}
 
 			exporterOpts := []exporter.Option{
-				exporter.WithFilters(params.Logger, allowList, denyList),
+				exporter.WithFilters(params.Logger, allowList, denyList, params.FiltersCostLimits.Limit(filters.Export)),
 				exporter.WithFieldMask(params.Config.ExportFieldmask),
 				exporter.WithFieldAggregate(params.Config.ExportFieldAggregate),
 				exporter.WithAggregationInterval(params.Config.ExportAggregationInterval),
@@ -187,7 +190,7 @@ func newHubbleDynamicExporter(params hubbleExportersParams) (hubbleExportersOut,
 		Build: func() (exporter.FlowLogExporter, error) {
 			params.Logger.Info("Building the Hubble dynamic exporter", logfields.Config, params.Config)
 
-			exporterFactory := exporter.NewExporterFactory(params.Logger)
+			exporterFactory := exporter.NewExporterFactory(params.Logger, params.FiltersCostLimits.Limit(filters.Export))
 			exporterConfigParser := exporter.NewExporterConfigParser(params.Logger)
 			dynamicExporter := exporter.NewDynamicExporter(params.Logger, params.Config.FlowlogsConfigFilePath, exporterFactory, exporterConfigParser)
 			params.JobGroup.Add(job.OneShot("hubble-dynamic-exporter", func(ctx context.Context, health cell.Health) error {

@@ -1745,6 +1745,22 @@ hubble:
   # -- The interval at which Hubble will send out lost events from the Observer server, if any.
   # lostEventSendInterval: 1s
 
+  # @schema
+  # type: object
+  # additionalProperties:
+  #   type: integer
+  #   minimum: 0
+  # @schema
+  # -- Cost limit of the flow filters of each use, `0` for no limit: `grpc`
+  # for the requests to Hubble's gRPC API, from Hubble Relay or from the
+  # Hubble CLI within the cilium pod, `export` for the flow exporters and
+  # `metrics` for the flow metrics. A use not set keeps its default: only
+  # `grpc` has a limit by default, `25000`.
+  filtersCostLimits: {}
+  # grpc: 25000
+  # export: 0
+  # metrics: 0
+
   # -- Hubble metrics configuration.
   # See https://docs.cilium.io/en/stable/observability/metrics/#hubble-metrics
   # for more comprehensive documentation about Hubble metrics.

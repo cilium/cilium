@@ -111,6 +111,30 @@ func filterByHTTPUrls(urlRegexps []*regexp.Regexp) FilterFunc {
 	}
 }
 
+// httpURLLength and httpPathLength are the lengths of a flow's HTTP URL and of
+// its path the costs of the HTTP URL and path filters assume. A regular
+// expression's cost grows with the input it matches, and the request cannot
+// bound the URL, which any HTTP client sets: a typical API URL has 50 to 150
+// characters with its query, so assume a few times that, and half of it for
+// the path.
+const (
+	httpURLLength  = 512
+	httpPathLength = 256
+)
+
+// httpURLParseCost is the cost of parsing the flow's URL, which the HTTP path
+// filter does on each evaluation to match its path. A URL of httpURLLength
+// characters with escapes takes about 200 units: BenchmarkParseRequestURI
+// measures it.
+const httpURLParseCost Cost = 300
+
+// httpHeaderCount is the number of headers the cost of the HTTP header
+// filter assumes a flow has. The filter compares each entry with each header
+// of the flow, and the request cannot bound their number: assume twice the 10
+// headers of a typical request, so that only flows with unusually many
+// headers cost more than charged.
+const httpHeaderCount = 20
+
 func filterByHTTPHeaders(headers []*flowpb.HTTPHeader) FilterFunc {
 	return func(ev *v1.Event) bool {
 		http := ev.GetFlow().GetL7().GetHttp()
@@ -156,29 +180,35 @@ func filterByHTTPPaths(pathRegexps []*regexp.Regexp) FilterFunc {
 type HTTPFilter struct{}
 
 // OnBuildFilter builds a HTTP filter
-func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetHttpStatusCode() != nil {
+	if codes := ff.GetHttpStatusCode(); codes != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http status code requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		hsf, err := filterByHTTPStatusCode(ff.GetHttpStatusCode())
+		if err := b.Charge(CheapCost(len(codes))); err != nil {
+			return nil, err
+		}
+		hsf, err := filterByHTTPStatusCode(codes)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http status code filter: %w", err)
 		}
 		fs = append(fs, hsf)
 	}
 
-	if ff.GetHttpMethod() != nil {
+	if methods := ff.GetHttpMethod(); methods != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http method requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		fs = append(fs, filterByHTTPMethods(ff.GetHttpMethod()))
+		if err := b.Charge(CheapCost(len(methods))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByHTTPMethods(methods))
 	}
 
 	if paths := ff.GetHttpPath(); paths != nil {
@@ -187,6 +217,14 @@ func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) (
 				"the event type filter to only match 'l7' events")
 		}
 
+		// The filter parses the URL once, then matches each regular
+		// expression against its path.
+		if err := b.Charge(httpURLParseCost); err != nil {
+			return nil, err
+		}
+		if err := chargeRegexps(b, paths, httpPathLength); err != nil {
+			return nil, err
+		}
 		pathRegexps, err := compileRegexps(paths)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http path filter: %w", err)
@@ -200,6 +238,9 @@ func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) (
 				"the event type filter to only match 'l7' events")
 		}
 
+		if err := chargeRegexps(b, urls, httpURLLength); err != nil {
+			return nil, err
+		}
 		urlRegexps, err := compileRegexps(urls)
 		if err != nil {
 			return nil, fmt.Errorf("invalid http url filter: %w", err)
@@ -207,13 +248,18 @@ func (h *HTTPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) (
 		fs = append(fs, filterByHTTPUrls(urlRegexps))
 	}
 
-	if ff.GetHttpHeader() != nil {
+	if headers := ff.GetHttpHeader(); headers != nil {
 		if !httpMatchCompatibleEventFilter(ff.GetEventType()) {
 			return nil, errors.New("filtering by http headers requires " +
 				"the event type filter to only match 'l7' events")
 		}
 
-		fs = append(fs, filterByHTTPHeaders(ff.GetHttpHeader()))
+		// Comparing an entry with a header of the flow is cheap, and the
+		// filter compares each entry with each header.
+		if err := b.Charge(CheapCost(len(headers) * httpHeaderCount)); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByHTTPHeaders(headers))
 	}
 
 	return fs, nil

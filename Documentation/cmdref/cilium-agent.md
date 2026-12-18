@@ -269,6 +269,7 @@ cilium-agent [flags]
       --hubble-export-file-max-backups int                                   Number of rotated Hubble export files to keep. (default 5)
       --hubble-export-file-max-size-mb int                                   Size in MB at which to rotate Hubble export file. (default 10)
       --hubble-export-file-path stdout                                       Filepath to write Hubble events to. By specifying stdout the flows are logged instead of written to a rotated file.
+      --hubble-filters-cost-limits stringToString                            Cost limit of the flow filters of each use, 0 for no limit, for example grpc=50000,export=50000. By default, only grpc has a limit, 25000. (default [])
       --hubble-flowlogs-config-path string                                   Filepath with configuration of hubble flowlogs
       --hubble-listen-address string                                         An additional address for Hubble server to listen to, e.g. ":4244"
       --hubble-lost-event-send-interval duration                             Interval at which lost events are sent from the Observer server, if any. (default 1s)

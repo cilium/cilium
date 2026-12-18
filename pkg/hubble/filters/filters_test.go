@@ -80,20 +80,54 @@ func TestMatch(t *testing.T) {
 
 type testFilterTrue struct{}
 
-func (t *testFilterTrue) OnBuildFilter(_ context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (t *testFilterTrue) OnBuildFilter(_ context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	return []FilterFunc{func(ev *v1.Event) bool { return true }}, nil
 }
 
 type testFilterFalse struct{}
 
-func (t *testFilterFalse) OnBuildFilter(_ context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (t *testFilterFalse) OnBuildFilter(_ context.Context, ff *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
 	return []FilterFunc{func(ev *v1.Event) bool { return false }}, nil
+}
+
+// testFilterIgnoringBudget charges cost to the budget and ignores the error
+// from Charge, like a filter that forgets to check it.
+type testFilterIgnoringBudget struct {
+	cost Cost
+}
+
+func (t *testFilterIgnoringBudget) OnBuildFilter(_ context.Context, _ *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
+	_ = b.Charge(t.cost)
+	return []FilterFunc{func(ev *v1.Event) bool { return true }}, nil
+}
+
+// testFilterCounting counts how many times it is built.
+type testFilterCounting struct {
+	built int
+}
+
+func (t *testFilterCounting) OnBuildFilter(_ context.Context, _ *flowpb.FlowFilter, _ *Budget) ([]FilterFunc, error) {
+	t.built++
+	return nil, nil
+}
+
+func TestBuildFilterListStopsOverBudget(t *testing.T) {
+	counting := &testFilterCounting{}
+
+	_, err := buildFilterList(t.Context(),
+		[]*flowpb.FlowFilter{{}, {}},
+		&Budget{limit: 1},
+		[]OnBuildFilter{&testFilterIgnoringBudget{cost: 2}, counting})
+
+	assert.ErrorIs(t, err, ErrOverBudget, "buildFilterList() error")
+	assert.Equal(t, 0, counting.built, "filters built after the budget was exceeded")
 }
 
 func TestOnBuildFilter(t *testing.T) {
 	fl, err := buildFilterList(t.Context(),
 		[]*flowpb.FlowFilter{{SourceIdentity: []uint32{1, 2, 3}}}, // true
-		[]OnBuildFilter{&testFilterTrue{}})                        // true
+		unlimitedBudget(),
+		[]OnBuildFilter{&testFilterTrue{}}) // true
 	assert.NoError(t, err)
 	assert.True(t, fl.MatchAll(&v1.Event{Event: &flowpb.Flow{
 		Source: &flowpb.Endpoint{Identity: 3},
@@ -101,7 +135,8 @@ func TestOnBuildFilter(t *testing.T) {
 
 	fl, err = buildFilterList(t.Context(),
 		[]*flowpb.FlowFilter{{SourceIdentity: []uint32{1, 2, 3}}}, // true
-		[]OnBuildFilter{&testFilterFalse{}})                       // false
+		unlimitedBudget(),
+		[]OnBuildFilter{&testFilterFalse{}}) // false
 	assert.NoError(t, err)
 	assert.False(t, fl.MatchAll(&v1.Event{Event: &flowpb.Flow{
 		Source: &flowpb.Endpoint{Identity: 3},
@@ -109,6 +144,7 @@ func TestOnBuildFilter(t *testing.T) {
 
 	fl, err = buildFilterList(t.Context(),
 		[]*flowpb.FlowFilter{{SourceIdentity: []uint32{1, 2, 3}}}, // true
+		unlimitedBudget(),
 		[]OnBuildFilter{
 			&testFilterFalse{}, // false
 			&testFilterTrue{}}) // true

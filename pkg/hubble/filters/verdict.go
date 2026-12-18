@@ -25,11 +25,14 @@ func filterByVerdicts(vs []flowpb.Verdict) FilterFunc {
 type VerdictFilter struct{}
 
 // OnBuildFilter builds a forwarding verdict filter
-func (v *VerdictFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (v *VerdictFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetVerdict() != nil {
-		fs = append(fs, filterByVerdicts(ff.GetVerdict()))
+	if verdicts := ff.GetVerdict(); verdicts != nil {
+		if err := b.Charge(CheapCost(len(verdicts))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByVerdicts(verdicts))
 	}
 
 	return fs, nil

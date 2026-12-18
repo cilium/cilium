@@ -1116,6 +1116,16 @@ data:
   # Capacity of the buffer to store recent events.
   hubble-event-buffer-capacity: {{ .Values.hubble.eventBufferCapacity | quote }}
 {{- end }}
+{{- if .Values.hubble.filtersCostLimits }}
+  # Cost limit of the flow filters of each use. The schema only accepts
+  # non-negative integers, which Helm reads as floats: format them as
+  # integers, as the agent expects, rather than as 1e+06 for a million.
+  {{- $limits := list }}
+  {{- range $use, $limit := .Values.hubble.filtersCostLimits }}
+  {{- $limits = append $limits (printf "%s=%d" $use (int64 $limit)) }}
+  {{- end }}
+  hubble-filters-cost-limits: {{ join "," $limits | quote }}
+{{- end }}
 {{- if hasKey .Values.hubble "lostEventSendInterval" }}
   # Interval to send lost events from Observer server.
   hubble-lost-event-send-interval: {{ include "validateDuration" .Values.hubble.lostEventSendInterval | quote }}

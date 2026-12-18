@@ -71,6 +71,14 @@ notes carefully below to understand what to do during upgrade.
   persistence cookies, update your manifests to the new fields when you
   upgrade the CRDs. Otherwise the name is dropped, Cilium generates a cookie
   name instead, and existing sessions lose their persistence once.
+* Hubble now limits the cost of the flow filters of each request to its gRPC
+  API, including requests through Hubble Relay and from the Hubble CLI within
+  the Cilium agent pod. A request whose flow filters exceed the limit fails
+  with ``flow filters exceed the cost budget``. The default limit fits usual
+  requests. If you send requests with many filters, such as hundreds of label
+  selectors, many regular expressions, or CEL expressions with nested
+  comprehensions, raise the limit with ``hubble.filtersCostLimits.grpc``. See
+  :ref:`hubble_filters_cost_limits`.
 
 Informational Notes
 ~~~~~~~~~~~~~~~~~~~
@@ -177,6 +185,11 @@ The following options have been introduced in this version of Cilium:
   the maximum total entries in the shared policy map (default ``2097152``), and
   ``--bpf-policy-shared-map-endpoint-max`` caps the entries a single endpoint
   may use (default ``16384``, ``0`` for no limit). See :ref:`shared-policy-map`.
+* The ``hubble.filtersCostLimits`` Helm value (agent flag
+  ``--hubble-filters-cost-limits``) sets the cost limit of the Hubble flow
+  filters of each use: ``grpc`` for the requests to Hubble's API, ``export``
+  for the flow exporters and ``metrics`` for the flow metrics. Only ``grpc``
+  has a limit by default, ``25000``. See :ref:`hubble_filters_cost_limits`.
 
 Changed Options
 ###############
