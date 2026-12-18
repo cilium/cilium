@@ -88,6 +88,14 @@ type CiliumLoadBalancerIPPoolSpec struct {
 	Disabled bool `json:"disabled,omitempty"`
 }
 
+// +kubebuilder:validation:Enum=Hash;Random
+type AllocatorType string
+
+const (
+	AllocatorTypeHash   AllocatorType = "Hash"
+	AllocatorTypeRandom AllocatorType = "Random"
+)
+
 // +kubebuilder:validation:Enum=Yes;No
 type AllowFirstLastIPType string
 
@@ -104,6 +112,12 @@ type CiliumLoadBalancerIPPoolIPBlock struct {
 	Start string `json:"start,omitempty"`
 	// +kubebuilder:validation:Optional
 	Stop string `json:"stop,omitempty"`
+	// AllocatorType selects how IPs are handed out from this block. `Hash` allocates
+	// sequentially, `Random` hands out pseudo-random IPs. Defaults to `Hash`.
+	//
+	// +kubebuilder:validation:Optional
+	// +kubebuilder:default=Hash
+	AllocatorType AllocatorType `json:"allocatorType,omitempty"`
 }
 
 // +deepequal-gen=false
