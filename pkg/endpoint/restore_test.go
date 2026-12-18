@@ -15,16 +15,156 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
+	"github.com/cilium/cilium/pkg/endpoint/regeneration"
 	fqdnrestore "github.com/cilium/cilium/pkg/fqdn/restore"
 	"github.com/cilium/cilium/pkg/identity"
+	"github.com/cilium/cilium/pkg/identity/identitymanager"
+	"github.com/cilium/cilium/pkg/ipcache"
+	"github.com/cilium/cilium/pkg/kvstore"
 	"github.com/cilium/cilium/pkg/labels"
+	"github.com/cilium/cilium/pkg/labelsfilter"
 	"github.com/cilium/cilium/pkg/mac"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/policy"
+	testidentity "github.com/cilium/cilium/pkg/testutils/identity"
+	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
+	"github.com/cilium/cilium/pkg/time"
 	"github.com/cilium/cilium/pkg/u8proto"
 )
+
+// Operator-managed allocation can only reuse identities already in the store.
+type restoreIdentityAllocator struct {
+	*testidentity.MockIdentityAllocator
+	operatorManaged bool
+}
+
+func (a *restoreIdentityAllocator) AllocateIdentity(ctx context.Context, lbls labels.Labels, notifyOwner bool, oldID identity.NumericIdentity) (*identity.Identity, bool, error) {
+	if a.operatorManaged && a.LookupIdentity(ctx, lbls) == nil {
+		return nil, false, fmt.Errorf("waiting for operator identity for %s", lbls)
+	}
+	return a.MockIdentityAllocator.AllocateIdentity(ctx, lbls, notifyOwner, oldID)
+}
+
+func TestRestoreIdentityNamedPorts(t *testing.T) {
+	logger := hivetest.Logger(t)
+	t.Cleanup(func() {
+		require.NoError(t, labelsfilter.ParseLabelPrefixCfg(logger, nil, nil, ""))
+	})
+	oldGracePeriod := option.Config.IdentityChangeGracePeriod
+	option.Config.IdentityChangeGracePeriod = 0
+	t.Cleanup(func() { option.Config.IdentityChangeGracePeriod = oldGracePeriod })
+
+	lc := &cell.DefaultLifecycle{}
+	regenerator := &Regenerator{fence: regeneration.NewFence(lc, logger)}
+	require.NoError(t, lc.Start(logger, t.Context()))
+	t.Cleanup(func() { require.NoError(t, lc.Stop(logger, context.Background())) })
+
+	namedPortLabels := []string{
+		"gen:io.cilium.k8s.named-ports=http-service-a.TCP.8080_http-service-b.TCP.8081",
+		"gen:io.cilium.k8s.named-ports-1=http-service-c.TCP.8082",
+	}
+	for _, mode := range []string{"operator", "agent"} {
+		for _, tt := range []struct {
+			name     string
+			prefixes []string
+			stored   []string
+			want     []string
+		}{
+			{
+				name:   "default filters",
+				stored: namedPortLabels,
+				want:   namedPortLabels,
+			},
+			{
+				name:     "source-qualified allowlist",
+				prefixes: []string{"k8s:app$"},
+				stored:   namedPortLabels,
+				want:     namedPortLabels,
+			},
+			{
+				name:     "source-agnostic allowlist",
+				prefixes: []string{"app$"},
+				stored:   namedPortLabels,
+				want:     namedPortLabels,
+			},
+			{
+				name:     "exclusion-only filter",
+				prefixes: []string{"!excluded-metadata$"},
+				stored:   namedPortLabels,
+				want:     namedPortLabels,
+			},
+			{
+				name:     "generated-label workaround",
+				prefixes: []string{"k8s:app$", `gen:io\.cilium\.k8s\.named-ports`},
+				stored:   namedPortLabels,
+				want:     namedPortLabels,
+			},
+			{
+				name:     "legacy endpoint without named-port labels",
+				prefixes: []string{"k8s:app$"},
+			},
+			{
+				name:     "other sources and generated labels remain filtered",
+				prefixes: []string{"k8s:app$"},
+				stored: []string{
+					"k8s:excluded-metadata=not-an-identity",
+					"k8s:io.cilium.k8s.named-ports=not-generated",
+					"container:io.cilium.k8s.named-ports-1=not-generated",
+					"gen:unrelated=value",
+					"gen:io.cilium.k8s.named-ports-invalid=value",
+					"gen:io.cilium.k8s.named-ports-=value",
+				},
+			},
+		} {
+			t.Run(mode+"/"+tt.name, func(t *testing.T) {
+				require.NoError(t, labelsfilter.ParseLabelPrefixCfg(logger, tt.prefixes, nil, ""))
+				want := labels.NewLabelsFromModel(append([]string{"k8s:app=server"}, tt.want...))
+				allocator := &restoreIdentityAllocator{
+					MockIdentityAllocator: testidentity.NewMockIdentityAllocator(nil),
+					operatorManaged:       mode == "operator",
+				}
+				originalID, _, err := allocator.MockIdentityAllocator.AllocateIdentity(t.Context(), want, false, identity.InvalidIdentity)
+				require.NoError(t, err)
+
+				idManager := identitymanager.NewIDManager(logger)
+				ep := createEndpoint(EndpointParams{
+					Logger:          logger,
+					Allocator:       allocator,
+					IdentityManager: idManager,
+					PolicyRepo:      policy.NewPolicyRepository(logger, cmtypes.DefaultClusterInfo, nil, nil, nil, idManager, testpolicy.NewPolicyMetricsNoop()),
+					KVStoreSynchronizer: ipcache.NewIPIdentitySynchronizer(
+						logger, kvstore.SetupDummy(t, kvstore.DisabledBackendName),
+					),
+				}, nil, nil, 123, "", nil)
+				ep.labels.OrchestrationIdentity = labels.NewLabelsFromModel(append([]string{"k8s:app=server"}, tt.stored...))
+				ep.labels.OrchestrationInfo = labels.NewLabelsFromModel([]string{"k8s:io.kubernetes.pod.uid=ignored"})
+				ep.SecurityIdentity = originalID
+
+				// Round-trip the saved endpoint, without fetching current pod metadata.
+				raw, err := json.Marshal(ep)
+				require.NoError(t, err)
+				require.NoError(t, json.Unmarshal(raw, ep))
+				ep.aliveCancel()
+				ep.aliveCtx, ep.aliveCancel = context.WithTimeout(t.Context(), 5*time.Second)
+				ep.Start(ep.ID)
+				t.Cleanup(ep.Stop)
+				t.Cleanup(ep.controllers.RemoveAllAndWait)
+				ep.state = StateRestoring
+
+				require.NoError(t, ep.restoreIdentity(regenerator))
+				require.Equal(t, originalID.ID, ep.SecurityIdentity.ID, "restoration must reuse the persisted identity")
+				require.Equal(t, want, ep.SecurityIdentity.Labels)
+				require.Equal(t, want, ep.labels.IdentityLabels())
+				require.Contains(t, ep.labels.OrchestrationInfo, "io.kubernetes.pod.uid")
+			})
+		}
+	}
+}
 
 func (s *EndpointSuite) createEndpointParams(tb testing.TB) EndpointParams {
 	return createEndpointParams(tb, s.orchestrator, s.repo, s.fetcher)
