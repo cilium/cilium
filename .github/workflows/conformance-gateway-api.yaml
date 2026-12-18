@@ -374,7 +374,7 @@ jobs:
           GATEWAY_API_CONFORMANCE_USABLE_NETWORK_ADDRESSES="$GATEWAY_API_CONFORMANCE_USABLE_NETWORK_ADDRESSES" \
           GATEWAY_API_CONFORMANCE_UNUSABLE_NETWORK_ADDRESSES="$GATEWAY_API_CONFORMANCE_UNUSABLE_NETWORK_ADDRESSES" \
           GATEWAY_TEST_FLAGS="$GATEWAY_TEST_FLAGS" \
-          make gateway-api-conformance GOTEST_USE_GO_TOOLS=1
+          make gateway-api-conformance
 
       - name: Run basic CLI tests (${{ join(matrix.*, ', ') }})
         shell: bash
