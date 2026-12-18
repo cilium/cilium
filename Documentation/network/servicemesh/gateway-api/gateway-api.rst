@@ -78,6 +78,7 @@ Cilium's Gateway API features:
    parameterized-gatewayclass
    default-tls-certificate
    backendtlspolicy
+   ext-proc
    access-logs
    listenerset
 

@@ -166,6 +166,10 @@ The following options have been introduced in this version of Cilium:
   Gateway API will be installed with Gateway API Inference Extension enabled. This is currently
   in beta.
 
+* With Gateway API enabled, Cilium installs the ``CiliumEnvoyExtProcFilter`` CRD.
+  Routes can reference these filters only if you set
+  ``gatewayAPI.enableExtensionRefFilters=true``. See :ref:`gs_gateway_ext_proc`.
+
 Changed Options
 ###############
 

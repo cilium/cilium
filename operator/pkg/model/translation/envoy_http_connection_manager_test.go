@@ -205,7 +205,6 @@ func Test_getHTTPConnectionManagerHttpFilters(t *testing.T) {
 		require.Equal(t, "envoy.filters.http.grpc_stats", res[1].Name)
 		require.Equal(t, "envoy.filters.http.cors", res[2].Name)
 		require.Equal(t, "envoy.filters.http.router", res[3].Name)
-
 	})
 	t.Run("stateful session filter enabled", func(t *testing.T) {
 		m := &model.Model{HTTP: []model.HTTPListener{
@@ -227,7 +226,6 @@ func Test_getHTTPConnectionManagerHttpFilters(t *testing.T) {
 		require.Equal(t, "envoy.filters.http.grpc_stats", res[1].Name)
 		require.Equal(t, "envoy.filters.http.stateful_session", res[2].Name)
 		require.Equal(t, "envoy.filters.http.router", res[3].Name)
-
 	})
 }
 
@@ -279,6 +277,43 @@ func Test_desiredHTTPConnectionManager_withExtAuthz(t *testing.T) {
 	require.NotNil(t, httpFilter.GetHttpService())
 	require.Equal(t, "/auth", httpFilter.GetHttpService().GetPathPrefix())
 	require.Equal(t, "http:default:http-authz:8080", httpFilter.GetHttpService().GetServerUri().GetCluster())
+}
+
+func Test_desiredHTTPConnectionManager_withExtensionRefFilters(t *testing.T) {
+	i := &cecTranslator{}
+	first := &model.ExtensionRefFilter{Name: "default/first", Backend: &model.Backend{Name: "processor-first", Namespace: "default", Port: &model.BackendPort{Port: 9001}}}
+	second := &model.ExtensionRefFilter{Name: "default/second", Backend: &model.Backend{Name: "processor-second", Namespace: "default", Port: &model.BackendPort{Port: 9002}}}
+	m := &model.Model{HTTP: []model.HTTPListener{{
+		Routes: []model.HTTPRoute{
+			{
+				PathMatch: model.StringMatch{Exact: "/second"},
+				ExternalAuth: &model.HTTPExternalAuthFilter{
+					Backend:  model.Backend{Name: "grpc-authz", Namespace: "default", Port: &model.BackendPort{Port: 9000}},
+					Protocol: model.ExternalAuthProtocolGRPC,
+				},
+				CORS:               &model.HTTPCORSFilter{AllowOrigins: []string{"*"}},
+				ExtensionRefFilter: second,
+			},
+			{PathMatch: model.StringMatch{Exact: "/first"}, ExtensionRefFilter: first},
+			{PathMatch: model.StringMatch{Exact: "/first-again"}, ExtensionRefFilter: first},
+		},
+	}}}
+	authFilters := i.getUniqueAuthFilters(m)
+
+	res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+	require.NoError(t, err)
+
+	hcm := &httpConnectionManagerv3.HttpConnectionManager{}
+	require.NoError(t, proto.Unmarshal(res.Value, hcm))
+
+	require.Len(t, hcm.GetHttpFilters(), 7)
+	require.Equal(t, "envoy.filters.http.grpc_web", hcm.GetHttpFilters()[0].Name)
+	require.Equal(t, "envoy.filters.http.grpc_stats", hcm.GetHttpFilters()[1].Name)
+	require.Equal(t, "envoy.filters.http.cors", hcm.GetHttpFilters()[2].Name)
+	require.Equal(t, "envoy.filters.http.ext_proc/default/first", hcm.GetHttpFilters()[3].Name)
+	require.Equal(t, "envoy.filters.http.ext_proc/default/second", hcm.GetHttpFilters()[4].Name)
+	require.Equal(t, ExtAuthzFilterName(extAuthzFilterKey(authFilters[0])), hcm.GetHttpFilters()[5].Name)
+	require.Equal(t, "envoy.filters.http.router", hcm.GetHttpFilters()[6].Name)
 }
 
 func Test_buildExtAuthzHTTPFilter_forwardBody(t *testing.T) {

@@ -93,6 +93,10 @@ func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resourc
 		gr.AddResource(NewEndpointSliceResource(gr.registryConfig))
 	}
 
+	if r.IncludeExtProcFilters {
+		gr.AddResource(NewExtProcFilterResource(gr.registryConfig))
+	}
+
 	for i := range additionalResources {
 		gr.AddResource(additionalResources[i])
 	}

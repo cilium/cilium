@@ -88,4 +88,10 @@ const (
 
 	// Indexes HTTPRoutes by InferencePools that are referenced by the object.
 	InferencePoolHTTPRouteIndex = "inferencePoolHTTPRouteIndex"
+
+	// Indexes HTTPRoutes by the CiliumEnvoyExtProcFilters referenced via ExtensionRef filters.
+	ExtProcFilterHTTPRouteIndex = "extProcFilterHTTPRouteIndex"
+
+	// Indexes GRPCRoutes by the CiliumEnvoyExtProcFilters referenced via ExtensionRef filters.
+	ExtProcFilterGRPCRouteIndex = "extProcFilterGRPCRouteIndex"
 )

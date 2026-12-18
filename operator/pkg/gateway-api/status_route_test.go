@@ -4,12 +4,14 @@
 package gateway_api
 
 import (
+	"context"
 	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -237,7 +239,8 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 				inputs.GRPCRoutes = []gatewayv1.GRPCRoute{*r}
 			}
 			m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{}, nil)
-			require.NoError(t, m.SetRouteStatuses(t.Context(), slog.Default(), inputs))
+			_, err := m.SetRouteStatuses(t.Context(), slog.Default(), inputs)
+			require.NoError(t, err)
 			require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), route))
 			var actual []gatewayv1.RouteParentStatus
 			switch r := route.(type) {
@@ -262,6 +265,153 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRouteStatusPreservesOtherGatewayParents(t *testing.T) {
+	class := &gatewayv1.GatewayClass{
+		ObjectMeta: metav1.ObjectMeta{Name: "cilium"},
+		Spec:       gatewayv1.GatewayClassSpec{ControllerName: defaultControllerName},
+	}
+	gateway := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "current", Namespace: "default"},
+		Spec: gatewayv1.GatewaySpec{
+			GatewayClassName: gatewayv1.ObjectName(class.Name),
+			Listeners:        []gatewayv1.Listener{{Name: "http", Port: 80, Protocol: gatewayv1.HTTPProtocolType}},
+		},
+	}
+	otherGateway := gateway.DeepCopy()
+	otherGateway.Name = "other"
+	currentParent := gatewayv1.ParentReference{Name: gatewayv1.ObjectName(gateway.Name)}
+	otherParent := gatewayv1.ParentReference{Name: gatewayv1.ObjectName(otherGateway.Name)}
+	otherStatus := gatewayv1.RouteParentStatus{
+		ParentRef:      otherParent,
+		ControllerName: defaultControllerName,
+		Conditions: []metav1.Condition{{
+			Type:               string(gatewayv1.RouteConditionAccepted),
+			Status:             metav1.ConditionTrue,
+			Reason:             string(gatewayv1.RouteReasonAccepted),
+			ObservedGeneration: 1,
+			LastTransitionTime: metav1.Unix(1, 0),
+		}},
+	}
+	spec := gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{currentParent, otherParent}}
+	status := gatewayv1.RouteStatus{Parents: []gatewayv1.RouteParentStatus{otherStatus}}
+	httpRoute := &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "http-route", Namespace: gateway.Namespace, Generation: 2},
+		Spec: gatewayv1.HTTPRouteSpec{
+			CommonRouteSpec: spec,
+			Rules: []gatewayv1.HTTPRouteRule{{Matches: []gatewayv1.HTTPRouteMatch{{
+				Path: &gatewayv1.HTTPPathMatch{Type: ptr.To(gatewayv1.PathMatchRegularExpression), Value: ptr.To("[")},
+			}}}},
+		},
+		Status: gatewayv1.HTTPRouteStatus{RouteStatus: *status.DeepCopy()},
+	}
+	grpcRoute := &gatewayv1.GRPCRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "grpc-route", Namespace: gateway.Namespace, Generation: 2},
+		Spec: gatewayv1.GRPCRouteSpec{
+			CommonRouteSpec: spec,
+			Rules: []gatewayv1.GRPCRouteRule{{Matches: []gatewayv1.GRPCRouteMatch{{
+				Method: &gatewayv1.GRPCMethodMatch{Type: ptr.To(gatewayv1.GRPCMethodMatchRegularExpression), Service: ptr.To("[")},
+			}}}},
+		},
+		Status: gatewayv1.GRPCRouteStatus{RouteStatus: *status.DeepCopy()},
+	}
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithObjects(class, gateway, otherGateway, httpRoute, grpcRoute).
+		WithStatusSubresource(httpRoute, grpcRoute).
+		Build()
+	logger := slog.Default()
+	m := NewRouteStatusManager(c, logger, defaultControllerName, helpers.ResourceConfig{}, nil)
+	_, err := m.SetRouteStatuses(t.Context(), logger, RouteStatusInputs{
+		Gateway:    gateway,
+		HTTPRoutes: []gatewayv1.HTTPRoute{*httpRoute},
+		GRPCRoutes: []gatewayv1.GRPCRoute{*grpcRoute},
+	})
+	require.NoError(t, err)
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(httpRoute), httpRoute))
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(grpcRoute), grpcRoute))
+	for _, parents := range [][]gatewayv1.RouteParentStatus{httpRoute.Status.Parents, grpcRoute.Status.Parents} {
+		require.Len(t, parents, 2)
+		require.Contains(t, parents, otherStatus, "the other Gateway status must remain unchanged")
+		for _, parent := range parents {
+			if parent.ParentRef.Name != otherParent.Name {
+				require.Equal(t, currentParent, parent.ParentRef)
+				accepted := meta.FindStatusCondition(parent.Conditions, string(gatewayv1.RouteConditionAccepted))
+				require.NotNil(t, accepted)
+				require.Equal(t, metav1.ConditionFalse, accepted.Status)
+				require.Equal(t, string(gatewayv1.RouteReasonUnsupportedValue), accepted.Reason)
+				require.Equal(t, int64(2), accepted.ObservedGeneration)
+			}
+		}
+	}
+}
+
+func TestRouteStatusChecksExtensionRefsWithBackendValidator(t *testing.T) {
+	const namespace = "default"
+	gwClass := &gatewayv1.GatewayClass{
+		ObjectMeta: metav1.ObjectMeta{Name: "cilium"},
+		Spec:       gatewayv1.GatewayClassSpec{ControllerName: defaultControllerName},
+	}
+	gw := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "gateway", Namespace: namespace},
+		Spec: gatewayv1.GatewaySpec{
+			GatewayClassName: "cilium",
+			Listeners:        []gatewayv1.Listener{{Name: "http", Protocol: gatewayv1.HTTPProtocolType, Port: 80}},
+		},
+	}
+	parent := gatewayv1.ParentReference{Name: "gateway"}
+	route := &gatewayv1.HTTPRoute{
+		ObjectMeta: metav1.ObjectMeta{Name: "route", Namespace: namespace, Generation: 2},
+		Spec: gatewayv1.HTTPRouteSpec{
+			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{parent}},
+			Rules: []gatewayv1.HTTPRouteRule{{
+				BackendRefs: []gatewayv1.HTTPBackendRef{{BackendRef: gatewayv1.BackendRef{
+					BackendObjectReference: gatewayv1.BackendObjectReference{
+						Group: new(gatewayv1.Group("example.com")), Kind: new(gatewayv1.Kind("Backend")), Name: "custom",
+					},
+				}}},
+				Filters: []gatewayv1.HTTPRouteFilter{{
+					Type: gatewayv1.HTTPRouteFilterExtensionRef,
+					ExtensionRef: &gatewayv1.LocalObjectReference{
+						Group: "cilium.io", Kind: "CiliumEnvoyExtProcFilter", Name: "missing",
+					},
+				}},
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithStatusSubresource(route).
+		WithObjects(gwClass, gw, route).
+		Build()
+	validator := &routeStatusBackendValidator{}
+	m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{IncludeExtProcFilters: true}, validator)
+	_, err := m.SetRouteStatuses(t.Context(), slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}})
+	require.NoError(t, err)
+	require.True(t, validator.called)
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), route))
+	require.Len(t, route.Status.Parents, 1)
+	require.Equal(t, parent, route.Status.Parents[0].ParentRef)
+	conditions := route.Status.Parents[0].Conditions
+	require.True(t, meta.IsStatusConditionTrue(conditions, string(gatewayv1.RouteConditionAccepted)))
+	resolved := meta.FindStatusCondition(conditions, string(gatewayv1.RouteConditionResolvedRefs))
+	require.NotNil(t, resolved)
+	require.Equal(t, metav1.ConditionFalse, resolved.Status)
+	require.Equal(t, string(gatewayv1.RouteReasonBackendNotFound), resolved.Reason)
+	require.Equal(t, "Referenced CiliumEnvoyExtProcFilter default/missing does not exist", resolved.Message)
+	require.Equal(t, route.Generation, resolved.ObservedGeneration)
+}
+
+type routeStatusBackendValidator struct{ called bool }
+
+func (*routeStatusBackendValidator) Supports(kind schema.GroupKind) bool {
+	return kind == (schema.GroupKind{Group: "example.com", Kind: "Backend"})
+}
+
+func (v *routeStatusBackendValidator) Validate(context.Context, string, gatewayv1.BackendObjectReference) (*routechecks.BackendValidationFailure, error) {
+	v.called = true
+	return nil, nil
 }
 
 func TestHTTPRouteStatusRejectsNamespaceOnIneligibleListeners(t *testing.T) {
@@ -322,7 +472,8 @@ func TestHTTPRouteStatusRejectsNamespaceOnIneligibleListeners(t *testing.T) {
 		require.NoError(t, c.Get(ctx, key, route))
 
 		m := NewRouteStatusManager(c, slog.Default(), defaultControllerName, helpers.ResourceConfig{}, nil)
-		require.NoError(t, m.SetRouteStatuses(ctx, slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}}))
+		_, err := m.SetRouteStatuses(ctx, slog.Default(), RouteStatusInputs{HTTPRoutes: []gatewayv1.HTTPRoute{*route}})
+		require.NoError(t, err)
 		require.NoError(t, c.Get(ctx, key, route))
 
 		require.Len(t, route.Status.Parents, 1)

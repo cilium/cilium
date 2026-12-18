@@ -55,6 +55,9 @@ func (s *ServiceResource) GetWatchHandlers(c client.Client, logger *slog.Logger,
 	if s.registryConfig.IncludeInferencePools {
 		handlers = append(handlers, watchhandlers.EnqueueRequestForOwningShadowService(c, logger, controllerName))
 	}
+	if s.registryConfig.IncludeExtProcFilters {
+		handlers = append(handlers, watchhandlers.EnqueueRequestForExtProcFilterBackendService(c, logger, controllerName))
+	}
 
 	return handlers
 }

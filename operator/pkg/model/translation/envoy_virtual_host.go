@@ -358,10 +358,10 @@ func getTypedPerFilterConfig(routeAuth *model.HTTPExternalAuthFilter, allAuthFil
 // getTypedPerFilterConfigForSyntheticRoute returns the TypedPerFilterConfig map
 // for a route Cilium generates itself rather than one backed by a Service, such
 // as an HTTPS redirect or the 500 served when a rule has no resolvable backend.
-// External authorization is disabled on these routes: the request never reaches
-// a backend, so calling the authorization service is wasted work and exposes it
-// to traffic for a route that cannot be served. Non-external per-route
-// configuration such as CORS and session persistence is retained.
+// External authorization and external processing are disabled on these routes:
+// the request never reaches a backend, so calling out is wasted work and exposes
+// those services to traffic for a route that cannot be served. Non-external
+// per-route configuration such as CORS and session persistence is retained.
 func getTypedPerFilterConfigForSyntheticRoute(route model.HTTPRoute, allAuthFilters []*model.HTTPExternalAuthFilter, allEPPs []*model.EndpointPicker, statefulSessionFilterEnabled bool) map[string]*anypb.Any {
 	return getTypedPerFilterConfig(nil, allAuthFilters, nil, allEPPs, route, statefulSessionFilterEnabled)
 }
@@ -459,6 +459,16 @@ func envoyHTTPRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostNameS
 			route.Action = getRouteRedirect(hRoutes[0].RequestRedirect, listenerPort)
 		} else {
 			route.Action = getRouteAction(&r, backends, r.BackendHTTPFilters, r.Rewrite, r.RequestMirrors)
+			if processor := r.ExtensionRefFilter; processor != nil && len(backends) > 0 {
+				if route.TypedPerFilterConfig == nil {
+					route.TypedPerFilterConfig = make(map[string]*anypb.Any, 1)
+				}
+				// A present, empty config enables the HCM filter without overriding
+				// its settings. Envoy rejects ExtProcPerRoute.disabled=false.
+				route.TypedPerFilterConfig[ExtProcFilterName(processor.Name)] = toAny(&envoy_config_route_v3.FilterConfig{
+					Config: &anypb.Any{},
+				})
+			}
 		}
 		// If there is only one backend, we can add the header filter to the route
 		if len(backends) == 1 {

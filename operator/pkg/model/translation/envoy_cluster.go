@@ -123,6 +123,23 @@ func (i *cecTranslator) desiredEnvoyCluster(m *model.Model) ([]ciliumv2.XDSResou
 		}
 	}
 
+	for _, listener := range m.HTTP {
+		for _, route := range listener.Routes {
+			filter := route.ExtensionRefFilter
+			if filter == nil || filter.Backend == nil {
+				continue
+			}
+			be := filter.Backend
+			port := be.Port.GetPort()
+			clusterName := getExtProcClusterName(be.Namespace, be.Name, port)
+			if _, exists := envoyClusters[clusterName]; !exists {
+				clusterServiceName := getClusterServiceName(be.Namespace, be.Name, port)
+				sortedClusterNames = append(sortedClusterNames, clusterName)
+				envoyClusters[clusterName], _ = i.httpCluster(clusterName, clusterServiceName, true, "", be.TLS)
+			}
+		}
+	}
+
 	for _, listener := range m.TLS {
 		for _, route := range listener.Routes {
 			for _, backend := range route.Backends {
@@ -297,6 +314,12 @@ func getEPPClusterName(epp *model.EndpointPicker) string {
 // what other routes do with the same backend.
 func getHTTPExtAuthClusterName(ns, name, port string) string {
 	return "http:" + getClusterName(ns, name, port)
+}
+
+// getExtProcClusterName keeps processor clusters separate from route and
+// ext_authz clusters that use the same Service port.
+func getExtProcClusterName(ns, name, port string) string {
+	return "ext-proc:" + getClusterName(ns, name, port)
 }
 
 func getClusterServiceName(ns, name, port string) string {

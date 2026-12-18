@@ -295,6 +295,7 @@ rules:
   - ciliumqosclasses.cilium.io
   - ciliumqospolicies.cilium.io
 {{- end }}
+  - ciliumenvoyextprocfilters.cilium.io
 # The operator will migrate any custom resources that have "upgraded" storage versions.
 # To do this, it must be allowed to list and patch the resource. (This triggers a storage migration
 # on the apiserver.)
@@ -429,7 +430,17 @@ rules:
   verbs:
   - get
   - list
-  - watch  
+  - watch
+{{- end }}
+{{- if and .Values.gatewayAPI.enabled .Values.gatewayAPI.enableExtensionRefFilters }}
+- apiGroups:
+  - cilium.io
+  resources:
+  - ciliumenvoyextprocfilters
+  verbs:
+  - get
+  - list
+  - watch
 {{- end }}
 {{- if and .Values.gatewayAPI.enabled .Values.gatewayAPI.inferenceExtension.enabled }}
 - apiGroups:
