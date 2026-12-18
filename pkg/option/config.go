@@ -467,9 +467,6 @@ const (
 	// insert our plugin configuration
 	CNIChainingTarget = "cni-chaining-target"
 
-	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled
-	BPFConntrackAccountingDefault = false
-
 	// CTMapEntriesGlobalTCPDefault is the default maximum number of entries
 	// in the TCP CT table.
 	CTMapEntriesGlobalTCPDefault = 2 << 18 // 512Ki
@@ -934,9 +931,6 @@ const (
 
 	// BPFEventsTraceEnabled defines the TraceNotification setting for any endpoint
 	BPFEventsTraceEnabled = "bpf-events-trace-enabled"
-
-	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled
-	BPFConntrackAccounting = "bpf-conntrack-accounting"
 
 	// BPFConntrackTelemetry controls whether per-direction statistics in the CT stats map are enabled
 	BPFConntrackTelemetry = "bpf-conntrack-telemetry"
@@ -1753,9 +1747,6 @@ type DaemonConfig struct {
 	// BPFEventsTraceEnabled  controls whether the Cilium datapath exposes "trace" events to Cilium monitor and Hubble.
 	BPFEventsTraceEnabled bool
 
-	// BPFConntrackAccounting controls whether CT accounting for packets and bytes is enabled.
-	BPFConntrackAccounting bool
-
 	// BPFConntrackTelemetry controls whether per-direction statistics in the CT stats map are enabled.
 	BPFConntrackTelemetry bool
 
@@ -1874,7 +1865,6 @@ var Config = &DaemonConfig{
 	BPFEventsDropEnabled:          defaults.BPFEventsDropEnabled,
 	BPFEventsPolicyVerdictEnabled: defaults.BPFEventsPolicyVerdictEnabled,
 	BPFEventsTraceEnabled:         defaults.BPFEventsTraceEnabled,
-	BPFConntrackAccounting:        defaults.BPFConntrackAccounting,
 	BPFConntrackTelemetry:         defaults.BPFConntrackTelemetry,
 	EnableEnvoyConfig:             defaults.EnableEnvoyConfig,
 
@@ -2468,7 +2458,6 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.BPFEventsDropEnabled = vp.GetBool(BPFEventsDropEnabled)
 	c.BPFEventsPolicyVerdictEnabled = vp.GetBool(BPFEventsPolicyVerdictEnabled)
 	c.BPFEventsTraceEnabled = vp.GetBool(BPFEventsTraceEnabled)
-	c.BPFConntrackAccounting = vp.GetBool(BPFConntrackAccounting)
 	c.BPFConntrackTelemetry = vp.GetBool(BPFConntrackTelemetry)
 	c.BootIDFile = vp.GetString(BootIDFilename)
 	c.EnableExtendedIPProtocols = vp.GetBool(EnableExtendedIPProtocols)

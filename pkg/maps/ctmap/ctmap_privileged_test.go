@@ -78,8 +78,6 @@ func BenchmarkPrivileged_MapUpdate(b *testing.B) {
 		},
 	}
 	value := &CtEntry{
-		Packets:          4 + 4,
-		Bytes:            216 + 216,
 		Lifetime:         37459,
 		Flags:            SeenNonSyn | RxClosing,
 		RevNAT:           0,
@@ -168,8 +166,6 @@ func TestPrivilegedCtGcIcmp(t *testing.T) {
 		},
 	}
 	ctVal := &CtEntry{
-		Packets:  1,
-		Bytes:    216,
 		Lifetime: 37459,
 	}
 	err = ctMap.Map.Update(ctKey, ctVal)
@@ -283,8 +279,6 @@ func TestPrivilegedCtGcTcp(t *testing.T) {
 		},
 	}
 	ctVal := &CtEntry{
-		Packets:  1,
-		Bytes:    216,
 		Lifetime: 37459,
 	}
 	err = ctMap.Map.Update(ctKey, ctVal)
@@ -396,7 +390,7 @@ func TestPrivilegedCtGcReopenedEntry(t *testing.T) {
 	t.Run("reopened entry is not deleted", func(t *testing.T) {
 		// GC captured this entry as expired, then the datapath reopened it and
 		// refreshed Lifetime past the filter's reference time.
-		err := ctMap.Map.Update(key, &CtEntry{Packets: 5, Bytes: 600, Lifetime: 50000})
+		err := ctMap.Map.Update(key, &CtEntry{Lifetime: 50000})
 		require.NoError(t, err)
 
 		scratch := &CtEntry{}
@@ -413,7 +407,7 @@ func TestPrivilegedCtGcReopenedEntry(t *testing.T) {
 	t.Run("unchanged entry is deleted", func(t *testing.T) {
 		// Nothing touched the entry after the batch read, so the re-lookup sees
 		// the same expired value GC captured.
-		live := &CtEntry{Packets: 1, Bytes: 216, Lifetime: 38000}
+		live := &CtEntry{Lifetime: 38000}
 		err := ctMap.Map.Update(key, live)
 		require.NoError(t, err)
 
@@ -430,7 +424,7 @@ func TestPrivilegedCtGcReopenedEntry(t *testing.T) {
 		// The datapath touched the entry after the batch read, but the refreshed
 		// Lifetime is still below the filter's reference time, so the re-lookup
 		// still selects it.
-		err := ctMap.Map.Update(key, &CtEntry{Packets: 5, Bytes: 600, Lifetime: 39000})
+		err := ctMap.Map.Update(key, &CtEntry{Lifetime: 39000})
 		require.NoError(t, err)
 
 		scratch := &CtEntry{}
@@ -445,7 +439,7 @@ func TestPrivilegedCtGcReopenedEntry(t *testing.T) {
 	t.Run("entry matched by IP is deleted regardless of Lifetime", func(t *testing.T) {
 		// scrubIPsInConntrackTableLocked() selects on IPs only, so a Lifetime
 		// refreshed past expiry after the batch read must not defer the delete.
-		err := ctMap.Map.Update(key, &CtEntry{Packets: 5, Bytes: 600, Lifetime: 50000})
+		err := ctMap.Map.Update(key, &CtEntry{Lifetime: 50000})
 		require.NoError(t, err)
 
 		scratch := &CtEntry{}
@@ -475,13 +469,13 @@ func TestPrivilegedCtGcReopenedEntry(t *testing.T) {
 
 	t.Run("cleanup counts a reopened entry as alive", func(t *testing.T) {
 		// Live value: the datapath reopened the entry mid-pass.
-		err := ctMap.Map.Update(key, &CtEntry{Packets: 5, Bytes: 600, Lifetime: 50000})
+		err := ctMap.Map.Update(key, &CtEntry{Lifetime: 50000})
 		require.NoError(t, err)
 
 		stats := gcStats{logger: ctMap.Logger}
 		cb := ctMap.cleanup(expired, nil, &stats, func(GCEvent) {}, false)
 		// The callback sees the expired snapshot, as the batch read captured it.
-		cb(key, &CtEntry{Packets: 1, Bytes: 216, Lifetime: 38000})
+		cb(key, &CtEntry{Lifetime: 38000})
 
 		require.Equal(t, uint32(1), stats.aliveEntries, "deferred delete must count as alive")
 		require.Equal(t, uint32(0), stats.deleted)
@@ -494,7 +488,7 @@ func TestPrivilegedCtGcReopenedEntry(t *testing.T) {
 	})
 
 	t.Run("cleanup counts an expired entry as deleted", func(t *testing.T) {
-		live := &CtEntry{Packets: 1, Bytes: 216, Lifetime: 38000}
+		live := &CtEntry{Lifetime: 38000}
 		err := ctMap.Map.Update(key, live)
 		require.NoError(t, err)
 
@@ -512,7 +506,7 @@ func TestPrivilegedCtGcReopenedEntry(t *testing.T) {
 		// between the batch read and the delete would have.
 		stats := gcStats{logger: ctMap.Logger}
 		cb := ctMap.cleanup(expired, nil, &stats, func(GCEvent) {}, false)
-		cb(key, &CtEntry{Packets: 1, Bytes: 216, Lifetime: 38000})
+		cb(key, &CtEntry{Lifetime: 38000})
 
 		require.Equal(t, uint32(1), stats.skipped)
 		require.Equal(t, uint32(0), stats.aliveEntries)
@@ -558,8 +552,6 @@ func TestPrivilegedCtGcDsr(t *testing.T) {
 		},
 	}
 	ctVal := &CtEntry{
-		Packets:  1,
-		Bytes:    216,
 		Lifetime: 37459,
 		Flags:    DSRInternal,
 	}
@@ -676,8 +668,6 @@ func TestPrivilegedOrphanNatGC(t *testing.T) {
 		},
 	}
 	ctVal := &CtEntry{
-		Packets:  1,
-		Bytes:    216,
 		Lifetime: 37459,
 	}
 	err = ctMapAny.Map.Update(ctKey, ctVal)
@@ -782,8 +772,6 @@ func TestPrivilegedOrphanNatGC(t *testing.T) {
 		},
 	}
 	ctVal = &CtEntry{
-		Packets:  1,
-		Bytes:    216,
 		Lifetime: 37459,
 		Flags:    DSRInternal,
 	}
@@ -996,8 +984,6 @@ func TestPrivilegedCtNetworkID(t *testing.T) {
 		},
 	}
 	ctVal := &CtEntry{
-		Packets:  1,
-		Bytes:    216,
 		Lifetime: 37459,
 	}
 	err = ctMap.Map.Update(ctKey, ctVal)
@@ -1017,8 +1003,6 @@ func TestPrivilegedCtNetworkID(t *testing.T) {
 		},
 	}
 	ctVal = &CtEntry{
-		Packets:  3,
-		Bytes:    360,
 		Lifetime: 40000,
 	}
 	err = ctMap.Map.Update(ctKey, ctVal)
@@ -1038,8 +1022,6 @@ func TestPrivilegedCtNetworkID(t *testing.T) {
 		},
 	}
 	ctVal = &CtEntry{
-		Packets:  1,
-		Bytes:    216,
 		Lifetime: 50000,
 	}
 	err = ctMap.Map.Update(ctKey, ctVal)
@@ -1104,8 +1086,6 @@ func populateFakeDataCTMap4(tb testing.TB, m CtMap, size int) map[*CtKey4Global]
 		}
 	}
 	value := &CtEntry{
-		Packets:          4 + 4,
-		Bytes:            216 + 216,
 		Lifetime:         37459,
 		Flags:            SeenNonSyn | RxClosing,
 		RevNAT:           0,
@@ -1212,8 +1192,6 @@ func benchmarkCtGc(t *testing.B, size int, expireAll bool) {
 				},
 			}
 			ctVal := &CtEntry{
-				Packets:  1,
-				Bytes:    216,
 				Lifetime: 2,
 			}
 			if expireAll {

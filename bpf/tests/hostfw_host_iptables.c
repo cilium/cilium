@@ -22,7 +22,6 @@ static volatile const __u8 *server_mac = mac_two;
 #include "lib/bpf_host.h"
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)
-ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_host_firewall, true)
 ASSIGN_CONFIG(bool, enable_conntrack_telemetry, true)
 
@@ -110,7 +109,6 @@ int hostfw_iptables_host_ipv4_01_pod_check(const struct __ctx_buff *ctx)
 	if (!ct_entry)
 		test_fatal("no CT entry found");
 
-	assert(ct_entry->packets == 1);
 
 	assert_ct_stats_packets4(&tuple, 0, 1);
 
@@ -181,7 +179,6 @@ int hostfw_iptables_host_ipv4_02_pod_check(const struct __ctx_buff *ctx)
 	if (!ct_entry)
 		test_fatal("no CT entry found");
 
-	assert(ct_entry->packets == 2);
 
 	assert_ct_stats_packets4(&tuple, 1, 1);
 
@@ -318,7 +315,6 @@ int hostfw_iptables_host_ipv4_04_host_check(const struct __ctx_buff *ctx)
 	if (!ct_entry)
 		test_fatal("no CT entry found");
 
-	assert(ct_entry->packets == 1);
 
 	assert_ct_stats_packets4(&tuple, 0, 1);
 
@@ -389,7 +385,6 @@ int hostfw_iptables_host_ipv4_05_host_check(const struct __ctx_buff *ctx)
 	if (!ct_entry)
 		test_fatal("no CT entry found");
 
-	assert(ct_entry->packets == 2);
 
 	assert_ct_stats_packets4(&tuple, 1, 1);
 
