@@ -164,7 +164,7 @@ func (s *healthServer) controlLoop(ctx context.Context, health cell.Health) erro
 			}
 
 			if fe.Type == lb.SVCTypeLoadBalancer {
-				healthServiceName := name.AppendSuffix(":healthserver")
+				healthServiceName := name.AppendSuffix(lb.HealthServerServiceNameSuffix)
 				if !needsServer {
 					wtxn := s.params.Writer.WriteTxn()
 					s.params.Writer.DeleteBackendsOfService(wtxn, healthServiceName, source.Local)
