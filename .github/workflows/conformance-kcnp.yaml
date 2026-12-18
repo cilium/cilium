@@ -21,10 +21,6 @@ on:
         required: false
         default: "{}"
 
-  # Run nightly
-  schedule:
-    - cron: '0 6 * * *'
-
   push:
     branches:
       - main

@@ -31,10 +31,6 @@ on:
     paths-ignore:
       - 'Documentation/**'
       - 'test/**'
-  # Run every 8 hours
-  schedule:
-    - cron: '0 4/8 * * *'
-
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
 permissions:

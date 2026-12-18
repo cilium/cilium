@@ -21,9 +21,6 @@ on:
         required: false
         default: '{}'
 
-  schedule:
-    - cron: '0 4/12 * * *'
-
 permissions:
   # To read actions state with cilium/workflow-telemetry-action
   actions: read
