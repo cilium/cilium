@@ -351,9 +351,15 @@ ct_entry_matches_types(const struct ct_entry *entry __maybe_unused,
  * 'ct_state', if not nullptr, will be filled in only if CT_ESTABLISHED is returned.
  */
 static __always_inline enum ct_status
+<<<<<<< HEAD
 __ct_lookup(const void *map, const struct __ctx_buff *ctx, const void *tuple,
 	    enum ct_action action, enum ct_dir dir, __u32 ct_entry_types,
 	    struct ct_state *ct_state, bool is_ipv6, bool is_tcp,
+=======
+__ct_lookup(const void *map, __u32 cluster_id, const struct __ctx_buff *ctx,
+	    const void *tuple, bool is_ipv6, enum ct_action action, enum ct_dir dir,
+	    __u32 ct_entry_types, struct ct_state *ct_state, bool is_tcp,
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 	    union tcp_flags seen_flags, __u32 *monitor)
 {
 	bool syn = seen_flags.value & TCP_FLAG_SYN;
@@ -378,7 +384,11 @@ __ct_lookup(const void *map, const struct __ctx_buff *ctx, const void *tuple,
 			__sync_fetch_and_add(&entry->bytes, ctx_full_len(ctx));
 		}
 
+<<<<<<< HEAD
 		ct_stats_update(tuple, is_ipv6, is_tcp, ctx_full_len(ctx), dir);
+=======
+		ct_stats_update(is_ipv6, is_tcp, cluster_id, tuple, ctx_full_len(ctx), dir);
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 
 		switch (action) {
 		case ACTION_CREATE:
@@ -652,9 +662,10 @@ unsup_proto:
 DEFINE_FUNC_CT_IS_REPLY(6)
 
 static __always_inline int
-__ct_lookup6(const void *map, struct ipv6_ct_tuple *tuple, const struct __ctx_buff *ctx,
-	     fraginfo_t fraginfo, int l4_off, enum ct_dir dir, enum ct_scope scope,
-	     __u32 ct_entry_types, struct ct_state *ct_state, __u32 *monitor)
+__ct_lookup6(const void *map, __u32 cluster_id, struct ipv6_ct_tuple *tuple,
+	     const struct __ctx_buff *ctx, fraginfo_t fraginfo, int l4_off,
+	     enum ct_dir dir, enum ct_scope scope, __u32 ct_entry_types,
+	     struct ct_state *ct_state, __u32 *monitor)
 {
 	bool is_tcp = tuple->nexthdr == IPPROTO_TCP;
 	union tcp_flags tcp_flags = { .value = 0 };
@@ -685,8 +696,14 @@ __ct_lookup6(const void *map, struct ipv6_ct_tuple *tuple, const struct __ctx_bu
 	case SCOPE_REVERSE:
 	case SCOPE_BIDIR:
 		/* Lookup in the reverse direction first: */
+<<<<<<< HEAD
 		ret = __ct_lookup(map, ctx, tuple, action, dir,
 				  ct_entry_types, ct_state, true, is_tcp, tcp_flags, monitor);
+=======
+		ret = __ct_lookup(map, cluster_id, ctx, tuple, true, action, dir,
+				  ct_entry_types, ct_state, is_tcp, tcp_flags,
+				  monitor);
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 		if (ret != CT_NEW) {
 			if (unlikely(tuple->flags & TUPLE_F_RELATED))
 				ret = CT_RELATED;
@@ -702,8 +719,14 @@ __ct_lookup6(const void *map, struct ipv6_ct_tuple *tuple, const struct __ctx_bu
 		ipv6_ct_tuple_reverse(tuple);
 		fallthrough;
 	case SCOPE_FORWARD:
+<<<<<<< HEAD
 		ret = __ct_lookup(map, ctx, tuple, action, dir,
 				  ct_entry_types, ct_state, true, is_tcp, tcp_flags, monitor);
+=======
+		ret = __ct_lookup(map, cluster_id, ctx, tuple, true, action, dir,
+				  ct_entry_types, ct_state, is_tcp, tcp_flags,
+				  monitor);
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 	}
 
 out:
@@ -714,18 +737,20 @@ out:
 
 /* An IPv6 version of ct_lazy_lookup4. */
 static __always_inline int
-ct_lazy_lookup6(const void *map, struct ipv6_ct_tuple *tuple, const struct __ctx_buff *ctx,
-		fraginfo_t fraginfo, int l4_off, enum ct_dir dir, enum ct_scope scope,
-		__u32 ct_entry_types, struct ct_state *ct_state, __u32 *monitor)
+ct_lazy_lookup6(const void *map, __u32 cluster_id, struct ipv6_ct_tuple *tuple,
+		const struct __ctx_buff *ctx, fraginfo_t fraginfo, int l4_off,
+		enum ct_dir dir, enum ct_scope scope, __u32 ct_entry_types,
+		struct ct_state *ct_state, __u32 *monitor)
 {
 	tuple->flags = ct_lookup_select_tuple_type(dir, scope);
 
-	return __ct_lookup6(map, tuple, ctx, fraginfo, l4_off, dir,
+	return __ct_lookup6(map, cluster_id, tuple, ctx, fraginfo, l4_off, dir,
 			    scope, ct_entry_types, ct_state, monitor);
 }
 
 /* Offset must point to IPv6 */
 static __always_inline int ct_lookup6(const void *map,
+				      __u32 cluster_id,
 				      struct ipv6_ct_tuple *tuple,
 				      const struct __ctx_buff *ctx, const struct ipv6hdr *ip6,
 				      fraginfo_t fraginfo, int l4_off,
@@ -744,7 +769,7 @@ static __always_inline int ct_lookup6(const void *map,
 	if (scope == SCOPE_FORWARD)
 		__ipv6_ct_tuple_reverse(tuple);
 
-	return __ct_lookup6(map, tuple, ctx, fraginfo, l4_off, dir,
+	return __ct_lookup6(map, cluster_id, tuple, ctx, fraginfo, l4_off, dir,
 			    scope, CT_ENTRY_ANY, ct_state, monitor);
 }
 
@@ -900,9 +925,10 @@ unsup_proto:
 DEFINE_FUNC_CT_IS_REPLY(4)
 
 static __always_inline int
-__ct_lookup4(const void *map, struct ipv4_ct_tuple *tuple, const struct __ctx_buff *ctx,
-	     fraginfo_t fraginfo, int l4_off, enum ct_dir dir, enum ct_scope scope,
-	     __u32 ct_entry_types, struct ct_state *ct_state, __u32 *monitor)
+__ct_lookup4(const void *map, __u32 cluster_id, struct ipv4_ct_tuple *tuple,
+	     const struct __ctx_buff *ctx, fraginfo_t fraginfo, int l4_off,
+	     enum ct_dir dir, enum ct_scope scope, __u32 ct_entry_types,
+	     struct ct_state *ct_state, __u32 *monitor)
 {
 	bool is_tcp = tuple->nexthdr == IPPROTO_TCP;
 	union tcp_flags tcp_flags = { .value = 0 };
@@ -935,8 +961,14 @@ __ct_lookup4(const void *map, struct ipv4_ct_tuple *tuple, const struct __ctx_bu
 	case SCOPE_REVERSE:
 	case SCOPE_BIDIR:
 		/* Lookup in the reverse direction first: */
+<<<<<<< HEAD
 		ret = __ct_lookup(map, ctx, tuple, action, dir,
 				  ct_entry_types, ct_state, false, is_tcp, tcp_flags, monitor);
+=======
+		ret = __ct_lookup(map, cluster_id, ctx, tuple, false, action, dir,
+				  ct_entry_types, ct_state, is_tcp, tcp_flags,
+				  monitor);
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 		if (ret != CT_NEW) {
 			if (unlikely(tuple->flags & TUPLE_F_RELATED))
 				ret = CT_RELATED;
@@ -952,8 +984,13 @@ __ct_lookup4(const void *map, struct ipv4_ct_tuple *tuple, const struct __ctx_bu
 		ipv4_ct_tuple_reverse(tuple);
 		fallthrough;
 	case SCOPE_FORWARD:
+<<<<<<< HEAD
 		ret = __ct_lookup(map, ctx, tuple, action, dir,
 				  ct_entry_types, ct_state, false, is_tcp, tcp_flags, monitor);
+=======
+		ret = __ct_lookup(map, cluster_id, ctx, tuple, false, action, dir,
+				  ct_entry_types, ct_state, is_tcp, tcp_flags, monitor);
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 	}
 
 out:
@@ -964,6 +1001,8 @@ out:
 
 /** Lookup a CT entry for a fully populated CT tuple
  * @arg map		CT map
+ * @arg cluster_id	Cluster ID of the CT stats maps (CT_STATS_LOCAL for
+ *			the global ones), or CT_STATS_SKIP for no accounting
  * @arg tuple		CT tuple (with populated L4 ports)
  * @arg ctx		packet
  * @arg fraginfo	fragment info encoded by ipfrag_encode_ipv4()
@@ -985,18 +1024,20 @@ out:
  * ICMP types to ct_lazy_lookup4.
  */
 static __always_inline int
-ct_lazy_lookup4(const void *map, struct ipv4_ct_tuple *tuple, const struct __ctx_buff *ctx,
-		fraginfo_t fraginfo, int l4_off, enum ct_dir dir, enum ct_scope scope,
-		__u32 ct_entry_types, struct ct_state *ct_state, __u32 *monitor)
+ct_lazy_lookup4(const void *map, __u32 cluster_id, struct ipv4_ct_tuple *tuple,
+		const struct __ctx_buff *ctx, fraginfo_t fraginfo, int l4_off,
+		enum ct_dir dir, enum ct_scope scope, __u32 ct_entry_types,
+		struct ct_state *ct_state, __u32 *monitor)
 {
 	tuple->flags = ct_lookup_select_tuple_type(dir, scope);
 
-	return __ct_lookup4(map, tuple, ctx, fraginfo, l4_off, dir,
+	return __ct_lookup4(map, cluster_id, tuple, ctx, fraginfo, l4_off, dir,
 			    scope, ct_entry_types, ct_state, monitor);
 }
 
 /* Offset must point to IPv4 header */
 static __always_inline int ct_lookup4(const void *map,
+				      __u32 cluster_id,
 				      struct ipv4_ct_tuple *tuple,
 				      const struct __ctx_buff *ctx, const struct iphdr *ip4,
 				      int off, enum ct_dir dir, enum ct_scope scope,
@@ -1016,7 +1057,7 @@ static __always_inline int ct_lookup4(const void *map,
 	if (scope == SCOPE_FORWARD)
 		__ipv4_ct_tuple_reverse(tuple);
 
-	return __ct_lookup4(map, tuple, ctx, fraginfo, off, dir,
+	return __ct_lookup4(map, cluster_id, tuple, ctx, fraginfo, off, dir,
 			    scope, CT_ENTRY_ANY, ct_state, monitor);
 }
 
@@ -1050,7 +1091,9 @@ DEFINE_AUX(struct ct_entry, ct_create6_entry);
 DEFINE_AUX(struct ipv6_ct_tuple, ct_create6_tuple);
 
 /* Offset must point to IPv6 */
-static __always_inline int ct_create6(const void *map_main, const void *map_related,
+static __always_inline int ct_create6(const void *map_main,
+				      __u32 cluster_id,
+				      const void *map_related,
 				      const struct ipv6_ct_tuple *tuple,
 				      const struct __ctx_buff *ctx, const enum ct_dir dir,
 				      const struct ct_state *ct_state, __s8 *ext_err)
@@ -1098,7 +1141,11 @@ static __always_inline int ct_create6(const void *map_main, const void *map_rela
 	if (unlikely(err < 0))
 		goto drop_err;
 
+<<<<<<< HEAD
 	ct_stats_create(tuple, true, is_tcp, ctx_full_len(ctx), dir);
+=======
+	ct_stats_create(true, is_tcp, cluster_id, tuple, ctx_full_len(ctx), dir);
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 
 	return 0;
 
@@ -1112,6 +1159,7 @@ DEFINE_AUX(struct ct_entry, ct_create4_entry);
 DEFINE_AUX(struct ipv4_ct_tuple, ct_create4_tuple);
 
 static __always_inline int ct_create4(const void *map_main,
+				      __u32 cluster_id,
 				      const void *map_related,
 				      const struct ipv4_ct_tuple *tuple,
 				      const struct __ctx_buff *ctx, const enum ct_dir dir,
@@ -1164,7 +1212,11 @@ static __always_inline int ct_create4(const void *map_main,
 	if (unlikely(err < 0))
 		goto drop_err;
 
+<<<<<<< HEAD
 	ct_stats_create(tuple, false, is_tcp, ctx_full_len(ctx), dir);
+=======
+	ct_stats_create(false, is_tcp, cluster_id, tuple, ctx_full_len(ctx), dir);
+>>>>>>> 528277144e (bpf: add the per-cluster CT stats maps)
 
 	return 0;
 
