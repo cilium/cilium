@@ -55,8 +55,12 @@ struct nat_entry {
 	/* needs_ct is set whenever we want to NAT a connection that may not be
 	 * tracked, for example in the egress gateway case with a non-local pod
 	 * or in the case of host-local connections.
+	 *
+	 * ct_stats_skip is set when the host firewall already accounts the
+	 * connection in the CT stats, see snat_host_ct_tracked().
 	 */
-	__u64 needs_ct;		/* Only single bit used. */
+	__u64	needs_ct: 1,
+		ct_stats_skip: 1;	/* Only two bits used. */
 	__u64 pad1;		/* Future use. */
 	__u64 pad2;		/* Future use. */
 };
@@ -152,6 +156,7 @@ struct ipv4_nat_target {
 	bool egress_gateway; /* NAT is needed because of an egress gateway policy */
 	__u32 cluster_id;
 	bool needs_ct;
+	bool ct_stats_skip; /* CT stats are already accounted */
 	__u32 ifindex; /* Obtained from EGW policy */
 	__u32 tbid;
 };
@@ -289,7 +294,9 @@ static __always_inline int snat_v4_new_mapping(const struct __ctx_buff *ctx,
 					    target->max_port, port);
 
 	ostate->common.needs_ct = needs_ct;
+	ostate->common.ct_stats_skip = target->ct_stats_skip;
 	rstate.common.needs_ct = needs_ct;
+	rstate.common.ct_stats_skip = target->ct_stats_skip;
 	rstate.common.created = bpf_mono_now();
 
 #pragma unroll
@@ -344,6 +351,36 @@ out:
 	return ret;
 }
 
+/* With HostFirewall, bpf_host already tracks connections of host IPs and
+ * accounts them in the CT stats. The SNAT CT lookups hit the very same CT
+ * entry, so skip the accounting there to avoid counting each packet twice.
+ *
+ * The decision is taken when the NAT entry is created (see
+ * snat_host_ct_tracked()) and stored in nat_entry, so that RevSNAT can honor
+ * it without any lookup. It also applies to RevSNAT in XDP, as the packet then
+ * goes through HostFirewall in bpf_host.
+ */
+static __always_inline bool
+snat_host_ct_tracked(void)
+{
+#if defined(IS_BPF_HOST)
+	return CONFIG(enable_host_firewall);
+#else
+	return false;
+#endif
+}
+
+static __always_inline __u32
+snat_ct_cluster_id(bool ct_stats_skip __maybe_unused)
+{
+#if defined(IS_BPF_HOST) || defined(IS_BPF_XDP)
+	if (ct_stats_skip)
+		return CT_STATS_SKIP;
+#endif
+
+	return CT_STATS_LOCAL;
+}
+
 static __always_inline int
 snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 			   const struct ipv4_ct_tuple *tuple,
@@ -366,13 +403,21 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 	if (needs_ct) {
 		struct ipv4_ct_tuple tuple_snat;
+		__u32 cluster_id;
 		int ret;
 
 		memcpy(&tuple_snat, tuple, sizeof(tuple_snat));
 		/* Lookup with SCOPE_FORWARD. Ports are already in correct layout: */
 		ipv4_ct_tuple_swap_addrs(&tuple_snat);
 
+<<<<<<< HEAD
 		ret = ct_lazy_lookup4(get_ct_map4(&tuple_snat), &tuple_snat, ctx,
+=======
+		cluster_id = snat_ct_cluster_id(target->ct_stats_skip);
+
+		ret = ct_lazy_lookup4(get_ct_map4(&tuple_snat), cluster_id,
+				      &tuple_snat, ctx,
+>>>>>>> cae68a1380 (bpf: don't double-account host connections tracked by SNAT and HostFW)
 				      fraginfo, off, CT_EGRESS, SCOPE_FORWARD,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
 		if (ret < 0)
@@ -380,7 +425,11 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 		trace->reason = (enum trace_reason)ret;
 		if (ret == CT_NEW) {
+<<<<<<< HEAD
 			ret = ct_create4(get_ct_map4(&tuple_snat), NULL,
+=======
+			ret = ct_create4(get_ct_map4(&tuple_snat), cluster_id, NULL,
+>>>>>>> cae68a1380 (bpf: don't double-account host connections tracked by SNAT and HostFW)
 					 &tuple_snat, ctx, CT_EGRESS,
 					 NULL, ext_err);
 			if (IS_ERR(ret))
@@ -394,7 +443,8 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 		set_v4_rtuple(tuple, *state, &rtuple);
 		if (target->addr == (*state)->to_saddr &&
-		    needs_ct == (*state)->common.needs_ct) {
+		    needs_ct == (*state)->common.needs_ct &&
+		    target->ct_stats_skip == (*state)->common.ct_stats_skip) {
 			/* Check for the reverse SNAT entry. If it is missing (e.g. due to LRU
 			 * eviction), it must be restored before returning.
 			 */
@@ -407,6 +457,7 @@ snat_v4_nat_handle_mapping(const struct __ctx_buff *ctx,
 				rstate.to_daddr = tuple->saddr;
 				rstate.to_dport = tuple->sport;
 				rstate.common.needs_ct = needs_ct;
+				rstate.common.ct_stats_skip = target->ct_stats_skip;
 				rstate.common.created = bpf_mono_now();
 				ret = __snat_create(map, &rtuple, &rstate, false);
 				if (ret < 0) {
@@ -478,6 +529,7 @@ snat_v4_rev_nat_handle_mapping(const struct __ctx_buff *ctx,
 			ostate.to_saddr = tuple->daddr;
 			ostate.to_sport = tuple->dport;
 			ostate.common.needs_ct = (*state)->common.needs_ct;
+			ostate.common.ct_stats_skip = (*state)->common.ct_stats_skip;
 			ostate.common.created = bpf_mono_now();
 
 			ret = __snat_create(map, &otuple, &ostate, false);
@@ -499,7 +551,13 @@ snat_v4_rev_nat_handle_mapping(const struct __ctx_buff *ctx,
 		 */
 		ipv4_ct_tuple_swap_ports(&tuple_revsnat);
 
+<<<<<<< HEAD
 		ret = ct_lazy_lookup4(get_ct_map4(&tuple_revsnat), &tuple_revsnat, ctx,
+=======
+		ret = ct_lazy_lookup4(get_ct_map4(&tuple_revsnat),
+				      snat_ct_cluster_id((*state)->common.ct_stats_skip),
+				      &tuple_revsnat, ctx,
+>>>>>>> cae68a1380 (bpf: don't double-account host connections tracked by SNAT and HostFW)
 				      fraginfo, off, CT_INGRESS, SCOPE_REVERSE,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
 		if (ret < 0)
@@ -710,6 +768,7 @@ __snat_v4_needs_masquerade(struct __ctx_buff *ctx, struct ipv4_ct_tuple *tuple,
 	if (tuple->saddr == CONFIG(nat_ipv4_masquerade).be32) {
 		target->addr = CONFIG(nat_ipv4_masquerade).be32;
 		target->needs_ct = true;
+		target->ct_stats_skip = snat_host_ct_tracked();
 
 		return NAT_NEEDED;
 	}
@@ -1307,6 +1366,7 @@ struct ipv6_nat_target {
 	__u16 max_port; /* host endianness */
 	bool from_local_endpoint;
 	bool needs_ct;
+	bool ct_stats_skip; /* CT stats are already accounted by the host firewall */
 	bool egress_gateway; /* NAT is needed because of an egress gateway policy */
 	__u32 ifindex; /* Obtained from EGW policy */
 	__u32 tbid;
@@ -1429,7 +1489,9 @@ static __always_inline int snat_v6_new_mapping(const struct __ctx_buff *ctx,
 					    target->max_port, port);
 
 	ostate->common.needs_ct = needs_ct;
+	ostate->common.ct_stats_skip = target->ct_stats_skip;
 	rstate->common.needs_ct = needs_ct;
+	rstate->common.ct_stats_skip = target->ct_stats_skip;
 	rstate->common.created = bpf_mono_now();
 
 #pragma unroll
@@ -1496,13 +1558,22 @@ snat_v6_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 	if (needs_ct) {
 		struct ipv6_ct_tuple *tuple_snat = AUX(snat_v6_nhm_tuple);
+		__u32 cluster_id;
 		int ret;
 
 		memcpy(tuple_snat, tuple, sizeof(*tuple_snat));
 		/* Lookup with SCOPE_FORWARD. Ports are already in correct layout: */
 		ipv6_ct_tuple_swap_addrs(tuple_snat);
 
+<<<<<<< HEAD
 		ret = ct_lazy_lookup6(get_ct_map6(tuple_snat), tuple_snat, ctx,
+=======
+		cluster_id = snat_ct_cluster_id(target->ct_stats_skip);
+
+		ret = ct_lazy_lookup6(get_ct_map6(tuple_snat),
+				      cluster_id,
+				      tuple_snat, ctx,
+>>>>>>> cae68a1380 (bpf: don't double-account host connections tracked by SNAT and HostFW)
 				      fraginfo, off, CT_EGRESS, SCOPE_FORWARD,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
 		if (ret < 0)
@@ -1510,7 +1581,12 @@ snat_v6_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 		trace->reason = (enum trace_reason)ret;
 		if (ret == CT_NEW) {
+<<<<<<< HEAD
 			ret = ct_create6(get_ct_map6(tuple_snat), NULL,
+=======
+			ret = ct_create6(get_ct_map6(tuple_snat),
+					 cluster_id, NULL,
+>>>>>>> cae68a1380 (bpf: don't double-account host connections tracked by SNAT and HostFW)
 					 tuple_snat, ctx, CT_EGRESS,
 					 NULL, ext_err);
 			if (IS_ERR(ret))
@@ -1524,7 +1600,8 @@ snat_v6_nat_handle_mapping(const struct __ctx_buff *ctx,
 
 		set_v6_rtuple(tuple, *state, rtuple);
 		if (ipv6_addr_equals(&target->addr, &(*state)->to_saddr) &&
-		    needs_ct == (*state)->common.needs_ct) {
+		    needs_ct == (*state)->common.needs_ct &&
+		    target->ct_stats_skip == (*state)->common.ct_stats_skip) {
 			/* Check for the reverse SNAT entry. If it is missing (e.g. due to LRU
 			 * eviction), it must be restored before returning.
 			 */
@@ -1537,6 +1614,7 @@ snat_v6_nat_handle_mapping(const struct __ctx_buff *ctx,
 				rstate->to_daddr = tuple->saddr;
 				rstate->to_dport = tuple->sport;
 				rstate->common.needs_ct = needs_ct;
+				rstate->common.ct_stats_skip = target->ct_stats_skip;
 				rstate->common.created = bpf_mono_now();
 				ret = __snat_create(&cilium_snat_v6_external, rtuple, rstate,
 						    false);
@@ -1596,6 +1674,7 @@ snat_v6_rev_nat_handle_mapping(const struct __ctx_buff *ctx,
 			ostate.to_saddr = tuple->daddr;
 			ostate.to_sport = tuple->dport;
 			ostate.common.needs_ct = (*state)->common.needs_ct;
+			ostate.common.ct_stats_skip = (*state)->common.ct_stats_skip;
 			ostate.common.created = bpf_mono_now();
 
 			ret = __snat_create(&cilium_snat_v6_external, &otuple, &ostate, false);
@@ -1617,7 +1696,13 @@ snat_v6_rev_nat_handle_mapping(const struct __ctx_buff *ctx,
 		 */
 		ipv6_ct_tuple_swap_ports(&tuple_revsnat);
 
+<<<<<<< HEAD
 		ret = ct_lazy_lookup6(get_ct_map6(&tuple_revsnat), &tuple_revsnat, ctx,
+=======
+		ret = ct_lazy_lookup6(get_ct_map6(&tuple_revsnat),
+				      snat_ct_cluster_id((*state)->common.ct_stats_skip),
+				      &tuple_revsnat, ctx,
+>>>>>>> cae68a1380 (bpf: don't double-account host connections tracked by SNAT and HostFW)
 				      fraginfo, off, CT_INGRESS, SCOPE_REVERSE,
 				      CT_ENTRY_ANY, NULL, &trace->monitor);
 		if (ret < 0)
@@ -1730,6 +1815,7 @@ __snat_v6_needs_masquerade(struct __ctx_buff *ctx, struct ipv6_ct_tuple *tuple,
 	if (ipv6_addr_equals(&tuple->saddr, &masq_addr)) {
 		ipv6_addr_copy(&target->addr, &masq_addr);
 		target->needs_ct = true;
+		target->ct_stats_skip = snat_host_ct_tracked();
 
 		return NAT_NEEDED;
 	}

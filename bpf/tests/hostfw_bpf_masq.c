@@ -25,6 +25,7 @@ ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_conntrack_telemetry, true)
 ASSIGN_CONFIG(bool, enable_masquerade_ipv4, true)
 ASSIGN_CONFIG(bool, enable_host_firewall, true)
+ASSIGN_CONFIG(bool, enable_nodeport, true)
 
 #include "lib/endpoint.h"
 #include "lib/ipcache.h"
@@ -109,7 +110,7 @@ int hostfw_ipv4_bpf_masq_proxy_01_check(const struct __ctx_buff *ctx)
 	if (!ct_entry)
 		test_fatal("no CT entry found");
 
-	assert(ct_entry->packets == 1);
+	assert(ct_entry->packets == 2);
 
 	assert_ct_stats_packets4(&tuple, 0, 1);
 
@@ -180,7 +181,7 @@ int hostfw_ipv4_bpf_masq_proxy_02_check(const struct __ctx_buff *ctx)
 	if (!ct_entry)
 		test_fatal("no CT entry found");
 
-	assert(ct_entry->packets == 2);
+	assert(ct_entry->packets == 4);
 
 	assert_ct_stats_packets4(&tuple, 1, 1);
 
