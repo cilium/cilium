@@ -31,8 +31,7 @@ const (
 type flowsToWorldHandler struct {
 	flowsToWorld *prometheus.CounterVec
 	context      *api.ContextOptions
-	AllowList    filters.FilterFuncs
-	DenyList     filters.FilterFuncs
+	Filters      *filters.BoundedFilters
 	anyDrop      bool
 	port         bool
 	synOnly      bool
@@ -129,7 +128,7 @@ func (h *flowsToWorldHandler) ProcessFlow(_ context.Context, flow *flowpb.Flow) 
 		return nil
 	}
 
-	if !filters.Apply(h.AllowList, h.DenyList, &v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
+	if !h.Filters.Match(&v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
 		return nil
 	}
 
@@ -171,11 +170,7 @@ func (h *flowsToWorldHandler) HandleConfigurationUpdate(cfg *api.MetricConfig) e
 
 func (h *flowsToWorldHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.AllowList, err = filters.BuildFilterList(context.Background(), cfg.IncludeFilters, filters.DefaultFilters(slog.Default()))
-	if err != nil {
-		return err
-	}
-	h.DenyList, err = filters.BuildFilterList(context.Background(), cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
 	if err != nil {
 		return err
 	}

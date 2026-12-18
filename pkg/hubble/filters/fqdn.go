@@ -21,31 +21,21 @@ func destinationFQDN(ev *v1.Event) []string {
 	return ev.GetFlow().GetDestinationNames()
 }
 
-func filterByFQDNs(fqdnPatterns []string, getFQDNs func(*v1.Event) []string) (FilterFunc, error) {
-	fqdnRegexp, err := compileFQDNPattern(fqdnPatterns)
-	if err != nil {
-		return nil, err
-	}
-
+// filterByFQDNs returns a FilterFunc that filters a flow by its DNS names, as
+// returned by getFQDNs. The filter function returns true if and only if one of
+// the names matches fqdnRegexp.
+func filterByFQDNs(fqdnRegexp *regexp.Regexp, getFQDNs func(*v1.Event) []string) FilterFunc {
 	return func(ev *v1.Event) bool {
 		return slices.ContainsFunc(getFQDNs(ev), func(fqdn string) bool {
 			return fqdnRegexp.MatchString(fqdn)
 		})
-	}, nil
+	}
 }
 
 // filterByDNSQueries returns a FilterFunc that filters a flow by L7.DNS.query field.
 // The filter function returns true if and only if the DNS query field matches any of
 // the regular expressions.
-func filterByDNSQueries(queryPatterns []string) (FilterFunc, error) {
-	queries := make([]*regexp.Regexp, 0, len(queryPatterns))
-	for _, pattern := range queryPatterns {
-		query, err := regexp.Compile(pattern)
-		if err != nil {
-			return nil, fmt.Errorf("failed to compile regexp: %w", err)
-		}
-		queries = append(queries, query)
-	}
+func filterByDNSQueries(queries []*regexp.Regexp) FilterFunc {
 	return func(ev *v1.Event) bool {
 		dns := ev.GetFlow().GetL7().GetDns()
 		if dns == nil {
@@ -54,7 +44,7 @@ func filterByDNSQueries(queryPatterns []string) (FilterFunc, error) {
 		return slices.ContainsFunc(queries, func(query *regexp.Regexp) bool {
 			return query.MatchString(dns.Query)
 		})
-	}, nil
+	}
 }
 
 // FQDNFilter implements filtering based on FQDN information
@@ -64,28 +54,28 @@ type FQDNFilter struct{}
 func (f *FQDNFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetSourceFqdn() != nil {
-		ff, err := filterByFQDNs(ff.GetSourceFqdn(), sourceFQDN)
+	if patterns := ff.GetSourceFqdn(); patterns != nil {
+		fqdnRegexp, err := compileFQDNPattern(patterns)
 		if err != nil {
 			return nil, err
 		}
-		fs = append(fs, ff)
+		fs = append(fs, filterByFQDNs(fqdnRegexp, sourceFQDN))
 	}
 
-	if ff.GetDestinationFqdn() != nil {
-		ff, err := filterByFQDNs(ff.GetDestinationFqdn(), destinationFQDN)
+	if patterns := ff.GetDestinationFqdn(); patterns != nil {
+		fqdnRegexp, err := compileFQDNPattern(patterns)
 		if err != nil {
 			return nil, err
 		}
-		fs = append(fs, ff)
+		fs = append(fs, filterByFQDNs(fqdnRegexp, destinationFQDN))
 	}
 
-	if ff.GetDnsQuery() != nil {
-		dnsFilters, err := filterByDNSQueries(ff.GetDnsQuery())
+	if queryPatterns := ff.GetDnsQuery(); queryPatterns != nil {
+		queries, err := compileRegexps(queryPatterns)
 		if err != nil {
 			return nil, fmt.Errorf("invalid DNS query filter: %w", err)
 		}
-		fs = append(fs, dnsFilters)
+		fs = append(fs, filterByDNSQueries(queries))
 	}
 
 	return fs, nil

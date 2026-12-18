@@ -135,7 +135,7 @@ func TestNodeFilter(t *testing.T) {
 					NodeName: tt.nodeName,
 				},
 			}
-			fl, err := BuildFilterList(t.Context(), ff, []OnBuildFilter{&NodeNameFilter{}})
+			fl, err := buildFilterList(t.Context(), ff, []OnBuildFilter{&NodeNameFilter{}})
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErrContains)

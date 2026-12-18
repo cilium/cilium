@@ -12,7 +12,6 @@ import (
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 	observerpb "github.com/cilium/cilium/api/v1/observer"
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
-	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
 )
@@ -130,7 +129,7 @@ func (e *exporter) Export(ctx context.Context, ev *v1.Event) error {
 		return ctx.Err()
 	default:
 	}
-	if !filters.Apply(e.opts.AllowFilters(), e.opts.DenyFilters(), ev) {
+	if !e.opts.Filters().Match(ev) {
 		return nil
 	}
 

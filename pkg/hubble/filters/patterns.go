@@ -100,6 +100,20 @@ func appendNodeNamePatternRegexp(sb *strings.Builder, nodeNamePattern string) er
 	return nil
 }
 
+// compileRegexps compiles each of the regular expressions in patterns. Its
+// error names the pattern that failed to compile.
+func compileRegexps(patterns []string) ([]*regexp.Regexp, error) {
+	regexps := make([]*regexp.Regexp, 0, len(patterns))
+	for _, pattern := range patterns {
+		re, err := regexp.Compile(pattern)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", pattern, err)
+		}
+		regexps = append(regexps, re)
+	}
+	return regexps, nil
+}
+
 // compileFQDNPattern returns a regular expression equivalent to the FQDN
 // patterns in fqdnPatterns.
 func compileFQDNPattern(fqdnPatterns []string) (*regexp.Regexp, error) {

@@ -174,22 +174,16 @@ func createExporter(s *script.State, state *testState, config exporterConfig) er
 		}
 	}
 
-	// Add filters if specified
-	if len(config.IncludeFilters) > 0 {
-		filters, err := convertToFlowFilters(config.IncludeFilters)
-		if err != nil {
-			return fmt.Errorf("invalid include filters: %w", err)
-		}
-		opts = append(opts, exporter.WithAllowList(state.logger, filters))
+	// Add filters; an empty list filters nothing out.
+	includeFilters, err := convertToFlowFilters(config.IncludeFilters)
+	if err != nil {
+		return fmt.Errorf("invalid include filters: %w", err)
 	}
-
-	if len(config.ExcludeFilters) > 0 {
-		filters, err := convertToFlowFilters(config.ExcludeFilters)
-		if err != nil {
-			return fmt.Errorf("invalid exclude filters: %w", err)
-		}
-		opts = append(opts, exporter.WithDenyList(state.logger, filters))
+	excludeFilters, err := convertToFlowFilters(config.ExcludeFilters)
+	if err != nil {
+		return fmt.Errorf("invalid exclude filters: %w", err)
 	}
+	opts = append(opts, exporter.WithFilters(state.logger, includeFilters, excludeFilters))
 
 	// Create exporter
 	exp, err := exporter.NewExporter(state.logger, opts...)

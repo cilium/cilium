@@ -145,8 +145,7 @@ func newHubbleStaticExporter(params hubbleExportersParams) (hubbleExportersOut, 
 			}
 
 			exporterOpts := []exporter.Option{
-				exporter.WithAllowList(params.Logger, allowList),
-				exporter.WithDenyList(params.Logger, denyList),
+				exporter.WithFilters(params.Logger, allowList, denyList),
 				exporter.WithFieldMask(params.Config.ExportFieldmask),
 				exporter.WithFieldAggregate(params.Config.ExportFieldAggregate),
 				exporter.WithAggregationInterval(params.Config.ExportAggregationInterval),
