@@ -365,7 +365,11 @@ func TestParseClusterNetworkPolicy(t *testing.T) {
 			Tier:    types.Admin,
 			Ingress: false,
 			Subject: subjectAppSubjectSelector,
-			L3:      types.ToSelectors(api.NewESFromLabels(labels.ParseSelectLabel("k8s-app=kube-dns"))),
+			L3: types.ToSelectors(api.NewESFromLabels(
+				labels.NewLabel("k8s-app", "kube-dns", labels.LabelSourceK8s),
+				labels.NewLabel("io.kubernetes.pod.namespace", "kube-system", labels.LabelSourceK8s),
+				labels.NewLabel("io.cilium.k8s.policy.cluster", clusterName, labels.LabelSourceK8s),
+			)),
 			L4: api.PortRules{{
 				Ports: []api.PortProtocol{
 					{Port: "dns"},
