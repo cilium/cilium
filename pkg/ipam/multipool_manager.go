@@ -291,6 +291,9 @@ type MultiPoolManagerParams struct {
 	CiliumNodeUpdateRate time.Duration
 	PreallocMap          preAllocatePerPool
 
+	// SyncNodePreAllocate imports the Pod IPAM preallocation from the CiliumNode.
+	SyncNodePreAllocate bool
+
 	Node     agentK8s.LocalCiliumNodeResource
 	CNClient cilium_v2.CiliumNodeInterface
 	JobGroup job.Group
@@ -316,6 +319,7 @@ type MultiPoolManager struct {
 
 	preallocatedIPsPerPool preAllocatePerPool
 	pendingIPsPerPool      *pendingAllocationsPerPool
+	syncNodePreAllocate    bool
 
 	poolsMutex      lock.Mutex
 	pools           map[Pool]*poolPair
@@ -355,6 +359,7 @@ func NewMultiPoolManager(p MultiPoolManagerParams) *MultiPoolManager {
 		ipv6Enabled:            p.IPv6Enabled,
 		preallocatedIPsPerPool: p.PreallocMap,
 		pendingIPsPerPool:      newPendingAllocationsPerPool(p.Logger),
+		syncNodePreAllocate:    p.SyncNodePreAllocate,
 		pools:                  map[Pool]*poolPair{},
 		poolsUpdated:           make(chan struct{}, 1),
 		staticIPUpdated:        make(chan struct{}, 1),
@@ -523,7 +528,7 @@ func (m *MultiPoolManager) ciliumNodeUpdated(newNode *ciliumv2.CiliumNode) {
 	// Sync pre-allocate value from the CiliumNode spec. For cloud IPAM modes,
 	// the agent writes it during node discovery and the operator may adjust
 	// it. For standard multi-pool mode this field is unset (0).
-	if newNode.Spec.IPAM.PreAllocate > 0 {
+	if m.syncNodePreAllocate && newNode.Spec.IPAM.PreAllocate > 0 {
 		m.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)] = newNode.Spec.IPAM.PreAllocate
 	}
 

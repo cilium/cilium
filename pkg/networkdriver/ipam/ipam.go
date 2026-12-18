@@ -60,6 +60,7 @@ func newMultiPoolManager(
 		CNClient:             ClientSet.CiliumV2().CiliumNodes(),
 		JobGroup:             JobGroup,
 		PoolSpecAccessors:    ResourceMultiPoolAccessor,
+		SyncNodePreAllocate:  false,
 		PrefixLengthForAddr:  poolCIDRPrefixLength(DB, Pools),
 	}), nil
 }

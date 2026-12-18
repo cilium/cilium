@@ -34,6 +34,7 @@ import (
 
 	"github.com/cilium/cilium/daemon/k8s"
 	"github.com/cilium/cilium/pkg/annotation"
+	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/hive"
 	iputil "github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/ipam/podippool"
@@ -806,6 +807,33 @@ func newReleasedCIDRsTestManager(t *testing.T) (*MultiPoolManager, *fakeCiliumNo
 		skipMasqueradeForPool:  func(Pool) (bool, error) { return false, nil },
 		metrics:                NewMultiPoolMetrics(),
 	}, cnClient
+}
+
+func TestMultiPoolManagerSyncNodePreAllocate(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		sync bool
+	}{
+		{name: "sync_disabled", sync: false},
+		{name: "sync_enabled", sync: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const preAllocateValue = 16
+			mgr, _ := newReleasedCIDRsTestManager(t)
+			mgr.syncNodePreAllocate = tt.sync
+			mgr.ciliumNodeUpdated(&ciliumv2.CiliumNode{
+				Spec: ciliumv2.NodeSpec{IPAM: types.IPAMSpec{PreAllocate: preAllocateValue}},
+			})
+			allocation, ok := mgr.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)]
+			if !tt.sync {
+				require.False(t, ok)
+				require.Equal(t, 0, allocation)
+				return
+			}
+			require.True(t, ok)
+			require.Equal(t, preAllocateValue, allocation)
+		})
+	}
 }
 
 func TestMultiPoolManagerAdvertisesReleasedCIDRs(t *testing.T) {
