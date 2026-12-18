@@ -206,6 +206,14 @@ func (r *Registry) registerMetrics() {
 		metricFlags = append(metricFlags, "+"+Namespace+"_"+SubsystemFQDN+"_semaphore_rejected_total")
 	}
 
+	// The CT stats metrics are only meaningful with the CT stats maps.
+	if r.params.DaemonConfig.BPFConntrackTelemetry {
+		metricFlags = append(metricFlags,
+			"+"+Namespace+"_"+SubsystemDatapath+"_conntrack_stats_gc_packets_total",
+			"+"+Namespace+"_"+SubsystemDatapath+"_conntrack_stats_gc_bytes_total",
+		)
+	}
+
 	for _, metricFlag := range metricFlags {
 		metricFlag = strings.TrimSpace(metricFlag)
 

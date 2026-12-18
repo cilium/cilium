@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/cilium/hive/cell"
+	"github.com/spf13/pflag"
 
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/maps"
@@ -16,6 +17,7 @@ import (
 	mapregistry "github.com/cilium/cilium/pkg/maps/registry"
 	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 // Cell provides the ctmap.Map which contains the connection tracking state.
@@ -23,8 +25,10 @@ var Cell = cell.Module(
 	"ct-map",
 	"eBPF map which manages connection tracking",
 
+	cell.Config(defaultStatsConfig),
 	cell.Provide(newCTMaps),
 	cell.Invoke(configure),
+	cell.Invoke(registerStatsCollector),
 )
 
 func newCTMapFromRegistry(
@@ -136,6 +140,18 @@ func configure(daemonConfig *option.DaemonConfig, reg *mapregistry.MapRegistry) 
 		}
 	}
 	return nil
+}
+
+type statsConfig struct {
+	ConntrackTelemetryCacheTTL time.Duration `mapstructure:"bpf-conntrack-telemetry-cache-ttl"`
+}
+
+var defaultStatsConfig = statsConfig{ConntrackTelemetryCacheTTL: 30 * time.Second}
+
+func (c statsConfig) Flags(flags *pflag.FlagSet) {
+	flags.Duration("bpf-conntrack-telemetry-cache-ttl", c.ConntrackTelemetryCacheTTL,
+		"Duration for which the connection tracking telemetry metrics are cached")
+	flags.MarkHidden("bpf-conntrack-telemetry-cache-ttl")
 }
 
 // CTMaps provides access to the active connection tracking BPF maps.
