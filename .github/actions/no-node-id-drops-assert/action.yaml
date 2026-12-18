@@ -1,0 +1,51 @@
+name: Assert no new "No node ID found" drops
+description: |
+  Fail if "No node ID found" drops changed since the no-node-id-drops-record
+  baseline, collecting a sysdump first. See #38113.
+
+inputs:
+  contexts:
+    required: true
+    description: 'Space-separated list of kubectl contexts to read the counters from'
+  baseline:
+    required: true
+    description: 'Value of the total-drops output of no-node-id-drops-record'
+  connectivity-test-flags:
+    required: false
+    default: ''
+    description: 'Flags passed to "cilium connectivity test" when re-running it, including --context'
+  junit-name:
+    required: true
+    description: 'Name used for the JUnit file and the github_job_step property of the re-run'
+
+runs:
+  using: composite
+  steps:
+    - name: Count "No node ID found" drops
+      id: current
+      uses: ./.github/actions/no-node-id-drops-record
+      with:
+        contexts: ${{ inputs.contexts }}
+
+    - name: Compare with the baseline
+      shell: bash
+      env:
+        BASELINE: ${{ inputs.baseline }}
+        CURRENT: ${{ steps.current.outputs.total-drops }}
+        JUNIT_NAME: ${{ inputs.junit-name }}
+      run: |
+        echo "baseline drops: ${BASELINE}"
+        echo "current drops: ${CURRENT}"
+        if [[ "${CURRENT}" == "${BASELINE}" ]]; then
+          exit 0
+        fi
+
+        echo "::error::\"No node ID found\" drops changed during the test (${BASELINE} -> ${CURRENT})"
+        # Run no-unexpected-packet-drops to collect sysdumps.
+        mkdir -p cilium-junits
+        cilium connectivity test \
+          ${{ inputs.connectivity-test-flags }} \
+          --junit-file "cilium-junits/${JUNIT_NAME}.xml" \
+          --junit-property github_job_step="${JUNIT_NAME}" \
+          --test 'no-unexpected-packet-drops' || true
+        exit 1
