@@ -4,6 +4,7 @@
 package sriov
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -17,7 +18,9 @@ import (
 	"github.com/vishvananda/netlink"
 
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
+	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/networkdriver/types"
+	"github.com/cilium/cilium/pkg/time"
 )
 
 // withNetlinkOps replaces all netlink operations with the provided implementation.
@@ -641,24 +644,36 @@ func TestPciDevice_SetupFree(t *testing.T) {
 		require.Empty(t, nl.vlanCalls)
 	})
 
-	t.Run("Free with vlan previously set resets vlan to 0", func(t *testing.T) {
-		dev, nl := newDev()
+	t.Run("Free clears a set VLAN and renames a drifted VF to canonical", func(t *testing.T) {
+		nl := newFakeNetlink()
+		nl.addLink(newFakeLink("ens1f0", "0000:03:00.0", []netlink.VfInfo{{ID: 2, Vlan: 100}}))
+		nl.addLink(newFakeLink("drifted2", "0000:03:00.1", nil)) // VF back in root, drifted name
+		dev := PciDevice{Addr: "0000:03:00.1", PFName: "ens1f0", VFID: 2, nl: nl}
 
-		// Free is called with the same config the claim requested (vlan=100);
-		// the driver must reset the VF's VLAN to 0 regardless.
-		err := dev.Free(types.DeviceAllocation{Config: types.DeviceConfig{Vlan: 100}})
-		require.NoError(t, err)
-
+		require.NoError(t, dev.Free(types.DeviceAllocation{}))
 		require.Equal(t, []vlanCall{{linkName: "ens1f0", vf: 2, vlan: 0}}, nl.vlanCalls)
+		require.Equal(t, "vf000003001", linkNameByPCI(nl, "0000:03:00.1"))
 	})
 
-	t.Run("Free with vlan zero does not call LinkSetVfVlan", func(t *testing.T) {
-		dev, nl := newDev()
+	t.Run("Free is a no-op when the VF is already canonical with no VLAN", func(t *testing.T) {
+		nl := newFakeNetlink()
+		nl.addLink(newFakeLink("ens1f0", "0000:03:00.0", []netlink.VfInfo{{ID: 2, Vlan: 0}}))
+		nl.addLink(newFakeLink("vf000003001", "0000:03:00.1", nil)) // already canonical
+		dev := PciDevice{Addr: "0000:03:00.1", PFName: "ens1f0", VFID: 2, nl: nl}
 
-		err := dev.Free(types.DeviceAllocation{Config: types.DeviceConfig{Vlan: 0}})
-		require.NoError(t, err)
-
+		require.NoError(t, dev.Free(types.DeviceAllocation{}))
 		require.Empty(t, nl.vlanCalls)
+		require.Equal(t, "vf000003001", linkNameByPCI(nl, "0000:03:00.1"))
+	})
+
+	t.Run("Free clears a stale VLAN but skips rename when the VF is in a pod", func(t *testing.T) {
+		nl := newFakeNetlink()
+		nl.addLink(newFakeLink("ens1f0", "0000:03:00.0", []netlink.VfInfo{{ID: 2, Vlan: 100}}))
+		// No link for 0000:03:00.1: the VF is in a pod netns.
+		dev := PciDevice{Addr: "0000:03:00.1", PFName: "ens1f0", VFID: 2, nl: nl}
+
+		require.NoError(t, dev.Free(types.DeviceAllocation{}))
+		require.Equal(t, []vlanCall{{linkName: "ens1f0", vf: 2, vlan: 0}}, nl.vlanCalls)
 	})
 
 	t.Run("Setup fails fast when PFName is empty (not a VF)", func(t *testing.T) {
@@ -704,20 +719,14 @@ func TestPciDevice_SetupFree(t *testing.T) {
 	})
 
 	t.Run("Free propagates LinkSetVfVlan error", func(t *testing.T) {
-		dev, nl := newDev()
+		nl := newFakeNetlink()
+		nl.addLink(newFakeLink("ens1f0", "0000:03:00.0", []netlink.VfInfo{{ID: 2, Vlan: 100}}))
 		nl.linkSetVfVlanErr = fmt.Errorf("boom")
+		dev := PciDevice{Addr: "0000:03:00.1", PFName: "ens1f0", VFID: 2, nl: nl}
 
-		err := dev.Free(types.DeviceAllocation{Config: types.DeviceConfig{Vlan: 100}})
-		require.Error(t, err)
+		require.Error(t, dev.Free(types.DeviceAllocation{}))
 	})
 }
-
-// ----------------------------------------------------------------------------
-// TestPciDevice_Merge — covers carrying KernelIfName forward across a rescan
-// that cannot determine one (e.g. the VF has moved into a pod's netns and its
-// sysfs net/ entry is gone). This is the unit-testable equivalent of
-// sriov-test.sh's TC-8.
-// ----------------------------------------------------------------------------
 
 func TestPciDevice_FindLink(t *testing.T) {
 	nl := newFakeNetlink()
@@ -888,7 +897,7 @@ func TestPciDevice_KernelIfName(t *testing.T) {
 		want   string
 	}{
 		{
-			name:   "short pf name uses <pf>v<vfid>",
+			name:   "canonical name is vf<pci> with ':' and '.' removed",
 			pfName: "ens1f3np3",
 			vfID:   0,
 			addr:   "0000:17:00.4",
@@ -918,50 +927,75 @@ func linkNameByPCI(nl *fakeNetlinkOps, pci string) string {
 // TestRenameVFsToCanonical: managed VFs in the root netns are renamed to their
 // canonical name; VFs in a pod (no root netdev) and VFs whose name is taken are
 // left as they are.
-func TestRenameVFsToCanonical(t *testing.T) {
-	newMgr := func(t *testing.T) (*fakeSysfs, *fakeNetlinkOps, *SRIOVManager, *pfInfo) {
-		t.Helper()
-		fs := newFakeSysfs(t)
-		nl := newFakeNetlink()
-		pf := fs.addPF("0000:02:00.0", "mypf")
-		nl.addLink(newFakeLink("mypf", "0000:02:00.0", nil))
-		cfg := &v2alpha1.SRIOVDeviceManagerConfig{
-			Ifaces: []v2alpha1.SRIOVDeviceConfig{{IfName: "mypf", VFCount: 4}},
+func TestDeviceSetChanged(t *testing.T) {
+	set := func(addrs ...string) []types.Device {
+		var out []types.Device
+		for _, a := range addrs {
+			out = append(out, &PciDevice{Addr: a})
 		}
-		return fs, nl, fs.newManager(t, cfg, nl), pf
+		return out
 	}
-	vfPCI := []string{"0000:02:00.2", "0000:02:00.3", "0000:02:00.4"}
+	require.False(t, deviceSetChanged(nil, nil), "both empty")
+	require.False(t, deviceSetChanged(
+		set("0000:02:00.2", "0000:02:00.3"),
+		set("0000:02:00.3", "0000:02:00.2"),
+	), "same members, different order")
+	require.True(t, deviceSetChanged(
+		set("0000:02:00.2"),
+		set("0000:02:00.2", "0000:02:00.3"),
+	), "a VF was added")
+	require.True(t, deviceSetChanged(
+		set("0000:02:00.2", "0000:02:00.3"),
+		set("0000:02:00.2"),
+	), "a VF was removed")
+}
 
-	t.Run("odd names are renamed, canonical names are kept", func(t *testing.T) {
-		fs, nl, mgr, pf := newMgr(t)
-		fs.addVF(pf, vfPCI[0], "", 0)
-		fs.addVF(pf, vfPCI[1], "", 1)
-		nl.addLink(newFakeLink("eswitch0", vfPCI[0], nil))    // odd name
-		nl.addLink(newFakeLink("vf000002003", vfPCI[1], nil)) // already canonical
+func TestSRIOVManager_Run(t *testing.T) {
+	fs := newFakeSysfs(t)
+	nl := newFakeNetlink()
+	pf := fs.addPF("0000:02:00.0", "mypf")
+	nl.addLink(newFakeLink("mypf", "0000:02:00.0", nil))
+	fs.addVF(pf, "0000:02:00.2", "", 0)
+	nl.addLink(newFakeLink("mypfv0", "0000:02:00.2", nil))
 
-		mgr.renameVFsToCanonical()
-		require.Equal(t, "vf000002002", linkNameByPCI(nl, vfPCI[0]))
-		require.Equal(t, "vf000002003", linkNameByPCI(nl, vfPCI[1]))
-	})
+	cfg := &v2alpha1.SRIOVDeviceManagerConfig{
+		Ifaces: []v2alpha1.SRIOVDeviceConfig{{IfName: "mypf", VFCount: 4}},
+	}
+	mgr := fs.newManager(t, cfg, nl)
+	mgr.scanInterval = 10 * time.Millisecond
 
-	t.Run("VF in a pod (no root netdev) is untouched", func(t *testing.T) {
-		fs, nl, mgr, pf := newMgr(t)
-		fs.addVF(pf, vfPCI[0], "", 0)
-		fs.addVF(pf, vfPCI[1], "", 1)
-		nl.addLink(newFakeLink("eswitch0", vfPCI[0], nil)) // vf1 has no root link
+	var mu lock.Mutex
+	var publishes [][]string
+	publish := func(devs []types.Device) {
+		var names []string
+		for _, d := range devs {
+			names = append(names, d.IfName())
+		}
+		slices.Sort(names)
+		mu.Lock()
+		publishes = append(publishes, names)
+		mu.Unlock()
+	}
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(publishes) }
+	last := func() []string { mu.Lock(); defer mu.Unlock(); return publishes[len(publishes)-1] }
 
-		mgr.renameVFsToCanonical()
-		require.Equal(t, "vf000002002", linkNameByPCI(nl, vfPCI[0]))
-		require.Empty(t, linkNameByPCI(nl, vfPCI[1]))
-	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = mgr.Run(ctx, publish); close(done) }()
+	defer func() { cancel(); <-done }()
 
-	t.Run("canonical name taken by another link is left alone", func(t *testing.T) {
-		fs, nl, mgr, pf := newMgr(t)
-		fs.addVF(pf, vfPCI[2], "", 2)
-		nl.addLink(newFakeLink("ifrhold2", vfPCI[2], nil))
-		nl.addLink(newFakeLink("vf000002004", "", nil)) // unrelated link owns the canonical name
+	// Initial publish with the one VF.
+	require.Eventually(t, func() bool { return count() == 1 && len(last()) == 1 },
+		time.Second, 5*time.Millisecond)
 
-		mgr.renameVFsToCanonical()
-		require.Equal(t, "ifrhold2", linkNameByPCI(nl, vfPCI[2]))
-	})
+	// A newly created VF is picked up and republished.
+	fs.addVF(pf, "0000:02:00.3", "", 1)
+	nl.addLink(newFakeLink("mypfv1", "0000:02:00.3", nil))
+	require.Eventually(t, func() bool { return len(last()) == 2 },
+		time.Second, 5*time.Millisecond)
+
+	// An idle node causes no further publishes.
+	n := count()
+	time.Sleep(60 * time.Millisecond)
+	require.Equal(t, n, count(), "idle scans must not republish")
 }

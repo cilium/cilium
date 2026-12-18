@@ -299,6 +299,13 @@ func (driver *Driver) Start(ctx cell.HookContext) error {
 		// published its initial device set.
 		for mgrType, mgr := range driver.deviceManagers {
 			markDevicesDone := markDoneFuncs[mgrType]
+
+			// A manager that implements Reclaimer runs this hook once per scan
+			// tick to reclaim its unallocated devices.
+			if r, ok := mgr.(types.Reclaimer); ok {
+				r.OnReclaim(func() { driver.reclaimFreeDevices(mgrType) })
+			}
+
 			driver.jg.Add(job.OneShot(
 				fmt.Sprintf("network-driver-device-manager-%s", mgrType),
 				func(ctx context.Context, _ cell.Health) error {
@@ -499,6 +506,35 @@ func (driver *Driver) withLockNoErr(f func()) {
 	driver.lock.Lock()
 	defer driver.lock.Unlock()
 	f()
+}
+
+// reclaimFreeDevices calls Free on every unallocated device belonging to
+// mgrType. It holds driver.lock so it never races an NRI prepare/unprepare;
+// Free is idempotent, so an idle pass performs no writes.
+func (driver *Driver) reclaimFreeDevices(mgrType types.DeviceManagerType) {
+	driver.withLockNoErr(func() {
+		rtxn := driver.db.ReadTxn()
+		for d := range driver.deviceTable.All(rtxn) {
+			if d.Dev == nil || d.Manager != mgrType {
+				continue
+			}
+			allocated := false
+			for range AllocationsByDeviceName(driver.allocationTable, rtxn, d.Name) {
+				allocated = true
+				break
+			}
+			if allocated {
+				continue
+			}
+			if err := d.Dev.Free(types.DeviceAllocation{}); err != nil {
+				driver.logger.Warn(
+					"failed to reclaim free device",
+					logfields.Device, d.Name,
+					logfields.Error, err,
+				)
+			}
+		}
+	})
 }
 
 // onDevices is called by a device manager whenever its device set changes.

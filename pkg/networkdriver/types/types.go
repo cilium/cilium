@@ -82,6 +82,11 @@ var (
 	validIfNameRegex = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 )
 
+var (
+	// matches the format used by the sr-iov device manager for vfs owned by it.
+	sriovCanonicalIfNameFormat = regexp.MustCompile(`^vf[0-9a-f]{4}[0-9a-f]{2}[0-1][0-9a-f][0-7]$`)
+)
+
 type DeviceManagerType int
 
 const (
@@ -177,6 +182,10 @@ type Device interface {
 	KernelIfName() string
 }
 
+type DeviceReclaimer interface {
+	Reclaim() error
+}
+
 type DeviceManager interface {
 	Type() DeviceManagerType
 	// Run publishes the current device set by calling publish, then blocks
@@ -186,6 +195,13 @@ type DeviceManager interface {
 	// updated set.
 	Run(ctx context.Context, publish func([]Device)) error
 	RestoreDevice([]byte) (Device, error)
+}
+
+// Reclaimer is a DeviceManager whose unallocated devices can be left
+// on a half configured state (ex: missed NRI call) and wishes
+// to reclaim unallocated devices.
+type Reclaimer interface {
+	OnReclaim(func())
 }
 
 type StaticRoute struct {
