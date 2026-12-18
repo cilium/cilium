@@ -160,8 +160,12 @@ func (d *netlinkSocketDestroyer) Destroy(logger *slog.Logger, filter SocketFilte
 	case unix.IPPROTO_UDP, unix.IPPROTO_TCP:
 	redo:
 		err := iterateNetlinkSockets(filter.Protocol, family, filter.States, func(sockInfo *Socket, err error) error {
-			// Couldn't select a socket:
 			if err != nil {
+				// Couldn't select a socket:
+				if sockInfo == nil {
+					return nil
+				}
+
 				errs = errors.Join(errs, fmt.Errorf("socket with filter [%v]: %w", filter, err))
 				stats.Failed++
 				return nil
