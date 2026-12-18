@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -62,6 +63,7 @@ var (
 type ctRecord4 struct {
 	Key   tuple.TupleKey4
 	Value ctmap.CtEntry
+	Stats *ctmap.CtStats
 }
 
 type ctRecord6 struct {
@@ -135,6 +137,78 @@ func TestDumpCt4(t *testing.T) {
 		Value: ctDump[0].Value,
 	}
 	require.Equal(t, ctRecordDump, ctMaps[0].(*mockmaps.CtMockMap).Entries[0])
+}
+
+func TestDumpCt4WithStats(t *testing.T) {
+	ctKey4Other := ctKey4
+	ctKey4Other.DestPort = byteorder.HostToNetwork16(8080)
+	stats := ctmap.CtStats{RxPackets: 1, RxBytes: 512, TxPackets: 4, TxBytes: 2048}
+
+	m := mockmaps.NewCtMockMap(
+		[]ctmap.CtMapRecord{
+			{Key: &ctKey4, Value: ctValue, Stats: &stats},
+			// No stats (e.g. old entry).
+			{Key: &ctKey4Other, Value: ctValue},
+		},
+	)
+
+	rawDump := dumpAndRead(t, []ctmap.CtMap{m}, dumpCt, "")
+
+	var ctDump []ctRecord4
+	require.NoError(t, json.Unmarshal([]byte(rawDump), &ctDump), "invalid JSON output: '%s'", rawDump)
+	require.Len(t, ctDump, 2)
+	require.Equal(t, &stats, ctDump[0].Stats)
+	require.Nil(t, ctDump[1].Stats)
+	// Entries with no stats don't carry the field at all.
+	require.Equal(t, 1, strings.Count(rawDump, `"Stats"`), rawDump)
+
+	out, err := m.DumpEntriesWithTimeDiff(nil)
+	require.NoError(t, err)
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	require.Len(t, lines, 2)
+	require.True(t, strings.HasSuffix(lines[0], " RxPackets=1 RxBytes=512 TxPackets=4 TxBytes=2048"), lines[0])
+	require.NotContains(t, lines[1], "RxPackets=")
+}
+
+func TestDumpCtStats(t *testing.T) {
+	stats := ctmap.CtStats{RxPackets: 1, RxBytes: 512, TxPackets: 4, TxBytes: 2048}
+	m := mockmaps.NewCtMockMap(
+		[]ctmap.CtMapRecord{
+			{Key: &ctKey4, Value: ctValue, Stats: &stats},
+			// No stats entry, hence not part of the dump.
+			{Key: &ctKey4, Value: ctValue},
+		},
+	)
+
+	rawDump := dumpAndRead(t, []ctmap.CtMap{m}, func(maps []ctmap.CtMap, _ ...any) { dumpCtStats(maps) })
+
+	var records []struct {
+		Key   tuple.TupleKey4
+		Value ctmap.CtStats
+	}
+	require.NoError(t, json.Unmarshal([]byte(rawDump), &records), "invalid JSON output: '%s'", rawDump)
+	require.Len(t, records, 1)
+	require.Equal(t, ctKey4.TupleKey4, records[0].Key)
+	require.Equal(t, stats, records[0].Value)
+
+	// Line printed by the plain output.
+	var sb strings.Builder
+	require.True(t, ctmap.StatsRecord{Key: &ctKey4, Value: &stats}.Dump(&sb))
+	require.Contains(t, sb.String(), "10.10.10.1:13579 -> 10.10.10.2:80")
+	require.Contains(t, sb.String(), "RxPackets=1 RxBytes=512 TxPackets=4 TxBytes=2048")
+}
+
+func TestFlushCtStats(t *testing.T) {
+	stats := ctmap.CtStats{RxPackets: 1, RxBytes: 512}
+	m := mockmaps.NewCtMockMap(
+		[]ctmap.CtMapRecord{{Key: &ctKey4, Value: ctValue, Stats: &stats}},
+	)
+
+	flushCtStats([]ctmap.CtMap{m})
+
+	require.Nil(t, m.Entries[0].Stats)
+	// The CT entries are left untouched.
+	require.Len(t, m.Entries, 1)
 }
 
 func TestDumpCt6(t *testing.T) {
