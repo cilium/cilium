@@ -296,7 +296,7 @@ jobs:
           JUNIT_PATH="cilium-junits/${{ env.job_name }} (${{ join(matrix.*, ', ') }}) - mcs-api-conformance.xml" \
           CODEOWNERS_PATH="${CILIUM_CLI_CODE_OWNERS_PATHS}" \
           MCS_API_TEST_FLAGS="-contexts ${{ env.contextName1 }},${{ env.contextName2 }}" \
-          make mcs-api-conformance GOTEST_USE_GO_TOOLS=1
+          make mcs-api-conformance
 
       - name: Run basic CLI tests (${{ join(matrix.*, ', ') }})
         shell: bash

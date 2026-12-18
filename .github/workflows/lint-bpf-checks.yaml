@@ -168,7 +168,6 @@ jobs:
         run: |
           make run_bpf_tests \
               -j "$(nproc)" \
-              GOTEST_USE_GO_TOOLS=1 \
               LOG_CODEOWNERS=1 \
               JUNIT_PATH="test/${{ env.job_name }}.xml" \
           || (echo "Run 'make run_bpf_tests' locally to investigate failures"; exit 1)
