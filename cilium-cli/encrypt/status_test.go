@@ -462,18 +462,21 @@ func Test_maxSequenceNumber(t *testing.T) {
 }
 
 func Test_expectedIPsecKeyCount(t *testing.T) {
-	ciliumVersion := semver.MustParse("1.18.0")
+	v118 := semver.MustParse("1.18.0")
+	v121 := semver.MustParse("1.21.0")
 
 	testCases := []struct {
-		version    *semver.Version
-		configMap  *corev1.ConfigMap
-		ciliumPods int
-		expected   int
+		version     *semver.Version
+		configMap   *corev1.ConfigMap
+		ciliumPods  int
+		expected118 int
+		expected121 int
 	}{
 		{
-			configMap:  &corev1.ConfigMap{},
-			ciliumPods: 10,
-			expected:   0,
+			configMap:   &corev1.ConfigMap{},
+			ciliumPods:  10,
+			expected118: 0,
+			expected121: 0,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -482,8 +485,9 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"routing-mode": "native",
 				},
 			},
-			ciliumPods: 10,
-			expected:   18,
+			ciliumPods:  10,
+			expected118: 18,
+			expected121: 18,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -493,8 +497,9 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"tunnel-protocol": "vxlan",
 				},
 			},
-			ciliumPods: 10,
-			expected:   36,
+			ciliumPods:  10,
+			expected118: 36,
+			expected121: 36,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -505,8 +510,9 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"enable-ipv6":     "true",
 				},
 			},
-			ciliumPods: 10,
-			expected:   36,
+			ciliumPods:  10,
+			expected118: 36,
+			expected121: 36,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -518,8 +524,9 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"ipam":            "eni",
 				},
 			},
-			ciliumPods: 10,
-			expected:   54,
+			ciliumPods:  10,
+			expected118: 54,
+			expected121: 54,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -531,8 +538,9 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"ipam":            "azure",
 				},
 			},
-			ciliumPods: 10,
-			expected:   54,
+			ciliumPods:  10,
+			expected118: 54,
+			expected121: 54,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -544,8 +552,9 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"enable-ipv6":     "true",
 				},
 			},
-			ciliumPods: 10,
-			expected:   72,
+			ciliumPods:  10,
+			expected118: 72,
+			expected121: 72,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -558,8 +567,9 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"ipam":            "eni",
 				},
 			},
-			ciliumPods: 10,
-			expected:   108,
+			ciliumPods:  10,
+			expected118: 108,
+			expected121: 108,
 		},
 		{
 			configMap: &corev1.ConfigMap{
@@ -572,16 +582,23 @@ func Test_expectedIPsecKeyCount(t *testing.T) {
 					"ipam":            "azure",
 				},
 			},
-			ciliumPods: 10,
-			expected:   108,
+			ciliumPods:  10,
+			expected118: 108,
+			expected121: 108,
 		},
 	}
 
 	for _, tt := range testCases {
-		// function to test
-		actual, err := ipsecExpectedKeyCount(ciliumVersion, tt.configMap, tt.ciliumPods)
+		// Test the expected key count for v1.18.
+		actual, err := ipsecExpectedKeyCount(v118, tt.configMap, tt.ciliumPods)
 
 		require.NoError(t, err)
-		require.Equal(t, tt.expected, actual)
+		require.Equal(t, tt.expected118, actual)
+
+		// Test the expected key count for v1.21.
+		actual, err = ipsecExpectedKeyCount(v121, tt.configMap, tt.ciliumPods)
+
+		require.NoError(t, err)
+		require.Equal(t, tt.expected121, actual)
 	}
 }
