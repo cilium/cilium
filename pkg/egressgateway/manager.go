@@ -104,14 +104,6 @@ type Manager struct {
 	// nodesAddresses2Labels store the labels of each node so that the endpoint can match the node labels
 	// key is the IP address of the node, and value is the labels of the node.
 	nodesAddresses2Labels map[string]map[string]string
-	// policies allows reading policy CRD from k8s.
-	policies resource.Resource[*Policy]
-
-	// nodesResource allows reading node CRD from k8s.
-	ciliumNodes resource.Resource[*cilium_api_v2.CiliumNode]
-
-	// endpoints allows reading endpoint CRD from k8s.
-	endpoints resource.Resource[*k8sTypes.CiliumEndpoint]
 
 	// policyConfigs stores policy configs indexed by policyID
 	policyConfigs map[policyID]*PolicyConfig
@@ -127,10 +119,6 @@ type Manager struct {
 
 	// policyMap6 communicates the active IPv6 policies to the datapath.
 	policyMap6 egressmap.PolicyMap6
-
-	// reconciliationTriggerInterval is the amount of time between triggers
-	// of reconciliations are invoked
-	reconciliationTriggerInterval time.Duration
 
 	// eventsBitmap is a bitmap that tracks which type of events has been
 	// received by the manager (e.g. node added or policy removed) since the
@@ -216,22 +204,18 @@ func NewEgressGatewayManager(p Params) (err error) {
 
 func newEgressGatewayManager(p Params) (*Manager, error) {
 	manager := &Manager{
-		logger:                        p.Logger,
-		clusterInfo:                   p.ClusterInfo,
-		policyConfigs:                 make(map[policyID]*PolicyConfig),
-		epDataStore:                   make(map[endpointID]*endpointMetadata),
-		identityAllocator:             p.IdentityAllocator,
-		reconciliationTriggerInterval: p.Config.EgressGatewayReconciliationTriggerInterval,
-		policyMap4V2:                  p.PolicyMap4V2,
-		policyMap6:                    p.PolicyMap6,
-		policies:                      p.Policies,
-		ciliumNodes:                   p.Nodes,
-		endpoints:                     p.Endpoints,
-		sysctl:                        p.Sysctl,
-		db:                            p.DB,
-		deviceTable:                   p.DeviceTable,
-		nodeAddrTable:                 p.NodeAddrTable,
-		nodesAddresses2Labels:         make(map[string]map[string]string),
+		logger:                p.Logger,
+		clusterInfo:           p.ClusterInfo,
+		policyConfigs:         make(map[policyID]*PolicyConfig),
+		epDataStore:           make(map[endpointID]*endpointMetadata),
+		identityAllocator:     p.IdentityAllocator,
+		policyMap4V2:          p.PolicyMap4V2,
+		policyMap6:            p.PolicyMap6,
+		sysctl:                p.Sysctl,
+		db:                    p.DB,
+		deviceTable:           p.DeviceTable,
+		nodeAddrTable:         p.NodeAddrTable,
+		nodesAddresses2Labels: make(map[string]map[string]string),
 	}
 
 	t, err := trigger.NewTrigger(trigger.Parameters{
@@ -258,7 +242,7 @@ func newEgressGatewayManager(p Params) (*Manager, error) {
 	p.Lifecycle.Append(cell.Hook{
 		OnStart: func(hc cell.HookContext) error {
 			wg.Go(func() {
-				manager.processEvents(ctx)
+				manager.processEvents(ctx, p.Policies, p.Nodes, p.Endpoints)
 			})
 
 			return nil
@@ -307,7 +291,10 @@ func (manager *Manager) getIdentityLabels(ctx context.Context, securityIdentity 
 
 // processEvents spawns a goroutine that waits for the agent to
 // sync with k8s and then runs the first reconciliation.
-func (manager *Manager) processEvents(ctx context.Context) {
+func (manager *Manager) processEvents(ctx context.Context,
+	policies resource.Resource[*Policy],
+	ciliumNodes resource.Resource[*cilium_api_v2.CiliumNode],
+	endpoints resource.Resource[*k8sTypes.CiliumEndpoint]) {
 	var policySync, nodeSync, endpointSync bool
 	maybeTriggerReconcile := func() {
 		if !policySync || !nodeSync || !endpointSync {
@@ -335,9 +322,9 @@ func (manager *Manager) processEvents(ctx context.Context) {
 		time.Minute*20,
 	)
 
-	policyEvents := manager.policies.Events(ctx)
-	nodeEvents := manager.ciliumNodes.Events(ctx)
-	endpointEvents := manager.endpoints.Events(ctx, resource.WithRateLimiter(endpointsRateLimit))
+	policyEvents := policies.Events(ctx)
+	nodeEvents := ciliumNodes.Events(ctx)
+	endpointEvents := endpoints.Events(ctx, resource.WithRateLimiter(endpointsRateLimit))
 
 	for {
 		select {
