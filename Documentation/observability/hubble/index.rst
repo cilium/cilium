@@ -38,4 +38,5 @@ of data flows as a service map.
    hubble-ui
    ip-packet-tracing
    configuration/export
+   configuration/filters-cost
    configuration/tls
