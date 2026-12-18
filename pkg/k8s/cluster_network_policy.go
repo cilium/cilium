@@ -60,6 +60,20 @@ func kcnpProcessNamespaceSelector(namespaces *metav1.LabelSelector) *slim_metav1
 	return processNamespaceSelector(toSlimLabelSelector(namespaces))
 }
 
+// kcnpProcessNamespacePeer converts a label selector targeting namespaces into
+// Selectors matching all pods in the selected namespaces. If a cluster name is
+// provided, a selector targeting the named cluster will be added. Unlike pods
+// peers, a namespaces peer has no way to explicitly target a cluster, so the
+// restriction is always applied. Users who want to match pods in other
+// clusters must use a pods peer with an explicit cluster selector.
+func kcnpProcessNamespacePeer(clusterName string, namespaces *metav1.LabelSelector) types.Selectors {
+	es := api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, kcnpProcessNamespaceSelector(namespaces))
+	if clusterName != cmtypes.PolicyAnyCluster {
+		es.AddMatch(clusterPrefixLbl, clusterName)
+	}
+	return types.ToSelectors(es)
+}
+
 // kcnpParseNamespacedPod converts a NamespacedPod into an EndpointSelector,
 // which selects all the specified pods in the specified namespaces. If a
 // cluster name is provided and the pod selector does not already explicitly
@@ -267,8 +281,7 @@ func ParseClusterNetworkPolicy(logger *slog.Logger, clusterName string, cnp *pol
 						kcnpParseNamespacedPod(clusterName, *rule.Pods),
 					}
 				case rule.Namespaces != nil:
-					ingress.L3 = types.ToSelectors(
-						api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, kcnpProcessNamespaceSelector(rule.Namespaces)))
+					ingress.L3 = kcnpProcessNamespacePeer(clusterName, rule.Namespaces)
 				default:
 					// If no destination endpoint can be identified, fail closed.
 					// For "Accept" rules, "fail closed" means: "treat the rule as matching no
@@ -318,8 +331,7 @@ func ParseClusterNetworkPolicy(logger *slog.Logger, clusterName string, cnp *pol
 				case rule.Pods != nil:
 					egress.L3 = types.Selectors{kcnpParseNamespacedPod(clusterName, *rule.Pods)}
 				case rule.Namespaces != nil:
-					egress.L3 = types.ToSelectors(
-						api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, kcnpProcessNamespaceSelector(rule.Namespaces)))
+					egress.L3 = kcnpProcessNamespacePeer(clusterName, rule.Namespaces)
 				case rule.Nodes != nil:
 					if !option.Config.EnableNodeSelectorLabels {
 						return nil, errors.New("egress.to.nodes is not supported since node selector labels are disabled")
