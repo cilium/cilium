@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"testing"
 
@@ -133,6 +134,7 @@ func Test_Conformance(t *testing.T) {
 		wantErr              bool
 		hostNetwork          bool
 		nodeLabelSelector    metav1.LabelSelector
+		nodePortAddresses    []netip.Prefix
 		proxyProtocol        bool
 	}{
 		{
@@ -375,6 +377,10 @@ func Test_Conformance(t *testing.T) {
 		{name: "gateway-cross-protocol-same-port-same-hostname", gateway: []gwDetails{{FullName: types.NamespacedName{Name: "cross-protocol-same-port-same-hostname", Namespace: "gateway-conformance-infra"}, wantErr: true}}},
 		{name: "gateway-ns-restricted-same-hostname", gateway: []gwDetails{{FullName: types.NamespacedName{Name: "ns-restricted-same-hostname", Namespace: "gateway-conformance-infra"}}}},
 		{name: "gatewayclassconfig-nodeport", gateway: []gwDetails{{FullName: types.NamespacedName{Name: "nodeport-gateway", Namespace: "gateway-conformance-infra"}}}},
+		{
+			name: "gatewayclassconfig-nodeport-addresses", gateway: []gwDetails{{FullName: types.NamespacedName{Name: "nodeport-gateway", Namespace: "gateway-conformance-infra"}}},
+			nodePortAddresses: []netip.Prefix{netip.MustParsePrefix("172.18.0.0/16")},
+		},
 		// hostNetwork mode tests
 		{name: "hostNetwork-enabled-valid", gateway: []gwDetails{{FullName: types.NamespacedName{Name: "hostnetwork-enabled", Namespace: "gateway-conformance-infra"}}}, hostNetwork: true},
 		{name: "hostNetwork-enabled-exceed-max-address", gateway: []gwDetails{{FullName: types.NamespacedName{Name: "hostnetwork-enabled", Namespace: "gateway-conformance-infra"}}}, hostNetwork: true},
@@ -501,7 +507,7 @@ func Test_Conformance(t *testing.T) {
 				scheme:                        c.Scheme(),
 				translator:                    gatewayAPITranslator,
 				inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, resourceConfig),
-				gatewayStatusManager:          NewGatewayStatusManager(c, logger, tt.nodeLabelSelector),
+				gatewayStatusManager:          NewGatewayStatusManager(c, logger, tt.nodePortAddresses, tt.nodeLabelSelector),
 				listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
 				routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
 				backendTLSPolicyStatusManager: NewBackendTLSPolicyStatusManager(c, defaultControllerName),
@@ -900,7 +906,7 @@ func Test_gatewayReconciler_Reconcile_GRPCRouteOrdering(t *testing.T) {
 		controllerName:                defaultControllerName,
 		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, helpers.ResourceConfig{}),
 		translator:                    gatewayApiTranslation.NewTranslator(translation.NewCECTranslator(config), config),
-		gatewayStatusManager:          NewGatewayStatusManager(c, logger),
+		gatewayStatusManager:          NewGatewayStatusManager(c, logger, nil),
 		listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
 		routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
 		backendTLSPolicyStatusManager: NewBackendTLSPolicyStatusManager(c, defaultControllerName),
@@ -1042,7 +1048,7 @@ func Test_gatewayReconciler_Reconcile_cleansUpResourcesOnHandoff(t *testing.T) {
 					IncludeServiceImports: helpers.HasServiceImportSupport(c.Scheme()),
 					IncludeListenerSets:   helpers.HasListenerSetSupport(c.Scheme()),
 				}),
-				gatewayStatusManager:  NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))),
+				gatewayStatusManager:  NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), nil),
 				listenerStatusManager: NewListenerStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), defaultControllerName, resourceConfig),
 				logger:                hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)),
 				controllerName:        defaultControllerName,
@@ -1108,7 +1114,7 @@ func Test_gatewayReconciler_Reconcile_deletesOwnedCECWithoutListeners(t *testing
 	r := &gatewayReconciler{
 		client:                        c,
 		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, helpers.ResourceConfig{}),
-		gatewayStatusManager:          NewGatewayStatusManager(c, logger),
+		gatewayStatusManager:          NewGatewayStatusManager(c, logger, nil),
 		listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
 		routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
 		backendTLSPolicyStatusManager: NewBackendTLSPolicyStatusManager(c, defaultControllerName),
@@ -1465,7 +1471,7 @@ func Test_gatewayReconciler_setAddressStatus_updatesAcceptedListenerProgrammedCo
 		WithObjects(svc).
 		Build()
 
-	require.NoError(t, NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))).SetAddressStatus(t.Context(), gw))
+	require.NoError(t, NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), nil).SetAddressStatus(t.Context(), gw))
 
 	require.Len(t, gw.Status.Addresses, 1)
 	require.Equal(t, "192.0.2.10", gw.Status.Addresses[0].Value)
@@ -1474,6 +1480,28 @@ func Test_gatewayReconciler_setAddressStatus_updatesAcceptedListenerProgrammedCo
 	require.Equal(t, metav1.ConditionTrue, programmed.Status)
 	require.Equal(t, string(gatewayv1.ListenerReasonProgrammed), programmed.Reason)
 	require.Equal(t, int64(7), programmed.ObservedGeneration)
+}
+
+// fakeManager provides only what newGatewayReconciler uses.
+type fakeManager struct {
+	ctrl.Manager
+	c client.Client
+}
+
+func (m fakeManager) GetClient() client.Client   { return m.c }
+func (m fakeManager) GetScheme() *runtime.Scheme { return m.c.Scheme() }
+
+func Test_newGatewayReconciler_nodePortAddresses(t *testing.T) {
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		Build()
+	cidrs := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+
+	r := newGatewayReconciler(fakeManager{c: c}, nil, hivetest.Logger(t), defaultControllerName, false, metav1.LabelSelector{}, false, cidrs, nil, nil)
+	require.Equal(t, cidrs, r.gatewayStatusManager.nodePortAddresses)
+
+	r = newGatewayReconciler(fakeManager{c: c}, nil, hivetest.Logger(t), defaultControllerName, true, metav1.LabelSelector{}, false, cidrs, nil, nil)
+	require.Empty(t, r.gatewayStatusManager.nodePortAddresses, "host-network Gateways must not be filtered")
 }
 
 func listenerStatusCondition(t *testing.T, listeners []gatewayv1.ListenerStatus, name gatewayv1.SectionName, conditionType string) metav1.Condition {
@@ -1739,7 +1767,7 @@ func testReconcilerWithTCPRouteAndUDPRoute(t *testing.T, obj ...client.Object) (
 		client:                        fakeClient,
 		logger:                        logger,
 		controllerName:                defaultControllerName,
-		gatewayStatusManager:          NewGatewayStatusManager(fakeClient, logger),
+		gatewayStatusManager:          NewGatewayStatusManager(fakeClient, logger, nil),
 		listenerStatusManager:         NewListenerStatusManager(fakeClient, logger, defaultControllerName, resourceConfig),
 		routeStatusManager:            NewRouteStatusManager(fakeClient, logger, defaultControllerName, resourceConfig, nil),
 		backendTLSPolicyStatusManager: NewBackendTLSPolicyStatusManager(fakeClient, defaultControllerName),
@@ -2023,7 +2051,7 @@ func Test_gatewayStatusManager_SetStaticAddressStatus(t *testing.T) {
 				WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
 				WithObjects(gw, service(tc.ingress...)).
 				Build()
-			err := NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))).SetStaticAddressStatus(t.Context(), gw)
+			err := NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), nil).SetStaticAddressStatus(t.Context(), gw)
 			require.NoError(t, err)
 			programmed := meta.FindStatusCondition(gw.Status.Conditions, string(gatewayv1.GatewayConditionProgrammed))
 			require.NotNil(t, programmed)

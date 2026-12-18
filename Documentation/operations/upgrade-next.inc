@@ -114,6 +114,13 @@ Informational Notes
   lose remote endpoints. Cilium's load balancing (including through Cilium
   Gateway API) does not read EndpointSlices synchronized by EndpointSliceSync
   and is therefore not affected by this recreation.
+* For Gateways exposed through a ``NodePort`` Service, including host network
+  mode, ``status.addresses`` now lists each node's first ``ExternalIP``, and
+  falls back to its first ``InternalIP`` only when the node has no
+  ``ExternalIP``. Previously Cilium used the node's first ``InternalIP`` or
+  ``ExternalIP``, whichever appeared first in its address list.
+  If ``nodePort.addresses`` is set, only node addresses within those CIDRs
+  are used, except in host network mode.
 
 Changes to Features
 ~~~~~~~~~~~~~~~~~~~
