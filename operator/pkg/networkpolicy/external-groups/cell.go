@@ -24,6 +24,8 @@ type ExtGroupConfig struct {
 	RegisterDummy bool `mapstructure:"register-dummy-external-group"`
 
 	ExternalGroupSyncInterval time.Duration `mapstructure:"policy-external-group-sync-interval"`
+
+	ExternalGroupMaxGroupSizePerNS int `mapstructure:"policy-external-group-max-group-size-per-ns"`
 }
 
 func (def ExtGroupConfig) Flags(flags *pflag.FlagSet) {
@@ -33,9 +35,13 @@ func (def ExtGroupConfig) Flags(flags *pflag.FlagSet) {
 
 	flags.Duration("policy-external-group-sync-interval", def.ExternalGroupSyncInterval,
 		"Period between refreshing the CIDRs for a given policy external group.")
+
+	flags.Int("policy-external-group-max-group-size-per-ns", def.ExternalGroupMaxGroupSizePerNS,
+		"Maximum number of distinct policy external groups (ToGroups / FromGroups stanzas) that will be synchronized to CiliumCIDRGroups per namespace. Groups beyond this limit are ignored. 0 disables the limit.")
 }
 
 var defaultExtGroupConfig = ExtGroupConfig{
-	RegisterDummy:             false,
-	ExternalGroupSyncInterval: 10 * time.Minute,
+	RegisterDummy:                  false,
+	ExternalGroupSyncInterval:      10 * time.Minute,
+	ExternalGroupMaxGroupSizePerNS: 1_000,
 }
