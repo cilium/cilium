@@ -11,33 +11,33 @@ import (
 
 // Interface provides access to all the informers in this group version.
 type Interface interface {
-	// CiliumCIDRGroups returns a CiliumCIDRGroupInformer.
+	// CiliumCIDRGroups returns a TypedCiliumCIDRGroupInformer.
 	CiliumCIDRGroups() TypedCiliumCIDRGroupInformer
-	// CiliumDatapathPlugins returns a CiliumDatapathPluginInformer.
+	// CiliumDatapathPlugins returns a TypedCiliumDatapathPluginInformer.
 	CiliumDatapathPlugins() TypedCiliumDatapathPluginInformer
-	// CiliumEndpointSlices returns a CiliumEndpointSliceInformer.
+	// CiliumEndpointSlices returns a TypedCiliumEndpointSliceInformer.
 	CiliumEndpointSlices() TypedCiliumEndpointSliceInformer
-	// CiliumGatewayClassConfigs returns a CiliumGatewayClassConfigInformer.
+	// CiliumGatewayClassConfigs returns a TypedCiliumGatewayClassConfigInformer.
 	CiliumGatewayClassConfigs() TypedCiliumGatewayClassConfigInformer
-	// CiliumL2AnnouncementPolicies returns a CiliumL2AnnouncementPolicyInformer.
+	// CiliumL2AnnouncementPolicies returns a TypedCiliumL2AnnouncementPolicyInformer.
 	CiliumL2AnnouncementPolicies() TypedCiliumL2AnnouncementPolicyInformer
-	// CiliumLoadBalancerIPPools returns a CiliumLoadBalancerIPPoolInformer.
+	// CiliumLoadBalancerIPPools returns a TypedCiliumLoadBalancerIPPoolInformer.
 	CiliumLoadBalancerIPPools() TypedCiliumLoadBalancerIPPoolInformer
-	// CiliumNetworkDriverClusterConfigs returns a CiliumNetworkDriverClusterConfigInformer.
+	// CiliumNetworkDriverClusterConfigs returns a TypedCiliumNetworkDriverClusterConfigInformer.
 	CiliumNetworkDriverClusterConfigs() TypedCiliumNetworkDriverClusterConfigInformer
-	// CiliumNetworkDriverNodeConfigs returns a CiliumNetworkDriverNodeConfigInformer.
+	// CiliumNetworkDriverNodeConfigs returns a TypedCiliumNetworkDriverNodeConfigInformer.
 	CiliumNetworkDriverNodeConfigs() TypedCiliumNetworkDriverNodeConfigInformer
-	// CiliumPodIPPools returns a CiliumPodIPPoolInformer.
+	// CiliumPodIPPools returns a TypedCiliumPodIPPoolInformer.
 	CiliumPodIPPools() TypedCiliumPodIPPoolInformer
-	// CiliumQoSClasses returns a CiliumQoSClassInformer.
+	// CiliumQoSClasses returns a TypedCiliumQoSClassInformer.
 	CiliumQoSClasses() TypedCiliumQoSClassInformer
-	// CiliumQoSMechanisms returns a CiliumQoSMechanismInformer.
+	// CiliumQoSMechanisms returns a TypedCiliumQoSMechanismInformer.
 	CiliumQoSMechanisms() TypedCiliumQoSMechanismInformer
-	// CiliumQoSPolicies returns a CiliumQoSPolicyInformer.
+	// CiliumQoSPolicies returns a TypedCiliumQoSPolicyInformer.
 	CiliumQoSPolicies() TypedCiliumQoSPolicyInformer
-	// CiliumResourceIPPools returns a CiliumResourceIPPoolInformer.
+	// CiliumResourceIPPools returns a TypedCiliumResourceIPPoolInformer.
 	CiliumResourceIPPools() TypedCiliumResourceIPPoolInformer
-	// CiliumResourceNetworkConfigs returns a CiliumResourceNetworkConfigInformer.
+	// CiliumResourceNetworkConfigs returns a TypedCiliumResourceNetworkConfigInformer.
 	CiliumResourceNetworkConfigs() TypedCiliumResourceNetworkConfigInformer
 }
 

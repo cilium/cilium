@@ -29,7 +29,7 @@ func New(ctx context.Context, handler http.Handler) *http.Server {
 		BaseContext:       func(_ net.Listener) context.Context { return ctx },
 		Handler:           handler,
 		MaxHeaderBytes:    1 << 20,
-		IdleTimeout:       90 * time.Second, // matches http.DefaultTransport keep-alive timeout
+		IdleTimeout:       120 * time.Second, // slightly larger than client's (such as kube-apiserver or http.DefaultTransport) 90s keep-alive timeout
 		ReadHeaderTimeout: 32 * time.Second,
 	}
 }
