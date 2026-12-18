@@ -201,15 +201,25 @@ func ipsecExpectedKeyCount(ciliumVersion semver.Version, cm *corev1.ConfigMap, n
 		return 0, nil
 	}
 
-	// For each IP family, we have two keys per remote node, per direction.
-	// For subnet-encryption mode (ENI & Azure), we'll have one additional
-	// key on ingress per remote node.
-	expectedKeys := nodeCount - 1
+	// Compute the number of keys per remote node on ingress. It depends
+	// on the IPAM mode and the Cilium version.
+	nbIngressKeys := 1
 	if fs[features.CiliumIPAMMode].Mode == "eni" || fs[features.CiliumIPAMMode].Mode == "azure" {
-		expectedKeys *= 3
-	} else {
-		expectedKeys *= 2
+		// For subnet-encryption mode (ENI & Azure), we'll have one additional
+		// key on ingress per remote node.
+		nbIngressKeys = 2
 	}
+	if ciliumVersion.GTE(semver.MustParse("1.21.0-dev")) {
+		// With Cilium v1.21, we have twice the number of keys per remote node,
+		// on ingress, to handle the switch to the new key system on the next
+		// upgrade.
+		nbIngressKeys *= 2
+	}
+
+	// For each IP family, we have two keys per remote node on egress, plus the
+	// ingress keys.
+	expectedKeys := (nodeCount - 1) * (1 + nbIngressKeys)
+
 	if fs[features.Tunnel].Enabled {
 		// If running in tunneling mode, then we have twice the amount of states
 		// and keys to handle encrypted overlay traffic.

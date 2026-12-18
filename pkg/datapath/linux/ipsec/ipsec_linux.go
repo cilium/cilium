@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hkdf"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -69,6 +70,11 @@ const (
 	logMaxJitter = "maxJitter"
 
 	maxSPI = 15
+
+	// While we're transitioning to the new key system, we will have one bit in
+	// the SPI to indicate which key belongs to which key system. When the bit
+	// is set, the key was computed with HKDF (i.e., new key system).
+	newKeySPIOffset = 1 << 31
 )
 
 type dir string
@@ -310,6 +316,15 @@ func computeNodeIPsecKey(globalKey, srcNodeIP, dstNodeIP, srcBootID, dstBootID [
 	return hash[:len(globalKey)]
 }
 
+// computeNodeIPsecKeyHKDF computes per-node-pair IPsec keys from the global,
+// pre-shared key. The per-node-pair keys are computed using HKDF.
+// No salt is generated here because we need the derived keys to be the same on
+// both ends of the tunnels.
+func computeNodeIPsecKeyHKDF(globalKey []byte, srcNodeIP, dstNodeIP net.IP, srcBootID, dstBootID string) ([]byte, error) {
+	info := srcNodeIP.String() + dstNodeIP.String() + srcBootID[:36] + dstBootID[:36]
+	return hkdf.Key(sha256.New, globalKey, nil, info, len(globalKey))
+}
+
 // canonicalIP returns a canonical IPv4 address (4 bytes)
 // in case we were dealing with a v4 mapped V6 address.
 func canonicalIP(ip net.IP) net.IP {
@@ -330,18 +345,27 @@ func canonicalIP(ip net.IP) net.IP {
 // This is done such that, for each pair of nodes A, B, the key used for
 // decryption on A (XFRM IN) is the same key used for encryption on B (XFRM
 // OUT), and vice versa. And its key automatically resets on each node reboot.
-func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dstBootID string) (*ipSecKey, error) {
+//
+// While we transition to the new key system (with HKDF), this method returns
+// two keys: one per key system, with the same SPI. The SPIs will only be
+// differentiating when installing the XFRM states for the second key system.
+func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dstBootID string) (*ipSecKey, *ipSecKey, error) {
 	if a.key == nil {
-		return nil, fmt.Errorf("global IPsec key missing")
+		return nil, nil, fmt.Errorf("global IPsec key missing")
 	}
 
 	srcBootIDBytes := []byte(srcBootID)
 	dstBootIDBytes := []byte(dstBootID)
 	if len(srcBootIDBytes) < 36 || len(dstBootIDBytes) < 36 {
-		return nil, fmt.Errorf("incorrect size for boot ID, should be at least 36 characters long")
+		return nil, nil, fmt.Errorf("incorrect size for boot ID, should be at least 36 characters long")
 	}
 
 	nodeKey := &ipSecKey{
+		Spi:    a.key.Spi,
+		KeyLen: a.key.KeyLen,
+		ReqID:  a.key.ReqID,
+	}
+	nodeKeyNew := &ipSecKey{
 		Spi:    a.key.Spi,
 		KeyLen: a.key.KeyLen,
 		ReqID:  a.key.ReqID,
@@ -368,7 +392,37 @@ func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dst
 		}
 	}
 
-	return nodeKey, nil
+	if a.key.Aead != nil {
+		derivedKey, err := computeNodeIPsecKeyHKDF(a.key.Aead.Key, srcNodeIP, dstNodeIP, srcBootID, dstBootID)
+		if err != nil {
+			return nil, nil, err
+		}
+		nodeKeyNew.Aead = &netlink.XfrmStateAlgo{
+			Name:   a.key.Aead.Name,
+			Key:    derivedKey,
+			ICVLen: a.key.Aead.ICVLen,
+		}
+	} else {
+		derivedKey, err := computeNodeIPsecKeyHKDF(a.key.Auth.Key, srcNodeIP, dstNodeIP, srcBootID, dstBootID)
+		if err != nil {
+			return nil, nil, err
+		}
+		nodeKeyNew.Auth = &netlink.XfrmStateAlgo{
+			Name: a.key.Auth.Name,
+			Key:  derivedKey,
+		}
+
+		derivedKey, err = computeNodeIPsecKeyHKDF(a.key.Crypt.Key, srcNodeIP, dstNodeIP, srcBootID, dstBootID)
+		if err != nil {
+			return nil, nil, err
+		}
+		nodeKeyNew.Crypt = &netlink.XfrmStateAlgo{
+			Name: a.key.Crypt.Name,
+			Key:  derivedKey,
+		}
+	}
+
+	return nodeKey, nodeKeyNew, nil
 }
 
 func ipSecNewState(keys *ipSecKey) *netlink.XfrmState {
@@ -387,6 +441,19 @@ func ipSecNewState(keys *ipSecKey) *netlink.XfrmState {
 		state.Auth = keys.Auth
 	}
 	return &state
+}
+
+func replaceKeyInState(state *netlink.XfrmState, keys *ipSecKey) {
+	state.Spi += newKeySPIOffset
+	if keys.Aead != nil {
+		state.Aead = keys.Aead
+		state.Crypt = nil
+		state.Auth = nil
+	} else {
+		state.Aead = nil
+		state.Crypt = keys.Crypt
+		state.Auth = keys.Auth
+	}
 }
 
 func ipSecAttachPolicyTempl(policy *netlink.XfrmPolicy, reqID int, spi uint8, srcIP, dstIP net.IP, optional bool) {
@@ -643,11 +710,12 @@ func xfrmMaskOnes(n *net.IPNet) int {
 	return ones
 }
 
-func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint8, error) {
-	key, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.RemoteBootID, params.LocalBootID)
+func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint32, error) {
+	key, newKey, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.RemoteBootID, params.LocalBootID)
 	if err != nil {
 		return 0, err
 	}
+
 	state := ipSecNewState(key)
 	state.Reqid = params.ReqID
 	state.Src = *params.SourceTunnelIP
@@ -667,15 +735,24 @@ func (a *agent) ipSecReplaceStateIn(params *types.Parameters) (uint8, error) {
 	// We want to clear the node ID regardless of zeroMark parameter. That
 	// value is never needed after decryption.
 	state.OutputMark.Mask |= linux_defaults.IPsecMarkMaskNodeID
+	if err := a.xfrmStateReplace(state, params.RemoteRebooted); err != nil {
+		return uint32(state.Spi), err
+	}
 
-	return key.Spi, a.xfrmStateReplace(state, params.RemoteRebooted)
+	// Install the XFRM state for the new key system. It won't be used until
+	// the next minor release.
+	replaceKeyInState(state, newKey)
+	return uint32(state.Spi), a.xfrmStateReplace(state, params.RemoteRebooted)
 }
 
-func (a *agent) ipSecReplaceStateOut(params *types.Parameters) (uint8, error) {
-	key, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.LocalBootID, params.RemoteBootID)
+func (a *agent) ipSecReplaceStateOut(params *types.Parameters) (uint32, error) {
+	// For now we ignore the new key system. We will start sending traffic encrypted with that only
+	// in the next minor release.
+	key, _, err := a.getNodeIPsecKey(*params.SourceTunnelIP, *params.DestTunnelIP, params.LocalBootID, params.RemoteBootID)
 	if err != nil {
 		return 0, err
 	}
+
 	state := ipSecNewState(key)
 	state.Reqid = params.ReqID
 	state.Src = *params.SourceTunnelIP
@@ -685,7 +762,7 @@ func (a *agent) ipSecReplaceStateOut(params *types.Parameters) (uint8, error) {
 		Value: linux_defaults.RouteMarkEncrypt,
 		Mask:  linux_defaults.OutputMarkMask,
 	}
-	return key.Spi, a.xfrmStateReplace(state, params.RemoteRebooted)
+	return uint32(state.Spi), a.xfrmStateReplace(state, params.RemoteRebooted)
 }
 
 func (a *agent) ipSecReplacePolicyIn(params *types.Parameters) error {
@@ -960,8 +1037,8 @@ func (a *agent) ipsecDeleteXfrmPolicy(nodeID uint16) error {
  * state space. Basic idea would be to reference a state using any key generated
  * from BPF program allowing for a single state per security ctx.
  */
-func (a *agent) UpsertIPsecEndpoint(params *types.Parameters) (uint8, error) {
-	var spi uint8
+func (a *agent) UpsertIPsecEndpoint(params *types.Parameters) (uint32, error) {
+	var spi uint32
 	var err error
 
 	a.RLock()
