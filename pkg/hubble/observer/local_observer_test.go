@@ -49,6 +49,7 @@ func noopParser(tb testing.TB) *parser.Parser {
 		&testutils.NoopLinkGetter,
 		&testutils.NoopPodMetadataGetter,
 		nil, // localNodeGetter
+		nil, // nodeLabelsGetter
 	)
 	require.NoError(tb, err)
 	return pp
@@ -710,6 +711,7 @@ func TestLocalObserverServer_NodeLabels(t *testing.T) {
 		&testutils.NoopLinkGetter,
 		&testutils.NoopPodMetadataGetter,
 		watcher,
+		nil,
 	)
 	require.NoError(t, err)
 

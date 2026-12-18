@@ -6,6 +6,7 @@ package resolver
 import (
 	"net/netip"
 
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/hubble/resolver/types"
 	"github.com/cilium/cilium/pkg/ipcache"
 )
@@ -33,4 +34,12 @@ func (g *IPGetter) LookupSecIDByIP(ip netip.Addr) (ipcache.Identity, bool) {
 		return ipcache.Identity{}, false
 	}
 	return g.ipcache.LookupSecIDByIP(ip)
+}
+
+// LookupHostIP implements types.IPGetter.
+func (g *IPGetter) LookupHostIP(addr cmtypes.AddrCluster) (netip.Addr, bool) {
+	if g.ipcache == nil {
+		return netip.Addr{}, false
+	}
+	return g.ipcache.LookupHostIP(addr)
 }

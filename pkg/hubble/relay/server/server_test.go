@@ -65,6 +65,7 @@ func noopParser(t testing.TB) *parser.Parser {
 		&testutils.NoopLinkGetter,
 		&testutils.NoopPodMetadataGetter,
 		nil,
+		nil,
 	)
 	require.NoError(t, err)
 	return pp

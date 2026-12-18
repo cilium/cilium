@@ -1255,3 +1255,71 @@ func TestCELExpression(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectionalNodeLabelsFilter(t *testing.T) {
+	tt := []struct {
+		name      string
+		flags     []string
+		allowlist []*flowpb.FlowFilter
+		denylist  []*flowpb.FlowFilter
+	}{
+		{
+			name:  "from-node-label single",
+			flags: []string{"--from-node-label", "topology.kubernetes.io/zone=zone-a"},
+			allowlist: []*flowpb.FlowFilter{
+				{SourceNodeLabels: []string{"topology.kubernetes.io/zone=zone-a"}},
+			},
+		},
+		{
+			name:  "to-node-label single",
+			flags: []string{"--to-node-label", "topology.kubernetes.io/zone=zone-b"},
+			allowlist: []*flowpb.FlowFilter{
+				{DestinationNodeLabels: []string{"topology.kubernetes.io/zone=zone-b"}},
+			},
+		},
+		{
+			name: "combined cross-AZ with observing node-label and repeatable selectors",
+			flags: []string{
+				"--from-node-label", "topology.kubernetes.io/zone=zone-a",
+				"--from-node-label", "topology.kubernetes.io/zone=zone-c",
+				"--to-node-label", "topology.kubernetes.io/zone=zone-b",
+				"--node-label", "kubernetes.io/os=linux",
+			},
+			allowlist: []*flowpb.FlowFilter{
+				{
+					NodeLabels:            []string{"kubernetes.io/os=linux"},
+					SourceNodeLabels:      []string{"topology.kubernetes.io/zone=zone-a", "topology.kubernetes.io/zone=zone-c"},
+					DestinationNodeLabels: []string{"topology.kubernetes.io/zone=zone-b"},
+				},
+			},
+		},
+		{
+			name:  "negated from-node-label",
+			flags: []string{"--not", "--from-node-label", "topology.kubernetes.io/zone=zone-a"},
+			denylist: []*flowpb.FlowFilter{
+				{SourceNodeLabels: []string{"topology.kubernetes.io/zone=zone-a"}},
+			},
+		},
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFlowFilter()
+			cmd := newFlowsCmdWithFilter(viper.New(), f)
+			require.NoError(t, cmd.Flags().Parse(tc.flags))
+
+			if tc.allowlist == nil {
+				assert.Nil(t, f.whitelist)
+			} else {
+				diff := cmp.Diff(tc.allowlist, f.whitelist.flowFilters(), cmpopts.IgnoreUnexported(flowpb.FlowFilter{}))
+				assert.Empty(t, diff)
+			}
+			if tc.denylist == nil {
+				assert.Nil(t, f.blacklist)
+			} else {
+				diff := cmp.Diff(tc.denylist, f.blacklist.flowFilters(), cmpopts.IgnoreUnexported(flowpb.FlowFilter{}))
+				assert.Empty(t, diff)
+			}
+		})
+	}
+}
