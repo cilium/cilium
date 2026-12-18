@@ -208,7 +208,7 @@ func (s *fileReflector) load() (*StateFile, error) {
 
 }
 
-func (s *fileReflector) synchronize(txn writer.WriteTxn, state *StateFile) (numServices, numFrontends, numBackends int, err error) {
+func (s *fileReflector) synchronize(txn *writer.WriteTxn, state *StateFile) (numServices, numFrontends, numBackends int, err error) {
 	// Delete all existing source=LocalAPI services/frontends/backends.
 	err = s.w.DeleteServicesBySource(txn, source.LocalAPI)
 	if err != nil {

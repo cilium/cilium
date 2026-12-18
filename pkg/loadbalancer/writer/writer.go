@@ -164,13 +164,13 @@ func (w *Writer) IsEnabled() bool {
 // RegisterInitializer registers a component as an initializer to the load-balancing
 // tables. This blocks pruning of data until this and all other registered initializers
 // have called the returned 'complete' function.
-func (w *Writer) RegisterInitializer(name string) (complete func(WriteTxn)) {
+func (w *Writer) RegisterInitializer(name string) (complete func(*WriteTxn)) {
 	txn := w.WriteTxn()
 	compFE := w.fes.RegisterInitializer(txn, name)
 	compBE := w.bes.RegisterInitializer(txn, name)
 	compSVC := w.svcs.RegisterInitializer(txn, name)
 	txn.Commit()
-	return func(wtxn WriteTxn) {
+	return func(wtxn *WriteTxn) {
 		compFE(wtxn.WriteTxn)
 		compBE(wtxn.WriteTxn)
 		compSVC(wtxn.WriteTxn)
@@ -228,16 +228,16 @@ type WriteTxn struct {
 // WriteTxn returns a write transaction against services & backends and other additional
 // tables to be used with the methods of [Writer]. The returned transaction MUST be
 // Abort()'ed or Commit()'ed.
-func (w *Writer) WriteTxn(extraTables ...statedb.TableMeta) WriteTxn {
+func (w *Writer) WriteTxn(extraTables ...statedb.TableMeta) *WriteTxn {
 	if len(extraTables) == 0 {
-		return WriteTxn{w.db.WriteTxn(w.svcs, w.bes, w.fes)}
+		return &WriteTxn{w.db.WriteTxn(w.svcs, w.bes, w.fes)}
 	}
-	return WriteTxn{
+	return &WriteTxn{
 		w.db.WriteTxn(append(extraTables, w.svcs, w.bes, w.fes)...),
 	}
 }
 
-func (w *Writer) UpsertService(txn WriteTxn, svc *loadbalancer.Service) (old *loadbalancer.Service, err error) {
+func (w *Writer) UpsertService(txn *WriteTxn, svc *loadbalancer.Service) (old *loadbalancer.Service, err error) {
 	old, _, found := w.svcs.Get(txn, loadbalancer.ServiceByName(svc.Name))
 	if found && old.DeepEqual(svc) {
 		return old, nil
@@ -250,7 +250,7 @@ func (w *Writer) UpsertService(txn WriteTxn, svc *loadbalancer.Service) (old *lo
 	return old, err
 }
 
-func (w *Writer) UpsertFrontend(txn WriteTxn, params loadbalancer.FrontendParams) (old *loadbalancer.Frontend, err error) {
+func (w *Writer) UpsertFrontend(txn *WriteTxn, params loadbalancer.FrontendParams) (old *loadbalancer.Frontend, err error) {
 	if err := w.validateFrontends(txn, params); err != nil {
 		return nil, err
 	}
@@ -264,14 +264,14 @@ func (w *Writer) UpsertFrontend(txn WriteTxn, params loadbalancer.FrontendParams
 	return w.upsertFrontendParams(txn, params, svc)
 }
 
-func (w *Writer) DeleteFrontend(txn WriteTxn, addr loadbalancer.L3n4Addr) {
+func (w *Writer) DeleteFrontend(txn *WriteTxn, addr loadbalancer.L3n4Addr) {
 	fe, _, found := w.fes.Get(txn, loadbalancer.FrontendByAddress(addr))
 	if found {
 		w.fes.Delete(txn, fe)
 	}
 }
 
-func (w *Writer) UpdateBackendHealth(txn WriteTxn, serviceName loadbalancer.ServiceName, backend loadbalancer.L3n4Addr, healthy bool) (bool, error) {
+func (w *Writer) UpdateBackendHealth(txn *WriteTxn, serviceName loadbalancer.ServiceName, backend loadbalancer.L3n4Addr, healthy bool) (bool, error) {
 	found := false
 	changed := false
 	now := time.Now()
@@ -299,7 +299,7 @@ func (w *Writer) UpdateBackendHealth(txn WriteTxn, serviceName loadbalancer.Serv
 	return true, w.RefreshFrontends(txn, serviceName)
 }
 
-func (w *Writer) upsertFrontendParams(txn WriteTxn, params loadbalancer.FrontendParams, svc *loadbalancer.Service) (old *loadbalancer.Frontend, err error) {
+func (w *Writer) upsertFrontendParams(txn *WriteTxn, params loadbalancer.FrontendParams, svc *loadbalancer.Service) (old *loadbalancer.Frontend, err error) {
 	if params.ServicePort == 0 {
 		params.ServicePort = params.Address.Port()
 	}
@@ -341,7 +341,7 @@ func (w *Writer) isNodePortConflict(txn statedb.ReadTxn, addr loadbalancer.L3n4A
 
 // validateFrontends checks that the frontends being added are not already owned by other
 // services.
-func (w *Writer) validateFrontends(txn WriteTxn, fes ...loadbalancer.FrontendParams) error {
+func (w *Writer) validateFrontends(txn *WriteTxn, fes ...loadbalancer.FrontendParams) error {
 	return w.validateFrontendsForService(txn, nil, fes...)
 }
 
@@ -370,7 +370,7 @@ func canKubernetesServiceReplaceLocalRedirect(
 	}
 }
 
-func (w *Writer) validateFrontendsForService(txn WriteTxn, svc *loadbalancer.Service, fes ...loadbalancer.FrontendParams) error {
+func (w *Writer) validateFrontendsForService(txn *WriteTxn, svc *loadbalancer.Service, fes ...loadbalancer.FrontendParams) error {
 	// Validate that the frontends are not owned by other services.
 	for _, params := range fes {
 		fe, _, found := w.fes.Get(txn, loadbalancer.FrontendByAddress(params.Address))
@@ -386,7 +386,7 @@ func (w *Writer) validateFrontendsForService(txn WriteTxn, svc *loadbalancer.Ser
 
 // UpsertServiceAndFrontends upserts the service and updates the set of associated frontends.
 // Any frontends that do not exist in the new set are deleted.
-func (w *Writer) UpsertServiceAndFrontends(txn WriteTxn, svc *loadbalancer.Service, fes ...loadbalancer.FrontendParams) error {
+func (w *Writer) UpsertServiceAndFrontends(txn *WriteTxn, svc *loadbalancer.Service, fes ...loadbalancer.FrontendParams) error {
 	// Filter out LB/ExternalIP frontends conflicting with NodePort expansion. See #44730.
 	filtered := fes[:0] // reuse the backing array
 	for _, fe := range fes {
@@ -442,7 +442,7 @@ func (w *Writer) UpsertServiceAndFrontends(txn WriteTxn, svc *loadbalancer.Servi
 	return nil
 }
 
-func (w *Writer) updateServiceReferences(txn WriteTxn, svc *loadbalancer.Service) error {
+func (w *Writer) updateServiceReferences(txn *WriteTxn, svc *loadbalancer.Service) error {
 	for fe := range w.fes.List(txn, loadbalancer.FrontendByServiceName(svc.Name)) {
 		fe = fe.Clone()
 		fe.Status = reconciler.StatusPending()
@@ -485,7 +485,7 @@ func (w *Writer) refreshFrontendSourceRanges(fe *loadbalancer.Frontend) {
 	fe.SourceRanges = slices.Clone(fe.Service.SourceRanges)
 }
 
-func (w *Writer) RefreshFrontends(txn WriteTxn, name loadbalancer.ServiceName) error {
+func (w *Writer) RefreshFrontends(txn *WriteTxn, name loadbalancer.ServiceName) error {
 	for fe := range w.fes.List(txn, loadbalancer.FrontendByServiceName(name)) {
 		fe = fe.Clone()
 		w.refreshFrontend(txn, fe)
@@ -683,7 +683,7 @@ func (w *Writer) DefaultSelectBackends(txn statedb.ReadTxn, bes iter.Seq2[*loadb
 	}
 }
 
-func (w *Writer) DeleteServiceAndFrontends(txn WriteTxn, name loadbalancer.ServiceName) (*loadbalancer.Service, error) {
+func (w *Writer) DeleteServiceAndFrontends(txn *WriteTxn, name loadbalancer.ServiceName) (*loadbalancer.Service, error) {
 	svc, _, found := w.svcs.Get(txn, loadbalancer.ServiceByName(name))
 	if !found {
 		return nil, statedb.ErrObjectNotFound
@@ -691,7 +691,7 @@ func (w *Writer) DeleteServiceAndFrontends(txn WriteTxn, name loadbalancer.Servi
 	return svc, w.deleteService(txn, svc)
 }
 
-func (w *Writer) deleteService(txn WriteTxn, svc *loadbalancer.Service) error {
+func (w *Writer) deleteService(txn *WriteTxn, svc *loadbalancer.Service) error {
 	// Delete the frontends
 	for fe := range w.fes.List(txn, loadbalancer.FrontendByServiceName(svc.Name)) {
 		if _, _, err := w.fes.Delete(txn, fe); err != nil {
@@ -707,7 +707,7 @@ func (w *Writer) deleteService(txn WriteTxn, svc *loadbalancer.Service) error {
 // DeleteServicesBySource deletes all services from the specific source. This is used to
 // implement "resynchronization", for example with K8s when the Watch() call fails and we need
 // to start over with a List().
-func (w *Writer) DeleteServicesBySource(txn WriteTxn, source source.Source) error {
+func (w *Writer) DeleteServicesBySource(txn *WriteTxn, source source.Source) error {
 	// Iterating over all as this is a rare operation and it would be costly
 	// to always index by source.
 	for svc := range w.svcs.All(txn) {
@@ -721,7 +721,7 @@ func (w *Writer) DeleteServicesBySource(txn WriteTxn, source source.Source) erro
 }
 
 // DeletesBackendsBySource deletes all backends from the specific source.
-func (w *Writer) DeleteBackendsBySource(txn WriteTxn, source source.Source) error {
+func (w *Writer) DeleteBackendsBySource(txn *WriteTxn, source source.Source) error {
 	// Iterating over all as this is a rare operation and it would be costly
 	// to always index by source.
 	refs := sets.New[loadbalancer.ServiceName]()
@@ -742,7 +742,7 @@ func (w *Writer) DeleteBackendsBySource(txn WriteTxn, source source.Source) erro
 }
 
 // UpsertBackends adds/updates backends for the given service.
-func (w *Writer) UpsertBackends(txn WriteTxn, serviceName loadbalancer.ServiceName, source source.Source, clusterID uint32, bes iter.Seq[loadbalancer.Backend]) error {
+func (w *Writer) UpsertBackends(txn *WriteTxn, serviceName loadbalancer.ServiceName, source source.Source, clusterID uint32, bes iter.Seq[loadbalancer.Backend]) error {
 	changed, err := w.updateBackends(txn, serviceName, source, clusterID, bes)
 	if err != nil {
 		return err
@@ -753,7 +753,7 @@ func (w *Writer) UpsertBackends(txn WriteTxn, serviceName loadbalancer.ServiceNa
 	return w.RefreshFrontends(txn, serviceName)
 }
 
-func (w *Writer) UpsertAndReleaseBackends(txn WriteTxn, serviceName loadbalancer.ServiceName, source source.Source, clusterID uint32, new iter.Seq[loadbalancer.Backend], orphans iter.Seq[loadbalancer.L3n4Addr]) error {
+func (w *Writer) UpsertAndReleaseBackends(txn *WriteTxn, serviceName loadbalancer.ServiceName, source source.Source, clusterID uint32, new iter.Seq[loadbalancer.Backend], orphans iter.Seq[loadbalancer.L3n4Addr]) error {
 	// Remove orphaned backends first since [new] might again add them back.
 	hadOrphan := false
 	srcPrio := w.sourcePriority(source)
@@ -784,13 +784,13 @@ func (w *Writer) UpsertAndReleaseBackends(txn WriteTxn, serviceName loadbalancer
 
 // SetBackends sets the backends associated with a service. Existing backends from this source that
 // are associated with the service but are not given are released.
-func (w *Writer) SetBackends(txn WriteTxn, name loadbalancer.ServiceName, source source.Source, bes ...loadbalancer.Backend) error {
+func (w *Writer) SetBackends(txn *WriteTxn, name loadbalancer.ServiceName, source source.Source, bes ...loadbalancer.Backend) error {
 	return w.SetBackendsOfCluster(txn, name, source, LocalClusterID, bes...)
 }
 
 // SetBackendsOfCluster sets the backends associated with a service from the specified cluster. It will
 // not affect the backends from other clusters associated with the service.
-func (w *Writer) SetBackendsOfCluster(txn WriteTxn, name loadbalancer.ServiceName, source source.Source, clusterID uint32, bes ...loadbalancer.Backend) error {
+func (w *Writer) SetBackendsOfCluster(txn *WriteTxn, name loadbalancer.ServiceName, source source.Source, clusterID uint32, bes ...loadbalancer.Backend) error {
 	addrs := sets.New[loadbalancer.L3n4Addr]()
 	for _, be := range bes {
 		addrs.Insert(be.Address)
@@ -820,7 +820,7 @@ func (w *Writer) SetBackendsOfCluster(txn WriteTxn, name loadbalancer.ServiceNam
 	return w.RefreshFrontends(txn, name)
 }
 
-func (w *Writer) updateBackends(txn WriteTxn, serviceName loadbalancer.ServiceName, source source.Source, clusterID uint32, bes iter.Seq[loadbalancer.Backend]) (bool, error) {
+func (w *Writer) updateBackends(txn *WriteTxn, serviceName loadbalancer.ServiceName, source source.Source, clusterID uint32, bes iter.Seq[loadbalancer.Backend]) (bool, error) {
 	changed := false
 	srcPrio := w.sourcePriority(source)
 	for be := range bes {
@@ -853,11 +853,11 @@ func (w *Writer) updateBackends(txn WriteTxn, serviceName loadbalancer.ServiceNa
 	return changed, nil
 }
 
-func (w *Writer) DeleteBackendsOfService(txn WriteTxn, name loadbalancer.ServiceName, src source.Source) error {
+func (w *Writer) DeleteBackendsOfService(txn *WriteTxn, name loadbalancer.ServiceName, src source.Source) error {
 	return w.DeleteBackendsOfServiceFromCluster(txn, name, src, LocalClusterID)
 }
 
-func (w *Writer) DeleteBackendsOfServiceFromCluster(txn WriteTxn, name loadbalancer.ServiceName, src source.Source, clusterID uint32) error {
+func (w *Writer) DeleteBackendsOfServiceFromCluster(txn *WriteTxn, name loadbalancer.ServiceName, src source.Source, clusterID uint32) error {
 	var toDelete []*loadbalancer.Backend
 	bes, _ := loadbalancer.ListBackendsByServiceName(txn, w.bes, name)
 	for be := range bes {
@@ -873,7 +873,7 @@ func (w *Writer) DeleteBackendsOfServiceFromCluster(txn WriteTxn, name loadbalan
 	return w.RefreshFrontends(txn, name)
 }
 
-func (w *Writer) DeleteBackendsByAddress(txn WriteTxn, name loadbalancer.ServiceName, src source.Source, clusterID uint32, addrs iter.Seq[loadbalancer.L3n4Addr]) error {
+func (w *Writer) DeleteBackendsByAddress(txn *WriteTxn, name loadbalancer.ServiceName, src source.Source, clusterID uint32, addrs iter.Seq[loadbalancer.L3n4Addr]) error {
 	changed := false
 	for addr := range addrs {
 		bes := w.bes.List(txn, loadbalancer.BackendByAddress(addr))
@@ -892,7 +892,7 @@ func (w *Writer) DeleteBackendsByAddress(txn WriteTxn, name loadbalancer.Service
 	return nil
 }
 
-func (w *Writer) SetRedirectTo(txn WriteTxn, fe *loadbalancer.Frontend, to *loadbalancer.ServiceName) {
+func (w *Writer) SetRedirectTo(txn *WriteTxn, fe *loadbalancer.Frontend, to *loadbalancer.ServiceName) {
 	if to == nil && fe.RedirectTo == nil {
 		return
 	}

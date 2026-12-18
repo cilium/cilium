@@ -595,7 +595,7 @@ func TestWriter_SetBackends(t *testing.T) {
 
 	type testCase struct {
 		desc   string
-		action func(*testing.T, *Writer, WriteTxn)
+		action func(*testing.T, *Writer, *WriteTxn)
 		// In the references and existence maps below, false values should be specified explicitly
 		// for the non-existence to be verified.
 		references map[loadbalancer.ServiceName]map[loadbalancer.L3n4Addr]bool
@@ -604,7 +604,7 @@ func TestWriter_SetBackends(t *testing.T) {
 	tcs := []testCase{
 		{
 			desc: "create two services and frontends",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				_, err := w.UpsertService(wtxn, &loadbalancer.Service{Name: name1})
 				require.NoError(t, err)
 				_, err = w.UpsertService(wtxn, &loadbalancer.Service{Name: name2})
@@ -617,7 +617,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "add all backends to first service",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name1, source.Kubernetes, backend1, backend2, backend3))
 			},
 			references: map[loadbalancer.ServiceName]map[loadbalancer.L3n4Addr]bool{
@@ -628,7 +628,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "add all backends to second service",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name2, source.Kubernetes, backend1, backend2, backend3))
 			},
 			references: map[loadbalancer.ServiceName]map[loadbalancer.L3n4Addr]bool{
@@ -639,7 +639,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "delete third backend from first service",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name1, source.Kubernetes, backend1, backend2))
 			},
 			references: map[loadbalancer.ServiceName]map[loadbalancer.L3n4Addr]bool{
@@ -650,7 +650,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "delete first backend from both services",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name1, source.Kubernetes, backend2))
 				require.NoError(t, w.SetBackends(wtxn, name2, source.Kubernetes, backend2, backend3))
 			},
@@ -662,7 +662,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "delete remaining two backends from second service",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name2, source.Kubernetes))
 			},
 			references: map[loadbalancer.ServiceName]map[loadbalancer.L3n4Addr]bool{
@@ -673,7 +673,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "delete remaining backend from first service",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name1, source.Kubernetes))
 				require.NoError(t, w.SetBackends(wtxn, name2, source.Kubernetes))
 			},
@@ -685,7 +685,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "add backend from other clusters",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackendsOfCluster(wtxn, name1, source.ClusterMesh, 1, backend1_cluster1, backend2_cluster1))
 				require.NoError(t, w.SetBackendsOfCluster(wtxn, name1, source.ClusterMesh, 2, backend3_cluster2))
 			},
@@ -696,7 +696,7 @@ func TestWriter_SetBackends(t *testing.T) {
 		},
 		{
 			desc: "delete backend2 from first cluster",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackendsOfCluster(wtxn, name1, source.ClusterMesh, 1, backend1_cluster1))
 				require.NoError(t, w.SetBackendsOfCluster(wtxn, name1, source.ClusterMesh, 2, backend3_cluster2))
 			},
@@ -780,7 +780,7 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 	type weight = uint16
 	type testCase struct {
 		desc   string
-		action func(*testing.T, *Writer, WriteTxn)
+		action func(*testing.T, *Writer, *WriteTxn)
 		// want specifies the weight of the single tested backend for a given service.
 		// Use nil to indicate that instance for a given service should not exist.
 		want map[loadbalancer.ServiceName]*weight
@@ -789,7 +789,7 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 	tcs := []testCase{
 		{
 			desc: "create services and frontends",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				_, err := w.UpsertService(wtxn, &loadbalancer.Service{Name: name1})
 				require.NoError(t, err)
 				_, err = w.UpsertService(wtxn, &loadbalancer.Service{Name: name2})
@@ -803,7 +803,7 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 		},
 		{
 			desc: "add backends for two services",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.UpsertBackends(wtxn, name1, source.Kubernetes, LocalClusterID,
 					slices.Values([]loadbalancer.Backend{backend10})))
 				require.NoError(t, w.UpsertBackends(wtxn, name2, source.KubeAPIServer, LocalClusterID,
@@ -813,7 +813,7 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 		},
 		{
 			desc: "update backend from higher priority source",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.UpsertBackends(wtxn, name1, source.KubeAPIServer, LocalClusterID,
 					slices.Values([]loadbalancer.Backend{backend11})))
 			},
@@ -821,7 +821,7 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 		},
 		{
 			desc: "update backend from lower priority source",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.UpsertBackends(wtxn, name1, source.Kubernetes, LocalClusterID,
 					slices.Values([]loadbalancer.Backend{backend12})))
 			},
@@ -829,7 +829,7 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 		},
 		{
 			desc: "delete backends",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.DeleteBackendsOfService(wtxn, name1, source.KubeAPIServer))
 				require.NoError(t, w.DeleteBackendsOfService(wtxn, name2, source.KubeAPIServer))
 			},
@@ -837,7 +837,7 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 		},
 		{
 			desc: "add deleted backends back",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.UpsertBackends(wtxn, name1, source.KubeAPIServer, LocalClusterID,
 					slices.Values([]loadbalancer.Backend{backend11})))
 				require.NoError(t, w.UpsertBackends(wtxn, name2, source.KubeAPIServer, LocalClusterID,
@@ -847,14 +847,14 @@ func TestWriter_WithConflictingSources(t *testing.T) {
 		},
 		{
 			desc: "delete via SetBackends",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name1, source.KubeAPIServer))
 			},
 			want: map[loadbalancer.ServiceName]*weight{name1: ptr.To[weight](12), name2: ptr.To[weight](20)},
 		},
 		{
 			desc: "add it back via SetBackends",
-			action: func(t *testing.T, w *Writer, wtxn WriteTxn) {
+			action: func(t *testing.T, w *Writer, wtxn *WriteTxn) {
 				require.NoError(t, w.SetBackends(wtxn, name1, source.KubeAPIServer, backend11))
 			},
 			want: map[loadbalancer.ServiceName]*weight{name1: ptr.To[weight](11), name2: ptr.To[weight](20)},

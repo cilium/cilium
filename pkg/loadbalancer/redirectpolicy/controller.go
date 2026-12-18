@@ -70,7 +70,7 @@ type lrpControllerParams struct {
 type lrpController struct {
 	p                 lrpControllerParams
 	desiredSkipLBInit func(statedb.WriteTxn)
-	lbInit            func(writer.WriteTxn)
+	lbInit            func(*writer.WriteTxn)
 
 	skipLBWarningLogged bool
 }
@@ -91,7 +91,7 @@ func (c *lrpController) run(ctx context.Context, health cell.Health) error {
 	orphans := sets.New[lb.ServiceName]()
 
 	// Functions to clean up the state from the redirect policy when it is removed.
-	cleanupFuncs := map[lb.ServiceName]func(writer.WriteTxn){}
+	cleanupFuncs := map[lb.ServiceName]func(*writer.WriteTxn){}
 
 	// Amount of time to wait before reprocessing. This reduces the overhead around
 	// the WriteTxn and the WatchSet and avoids processing intermediate states of
@@ -199,7 +199,7 @@ func (c *lrpController) run(ctx context.Context, health cell.Health) error {
 	}
 }
 
-func (c *lrpController) processRedirectPolicy(wtxn writer.WriteTxn, lrpID lb.ServiceName) (*statedb.WatchSet, func(writer.WriteTxn)) {
+func (c *lrpController) processRedirectPolicy(wtxn *writer.WriteTxn, lrpID lb.ServiceName) (*statedb.WatchSet, func(*writer.WriteTxn)) {
 	lrp, _, watch, found := c.p.LRPs.GetWatch(wtxn, lrpIDIndex.Query(lrpID))
 	if !found {
 		return nil, nil
@@ -219,7 +219,7 @@ func (c *lrpController) processRedirectPolicy(wtxn writer.WriteTxn, lrpID lb.Ser
 	ws := statedb.NewWatchSet()
 	ws.Add(watch)
 
-	cleanup := func(wtxn writer.WriteTxn) {
+	cleanup := func(wtxn *writer.WriteTxn) {
 		// Unset the redirect on all frontends.
 		if lrp.LRPType == lrpTypes.LRPTypeServiceMatcher {
 			targetName := lrp.ServiceID
@@ -295,7 +295,7 @@ func (c *lrpController) processRedirectPolicy(wtxn writer.WriteTxn, lrpID lb.Ser
 	return ws, cleanup
 }
 
-func (c *lrpController) updateRedirects(wtxn writer.WriteTxn, ws *statedb.WatchSet, cleanup func(writer.WriteTxn), lrp *LocalRedirectPolicy, pods []podInfo) func(writer.WriteTxn) {
+func (c *lrpController) updateRedirects(wtxn *writer.WriteTxn, ws *statedb.WatchSet, cleanup func(*writer.WriteTxn), lrp *LocalRedirectPolicy, pods []podInfo) func(*writer.WriteTxn) {
 	lrpServiceName := lrp.RedirectServiceName()
 	switch lrp.LRPType {
 	case lrpTypes.LRPTypeServiceMatcher:
@@ -371,12 +371,12 @@ func (c *lrpController) updateRedirects(wtxn writer.WriteTxn, ws *statedb.WatchS
 		}
 	case lrpTypes.LRPTypeNone:
 		cleanup(wtxn)
-		return func(writer.WriteTxn) {}
+		return func(*writer.WriteTxn) {}
 	}
 	return cleanup
 }
 
-func (c *lrpController) updateRedirectBackends(wtxn writer.WriteTxn, lrp *LocalRedirectPolicy, pods []podInfo) {
+func (c *lrpController) updateRedirectBackends(wtxn *writer.WriteTxn, lrp *LocalRedirectPolicy, pods []podInfo) {
 	portNameMatches := func(portName string) bool {
 		for bePortName := range lrp.BackendPortsByPortName {
 			if string(bePortName) == strings.ToLower(portName) {
@@ -603,7 +603,7 @@ func shouldRedirectFrontend(log *slog.Logger, lrp *LocalRedirectPolicy, fe *lb.F
 	return true
 }
 
-func (c *lrpController) updateSkipLB(wtxn writer.WriteTxn, ws *statedb.WatchSet, lrp *LocalRedirectPolicy, pods []podInfo) {
+func (c *lrpController) updateSkipLB(wtxn *writer.WriteTxn, ws *statedb.WatchSet, lrp *LocalRedirectPolicy, pods []podInfo) {
 	// Update the desired skiplb state. The Table[desiredSkipLB] holds all local endpoints filled in
 	// from EndpointManager. We may see the endpoint first and thus have the netns cookie and can
 	// reconcile immediately, or we may see LRP & pod first and thus have to wait for the EndpointManager
