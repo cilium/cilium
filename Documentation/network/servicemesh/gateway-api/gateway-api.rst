@@ -59,6 +59,9 @@ Additionally, Cilium provides ``CiliumGatewayClassConfig`` CRD, which can be ref
 .. _gs_tls_options:
 .. include:: tls-options.rst
 
+.. _gs_gateway_crd_management:
+.. include:: crd-management.rst
+
 Examples
 ########
 
