@@ -59,6 +59,8 @@ type InstancesManager struct {
 	// true, each NIC's primary IP is exposed to the allocatable pool.
 	usePrimary bool
 
+	prefixDelegation bool
+
 	// mutex protects the fields below
 	mutex     lock.RWMutex
 	instances *ipamTypes.InstanceMap
@@ -67,12 +69,13 @@ type InstancesManager struct {
 }
 
 // NewInstancesManager returns a new instances manager
-func NewInstancesManager(logger *slog.Logger, api AzureAPI, usePrimary bool) *InstancesManager {
+func NewInstancesManager(logger *slog.Logger, api AzureAPI, usePrimary, prefixDelegation bool) *InstancesManager {
 	return &InstancesManager{
-		logger:     logger.With(subsysLogAttr...),
-		instances:  ipamTypes.NewInstanceMap(),
-		api:        api,
-		usePrimary: usePrimary,
+		logger:           logger.With(subsysLogAttr...),
+		instances:        ipamTypes.NewInstanceMap(),
+		api:              api,
+		usePrimary:       usePrimary,
+		prefixDelegation: prefixDelegation,
 	}
 }
 
