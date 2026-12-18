@@ -72,6 +72,7 @@ type PolicyConfig struct {
 	matchedEndpoints  map[endpointID]*endpointMetadata
 	v4Needed          bool
 	v6Needed          bool
+	dirty             bool
 }
 
 // PolicyID includes policy name and namespace
