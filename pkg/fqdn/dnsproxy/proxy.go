@@ -821,7 +821,7 @@ func (p *DNSProxy) CheckAllowed(endpointID uint64, destPortProto restore.PortPro
 //   - So the client socket can not be left lingering around, as it causes network traffic destined
 //     for the source pod to be intercepted to the dnsproxy, which is exactly what we want but only
 //     until a DNS response has been received.
-func setSoMarks(fd int, ipFamily ipfamily.IPFamily, secId identity.NumericIdentity) error {
+func setSoMarks(fd int, ipFamily ipfamily.IPFamily, secId identity.NumericIdentity, transparent bool) error {
 	// Set SO_MARK to allow datapath to know these upstream packets from an egress proxy
 	mark := linux_defaults.MakeMagicMark(linux_defaults.MagicMarkEgress, secId)
 	err := unix.SetsockoptUint64(fd, unix.SOL_SOCKET, unix.SO_MARK, uint64(mark))
@@ -829,8 +829,9 @@ func setSoMarks(fd int, ipFamily ipfamily.IPFamily, secId identity.NumericIdenti
 		return fmt.Errorf("error setting SO_MARK: %w", err)
 	}
 
-	// Rest of the options are only set in the transparent mode.
-	if !option.Config.DNSProxyEnableTransparentMode {
+	// Only reuse ports when binding the original source address. Otherwise
+	// independent UDP queries can be assigned the same ephemeral port.
+	if !transparent {
 		return nil
 	}
 
@@ -1051,12 +1052,19 @@ func (p *DNSProxy) ServeDNS(w dns.ResponseWriter, request *dns.Msg) {
 		ipFamily = ipfamily.IPv6()
 	}
 
+	// Do not use original source address if
+	// - not configured, or if
+	// - the source is known to be in the host networking namespace, or
+	// - the destination is known to be outside of the cluster, or
+	// - is the local host
+	transparent := option.Config.DNSProxyEnableTransparentMode && !ep.IsHost() && !epAddr.IsLoopback() && targetServerID.IsCluster() && targetServerID != identity.ReservedIdentityHost
+
 	dialer := net.Dialer{
 		Timeout: ProxyForwardTimeout,
 		Control: func(network, address string, c syscall.RawConn) error {
 			var soerr error
 			if err := c.Control(func(su uintptr) {
-				soerr = setSoMarks(int(su), ipFamily, ep.GetIdentity())
+				soerr = setSoMarks(int(su), ipFamily, ep.GetIdentity(), transparent)
 			}); err != nil {
 				return err
 			}
@@ -1066,12 +1074,7 @@ func (p *DNSProxy) ServeDNS(w dns.ResponseWriter, request *dns.Msg) {
 
 	var key string
 	targetServerAddrStr := targetServer.String()
-	// Do not use original source address if
-	// - not configured, or if
-	// - the source is known to be in the host networking namespace, or
-	// - the destination is known to be outside of the cluster, or
-	// - is the local host
-	if option.Config.DNSProxyEnableTransparentMode && !ep.IsHost() && !epAddr.IsLoopback() && targetServerID.IsCluster() && targetServerID != identity.ReservedIdentityHost {
+	if transparent {
 		dialer.LocalAddr = w.RemoteAddr()
 		key = sharedClientKey(protocol, epIPPort, targetServerAddrStr)
 	}
