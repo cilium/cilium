@@ -53,6 +53,9 @@ rbac:
   # configure additional admission policies to further restrict
   # kubernetes API actions by various Cilium components
   admissionPolicies:
+    generic:
+      # -- create generic, cluster-wide admission policies
+      create: true
     agent:
       # -- create all admission policies for the Cilium agent
       create: true

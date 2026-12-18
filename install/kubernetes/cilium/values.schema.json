@@ -7137,6 +7137,15 @@
               "required": [],
               "type": "object"
             },
+            "generic": {
+              "properties": {
+                "create": {
+                  "type": "boolean"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
             "preflight": {
               "properties": {
                 "create": {

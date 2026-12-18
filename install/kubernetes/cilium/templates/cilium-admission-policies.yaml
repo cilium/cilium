@@ -1,0 +1,51 @@
+{{- if and ( or (.Values.agent) (.Values.operator.enabled)) .Values.rbac.create .Values.rbac.admissionPolicies.generic.create  }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ciliumidentity-immutable
+  annotations:
+    kubernetes.io/description: >-
+        Ensures that CiliumIdentity labels are immutable.
+    {{- with .Values.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  labels:
+    {{- with .Values.commonLabels }}
+    app.kubernetes.io/part-of: cilium
+    helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cilium.io"]
+        apiVersions: ["*"]
+        operations: ["UPDATE" ]
+        resources: ["ciliumidentities"]
+  matchConditions:
+  validations:
+    - expression: oldObject['security-labels'] == object['security-labels']
+      message: >-
+        Identity labels may not be changed.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ciliumidentity-immutable
+  {{- with .Values.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  labels:
+    app.kubernetes.io/part-of: cilium
+    helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- with .Values.commonLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  policyName: ciliumidentity-immutable
+  validationActions: [Deny]
+
+{{- end}}
