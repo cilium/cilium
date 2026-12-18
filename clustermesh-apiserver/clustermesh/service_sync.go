@@ -13,6 +13,7 @@ import (
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/tools/cache"
 
 	operatorK8s "github.com/cilium/cilium/operator/k8s"
@@ -129,6 +130,10 @@ func (s *serviceSync) loop(ctx context.Context, health cell.Health) error {
 
 	namespaceEvents := s.Namespaces.Events(ctx)
 
+	// seenServices tracks the keys of the services that have been emitted as
+	// upsert events by the subscriber, and not yet emitted as delete events.
+	seenServices := sets.New[resource.Key]()
+
 	upsert := func(cs *serviceStore.ClusterService) {
 		if err := s.store.UpsertKey(ctx, cs); err != nil {
 			// An error is triggered only in case it concerns service marshaling,
@@ -159,6 +164,7 @@ func (s *serviceSync) loop(ctx context.Context, health cell.Health) error {
 				}
 				ev.Done(nil)
 			case resource.Upsert:
+				seenServices.Insert(ev.Key)
 				svc := ev.Object
 				cs, toUpsert, err := converter.Convert(svc, getEndpointSlices)
 				if err != nil {
@@ -177,6 +183,7 @@ func (s *serviceSync) loop(ctx context.Context, health cell.Health) error {
 				}
 				ev.Done(nil)
 			case resource.Delete:
+				seenServices.Delete(ev.Key)
 				s.store.DeleteKey(ctx, converter.ForDeletion(ev.Object))
 				ev.Done(nil)
 			}
@@ -199,9 +206,12 @@ func (s *serviceSync) loop(ctx context.Context, health cell.Health) error {
 				continue
 			}
 
-			svc, exists, _ := services.GetByKey(resource.Key{Namespace: ep.Namespace, Name: svcName})
-			if !exists {
-				// Service does not exist yet.
+			svcKey := resource.Key{Namespace: ep.Namespace, Name: svcName}
+			svc, exists, _ := services.GetByKey(svcKey)
+			if !exists || !seenServices.Has(svcKey) {
+				// Service does not exist yet, or has not been emitted by the
+				// subscriber yet. In the latter case, it will be processed when
+				// the corresponding upsert event is received, if it still exists.
 				ev.Done(nil)
 				continue
 			}
@@ -247,6 +257,11 @@ func (s *serviceSync) loop(ctx context.Context, health cell.Health) error {
 
 			var errs []error
 			for _, svc := range svcs {
+				if !seenServices.Has(resource.NewKey(svc)) {
+					// The service has not been emitted by the subscriber yet.
+					continue
+				}
+
 				// Convert handles both global and non-global namespaces
 				cs, toUpsert, err := converter.Convert(svc, getEndpointSlices)
 				if err != nil {
