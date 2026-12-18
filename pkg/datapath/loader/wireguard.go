@@ -6,14 +6,12 @@ package loader
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"path/filepath"
 
 	"github.com/cilium/ebpf"
 	"github.com/vishvananda/netlink"
 
-	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -63,18 +61,7 @@ func defaultWireguardMapRenames(lnc *config.Config, device netlink.Link) (rename
 }
 
 func replaceWireguardDatapath(ctx context.Context, logger *slog.Logger, reg *registry.MapRegistry,
-	collLoader *bpfCollectionLoader, lnc *config.Config, device netlink.Link) (err error) {
-	objFile, err := dpbpf.Collections.Open(wireguardObj)
-	if err != nil {
-		return fmt.Errorf("opening eBPF ELF %s: %w", wireguardObj, err)
-	}
-	defer objFile.Close()
-
-	spec, err := ebpf.LoadCollectionSpecFromReader(objFile.(io.ReaderAt))
-	if err != nil {
-		return fmt.Errorf("loading eBPF ELF %s: %w", wireguardObj, err)
-	}
-
+	collLoader *bpfCollectionLoader, lnc *config.Config, device netlink.Link, spec *ebpf.CollectionSpec) (err error) {
 	var obj wireguardObjects
 	commit, cleanup, err := collLoader.LoadAndAssign(ctx, logger, &obj, spec, &bpf.CollectionOptions{
 		MapRegistry: reg,
