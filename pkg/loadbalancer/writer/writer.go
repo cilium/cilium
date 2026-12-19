@@ -846,7 +846,10 @@ func (w *Writer) updateBackends(txn *WriteTxn, serviceName loadbalancer.ServiceN
 		}
 
 		changed = true
-		if _, _, err := w.bes.Insert(txn, &be); err != nil {
+		// Clone the backend right before inserting it to avoid making be escape
+		// to the heap on every backend, even if it doesn't end up being inserted.
+		beCopy := be
+		if _, _, err := w.bes.Insert(txn, &beCopy); err != nil {
 			return false, err
 		}
 	}
