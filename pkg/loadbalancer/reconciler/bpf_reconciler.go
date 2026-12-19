@@ -143,6 +143,9 @@ type BPFOps struct {
 	// nodePortAddrByPort are the last used NodePort addresses for a given NodePort
 	// (or HostPort) service (by port).
 	nodePortAddrByPort map[nodePortAddrKey][]netip.Addr
+
+	// sortedBackendsBuf is a reusable scratch buffer for sortedBackends.
+	sortedBackendsBuf []backendWithRevision
 }
 
 type nodePortAddrKey struct {
@@ -1922,7 +1925,8 @@ func (ops *BPFOps) sortedBackends(fe *loadbalancer.Frontend) []backendWithRevisi
 		quarantined = state.restoredQuarantinedBackends
 	}
 
-	bes := []backendWithRevision{}
+	clear(ops.sortedBackendsBuf)
+	bes := ops.sortedBackendsBuf[:0]
 	for be, rev := range fe.Backends {
 		if be.UnhealthyUpdatedAt == nil && quarantined.Has(be.Address) {
 			// Backend was previously quarantined and we have not health checked it
@@ -1946,6 +1950,7 @@ func (ops *BPFOps) sortedBackends(fe *loadbalancer.Frontend) []backendWithRevisi
 			return cmp.Compare(a.Address.Port(), b.Address.Port())
 		}
 	})
+	ops.sortedBackendsBuf = bes
 	return bes
 }
 
