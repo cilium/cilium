@@ -27,6 +27,7 @@ var (
 		CNIChainingTarget:        "",
 		CNIExternalRouting:       false,
 		CNICheckHostPortConflict: true,
+		CNIUninstall:             false,
 	}
 )
 
@@ -39,6 +40,7 @@ type Config struct {
 	CNIChainingTarget        string
 	CNIExternalRouting       bool
 	CNICheckHostPortConflict bool
+	CNIUninstall             bool
 }
 
 type config Config
@@ -52,6 +54,7 @@ func (def config) Flags(flags *pflag.FlagSet) {
 	flags.Bool(option.CNIExclusive, def.CNIExclusive, "Whether to remove other CNI configurations")
 	flags.Bool(option.CNIExternalRouting, def.CNIExternalRouting, "Whether the chained CNI plugin handles routing on the node")
 	flags.Bool(option.CNICheckHostPortConflict, def.CNICheckHostPortConflict, "Whether CNI ADD checks if requested host ports are already in use")
+	flags.Bool(option.CNIUninstall, def.CNIUninstall, "Remove the Cilium CNI configuration files from the host when the agent shuts down")
 }
 
 func (cfg config) Out() Config {

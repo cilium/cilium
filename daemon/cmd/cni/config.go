@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path"
@@ -25,6 +27,7 @@ import (
 
 	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/daemon/cmd/cni/config"
+	"github.com/cilium/cilium/pkg/cniconf"
 	"github.com/cilium/cilium/pkg/controller"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/time"
@@ -204,6 +207,10 @@ var cniControllerGroup = controller.NewGroup("write-cni-file")
 // - cni-exlusive -- if true, then remove other existing CNI configurations
 // - cni-log-file=PATH -- A file for the CNI plugin to use for logging
 // - debug -- Whether or not the CNI plugin binary should be verbose
+//
+// Stop() additionally honors cni-uninstall: if set, the Cilium CNI
+// configurations are removed from the host on shutdown so that no Pod is
+// scheduled while the agent is down.
 func (c *cniConfigManager) Start(cell.HookContext) error {
 	if c.config.WriteCNIConfWhenReady == "" {
 		c.status.Store(&models.Status{
@@ -256,12 +263,24 @@ func (c *cniConfigManager) Start(cell.HookContext) error {
 		},
 	)
 
-	go c.watchForDirectoryChanges()
+	go c.watchForDirectoryChanges(c.watcher)
 
 	return nil
 }
 
+// Stop stops the CNI configuration file manager and, if cni-uninstall is
+// enabled, removes the Cilium CNI configurations from the host so that the
+// kubelet does not schedule Pods while the agent is down.
+//
+// This replaces the cni-uninstall.sh script that used to run from the
+// DaemonSet's preStop hook. Doing the removal here rather than in a separate
+// process is what keeps the agent from writing the configuration back right
+// after it was removed: the writer is stopped first.
 func (c *cniConfigManager) Stop(cell.HookContext) error {
+	// Stop writing before removing anything. The watcher would otherwise
+	// see the removals as activity in the directory and trigger the
+	// controller, which would immediately write the configuration file
+	// back.
 	c.doneFunc()
 	c.controller.RemoveAllAndWait()
 
@@ -269,21 +288,57 @@ func (c *cniConfigManager) Stop(cell.HookContext) error {
 		c.watcher.Close()
 		c.watcher = nil
 	}
+
+	if err := c.uninstallCNIConfFiles(); err != nil {
+		// Being unable to clean the host up is not a reason to keep the
+		// rest of the agent from shutting down.
+		c.logger.Warn("Failed to remove CNI configurations", logfields.Error, err)
+	}
 	return nil
 }
+
+// uninstallCNIConfFiles removes the Cilium CNI configurations from the
+// directory the agent has been writing them to. It does nothing unless
+// cni-uninstall is enabled and the agent manages the CNI configuration on
+// this node.
+func (c *cniConfigManager) uninstallCNIConfFiles() error {
+	if !c.config.CNIUninstall || c.config.WriteCNIConfWhenReady == "" {
+		return nil
+	}
+	if err := cniconf.RemoveCiliumConfigs(c.logger, c.cniConfDir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			// Someone removed the whole directory already.
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+// PreStopHookMarker makes hive run Stop before the stop hooks of the rest of
+// the agent.
+//
+// Removing the CNI configurations has to happen early in the shutdown
+// sequence: the cilium-agent DaemonSet defaults to
+// terminationGracePeriodSeconds of one second, so a hook that runs after
+// slower ones may never get the chance to before the kubelet sends SIGKILL.
+func (c *cniConfigManager) PreStopHookMarker() {}
 
 // watchForDirectoryChanges re-triggers the CNI controller if any files are changed
 // in the CNI configuration directory.
 // This has two uses
 // - re-generate chained config if the underlying network config has changed
 // - remove any other CNI configs if cni.exclusive is true.
-func (c *cniConfigManager) watchForDirectoryChanges() {
-	if c.watcher == nil {
+//
+// The watcher is passed in instead of being read from the manager: Stop()
+// clears c.watcher while this goroutine may still be running.
+func (c *cniConfigManager) watchForDirectoryChanges(watcher *fsnotify.Watcher) {
+	if watcher == nil {
 		return
 	}
 	for {
 		select {
-		case _, ok := <-c.watcher.Events:
+		case _, ok := <-watcher.Events:
 			if !ok {
 				return
 			}
@@ -292,7 +347,7 @@ func (c *cniConfigManager) watchForDirectoryChanges() {
 				logfields.ConfigPath, c.cniConfDir,
 			)
 			c.controller.TriggerController(cniControllerName)
-		case err, ok := <-c.watcher.Errors:
+		case err, ok := <-watcher.Errors:
 			if !ok {
 				return
 			}

@@ -4,10 +4,12 @@
 package cni
 
 import (
+	"context"
 	"os"
 	"path"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
@@ -294,6 +296,118 @@ func TestCleanupOtherCNI(t *testing.T) {
 		"42-keep.json",
 		"44-dontkeep.json.cilium_bak",
 	})
+}
+
+// TestCNIUninstallOnStop covers the removal of the CNI configurations that
+// replaced the cni-uninstall.sh preStop hook.
+func TestCNIUninstallOnStop(t *testing.T) {
+	const (
+		ciliumConf = "05-cilium.conflist"
+		otherConf  = "00-other.conflist"
+		backupConf = "42-cilium.conflist.cilium_bak"
+	)
+
+	for _, tt := range []struct {
+		name      string
+		uninstall bool
+		// managed tells whether the agent writes the CNI configuration on
+		// this node, i.e. whether write-cni-conf-when-ready is set.
+		managed  bool
+		expected []string
+	}{
+		{
+			name:      "Cilium configurations are removed on shutdown",
+			uninstall: true,
+			managed:   true,
+			// Backups of other CNI implementations are left for
+			// 'cilium-dbg post-uninstall-cleanup' to restore.
+			expected: []string{otherConf, backupConf},
+		},
+		{
+			name:     "configurations are kept unless cni-uninstall is set",
+			managed:  true,
+			expected: []string{ciliumConf, otherConf, backupConf},
+		},
+		{
+			name:      "nothing is removed if the agent does not manage the CNI configuration",
+			uninstall: true,
+			expected:  []string{ciliumConf, otherConf, backupConf},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			workdir := t.TempDir()
+			writeTo := ""
+			if tt.managed {
+				writeTo = path.Join(workdir, ciliumConf)
+			}
+			cfg := config.Config{
+				CNIChainingMode:       "none",
+				CNIUninstall:          tt.uninstall,
+				WriteCNIConfWhenReady: writeTo,
+			}
+			c := newConfigManager(hivetest.Logger(t), cfg, false)
+
+			touch(t, workdir, otherConf)
+			touch(t, workdir, backupConf)
+			if tt.managed {
+				assert.NoError(t, c.setupCNIConfFile())
+			} else {
+				// Written by someone else, e.g. a chained CNI plugin.
+				touch(t, workdir, ciliumConf)
+			}
+
+			assert.NoError(t, c.Stop(context.Background()))
+
+			assert.ElementsMatch(t, tt.expected, ls(t, workdir))
+		})
+	}
+}
+
+// TestCNIUninstallOnStopMissingDir covers a CNI configuration directory that
+// is gone by the time the agent shuts down: there is nothing left to remove,
+// which is not a shutdown error.
+func TestCNIUninstallOnStopMissingDir(t *testing.T) {
+	confDir := filepath.Join(t.TempDir(), "gone")
+	cfg := config.Config{
+		CNIChainingMode:       "none",
+		CNIUninstall:          true,
+		WriteCNIConfWhenReady: filepath.Join(confDir, "05-cilium.conflist"),
+	}
+	c := newConfigManager(hivetest.Logger(t), cfg, false)
+
+	assert.NoError(t, c.Stop(context.Background()))
+}
+
+// TestCNIUninstallOnStopDoesNotRewrite is a regression test for
+// https://github.com/cilium/cilium/issues/49694: the fsnotify watcher and the
+// write-cni-file controller regenerate a removed configuration file, so both
+// have to be stopped before the configuration is removed.
+func TestCNIUninstallOnStopDoesNotRewrite(t *testing.T) {
+	workdir := t.TempDir()
+	conf := path.Join(workdir, "05-cilium.conflist")
+	cfg := config.Config{
+		CNIChainingMode:       "none",
+		CNIExclusive:          true, // turns on the watcher that regenerates the file
+		CNIUninstall:          true,
+		WriteCNIConfWhenReady: conf,
+	}
+	c := newConfigManager(hivetest.Logger(t), cfg, false)
+
+	assert.NoError(t, c.Start(t.Context()))
+
+	written := func() bool {
+		_, err := os.Stat(conf)
+		return err == nil
+	}
+	assert.Eventually(t, written, 5*time.Second, 10*time.Millisecond)
+
+	assert.NoError(t, c.Stop(context.Background()))
+
+	_, err := os.Stat(conf)
+	assert.True(t, os.IsNotExist(err), "the CNI configuration must be gone after shutdown")
+	assert.Nil(t, c.watcher, "the watcher must not be running anymore")
+	assert.Empty(t, c.controller.GetStatusModel(), "the write-cni-file controller must be gone")
+	assert.Never(t, written, 500*time.Millisecond, 50*time.Millisecond, "the removed configuration must not be written back")
 }
 
 func touch(t *testing.T, dir, name string) {

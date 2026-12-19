@@ -237,13 +237,6 @@ spec:
         {{- with .Values.extraEnv }}
         {{- toYaml . | trim | nindent 8 }}
         {{- end }}
-        {{- if .Values.cni.install }}
-        lifecycle:
-          preStop:
-            exec:
-              command:
-              - /cni-uninstall.sh
-        {{- end }}
         {{- with .Values.resources }}
         resources:
           {{- toYaml . | trim | nindent 10 }}
