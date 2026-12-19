@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"strings"
@@ -76,6 +78,9 @@ import (
 const (
 	testENILinkName = "cilium-rr-test"
 	testENILinkMAC  = "02:ca:fe:00:00:01"
+
+	testIMDSPrimaryMAC = "02:ca:fe:00:00:00"
+	testVPCIPv4CIDR    = "192.0.2.0/24"
 )
 
 func TestPrivilegedScript(t *testing.T) {
@@ -88,6 +93,11 @@ func TestPrivilegedScript(t *testing.T) {
 	)
 
 	nodeTypes.SetName("test-node")
+
+	// The ENI IPAM provider reads the VPC CIDRs of the node from the IMDS when
+	// it is initialized. Point the AWS SDK at a fake one rather than at
+	// whatever answers on the link-local IMDS address of the test host.
+	t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", fakeIMDS(t))
 
 	scripttest.Test(t,
 		t.Context(),
@@ -124,7 +134,7 @@ func TestPrivilegedScript(t *testing.T) {
 				endpointmanager.TestCell,
 
 				// Exercise the production ENI pool accessor, device configurator,
-				// native-routing-CIDR observer, and routing metadata resolver.
+				// native-routing-CIDR detection, and routing metadata resolver.
 				awsAgent.Cell,
 				ipamcell.Cell,
 				routingReconciler.Cell,
@@ -230,6 +240,37 @@ func daemonConfig(t testing.TB, args []string) *option.DaemonConfig {
 	t.Cleanup(func() { option.Config = oldDaemonConfig })
 
 	return &daemonCfg
+}
+
+// fakeIMDS starts a minimal EC2 IMDSv2 server reporting testVPCIPv4CIDR as the
+// only VPC IPv4 CIDR of the node, and returns its URL.
+func fakeIMDS(t testing.TB) string {
+	t.Helper()
+
+	const token = "test-token"
+	macPath := "/latest/meta-data/network/interfaces/macs/" + testIMDSPrimaryMAC
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /latest/api/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Aws-Ec2-Metadata-Token-Ttl-Seconds", "21600")
+		fmt.Fprint(w, token)
+	})
+	metadata := func(value string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Aws-Ec2-Metadata-Token") != token {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			fmt.Fprint(w, value)
+		}
+	}
+	mux.HandleFunc("GET /latest/meta-data/mac", metadata(testIMDSPrimaryMAC))
+	mux.HandleFunc("GET "+macPath+"/vpc-ipv4-cidr-block", metadata(testVPCIPv4CIDR))
+	mux.HandleFunc("GET "+macPath+"/vpc-ipv4-cidr-blocks", metadata(testVPCIPv4CIDR+"\n"))
+
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv.URL
 }
 
 func registerTestCleanup(t testing.TB) {

@@ -34,8 +34,8 @@ Architecture
 The AWS ENI allocator builds on top of the multi-pool allocator. Each node
 creates a ``ciliumnodes.cilium.io`` custom resource matching the node name when
 Cilium starts up for the first time on that node. It contacts the EC2 metadata
-API to retrieve the instance ID, instance type, and VPC information, then it
-populates the custom resource with this information. ENI allocation parameters
+API to retrieve the instance ID, instance type, and VPC ID, then it populates
+the custom resource with this information. ENI allocation parameters
 are provided as agent configuration options and are passed into the custom
 resource as well.
 
@@ -53,6 +53,13 @@ Division of responsibilities between the operator and the agent
 The operator is the sole component talking to the EC2 API. It owns ENI
 lifecycle (creation, attachment, deletion) and IP/prefix assignment, and records
 the resulting state in ``status.eni.enis`` on each ``CiliumNode``.
+
+The agent never calls the EC2 API. On startup, it reads its VPC CIDRs from the
+EC2 instance metadata service. If ``ipv4-native-routing-cidr`` is not set, the
+agent uses the VPC primary CIDR as the native routing CIDR, otherwise it
+validates that the configured CIDR overlaps one of the VPC CIDRs. As there is no
+per-node pod CIDR in ENI mode, the VPC CIDRs are also the pod subnets that IPsec
+encryption builds its policies from.
 
 The Cilium agent on each node consumes ``status.eni.enis`` and translates it into
 the multi-pool allocator's view of the world:
@@ -420,6 +427,14 @@ following EC2 API operations:
  * ``DescribeSubnets``
  * ``DescribeVpcs``
  * ``DescribeRouteTables``
+
+.. note::
+
+   The VPCs are only cached to populate the VPC fields of ``status.eni.enis``
+   (``vpc.id``, ``vpc.primary-cidr``, and ``vpc.cidrs``). These fields are
+   deprecated: the agent reads the VPC ID from ``spec.eni.vpc-id`` and the VPC
+   CIDRs from the EC2 instance metadata service instead. They will be removed in
+   a future release, along with the need for the ``DescribeVpcs`` operation.
 
 The cache is updated once per minute or after an IP allocation or ENI creation
 has been performed. When triggered based on an allocation or creation, the
