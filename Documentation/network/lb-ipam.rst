@@ -554,6 +554,16 @@ As long as the services are compatible, they will be allocated the same IP. Serv
 Incompatible services are allocated different IPs, which will be added to the set of IPs belonging to the sharing key.
 If a service has a sharing key and also requests a specific IP, the service will be allocated the requested IP and it will be added to the set of IPs belonging to that sharing key.
 
+.. note::
+
+   This compatibility check applies to addresses allocated by Cilium LB IPAM.
+   When an external controller assigns the addresses by writing them into
+   ``status.loadBalancer.ingress``, Cilium cannot prevent two services from
+   ending up with the same IP and service port. Only one of them can own the
+   frontend in that case: the other one is rejected with a frontend ownership
+   conflict and, because the whole service update is dropped, also loses its
+   ``NodePort`` frontend. See :ref:`kubeproxy-free`.
+
 By default, sharing IPs across namespaces is not allowed. To allow sharing across a namespace, set the ``lbipam.cilium.io/sharing-cross-namespace`` annotation to the namespaces the service can be shared with. The value must be a comma-separated list of namespaces. The annotation must be present on both services. You can allow all namespaces with ``*``.
 
 The owner of a shared IP is the service that has held the IP the longest. The
