@@ -329,6 +329,10 @@ func linkListCmd(nsm *NetNSManager) script.Cmd {
 				return nil
 			})
 
+			if err != nil {
+				return nil, err
+			}
+
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return sb.String(), "", nil
 			}, err
@@ -420,6 +424,10 @@ func linkAddCmd(nsm *NetNSManager) script.Cmd {
 				return nil
 			})
 
+			if err != nil {
+				return nil, err
+			}
+
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return fmt.Sprintf("Created link %q of type %s\n", name, linkType), "", nil
 			}, err
@@ -504,6 +512,10 @@ func linkSetCmd(nsm *NetNSManager) script.Cmd {
 				return nil
 			})
 
+			if err != nil {
+				return nil, err
+			}
+
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return sb.String(), "", nil
 			}, err
@@ -547,6 +559,10 @@ func linkDelCmd(nsm *NetNSManager) script.Cmd {
 
 				return nil
 			})
+
+			if err != nil {
+				return nil, err
+			}
 
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return fmt.Sprintf("Deleted link %q\n", name), "", nil
@@ -598,6 +614,10 @@ func addAddCmd(nsm *NetNSManager) script.Cmd {
 
 				return nil
 			})
+
+			if err != nil {
+				return nil, err
+			}
 
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return fmt.Sprintf("Added address %s to interface %s\n", address, ifaceName), "", nil
@@ -1066,6 +1086,10 @@ func routeListCmd(nsm *NetNSManager) script.Cmd {
 				return nil
 			})
 
+			if err != nil {
+				return nil, err
+			}
+
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return sb.String(), "", nil
 			}, err
@@ -1396,6 +1420,10 @@ func sysctlGetCmd(nsm *NetNSManager) script.Cmd {
 				return nil
 			})
 
+			if err != nil {
+				return nil, err
+			}
+
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return sb.String(), "", nil
 			}, err
@@ -1433,6 +1461,10 @@ func sysctlSetCmd(nsm *NetNSManager) script.Cmd {
 
 				return nil
 			})
+
+			if err != nil {
+				return nil, err
+			}
 
 			return func(s *script.State) (stdout string, stderr string, err error) {
 				return fmt.Sprintf("Set %s = %s\n", strings.Join(args[:len(args)-1], "."), args[len(args)-1]), "", nil
