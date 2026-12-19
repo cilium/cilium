@@ -758,13 +758,13 @@ func (w *Writer) UpsertAndReleaseBackends(txn *WriteTxn, serviceName loadbalance
 	hadOrphan := false
 	srcPrio := w.sourcePriority(source)
 
+	deleteKey := loadbalancer.Backend{
+		ServiceName: serviceName,
+	}
+	deleteKey.SetSourcePriority(srcPrio)
 	for addr := range orphans {
-		be := loadbalancer.Backend{
-			ServiceName: serviceName,
-			Address:     addr,
-		}
-		be.SetSourcePriority(srcPrio)
-		_, found, err := w.bes.Delete(txn, &be)
+		deleteKey.Address = addr
+		_, found, err := w.bes.Delete(txn, &deleteKey)
 		if err != nil {
 			return err
 		}
