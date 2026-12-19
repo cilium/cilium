@@ -649,6 +649,14 @@ func (a *Agent) updatePeer(nodeName, pubKeyHex string, nodeIPv4, nodeIPv6 net.IP
 }
 
 func (a *Agent) deletePeer(nodeName string) error {
+	// To avoid running into a deadlock, we need to lock the IPCache before
+	// calling a.Lock(), because IPCache might try to call into
+	// OnIPIdentityCacheChange concurrently
+	if a.needsIPCache() {
+		a.ipCache.RLock()
+		defer a.ipCache.RUnlock()
+	}
+
 	a.Lock()
 	defer a.Unlock()
 	if a.wgClient == nil {
@@ -673,6 +681,37 @@ func (a *Agent) deletePeer(nodeName string) error {
 	}
 	if peer.nodeIPv6 != nil {
 		delete(a.nodeNameByNodeIP, peer.nodeIPv6.String())
+	}
+
+	// Another node may share this peer's node IP (e.g. a replacement VM that
+	// reused it). Removing the peer above also removed that IP from the
+	// kernel, so give it back to the remaining node.
+	for otherName, other := range a.peerByNodeName {
+		shared := false
+
+		if a.config.EnableIPv4 && other.nodeIPv4 != nil && other.nodeIPv4.Equal(peer.nodeIPv4) {
+			addr := iputil.AddrFromIP(other.nodeIPv4)
+			other.queueAllowedIPsInsert(netip.PrefixFrom(addr, addr.BitLen()))
+			a.nodeNameByNodeIP[other.nodeIPv4.String()] = otherName
+			shared = true
+		}
+
+		if a.config.EnableIPv6 && other.nodeIPv6 != nil && other.nodeIPv6.Equal(peer.nodeIPv6) {
+			addr := iputil.AddrFromIP(other.nodeIPv6)
+			other.queueAllowedIPsInsert(netip.PrefixFrom(addr, addr.BitLen()))
+			a.nodeNameByNodeIP[other.nodeIPv6.String()] = otherName
+			shared = true
+		}
+
+		if shared {
+			// When Pod IPs are tracked we also need to restore them from the ipcache
+			if a.needsIPCache() {
+				other.queueAllowedIPsInsert(a.ipCache.LookupByHostRLocked(other.nodeIPv4, other.nodeIPv6)...)
+			}
+			if err := a.updatePeerByConfig(other); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
