@@ -260,7 +260,11 @@ multiple layers of cache:
 - A per-Endpoint ``DNSZombieMapping`` list of IPs that have expired from the
   per-Endpoint cache but are waiting for the Connection Tracking GC to mark
   them in-use or not. This can take up to 12 hours to occur. This list is
-  size-limited by ``--tofqdns-max-deferred-connection-deletes``. 
+  size-limited by ``--tofqdns-max-deferred-connection-deletes``. The optional
+  ``--tofqdns-max-names-per-ip`` flag limits how many names each zombie IP
+  retains; its default of ``0`` means unlimited. Once full, additional names
+  are discarded until retained names are removed. Discarding names can remove
+  FQDN policy permissions and interrupt connections.
 - A global ``DNSCache`` where all endpoint and poller DNS data is collected. It
   does apply the ``--tofqdns-min-ttl`` value but not the
   ``--tofqdns-endpoint-max-ip-per-hostname`` value.
