@@ -8,6 +8,9 @@ addr/add 192.168.1.0/24 --netns otherns eth0
 addr/add 192.168.2.1/24 veth1
 addr/add 192.168.2.0/24 --netns otherns eth1
 
+# A failing scriptnet command must report a plain error so that ! and * work.
+! addr/add 192.168.3.1/24 nonexistent0
+
 link/set lo up
 link/set veth0 up
 link/set eth0 --netns otherns up
