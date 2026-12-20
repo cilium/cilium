@@ -13,7 +13,8 @@ include ${ROOT_DIR}/../Makefile.defs
 
 TARGET := cilium-agent
 
-all: aligncheck $(TARGET)
+# The agent and aligncheck targets can be built directly from a clean checkout.
+all: $(TARGET)
 
 .PHONY: all aligncheck bpf $(TARGET)
 
@@ -29,7 +30,7 @@ aligncheck: bpf
 	@$(ECHO_CHECK) alignchecker
 	$(QUIET)CGO_ENABLED=0 GOARCH=$(NATIVE_ARCH) $(GO) tool alignchecker $(ROOT_DIR)/pkg/alignchecker/bpf_alignchecker.o
 
-$(TARGET): bpf
+$(TARGET): aligncheck
 	@$(ECHO_GO)
 	$(QUIET)$(GO_BUILD) -o $(TARGET)
 

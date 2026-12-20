@@ -45,14 +45,26 @@ generate: $(BPF)
 	$(QUIET)BPF2GO_CC="$(CLANG)" BPF2GO_CFLAGS="$(BPF_COMMON_OPTIONS) $(CLANG_FLAGS)" \
 		$(GO) generate ../pkg/datapath/bpf/testprogs
 
-$(BPF): %.o: %.c $(LIB)
-	@$(ECHO_CC)
-	$(QUIET) ${CLANG} ${BPF_COMMON_OPTIONS} ${CLANG_FLAGS} -c $< -o $@
+# Keep each object's effective compiler configuration beside it.
+# Secondary expansion sees target-specific options, including Makefile.override.
+.DELETE_ON_ERROR:
+.SECONDEXPANSION:
+shquote = '$(subst ','"'"',$(1))'
+bpf-build-config = printf '%s\0' $(call shquote,$(CLANG)) $(call shquote,$(BPF_COMMON_OPTIONS)) $(call shquote,$(CLANG_FLAGS))
+bpf-config-changed = $(shell $(bpf-build-config) | cmp -s - $(call shquote,$@.bpf-build) || printf force-bpf-build)
+.PHONY: force-bpf-build
+force-bpf-build:
 
-$(ALIGNCHECKER): bpf_alignchecker.c $(LIB)
+$(BPF): %.o: %.c $(LIB) $$(bpf-config-changed)
 	@$(ECHO_CC)
-	$(QUIET) ${CLANG} ${BPF_COMMON_OPTIONS} ${CLANG_FLAGS} -c $< -o $@
-
+	$(QUIET)$(CLANG) $(BPF_COMMON_OPTIONS) $(CLANG_FLAGS) -c $< -o $@
+	$(QUIET)$(bpf-build-config) > $(call shquote,$@.bpf-build)
+$(ALIGNCHECKER): bpf_alignchecker.c $(LIB) $$(bpf-config-changed)
+	@$(ECHO_CC)
+	$(QUIET)$(CLANG) $(BPF_COMMON_OPTIONS) $(CLANG_FLAGS) -c $< -o $@
+	$(QUIET)$(bpf-build-config) > $(call shquote,$@.bpf-build)
+.PHONY: install
+install:
 .PHONY: install-binary
 install-binary:
 
@@ -63,7 +75,7 @@ install-bash-completion:
 clean:
 	@$(ECHO_CLEAN)
 	$(QUIET)rm -fr *.o *.ll *.i *.s
-	$(QUIET)rm -f $(ALIGNCHECKER)
+	$(QUIET)rm -f $(ALIGNCHECKER) .rebuild_all *.o.bpf-build $(ALIGNCHECKER).bpf-build
 	$(QUIET)rm -f $(TARGET)
 	$(QUIET)rm -f $(wildcard .cache/clangd/index/*.idx)
 	$(QUIET)rm -f compile_commands.json

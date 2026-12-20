@@ -20,8 +20,8 @@ RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium \
     --mount=type=cache,target=/go/pkg \
     make -C bpf -j"$(nproc)" all && \
     mkdir -p /out/bpf /out/pkg/alignchecker && \
-    cp -p bpf/*.o /out/bpf/ && \
-    cp -p pkg/alignchecker/bpf_alignchecker.o /out/pkg/alignchecker/
+    cp -p bpf/*.o bpf/*.o.bpf-build /out/bpf/ && \
+    cp -p pkg/alignchecker/bpf_alignchecker.o pkg/alignchecker/bpf_alignchecker.o.bpf-build /out/pkg/alignchecker/
 
 #
 # Cilium incremental build. Should be fast given builder-deps is up-to-date!
@@ -53,8 +53,8 @@ RUN --mount=type=bind,readwrite,target=/go/src/github.com/cilium/cilium \
     --mount=type=bind,from=bpf-objects,source=/out,target=/tmp/bpf-objects \
     --mount=type=cache,target=/root/.cache \
     --mount=type=cache,target=/go/pkg \
-    cp -p /tmp/bpf-objects/bpf/*.o bpf/ && \
-    cp -p /tmp/bpf-objects/pkg/alignchecker/bpf_alignchecker.o pkg/alignchecker/ && \
+    cp -p /tmp/bpf-objects/bpf/*.o /tmp/bpf-objects/bpf/*.o.bpf-build bpf/ && \
+    cp -p /tmp/bpf-objects/pkg/alignchecker/bpf_alignchecker.o /tmp/bpf-objects/pkg/alignchecker/bpf_alignchecker.o.bpf-build pkg/alignchecker/ && \
     make GOARCH=${TARGETARCH} DESTDIR=/tmp/install/${TARGETOS}/${TARGETARCH} PKG_BUILD=1 $(echo $MODIFIERS | tr -d '"') NOSTRIP=1 \
     build-container install-container-binary && \
     # Keep both make commands in the same RUN: generated BPF objects in the

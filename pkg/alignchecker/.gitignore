@@ -1,1 +1,3 @@
 !testdata/bpf_foo.o
+
+*.o.bpf-build

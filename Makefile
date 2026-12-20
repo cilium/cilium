@@ -104,6 +104,9 @@ build-container-clustermesh-apiserver: ## Builds components required for the clu
 build-container-standalone-dns-proxy: ## Builds components required for standalone dns proxy container.
 	$(MAKE) $(SUBMAKEOPTS) -C $(SUBDIR_STANDALONE_DNS_PROXY_CONTAINER) all
 
+# Avoid concurrent recursive BPF builds when both targets are requested.
+daemon: bpf
+
 $(SUBDIRS): force ## Execute default make target(make all) for the provided subdirectory.
 	@ $(MAKE) $(SUBMAKEOPTS) -C $@ all
 
@@ -200,20 +203,15 @@ veryclean: ## Perform complete cleanup for container engine images(including bui
 	-$(QUIET) $(CONTAINER_ENGINE) image prune -af
 	-$(QUIET) $(CONTAINER_ENGINE) builder prune -af
 
-install-bpf: ## Copies over the BPF source files from bpf/ to /var/lib/cilium/bpf/
-	$(QUIET)$(INSTALL) -m 0750 -d $(DESTDIR)$(LOCALSTATEDIR)/lib/cilium
-	-rm -rf $(DESTDIR)$(LOCALSTATEDIR)/lib/cilium/bpf/*
-	$(foreach bpfsrc,$(BPF_SRCFILES), $(INSTALL) -D -m 0644 $(bpfsrc) $(DESTDIR)$(LOCALSTATEDIR)/lib/cilium/$(bpfsrc);)
-
-install: install-bpf ## Performs install for all the Cilium sub components (daemon, operator, relay etc.)
+install: ## Performs install for all the Cilium sub components (daemon, operator, relay etc.)
 	$(QUIET)$(INSTALL) -m 0755 -d $(DESTDIR)$(BINDIR)
 	for i in $(SUBDIRS); do $(MAKE) $(SUBMAKEOPTS) -C $$i install; done
 
-install-container: install-bpf ## Performs install for all components required for cilium-agent container.
+install-container: ## Performs install for all components required for cilium-agent container.
 	$(QUIET)$(INSTALL) -m 0755 -d $(DESTDIR)$(BINDIR)
 	for i in $(SUBDIRS_CILIUM_CONTAINER); do $(MAKE) $(SUBMAKEOPTS) -C $$i install; done
 
-install-container-binary: install-bpf ## Install binaries for all components required for cilium-agent container.
+install-container-binary: ## Install binaries for all components required for cilium-agent container.
 	$(QUIET)$(INSTALL) -m 0755 -d $(DESTDIR)$(BINDIR)
 	for i in $(SUBDIRS_CILIUM_CONTAINER); do $(MAKE) $(SUBMAKEOPTS) -C $$i install-binary; done
 

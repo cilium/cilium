@@ -10,3 +10,5 @@ compile_commands.json
 # ignore scapy autgen and python cache
 tests/scapy/__pycache__/*
 tests/output/*
+
+*.o.bpf-build

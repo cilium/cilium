@@ -698,6 +698,10 @@ var HaveFibLookupSrc = sync.OnceValue(func() error {
 // CreateHeaderFiles creates C header files with macros indicating which BPF
 // features are available in the kernel.
 func CreateHeaderFiles(headerDir string, probes *FeatureProbes) error {
+	if err := os.MkdirAll(headerDir, 0755); err != nil {
+		return fmt.Errorf("could not create features header directory: %w", err)
+	}
+
 	common, err := os.Create(filepath.Join(headerDir, "features.h"))
 	if err != nil {
 		return fmt.Errorf("could not create common features header file: %w", err)
