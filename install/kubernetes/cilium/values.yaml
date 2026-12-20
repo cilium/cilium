@@ -1407,8 +1407,8 @@ certgen:
     # @schema
     override: ~
     repository: "quay.io/cilium/certgen"
-    tag: "v0.4.15"
-    digest: "sha256:2f3b4dc1b2e16e57622a600922bb21d04f17448b68bae494c0c427f6b38fabf4"
+    tag: "v0.4.16"
+    digest: "sha256:7fcc4bc95abe5554fbf0f35e1049af042f1bc2b1d94b0d193c3874b41868ebff"
     useDigest: true
     pullPolicy: "IfNotPresent"
   # @schema
