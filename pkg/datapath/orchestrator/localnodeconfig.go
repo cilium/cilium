@@ -76,6 +76,7 @@ func newLocalNodeConfig(
 	plugins plugin.Plugins,
 	multicastEnabled bool,
 	activeConnectionTrackingEnabled bool,
+	qosEnabled bool,
 ) (config.Config, []<-chan struct{}, error) {
 	auxPrefixes := []ip.Prefix{}
 
@@ -270,6 +271,7 @@ func newLocalNodeConfig(
 		Plugins:                        plugins,
 		EnableMulticast:                multicastEnabled,
 		EnableActiveConnectionTracking: activeConnectionTrackingEnabled,
+		EnableQoS:                      qosEnabled,
 	}, watchChans, nil
 }
 
