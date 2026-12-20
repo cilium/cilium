@@ -8,6 +8,7 @@ import (
 
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	k8sSynced "github.com/cilium/cilium/pkg/k8s/synced"
+	"github.com/cilium/cilium/pkg/maps/qosmap"
 	"github.com/cilium/cilium/pkg/qos/config"
 )
 
@@ -21,6 +22,15 @@ var Cell = cell.Module(
 
 	// Wait for the QoS CRDs when QoS is enabled.
 	cell.Provide(qosCRDSyncResourceNames),
+
+	// The BPF map holding the per-endpoint markings.
+	qosmap.Cell,
+
+	// Reflect the QoS resources into StateDB tables.
+	cell.Provide(newTables),
+
+	// Compute the per-endpoint markings from the QoS resources.
+	cell.Invoke(registerController),
 )
 
 // qosCRDSyncResourceNames makes the agent wait for the QoS CRDs to be
