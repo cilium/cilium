@@ -325,6 +325,9 @@ func (sc *SelectorCache) GetModel() models.SelectorCache {
 			Users:      int64(sel.numUsers()),
 			Labels:     labelArrayListToModel(sel.GetMetadataLabels()),
 		}
+		if source, ok := sel.source.(*types.LabelSelector); ok {
+			selMdl.LabelSelector = source.GetLabelSelector()
+		}
 		selCacheMdl = append(selCacheMdl, selMdl)
 	}
 
