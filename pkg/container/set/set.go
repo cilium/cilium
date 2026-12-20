@@ -54,7 +54,16 @@ func (s Set[T]) String() string {
 
 // NewSet returns a Set initialized to contain the members in 'members'.
 func NewSet[T comparable](members ...T) Set[T] {
+	return NewSetWithCapacity(len(members), members...)
+}
+
+// NewSetWithCapacity returns a Set pre-sized for 'capacity' and initialized
+// to contain 'members'.
+func NewSetWithCapacity[T comparable](capacity int, members ...T) Set[T] {
 	s := Set[T]{}
+	if cap := max(capacity, len(members)); cap > 1 {
+		s.members = make(map[T]empty, cap)
+	}
 	for _, member := range members {
 		s.Insert(member)
 	}
@@ -80,13 +89,19 @@ func (s *Set[T]) Insert(member T) (changed bool) {
 			return false
 		}
 		if length == 1 {
-			// A zero-valued singleton uses the map representation. Replace that map
-			// when growing the Set to preserve value-copy semantics for singletons.
-			replacement := make(map[T]empty, 2)
-			maps.Copy(replacement, s.members)
-			replacement[member] = empty{}
-			s.members = replacement
-			return true
+			var zero T
+			if _, isZero := s.members[zero]; isZero {
+				// A zero-valued singleton uses the map representation. Replace that map
+				// when growing the Set to preserve value-copy semantics for singletons.
+				// Unfortunately, if the map was pre-sized or elements were removed
+				// from it up to that point, we actually lose the existing capacity
+				// here since we cannot check a map capacity in Go.
+				replacement := make(map[T]empty, 2)
+				maps.Copy(replacement, s.members)
+				replacement[member] = empty{}
+				s.members = replacement
+				return true
+			}
 		}
 		s.members[member] = empty{}
 		return false

@@ -1274,7 +1274,7 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 	orderedBackends := ops.sortedBackends(fe)
 
 	// Clean up any orphan backends to make room for new backends
-	backendAddrs := set.NewSet[loadbalancer.L3n4Addr]()
+	backendAddrs := set.NewSetWithCapacity[loadbalancer.L3n4Addr](len(orderedBackends))
 	for _, be := range orderedBackends {
 		backendAddrs.Insert(be.Address)
 	}
@@ -1304,6 +1304,9 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 
 	if err := ops.releaseBackends(feID, fe.Address, &feState.backendReferences, backendAddrs); err != nil {
 		return err
+	}
+	if feState.backendReferences.Empty() {
+		feState.backendReferences = set.NewSetWithCapacity[loadbalancer.L3n4Addr](len(orderedBackends))
 	}
 
 	activeCount, terminatingCount, inactiveCount := 0, 0, 0

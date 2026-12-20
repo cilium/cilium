@@ -275,6 +275,12 @@ func TestSet(t *testing.T) {
 		}
 	}
 	require.True(t, set2.Empty())
+
+	// Test that pre-sized set only use the map without switching representation
+	preSized := NewSetWithCapacity[int](100)
+	require.False(t, preSized.Insert(1))
+	require.False(t, preSized.Insert(2))
+	require.True(t, preSized.Equal(NewSet(1, 2)))
 }
 
 func TestSetZeroValueMember(t *testing.T) {
