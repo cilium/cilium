@@ -268,38 +268,46 @@ func (r run) mem() *memoryPair      { return r.memstats }
 
 func printMemoryStats(pairs []*memoryPair, testSize int) {
 	Min, Max, Avg := calculateStatistics(pairs)
-	fmt.Printf("Min: Allocated %6dkB in total, %7d objects / %6dkB still reachable (per service: %3d objs, %5dB alloc, %5dB in-use)\n", Min.alloc/1024, Min.objects, Min.inUse/1024, Min.objects/int64(testSize), Min.alloc/int64(testSize), Min.inUse/int64(testSize))
-	fmt.Printf("Avg: Allocated %6dkB in total, %7d objects / %6dkB still reachable (per service: %3d objs, %5dB alloc, %5dB in-use)\n", Avg.alloc/1024, Avg.objects, Avg.inUse/1024, Avg.objects/int64(testSize), Avg.alloc/int64(testSize), Avg.inUse/int64(testSize))
-	fmt.Printf("Max: Allocated %6dkB in total, %7d objects / %6dkB still reachable (per service: %3d objs, %5dB alloc, %5dB in-use)\n", Max.alloc/1024, Max.objects, Max.inUse/1024, Max.objects/int64(testSize), Max.alloc/int64(testSize), Max.inUse/int64(testSize))
+	fmt.Printf("Min: Allocated %6dkB (%8d allocs) in total, %7d objects / %6dkB still reachable (per service: %4d allocs, %3d objs in-use, %5dB alloc, %5dB in-use)\n", Min.total/1024, Min.allocs, Min.objectsInUse, Min.inUse/1024, Min.allocs/int64(testSize), Min.objectsInUse/int64(testSize), Min.total/int64(testSize), Min.inUse/int64(testSize))
+	fmt.Printf("Avg: Allocated %6dkB (%8d allocs) in total, %7d objects / %6dkB still reachable (per service: %4d allocs, %3d objs in-use, %5dB alloc, %5dB in-use)\n", Avg.total/1024, Avg.allocs, Avg.objectsInUse, Avg.inUse/1024, Avg.allocs/int64(testSize), Avg.objectsInUse/int64(testSize), Avg.total/int64(testSize), Avg.inUse/int64(testSize))
+	fmt.Printf("Max: Allocated %6dkB (%8d allocs) in total, %7d objects / %6dkB still reachable (per service: %4d allocs, %3d objs in-use, %5dB alloc, %5dB in-use)\n", Max.total/1024, Max.allocs, Max.objectsInUse, Max.inUse/1024, Max.allocs/int64(testSize), Max.objectsInUse/int64(testSize), Max.total/int64(testSize), Max.inUse/int64(testSize))
 }
 
 type stats struct {
-	objects, alloc, inUse int64
+	allocs, objectsInUse, total, inUse int64
 }
 
 func calculateStatistics(pairs []*memoryPair) (Min, Max, Avg stats) {
-	Min.objects = math.MaxInt64
-	Min.alloc = math.MaxInt64
+	Min.allocs = math.MaxInt64
+	Min.objectsInUse = math.MaxInt64
+	Min.total = math.MaxInt64
 	Min.inUse = math.MaxInt64
 	for _, memory := range pairs {
-		var objects, alloc, inUse int64
-		objects = int64(memory.after.HeapObjects - memory.before.HeapObjects)
-		Min.objects = min(Min.objects, objects)
-		Max.objects = max(Max.objects, objects)
-		Avg.objects += objects
+		var allocs, objectsInUse, total, inUse int64
 
-		alloc = int64(memory.after.TotalAlloc - memory.before.TotalAlloc)
-		Min.alloc = min(Min.alloc, alloc)
-		Max.alloc = max(Max.alloc, alloc)
-		Avg.alloc += alloc
+		allocs = int64(memory.after.Mallocs - memory.before.Mallocs)
+		Min.allocs = min(Min.allocs, allocs)
+		Max.allocs = max(Max.allocs, allocs)
+		Avg.allocs += allocs
+
+		objectsInUse = int64(memory.after.HeapObjects - memory.before.HeapObjects)
+		Min.objectsInUse = min(Min.objectsInUse, objectsInUse)
+		Max.objectsInUse = max(Max.objectsInUse, objectsInUse)
+		Avg.objectsInUse += objectsInUse
+
+		total = int64(memory.after.TotalAlloc - memory.before.TotalAlloc)
+		Min.total = min(Min.total, total)
+		Max.total = max(Max.total, total)
+		Avg.total += total
 
 		inUse = int64(memory.after.HeapAlloc - memory.before.HeapAlloc)
 		Min.inUse = min(Min.inUse, inUse)
 		Max.inUse = max(Max.inUse, inUse)
 		Avg.inUse += inUse
 	}
-	Avg.objects /= int64(len(pairs))
-	Avg.alloc /= int64(len(pairs))
+	Avg.allocs /= int64(len(pairs))
+	Avg.objectsInUse /= int64(len(pairs))
+	Avg.total /= int64(len(pairs))
 	Avg.inUse /= int64(len(pairs))
 	return
 }
