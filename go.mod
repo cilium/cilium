@@ -127,7 +127,7 @@ require (
 	k8s.io/endpointslice v0.35.11
 	k8s.io/klog/v2 v2.130.1
 	k8s.io/kubectl v0.35.11
-	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
 	sigs.k8s.io/controller-runtime v0.23.3
 	sigs.k8s.io/gateway-api v1.4.0-rc.2
 	sigs.k8s.io/mcs-api v0.3.1-0.20260224125735-0f775a3eff97
