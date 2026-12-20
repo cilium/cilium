@@ -258,7 +258,7 @@ jobs:
             --docker-password="${{ secrets.DOCKER_READ_PASSWORD }}"
 
       - name: Install Cilium CLI
-        uses: cilium/cilium-cli@ff1bd4e158ce0247aab6dbcaeea12eed27b3eb38 # main
+        uses: cilium/cilium-cli@bd89393ca24cda36d426e5f64c85e8d8630ad630 # main
         with:
           skip-build: ${{ env.CILIUM_CLI_SKIP_BUILD }}
           image-repo: ${{ env.CILIUM_CLI_IMAGE_REPO }}
