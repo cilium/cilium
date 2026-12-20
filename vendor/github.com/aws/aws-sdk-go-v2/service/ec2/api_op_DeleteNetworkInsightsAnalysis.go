@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteNetworkInsightsAnalysisInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsAnalysisInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsAnalysisRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsAnalysisInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteNetworkInsightsAnalysisRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInsightsAnalysisId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsAnalysisRequest_NetworkInsightsAnalysisId, *v.NetworkInsightsAnalysisId)
+	}
+}
+
 type DeleteNetworkInsightsAnalysisOutput struct {
 
 	// The ID of the network insights analysis.
@@ -50,13 +67,32 @@ type DeleteNetworkInsightsAnalysisOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsAnalysisOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsAnalysisResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsAnalysisOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInsightsAnalysisId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsAnalysisResult_NetworkInsightsAnalysisId, *v.NetworkInsightsAnalysisId)
+	}
+}
+func (v *DeleteNetworkInsightsAnalysisOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteNetworkInsightsAnalysisResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteNetworkInsightsAnalysisResult_NetworkInsightsAnalysisId:
+			v.NetworkInsightsAnalysisId = new(string)
+			return d.ReadString(schemas.DeleteNetworkInsightsAnalysisResult_NetworkInsightsAnalysisId, v.NetworkInsightsAnalysisId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteNetworkInsightsAnalysisMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteNetworkInsightsAnalysis{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsAnalysis, schemas.DeleteNetworkInsightsAnalysisRequest, schemas.DeleteNetworkInsightsAnalysisResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteNetworkInsightsAnalysis{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsAnalysis, schemas.DeleteNetworkInsightsAnalysisRequest, schemas.DeleteNetworkInsightsAnalysisResult), output: &DeleteNetworkInsightsAnalysisOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

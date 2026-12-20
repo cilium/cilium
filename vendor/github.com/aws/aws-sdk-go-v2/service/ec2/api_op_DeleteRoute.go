@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,30 @@ type DeleteRouteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteRouteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteRouteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteRouteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DestinationCidrBlock != nil {
+		s.WriteString(schemas.DeleteRouteRequest_DestinationCidrBlock, *v.DestinationCidrBlock)
+	}
+	if v.DestinationIpv6CidrBlock != nil {
+		s.WriteString(schemas.DeleteRouteRequest_DestinationIpv6CidrBlock, *v.DestinationIpv6CidrBlock)
+	}
+	if v.DestinationPrefixListId != nil {
+		s.WriteString(schemas.DeleteRouteRequest_DestinationPrefixListId, *v.DestinationPrefixListId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteRouteRequest_DryRun, *v.DryRun)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.DeleteRouteRequest_RouteTableId, *v.RouteTableId)
+	}
+}
+
 type DeleteRouteOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -57,13 +83,26 @@ type DeleteRouteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteRouteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteRouteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *DeleteRouteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteRouteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteRoute, schemas.DeleteRouteRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteRoute, schemas.DeleteRouteRequest, nil), output: &DeleteRouteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

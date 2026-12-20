@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,38 @@ type CreateVerifiedAccessGroupInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessGroupInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessGroupRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessGroupInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVerifiedAccessGroupRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateVerifiedAccessGroupRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVerifiedAccessGroupRequest_DryRun, *v.DryRun)
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.CreateVerifiedAccessGroupRequest_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.SseSpecification != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessGroupRequest_SseSpecification)
+		v.SseSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVerifiedAccessGroupRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VerifiedAccessInstanceId != nil {
+		s.WriteString(schemas.CreateVerifiedAccessGroupRequest_VerifiedAccessInstanceId, *v.VerifiedAccessInstanceId)
+	}
+}
+
 type CreateVerifiedAccessGroupOutput struct {
 
 	// Details about the Verified Access group.
@@ -75,13 +109,34 @@ type CreateVerifiedAccessGroupOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessGroupOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessGroupResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessGroupOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessGroup != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessGroupResult_VerifiedAccessGroup)
+		v.VerifiedAccessGroup.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVerifiedAccessGroupOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVerifiedAccessGroupResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVerifiedAccessGroupResult_VerifiedAccessGroup:
+			v.VerifiedAccessGroup = &types.VerifiedAccessGroup{}
+			return v.VerifiedAccessGroup.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVerifiedAccessGroupMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVerifiedAccessGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessGroup, schemas.CreateVerifiedAccessGroupRequest, schemas.CreateVerifiedAccessGroupResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVerifiedAccessGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessGroup, schemas.CreateVerifiedAccessGroupRequest, schemas.CreateVerifiedAccessGroupResult), output: &CreateVerifiedAccessGroupOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

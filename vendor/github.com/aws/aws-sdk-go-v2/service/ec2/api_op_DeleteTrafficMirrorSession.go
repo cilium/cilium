@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteTrafficMirrorSessionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTrafficMirrorSessionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTrafficMirrorSessionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTrafficMirrorSessionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteTrafficMirrorSessionRequest_DryRun, *v.DryRun)
+	}
+	if v.TrafficMirrorSessionId != nil {
+		s.WriteString(schemas.DeleteTrafficMirrorSessionRequest_TrafficMirrorSessionId, *v.TrafficMirrorSessionId)
+	}
+}
+
 type DeleteTrafficMirrorSessionOutput struct {
 
 	// The ID of the deleted Traffic Mirror session.
@@ -50,13 +67,32 @@ type DeleteTrafficMirrorSessionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTrafficMirrorSessionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTrafficMirrorSessionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTrafficMirrorSessionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TrafficMirrorSessionId != nil {
+		s.WriteString(schemas.DeleteTrafficMirrorSessionResult_TrafficMirrorSessionId, *v.TrafficMirrorSessionId)
+	}
+}
+func (v *DeleteTrafficMirrorSessionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteTrafficMirrorSessionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteTrafficMirrorSessionResult_TrafficMirrorSessionId:
+			v.TrafficMirrorSessionId = new(string)
+			return d.ReadString(schemas.DeleteTrafficMirrorSessionResult_TrafficMirrorSessionId, v.TrafficMirrorSessionId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteTrafficMirrorSessionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteTrafficMirrorSession{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTrafficMirrorSession, schemas.DeleteTrafficMirrorSessionRequest, schemas.DeleteTrafficMirrorSessionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteTrafficMirrorSession{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTrafficMirrorSession, schemas.DeleteTrafficMirrorSessionRequest, schemas.DeleteTrafficMirrorSessionResult), output: &DeleteTrafficMirrorSessionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,41 @@ type ProvisionIpamPoolCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ProvisionIpamPoolCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ProvisionIpamPoolCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ProvisionIpamPoolCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.ProvisionIpamPoolCidrRequest_Cidr, *v.Cidr)
+	}
+	if v.CidrAuthorizationContext != nil {
+		s.WriteStruct(schemas.ProvisionIpamPoolCidrRequest_CidrAuthorizationContext)
+		v.CidrAuthorizationContext.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ProvisionIpamPoolCidrRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ProvisionIpamPoolCidrRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamExternalResourceVerificationTokenId != nil {
+		s.WriteString(schemas.ProvisionIpamPoolCidrRequest_IpamExternalResourceVerificationTokenId, *v.IpamExternalResourceVerificationTokenId)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.ProvisionIpamPoolCidrRequest_IpamPoolId, *v.IpamPoolId)
+	}
+	if v.NetmaskLength != nil {
+		s.WriteInt32(schemas.ProvisionIpamPoolCidrRequest_NetmaskLength, *v.NetmaskLength)
+	}
+	if v.VerificationMethod != "" {
+		s.WriteString(schemas.ProvisionIpamPoolCidrRequest_VerificationMethod, string(v.VerificationMethod))
+	}
+}
+
 type ProvisionIpamPoolCidrOutput struct {
 
 	// Information about the provisioned CIDR.
@@ -89,13 +126,34 @@ type ProvisionIpamPoolCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ProvisionIpamPoolCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ProvisionIpamPoolCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ProvisionIpamPoolCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPoolCidr != nil {
+		s.WriteStruct(schemas.ProvisionIpamPoolCidrResult_IpamPoolCidr)
+		v.IpamPoolCidr.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ProvisionIpamPoolCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ProvisionIpamPoolCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ProvisionIpamPoolCidrResult_IpamPoolCidr:
+			v.IpamPoolCidr = &types.IpamPoolCidr{}
+			return v.IpamPoolCidr.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationProvisionIpamPoolCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpProvisionIpamPoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ProvisionIpamPoolCidr, schemas.ProvisionIpamPoolCidrRequest, schemas.ProvisionIpamPoolCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpProvisionIpamPoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ProvisionIpamPoolCidr, schemas.ProvisionIpamPoolCidrRequest, schemas.ProvisionIpamPoolCidrResult), output: &ProvisionIpamPoolCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -96,6 +98,39 @@ type CreateIpamPrefixListResolverTargetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamPrefixListResolverTargetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamPrefixListResolverTargetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamPrefixListResolverTargetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateIpamPrefixListResolverTargetRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DesiredVersion != nil {
+		s.WriteInt64(schemas.CreateIpamPrefixListResolverTargetRequest_DesiredVersion, *v.DesiredVersion)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateIpamPrefixListResolverTargetRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPrefixListResolverId != nil {
+		s.WriteString(schemas.CreateIpamPrefixListResolverTargetRequest_IpamPrefixListResolverId, *v.IpamPrefixListResolverId)
+	}
+	if v.PrefixListId != nil {
+		s.WriteString(schemas.CreateIpamPrefixListResolverTargetRequest_PrefixListId, *v.PrefixListId)
+	}
+	if v.PrefixListRegion != nil {
+		s.WriteString(schemas.CreateIpamPrefixListResolverTargetRequest_PrefixListRegion, *v.PrefixListRegion)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateIpamPrefixListResolverTargetRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TrackLatestVersion != nil {
+		s.WriteBool(schemas.CreateIpamPrefixListResolverTargetRequest_TrackLatestVersion, *v.TrackLatestVersion)
+	}
+}
+
 type CreateIpamPrefixListResolverTargetOutput struct {
 
 	// Information about the IPAM prefix list resolver target that was created.
@@ -107,13 +142,34 @@ type CreateIpamPrefixListResolverTargetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamPrefixListResolverTargetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamPrefixListResolverTargetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamPrefixListResolverTargetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPrefixListResolverTarget != nil {
+		s.WriteStruct(schemas.CreateIpamPrefixListResolverTargetResult_IpamPrefixListResolverTarget)
+		v.IpamPrefixListResolverTarget.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateIpamPrefixListResolverTargetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateIpamPrefixListResolverTargetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateIpamPrefixListResolverTargetResult_IpamPrefixListResolverTarget:
+			v.IpamPrefixListResolverTarget = &types.IpamPrefixListResolverTarget{}
+			return v.IpamPrefixListResolverTarget.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateIpamPrefixListResolverTargetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateIpamPrefixListResolverTarget{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamPrefixListResolverTarget, schemas.CreateIpamPrefixListResolverTargetRequest, schemas.CreateIpamPrefixListResolverTargetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateIpamPrefixListResolverTarget{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamPrefixListResolverTarget, schemas.CreateIpamPrefixListResolverTargetRequest, schemas.CreateIpamPrefixListResolverTargetResult), output: &CreateIpamPrefixListResolverTargetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

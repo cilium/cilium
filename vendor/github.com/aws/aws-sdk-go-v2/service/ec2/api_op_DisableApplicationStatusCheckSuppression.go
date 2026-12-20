@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,24 @@ type DisableApplicationStatusCheckSuppressionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableApplicationStatusCheckSuppressionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableApplicationStatusCheckSuppressionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableApplicationStatusCheckSuppressionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DisableApplicationStatusCheckSuppressionRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableApplicationStatusCheckSuppressionRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdList(s, schemas.DisableApplicationStatusCheckSuppressionRequest_InstanceIds, v.InstanceIds)
+	}
+}
+
 type DisableApplicationStatusCheckSuppressionOutput struct {
 
 	// The instances for which suppression was successfully disabled.
@@ -65,13 +85,36 @@ type DisableApplicationStatusCheckSuppressionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableApplicationStatusCheckSuppressionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableApplicationStatusCheckSuppressionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableApplicationStatusCheckSuppressionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SuccessfulResults != nil {
+		serializeSuccessfulSuppressionResponseSet(s, schemas.DisableApplicationStatusCheckSuppressionResult_SuccessfulResults, v.SuccessfulResults)
+	}
+	if v.UnsuccessfulResults != nil {
+		serializeUnsuccessfulSuppressionResponseSet(s, schemas.DisableApplicationStatusCheckSuppressionResult_UnsuccessfulResults, v.UnsuccessfulResults)
+	}
+}
+func (v *DisableApplicationStatusCheckSuppressionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableApplicationStatusCheckSuppressionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableApplicationStatusCheckSuppressionResult_SuccessfulResults:
+			return deserializeSuccessfulSuppressionResponseSet(d, schemas.DisableApplicationStatusCheckSuppressionResult_SuccessfulResults, &v.SuccessfulResults)
+		case schemas.DisableApplicationStatusCheckSuppressionResult_UnsuccessfulResults:
+			return deserializeUnsuccessfulSuppressionResponseSet(d, schemas.DisableApplicationStatusCheckSuppressionResult_UnsuccessfulResults, &v.UnsuccessfulResults)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableApplicationStatusCheckSuppressionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableApplicationStatusCheckSuppression{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableApplicationStatusCheckSuppression, schemas.DisableApplicationStatusCheckSuppressionRequest, schemas.DisableApplicationStatusCheckSuppressionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableApplicationStatusCheckSuppression{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableApplicationStatusCheckSuppression, schemas.DisableApplicationStatusCheckSuppressionRequest, schemas.DisableApplicationStatusCheckSuppressionResult), output: &DisableApplicationStatusCheckSuppressionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

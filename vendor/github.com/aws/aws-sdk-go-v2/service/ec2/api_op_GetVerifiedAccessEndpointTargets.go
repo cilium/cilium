@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,27 @@ type GetVerifiedAccessEndpointTargetsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVerifiedAccessEndpointTargetsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVerifiedAccessEndpointTargetsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVerifiedAccessEndpointTargetsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetVerifiedAccessEndpointTargetsRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetVerifiedAccessEndpointTargetsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetVerifiedAccessEndpointTargetsRequest_NextToken, *v.NextToken)
+	}
+	if v.VerifiedAccessEndpointId != nil {
+		s.WriteString(schemas.GetVerifiedAccessEndpointTargetsRequest_VerifiedAccessEndpointId, *v.VerifiedAccessEndpointId)
+	}
+}
+
 type GetVerifiedAccessEndpointTargetsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -62,13 +85,37 @@ type GetVerifiedAccessEndpointTargetsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVerifiedAccessEndpointTargetsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVerifiedAccessEndpointTargetsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVerifiedAccessEndpointTargetsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetVerifiedAccessEndpointTargetsResult_NextToken, *v.NextToken)
+	}
+	if v.VerifiedAccessEndpointTargets != nil {
+		serializeVerifiedAccessEndpointTargetList(s, schemas.GetVerifiedAccessEndpointTargetsResult_VerifiedAccessEndpointTargets, v.VerifiedAccessEndpointTargets)
+	}
+}
+func (v *GetVerifiedAccessEndpointTargetsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetVerifiedAccessEndpointTargetsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetVerifiedAccessEndpointTargetsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetVerifiedAccessEndpointTargetsResult_NextToken, v.NextToken)
+		case schemas.GetVerifiedAccessEndpointTargetsResult_VerifiedAccessEndpointTargets:
+			return deserializeVerifiedAccessEndpointTargetList(d, schemas.GetVerifiedAccessEndpointTargetsResult_VerifiedAccessEndpointTargets, &v.VerifiedAccessEndpointTargets)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetVerifiedAccessEndpointTargetsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetVerifiedAccessEndpointTargets{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVerifiedAccessEndpointTargets, schemas.GetVerifiedAccessEndpointTargetsRequest, schemas.GetVerifiedAccessEndpointTargetsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetVerifiedAccessEndpointTargets{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVerifiedAccessEndpointTargets, schemas.GetVerifiedAccessEndpointTargetsRequest, schemas.GetVerifiedAccessEndpointTargetsResult), output: &GetVerifiedAccessEndpointTargetsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type GetTransitGatewayRouteTablePropagationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayRouteTablePropagationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayRouteTablePropagationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayRouteTablePropagationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetTransitGatewayRouteTablePropagationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetTransitGatewayRouteTablePropagationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetTransitGatewayRouteTablePropagationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetTransitGatewayRouteTablePropagationsRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayRouteTableId != nil {
+		s.WriteString(schemas.GetTransitGatewayRouteTablePropagationsRequest_TransitGatewayRouteTableId, *v.TransitGatewayRouteTableId)
+	}
+}
+
 type GetTransitGatewayRouteTablePropagationsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -74,13 +100,37 @@ type GetTransitGatewayRouteTablePropagationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayRouteTablePropagationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayRouteTablePropagationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayRouteTablePropagationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetTransitGatewayRouteTablePropagationsResult_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayRouteTablePropagations != nil {
+		serializeTransitGatewayRouteTablePropagationList(s, schemas.GetTransitGatewayRouteTablePropagationsResult_TransitGatewayRouteTablePropagations, v.TransitGatewayRouteTablePropagations)
+	}
+}
+func (v *GetTransitGatewayRouteTablePropagationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetTransitGatewayRouteTablePropagationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetTransitGatewayRouteTablePropagationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetTransitGatewayRouteTablePropagationsResult_NextToken, v.NextToken)
+		case schemas.GetTransitGatewayRouteTablePropagationsResult_TransitGatewayRouteTablePropagations:
+			return deserializeTransitGatewayRouteTablePropagationList(d, schemas.GetTransitGatewayRouteTablePropagationsResult_TransitGatewayRouteTablePropagations, &v.TransitGatewayRouteTablePropagations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetTransitGatewayRouteTablePropagationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetTransitGatewayRouteTablePropagations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayRouteTablePropagations, schemas.GetTransitGatewayRouteTablePropagationsRequest, schemas.GetTransitGatewayRouteTablePropagationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetTransitGatewayRouteTablePropagations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayRouteTablePropagations, schemas.GetTransitGatewayRouteTablePropagationsRequest, schemas.GetTransitGatewayRouteTablePropagationsResult), output: &GetTransitGatewayRouteTablePropagationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

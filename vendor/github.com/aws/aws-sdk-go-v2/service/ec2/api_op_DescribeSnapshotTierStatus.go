@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,27 @@ type DescribeSnapshotTierStatusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSnapshotTierStatusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSnapshotTierStatusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSnapshotTierStatusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSnapshotTierStatusRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeSnapshotTierStatusRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeSnapshotTierStatusRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSnapshotTierStatusRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeSnapshotTierStatusOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -75,13 +98,37 @@ type DescribeSnapshotTierStatusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSnapshotTierStatusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSnapshotTierStatusResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSnapshotTierStatusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSnapshotTierStatusResult_NextToken, *v.NextToken)
+	}
+	if v.SnapshotTierStatuses != nil {
+		serializesnapshotTierStatusSet(s, schemas.DescribeSnapshotTierStatusResult_SnapshotTierStatuses, v.SnapshotTierStatuses)
+	}
+}
+func (v *DescribeSnapshotTierStatusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSnapshotTierStatusResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSnapshotTierStatusResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeSnapshotTierStatusResult_NextToken, v.NextToken)
+		case schemas.DescribeSnapshotTierStatusResult_SnapshotTierStatuses:
+			return deserializesnapshotTierStatusSet(d, schemas.DescribeSnapshotTierStatusResult_SnapshotTierStatuses, &v.SnapshotTierStatuses)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSnapshotTierStatusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSnapshotTierStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSnapshotTierStatus, schemas.DescribeSnapshotTierStatusRequest, schemas.DescribeSnapshotTierStatusResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSnapshotTierStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSnapshotTierStatus, schemas.DescribeSnapshotTierStatusRequest, schemas.DescribeSnapshotTierStatusResult), output: &DescribeSnapshotTierStatusOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

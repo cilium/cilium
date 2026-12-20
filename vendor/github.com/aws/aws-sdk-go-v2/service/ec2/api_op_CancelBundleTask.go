@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,21 @@ type CancelBundleTaskInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelBundleTaskInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelBundleTaskRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelBundleTaskInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BundleId != nil {
+		s.WriteString(schemas.CancelBundleTaskRequest_BundleId, *v.BundleId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CancelBundleTaskRequest_DryRun, *v.DryRun)
+	}
+}
+
 // Contains the output of CancelBundleTask.
 type CancelBundleTaskOutput struct {
 
@@ -58,13 +75,34 @@ type CancelBundleTaskOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelBundleTaskOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelBundleTaskResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelBundleTaskOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BundleTask != nil {
+		s.WriteStruct(schemas.CancelBundleTaskResult_BundleTask)
+		v.BundleTask.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CancelBundleTaskOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelBundleTaskResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelBundleTaskResult_BundleTask:
+			v.BundleTask = &types.BundleTask{}
+			return v.BundleTask.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelBundleTaskMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelBundleTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelBundleTask, schemas.CancelBundleTaskRequest, schemas.CancelBundleTaskResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelBundleTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelBundleTask, schemas.CancelBundleTaskRequest, schemas.CancelBundleTaskResult), output: &CancelBundleTaskOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

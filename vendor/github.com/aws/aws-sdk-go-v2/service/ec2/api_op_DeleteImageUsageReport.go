@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type DeleteImageUsageReportInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteImageUsageReportInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteImageUsageReportRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteImageUsageReportInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteImageUsageReportRequest_DryRun, *v.DryRun)
+	}
+	if v.ReportId != nil {
+		s.WriteString(schemas.DeleteImageUsageReportRequest_ReportId, *v.ReportId)
+	}
+}
+
 type DeleteImageUsageReportOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -54,13 +71,32 @@ type DeleteImageUsageReportOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteImageUsageReportOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteImageUsageReportResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteImageUsageReportOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DeleteImageUsageReportResult_Return, *v.Return)
+	}
+}
+func (v *DeleteImageUsageReportOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteImageUsageReportResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteImageUsageReportResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DeleteImageUsageReportResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteImageUsageReportMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteImageUsageReport{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteImageUsageReport, schemas.DeleteImageUsageReportRequest, schemas.DeleteImageUsageReportResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteImageUsageReport{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteImageUsageReport, schemas.DeleteImageUsageReportRequest, schemas.DeleteImageUsageReportResult), output: &DeleteImageUsageReportOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

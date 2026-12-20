@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/go-openapi/runtime/security"
 )
 
 // TLSClientOptions to configure client authentication with mutual TLS.
@@ -26,9 +28,15 @@ type TLSClientOptions struct {
 	// is also required.
 	LoadedCertificate *x509.Certificate
 
-	// Key is the path to an unencrypted PEM-encoded private key for client
+	// Key is the path to a PEM-encoded private key for client
 	// authentication. This field is required if Certificate is set.
 	Key string
+
+	// KeyPassphrase decrypts the private key in the Key file. It is required
+	// if this key is encrypted, and ignored otherwise.
+	//
+	// See [security.X509KeyPair] for the supported encryptions.
+	KeyPassphrase []byte
 
 	// LoadedKey is the key for client authentication. This field is required if
 	// LoadedCertificate is set.
@@ -105,7 +113,7 @@ func TLSClientAuth(opts TLSClientOptions) (*tls.Config, error) {
 
 	// load client cert if specified
 	if opts.Certificate != "" {
-		cert, err := tls.LoadX509KeyPair(opts.Certificate, opts.Key)
+		cert, err := security.LoadX509KeyPair(opts.Certificate, opts.Key, opts.KeyPassphrase)
 		if err != nil {
 			return nil, fmt.Errorf("tls client cert: %w", err)
 		}

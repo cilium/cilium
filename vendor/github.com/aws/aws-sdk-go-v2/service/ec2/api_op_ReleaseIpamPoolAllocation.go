@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,27 @@ type ReleaseIpamPoolAllocationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReleaseIpamPoolAllocationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReleaseIpamPoolAllocationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReleaseIpamPoolAllocationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.ReleaseIpamPoolAllocationRequest_Cidr, *v.Cidr)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReleaseIpamPoolAllocationRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolAllocationId != nil {
+		s.WriteString(schemas.ReleaseIpamPoolAllocationRequest_IpamPoolAllocationId, *v.IpamPoolAllocationId)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.ReleaseIpamPoolAllocationRequest_IpamPoolId, *v.IpamPoolId)
+	}
+}
+
 type ReleaseIpamPoolAllocationOutput struct {
 
 	// Indicates if the release was successful.
@@ -71,13 +94,32 @@ type ReleaseIpamPoolAllocationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReleaseIpamPoolAllocationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReleaseIpamPoolAllocationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReleaseIpamPoolAllocationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Success != nil {
+		s.WriteBool(schemas.ReleaseIpamPoolAllocationResult_Success, *v.Success)
+	}
+}
+func (v *ReleaseIpamPoolAllocationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ReleaseIpamPoolAllocationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ReleaseIpamPoolAllocationResult_Success:
+			v.Success = new(bool)
+			return d.ReadBool(schemas.ReleaseIpamPoolAllocationResult_Success, v.Success)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReleaseIpamPoolAllocationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReleaseIpamPoolAllocation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReleaseIpamPoolAllocation, schemas.ReleaseIpamPoolAllocationRequest, schemas.ReleaseIpamPoolAllocationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReleaseIpamPoolAllocation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReleaseIpamPoolAllocation, schemas.ReleaseIpamPoolAllocationRequest, schemas.ReleaseIpamPoolAllocationResult), output: &ReleaseIpamPoolAllocationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

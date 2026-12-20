@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -118,6 +120,54 @@ type CreateSubnetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSubnetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSubnetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSubnetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.CreateSubnetRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.CreateSubnetRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.CidrBlock != nil {
+		s.WriteString(schemas.CreateSubnetRequest_CidrBlock, *v.CidrBlock)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSubnetRequest_DryRun, *v.DryRun)
+	}
+	if v.Ipv4IpamPoolId != nil {
+		s.WriteString(schemas.CreateSubnetRequest_Ipv4IpamPoolId, *v.Ipv4IpamPoolId)
+	}
+	if v.Ipv4NetmaskLength != nil {
+		s.WriteInt32(schemas.CreateSubnetRequest_Ipv4NetmaskLength, *v.Ipv4NetmaskLength)
+	}
+	if v.Ipv6CidrBlock != nil {
+		s.WriteString(schemas.CreateSubnetRequest_Ipv6CidrBlock, *v.Ipv6CidrBlock)
+	}
+	if v.Ipv6IpamPoolId != nil {
+		s.WriteString(schemas.CreateSubnetRequest_Ipv6IpamPoolId, *v.Ipv6IpamPoolId)
+	}
+	if v.Ipv6Native != nil {
+		s.WriteBool(schemas.CreateSubnetRequest_Ipv6Native, *v.Ipv6Native)
+	}
+	if v.Ipv6NetmaskLength != nil {
+		s.WriteInt32(schemas.CreateSubnetRequest_Ipv6NetmaskLength, *v.Ipv6NetmaskLength)
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.CreateSubnetRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateSubnetRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateSubnetRequest_VpcId, *v.VpcId)
+	}
+}
+
 type CreateSubnetOutput struct {
 
 	// Information about the subnet.
@@ -129,13 +179,34 @@ type CreateSubnetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSubnetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSubnetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSubnetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Subnet != nil {
+		s.WriteStruct(schemas.CreateSubnetResult_Subnet)
+		v.Subnet.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateSubnetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateSubnetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateSubnetResult_Subnet:
+			v.Subnet = &types.Subnet{}
+			return v.Subnet.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSubnetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSubnet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSubnet, schemas.CreateSubnetRequest, schemas.CreateSubnetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSubnet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSubnet, schemas.CreateSubnetRequest, schemas.CreateSubnetResult), output: &CreateSubnetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

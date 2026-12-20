@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -68,6 +70,27 @@ type ModifyInstanceMaintenanceOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceMaintenanceOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceMaintenanceOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceMaintenanceOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AutoRecovery != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsRequest_AutoRecovery, string(v.AutoRecovery))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyInstanceMaintenanceOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsRequest_InstanceId, *v.InstanceId)
+	}
+	if v.RebootMigration != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsRequest_RebootMigration, string(v.RebootMigration))
+	}
+}
+
 type ModifyInstanceMaintenanceOptionsOutput struct {
 
 	// Provides information on the current automatic recovery behavior of your
@@ -99,13 +122,52 @@ type ModifyInstanceMaintenanceOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceMaintenanceOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceMaintenanceOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceMaintenanceOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AutoRecovery != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsResult_AutoRecovery, string(v.AutoRecovery))
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsResult_InstanceId, *v.InstanceId)
+	}
+	if v.RebootMigration != "" {
+		s.WriteString(schemas.ModifyInstanceMaintenanceOptionsResult_RebootMigration, string(v.RebootMigration))
+	}
+}
+func (v *ModifyInstanceMaintenanceOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyInstanceMaintenanceOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyInstanceMaintenanceOptionsResult_AutoRecovery:
+			var ev string
+			if err := d.ReadString(schemas.ModifyInstanceMaintenanceOptionsResult_AutoRecovery, &ev); err != nil {
+				return err
+			}
+			v.AutoRecovery = types.InstanceAutoRecoveryState(ev)
+			return nil
+		case schemas.ModifyInstanceMaintenanceOptionsResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.ModifyInstanceMaintenanceOptionsResult_InstanceId, v.InstanceId)
+		case schemas.ModifyInstanceMaintenanceOptionsResult_RebootMigration:
+			var ev string
+			if err := d.ReadString(schemas.ModifyInstanceMaintenanceOptionsResult_RebootMigration, &ev); err != nil {
+				return err
+			}
+			v.RebootMigration = types.InstanceRebootMigrationState(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstanceMaintenanceOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstanceMaintenanceOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceMaintenanceOptions, schemas.ModifyInstanceMaintenanceOptionsRequest, schemas.ModifyInstanceMaintenanceOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstanceMaintenanceOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceMaintenanceOptions, schemas.ModifyInstanceMaintenanceOptionsRequest, schemas.ModifyInstanceMaintenanceOptionsResult), output: &ModifyInstanceMaintenanceOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

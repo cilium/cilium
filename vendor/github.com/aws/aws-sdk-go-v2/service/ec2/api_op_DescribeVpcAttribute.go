@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type DescribeVpcAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeVpcAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.DescribeVpcAttributeRequest_VpcId, *v.VpcId)
+	}
+}
+
 type DescribeVpcAttributeOutput struct {
 
 	// Indicates whether the instances launched in the VPC get DNS hostnames. If this
@@ -70,13 +90,56 @@ type DescribeVpcAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.EnableDnsHostnames != nil {
+		s.WriteStruct(schemas.DescribeVpcAttributeResult_EnableDnsHostnames)
+		v.EnableDnsHostnames.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnableDnsSupport != nil {
+		s.WriteStruct(schemas.DescribeVpcAttributeResult_EnableDnsSupport)
+		v.EnableDnsSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnableNetworkAddressUsageMetrics != nil {
+		s.WriteStruct(schemas.DescribeVpcAttributeResult_EnableNetworkAddressUsageMetrics)
+		v.EnableNetworkAddressUsageMetrics.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.DescribeVpcAttributeResult_VpcId, *v.VpcId)
+	}
+}
+func (v *DescribeVpcAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcAttributeResult_EnableDnsHostnames:
+			v.EnableDnsHostnames = &types.AttributeBooleanValue{}
+			return v.EnableDnsHostnames.Deserialize(d)
+		case schemas.DescribeVpcAttributeResult_EnableDnsSupport:
+			v.EnableDnsSupport = &types.AttributeBooleanValue{}
+			return v.EnableDnsSupport.Deserialize(d)
+		case schemas.DescribeVpcAttributeResult_EnableNetworkAddressUsageMetrics:
+			v.EnableNetworkAddressUsageMetrics = &types.AttributeBooleanValue{}
+			return v.EnableNetworkAddressUsageMetrics.Deserialize(d)
+		case schemas.DescribeVpcAttributeResult_VpcId:
+			v.VpcId = new(string)
+			return d.ReadString(schemas.DescribeVpcAttributeResult_VpcId, v.VpcId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcAttribute, schemas.DescribeVpcAttributeRequest, schemas.DescribeVpcAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcAttribute, schemas.DescribeVpcAttributeRequest, schemas.DescribeVpcAttributeResult), output: &DescribeVpcAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

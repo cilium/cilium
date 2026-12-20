@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,21 @@ type EnableImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableImageRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.EnableImageRequest_ImageId, *v.ImageId)
+	}
+}
+
 type EnableImageOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -60,13 +77,32 @@ type EnableImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.EnableImageResult_Return, *v.Return)
+	}
+}
+func (v *EnableImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableImageResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.EnableImageResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableImage, schemas.EnableImageRequest, schemas.EnableImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableImage, schemas.EnableImageRequest, schemas.EnableImageResult), output: &EnableImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

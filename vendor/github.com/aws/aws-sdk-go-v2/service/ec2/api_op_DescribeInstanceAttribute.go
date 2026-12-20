@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type DescribeInstanceAttributeInput struct {
 	DryRun *bool
 
 	noSmithyDocumentSerde
+}
+
+func (v *DescribeInstanceAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeInstanceAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.DescribeInstanceAttributeRequest_InstanceId, *v.InstanceId)
+	}
 }
 
 // Describes an instance attribute.
@@ -114,13 +134,151 @@ type DescribeInstanceAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.InstanceAttribute)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BlockDeviceMappings != nil {
+		serializeInstanceBlockDeviceMappingList(s, schemas.InstanceAttribute_BlockDeviceMappings, v.BlockDeviceMappings)
+	}
+	if v.DisableApiStop != nil {
+		s.WriteStruct(schemas.InstanceAttribute_DisableApiStop)
+		v.DisableApiStop.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DisableApiTermination != nil {
+		s.WriteStruct(schemas.InstanceAttribute_DisableApiTermination)
+		v.DisableApiTermination.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EbsOptimized != nil {
+		s.WriteStruct(schemas.InstanceAttribute_EbsOptimized)
+		v.EbsOptimized.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnaSupport != nil {
+		s.WriteStruct(schemas.InstanceAttribute_EnaSupport)
+		v.EnaSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnclaveOptions != nil {
+		s.WriteStruct(schemas.InstanceAttribute_EnclaveOptions)
+		v.EnclaveOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Groups != nil {
+		serializeGroupIdentifierList(s, schemas.InstanceAttribute_Groups, v.Groups)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.InstanceAttribute_InstanceId, *v.InstanceId)
+	}
+	if v.InstanceInitiatedShutdownBehavior != nil {
+		s.WriteStruct(schemas.InstanceAttribute_InstanceInitiatedShutdownBehavior)
+		v.InstanceInitiatedShutdownBehavior.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceType != nil {
+		s.WriteStruct(schemas.InstanceAttribute_InstanceType)
+		v.InstanceType.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.KernelId != nil {
+		s.WriteStruct(schemas.InstanceAttribute_KernelId)
+		v.KernelId.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ProductCodes != nil {
+		serializeProductCodeList(s, schemas.InstanceAttribute_ProductCodes, v.ProductCodes)
+	}
+	if v.RamdiskId != nil {
+		s.WriteStruct(schemas.InstanceAttribute_RamdiskId)
+		v.RamdiskId.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.RootDeviceName != nil {
+		s.WriteStruct(schemas.InstanceAttribute_RootDeviceName)
+		v.RootDeviceName.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SourceDestCheck != nil {
+		s.WriteStruct(schemas.InstanceAttribute_SourceDestCheck)
+		v.SourceDestCheck.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SriovNetSupport != nil {
+		s.WriteStruct(schemas.InstanceAttribute_SriovNetSupport)
+		v.SriovNetSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.UserData != nil {
+		s.WriteStruct(schemas.InstanceAttribute_UserData)
+		v.UserData.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeInstanceAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.InstanceAttribute, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.InstanceAttribute_BlockDeviceMappings:
+			return deserializeInstanceBlockDeviceMappingList(d, schemas.InstanceAttribute_BlockDeviceMappings, &v.BlockDeviceMappings)
+		case schemas.InstanceAttribute_DisableApiStop:
+			v.DisableApiStop = &types.AttributeBooleanValue{}
+			return v.DisableApiStop.Deserialize(d)
+		case schemas.InstanceAttribute_DisableApiTermination:
+			v.DisableApiTermination = &types.AttributeBooleanValue{}
+			return v.DisableApiTermination.Deserialize(d)
+		case schemas.InstanceAttribute_EbsOptimized:
+			v.EbsOptimized = &types.AttributeBooleanValue{}
+			return v.EbsOptimized.Deserialize(d)
+		case schemas.InstanceAttribute_EnaSupport:
+			v.EnaSupport = &types.AttributeBooleanValue{}
+			return v.EnaSupport.Deserialize(d)
+		case schemas.InstanceAttribute_EnclaveOptions:
+			v.EnclaveOptions = &types.EnclaveOptions{}
+			return v.EnclaveOptions.Deserialize(d)
+		case schemas.InstanceAttribute_Groups:
+			return deserializeGroupIdentifierList(d, schemas.InstanceAttribute_Groups, &v.Groups)
+		case schemas.InstanceAttribute_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.InstanceAttribute_InstanceId, v.InstanceId)
+		case schemas.InstanceAttribute_InstanceInitiatedShutdownBehavior:
+			v.InstanceInitiatedShutdownBehavior = &types.AttributeValue{}
+			return v.InstanceInitiatedShutdownBehavior.Deserialize(d)
+		case schemas.InstanceAttribute_InstanceType:
+			v.InstanceType = &types.AttributeValue{}
+			return v.InstanceType.Deserialize(d)
+		case schemas.InstanceAttribute_KernelId:
+			v.KernelId = &types.AttributeValue{}
+			return v.KernelId.Deserialize(d)
+		case schemas.InstanceAttribute_ProductCodes:
+			return deserializeProductCodeList(d, schemas.InstanceAttribute_ProductCodes, &v.ProductCodes)
+		case schemas.InstanceAttribute_RamdiskId:
+			v.RamdiskId = &types.AttributeValue{}
+			return v.RamdiskId.Deserialize(d)
+		case schemas.InstanceAttribute_RootDeviceName:
+			v.RootDeviceName = &types.AttributeValue{}
+			return v.RootDeviceName.Deserialize(d)
+		case schemas.InstanceAttribute_SourceDestCheck:
+			v.SourceDestCheck = &types.AttributeBooleanValue{}
+			return v.SourceDestCheck.Deserialize(d)
+		case schemas.InstanceAttribute_SriovNetSupport:
+			v.SriovNetSupport = &types.AttributeValue{}
+			return v.SriovNetSupport.Deserialize(d)
+		case schemas.InstanceAttribute_UserData:
+			v.UserData = &types.AttributeValue{}
+			return v.UserData.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceAttribute, schemas.DescribeInstanceAttributeRequest, schemas.InstanceAttribute)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceAttribute, schemas.DescribeInstanceAttributeRequest, schemas.InstanceAttribute), output: &DescribeInstanceAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

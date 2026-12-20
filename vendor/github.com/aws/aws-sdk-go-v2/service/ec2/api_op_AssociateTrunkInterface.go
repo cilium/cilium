@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,33 @@ type AssociateTrunkInterfaceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateTrunkInterfaceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateTrunkInterfaceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateTrunkInterfaceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BranchInterfaceId != nil {
+		s.WriteString(schemas.AssociateTrunkInterfaceRequest_BranchInterfaceId, *v.BranchInterfaceId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.AssociateTrunkInterfaceRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateTrunkInterfaceRequest_DryRun, *v.DryRun)
+	}
+	if v.GreKey != nil {
+		s.WriteInt32(schemas.AssociateTrunkInterfaceRequest_GreKey, *v.GreKey)
+	}
+	if v.TrunkInterfaceId != nil {
+		s.WriteString(schemas.AssociateTrunkInterfaceRequest_TrunkInterfaceId, *v.TrunkInterfaceId)
+	}
+	if v.VlanId != nil {
+		s.WriteInt32(schemas.AssociateTrunkInterfaceRequest_VlanId, *v.VlanId)
+	}
+}
+
 type AssociateTrunkInterfaceOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -82,13 +111,40 @@ type AssociateTrunkInterfaceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateTrunkInterfaceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateTrunkInterfaceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateTrunkInterfaceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.AssociateTrunkInterfaceResult_ClientToken, *v.ClientToken)
+	}
+	if v.InterfaceAssociation != nil {
+		s.WriteStruct(schemas.AssociateTrunkInterfaceResult_InterfaceAssociation)
+		v.InterfaceAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AssociateTrunkInterfaceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateTrunkInterfaceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateTrunkInterfaceResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.AssociateTrunkInterfaceResult_ClientToken, v.ClientToken)
+		case schemas.AssociateTrunkInterfaceResult_InterfaceAssociation:
+			v.InterfaceAssociation = &types.TrunkInterfaceAssociation{}
+			return v.InterfaceAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateTrunkInterfaceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateTrunkInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateTrunkInterface, schemas.AssociateTrunkInterfaceRequest, schemas.AssociateTrunkInterfaceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateTrunkInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateTrunkInterface, schemas.AssociateTrunkInterfaceRequest, schemas.AssociateTrunkInterfaceResult), output: &AssociateTrunkInterfaceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

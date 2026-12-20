@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -82,6 +84,36 @@ type AssociateAddressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateAddressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateAddressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateAddressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationId != nil {
+		s.WriteString(schemas.AssociateAddressRequest_AllocationId, *v.AllocationId)
+	}
+	if v.AllowReassociation != nil {
+		s.WriteBool(schemas.AssociateAddressRequest_AllowReassociation, *v.AllowReassociation)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateAddressRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.AssociateAddressRequest_InstanceId, *v.InstanceId)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.AssociateAddressRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+	if v.PrivateIpAddress != nil {
+		s.WriteString(schemas.AssociateAddressRequest_PrivateIpAddress, *v.PrivateIpAddress)
+	}
+	if v.PublicIp != nil {
+		s.WriteString(schemas.AssociateAddressRequest_PublicIp, *v.PublicIp)
+	}
+}
+
 type AssociateAddressOutput struct {
 
 	// The ID that represents the association of the Elastic IP address with an
@@ -94,13 +126,32 @@ type AssociateAddressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateAddressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateAddressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateAddressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.AssociateAddressResult_AssociationId, *v.AssociationId)
+	}
+}
+func (v *AssociateAddressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateAddressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateAddressResult_AssociationId:
+			v.AssociationId = new(string)
+			return d.ReadString(schemas.AssociateAddressResult_AssociationId, v.AssociationId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateAddressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateAddress, schemas.AssociateAddressRequest, schemas.AssociateAddressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateAddress, schemas.AssociateAddressRequest, schemas.AssociateAddressResult), output: &AssociateAddressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

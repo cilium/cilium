@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -88,6 +90,59 @@ type ModifyVpcEndpointInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddRouteTableIds != nil {
+		serializeVpcEndpointRouteTableIdList(s, schemas.ModifyVpcEndpointRequest_AddRouteTableIds, v.AddRouteTableIds)
+	}
+	if v.AddSecurityGroupIds != nil {
+		serializeVpcEndpointSecurityGroupIdList(s, schemas.ModifyVpcEndpointRequest_AddSecurityGroupIds, v.AddSecurityGroupIds)
+	}
+	if v.AddSubnetIds != nil {
+		serializeVpcEndpointSubnetIdList(s, schemas.ModifyVpcEndpointRequest_AddSubnetIds, v.AddSubnetIds)
+	}
+	if v.DnsOptions != nil {
+		s.WriteStruct(schemas.ModifyVpcEndpointRequest_DnsOptions)
+		v.DnsOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointRequest_DryRun, *v.DryRun)
+	}
+	if v.IpAddressType != "" {
+		s.WriteString(schemas.ModifyVpcEndpointRequest_IpAddressType, string(v.IpAddressType))
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.ModifyVpcEndpointRequest_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.PrivateDnsEnabled != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointRequest_PrivateDnsEnabled, *v.PrivateDnsEnabled)
+	}
+	if v.RemoveRouteTableIds != nil {
+		serializeVpcEndpointRouteTableIdList(s, schemas.ModifyVpcEndpointRequest_RemoveRouteTableIds, v.RemoveRouteTableIds)
+	}
+	if v.RemoveSecurityGroupIds != nil {
+		serializeVpcEndpointSecurityGroupIdList(s, schemas.ModifyVpcEndpointRequest_RemoveSecurityGroupIds, v.RemoveSecurityGroupIds)
+	}
+	if v.RemoveSubnetIds != nil {
+		serializeVpcEndpointSubnetIdList(s, schemas.ModifyVpcEndpointRequest_RemoveSubnetIds, v.RemoveSubnetIds)
+	}
+	if v.ResetPolicy != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointRequest_ResetPolicy, *v.ResetPolicy)
+	}
+	if v.SubnetConfigurations != nil {
+		serializeSubnetConfigurationsList(s, schemas.ModifyVpcEndpointRequest_SubnetConfigurations, v.SubnetConfigurations)
+	}
+	if v.VpcEndpointId != nil {
+		s.WriteString(schemas.ModifyVpcEndpointRequest_VpcEndpointId, *v.VpcEndpointId)
+	}
+}
+
 type ModifyVpcEndpointOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -99,13 +154,32 @@ type ModifyVpcEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointResult_Return, *v.Return)
+	}
+}
+func (v *ModifyVpcEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpcEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpcEndpointResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifyVpcEndpointResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpcEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpcEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEndpoint, schemas.ModifyVpcEndpointRequest, schemas.ModifyVpcEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpcEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEndpoint, schemas.ModifyVpcEndpointRequest, schemas.ModifyVpcEndpointResult), output: &ModifyVpcEndpointOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

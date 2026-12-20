@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,24 @@ type ResetInstanceAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ResetInstanceAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ResetInstanceAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ResetInstanceAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.ResetInstanceAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ResetInstanceAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ResetInstanceAttributeRequest_InstanceId, *v.InstanceId)
+	}
+}
+
 type ResetInstanceAttributeOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -63,13 +83,26 @@ type ResetInstanceAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ResetInstanceAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ResetInstanceAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ResetInstanceAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationResetInstanceAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpResetInstanceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ResetInstanceAttribute, schemas.ResetInstanceAttributeRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpResetInstanceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ResetInstanceAttribute, schemas.ResetInstanceAttributeRequest, nil), output: &ResetInstanceAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

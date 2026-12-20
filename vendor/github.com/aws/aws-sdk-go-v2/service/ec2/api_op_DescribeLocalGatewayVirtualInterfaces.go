@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,30 @@ type DescribeLocalGatewayVirtualInterfacesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLocalGatewayVirtualInterfacesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLocalGatewayVirtualInterfacesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLocalGatewayVirtualInterfacesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeLocalGatewayVirtualInterfacesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeLocalGatewayVirtualInterfacesRequest_Filters, v.Filters)
+	}
+	if v.LocalGatewayVirtualInterfaceIds != nil {
+		serializeLocalGatewayVirtualInterfaceIdSet(s, schemas.DescribeLocalGatewayVirtualInterfacesRequest_LocalGatewayVirtualInterfaceIds, v.LocalGatewayVirtualInterfaceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeLocalGatewayVirtualInterfacesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLocalGatewayVirtualInterfacesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeLocalGatewayVirtualInterfacesOutput struct {
 
 	// Information about the virtual interfaces.
@@ -82,13 +108,37 @@ type DescribeLocalGatewayVirtualInterfacesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLocalGatewayVirtualInterfacesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLocalGatewayVirtualInterfacesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLocalGatewayVirtualInterfacesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayVirtualInterfaces != nil {
+		serializeLocalGatewayVirtualInterfaceSet(s, schemas.DescribeLocalGatewayVirtualInterfacesResult_LocalGatewayVirtualInterfaces, v.LocalGatewayVirtualInterfaces)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLocalGatewayVirtualInterfacesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeLocalGatewayVirtualInterfacesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeLocalGatewayVirtualInterfacesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeLocalGatewayVirtualInterfacesResult_LocalGatewayVirtualInterfaces:
+			return deserializeLocalGatewayVirtualInterfaceSet(d, schemas.DescribeLocalGatewayVirtualInterfacesResult_LocalGatewayVirtualInterfaces, &v.LocalGatewayVirtualInterfaces)
+		case schemas.DescribeLocalGatewayVirtualInterfacesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeLocalGatewayVirtualInterfacesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeLocalGatewayVirtualInterfacesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeLocalGatewayVirtualInterfaces{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLocalGatewayVirtualInterfaces, schemas.DescribeLocalGatewayVirtualInterfacesRequest, schemas.DescribeLocalGatewayVirtualInterfacesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeLocalGatewayVirtualInterfaces{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLocalGatewayVirtualInterfaces, schemas.DescribeLocalGatewayVirtualInterfacesRequest, schemas.DescribeLocalGatewayVirtualInterfacesResult), output: &DescribeLocalGatewayVirtualInterfacesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

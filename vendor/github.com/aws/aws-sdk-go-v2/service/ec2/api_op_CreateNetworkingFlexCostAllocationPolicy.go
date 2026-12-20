@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -87,6 +89,48 @@ type CreateNetworkingFlexCostAllocationPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkingFlexCostAllocationPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkingFlexCostAllocationPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkingFlexCostAllocationPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceFcaPolicyDocument != nil {
+		s.WriteStruct(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_InstanceFcaPolicyDocument)
+		v.InstanceFcaPolicyDocument.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NatFcaPolicyDocument != nil {
+		s.WriteStruct(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_NatFcaPolicyDocument)
+		v.NatFcaPolicyDocument.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NetworkResourceType != "" {
+		s.WriteString(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_NetworkResourceType, string(v.NetworkResourceType))
+	}
+	if v.PcxFcaPolicyDocument != nil {
+		s.WriteStruct(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_PcxFcaPolicyDocument)
+		v.PcxFcaPolicyDocument.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ShowBackEnabled != nil {
+		s.WriteBool(schemas.CreateNetworkingFlexCostAllocationPolicyRequest_ShowBackEnabled, *v.ShowBackEnabled)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateNetworkingFlexCostAllocationPolicyRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateNetworkingFlexCostAllocationPolicyOutput struct {
 
 	// The date and time when the policy was created.
@@ -107,13 +151,50 @@ type CreateNetworkingFlexCostAllocationPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkingFlexCostAllocationPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkingFlexCostAllocationPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkingFlexCostAllocationPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CreatedAt != nil {
+		s.WriteTime(schemas.CreateNetworkingFlexCostAllocationPolicyResult_CreatedAt, *v.CreatedAt)
+	}
+	if v.ExpectedEffectiveAt != nil {
+		s.WriteTime(schemas.CreateNetworkingFlexCostAllocationPolicyResult_ExpectedEffectiveAt, *v.ExpectedEffectiveAt)
+	}
+	if v.FcaPolicyArn != nil {
+		s.WriteString(schemas.CreateNetworkingFlexCostAllocationPolicyResult_FcaPolicyArn, *v.FcaPolicyArn)
+	}
+	if v.FcaPolicyId != nil {
+		s.WriteString(schemas.CreateNetworkingFlexCostAllocationPolicyResult_FcaPolicyId, *v.FcaPolicyId)
+	}
+}
+func (v *CreateNetworkingFlexCostAllocationPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateNetworkingFlexCostAllocationPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateNetworkingFlexCostAllocationPolicyResult_CreatedAt:
+			v.CreatedAt = new(time.Time)
+			return d.ReadTime(schemas.CreateNetworkingFlexCostAllocationPolicyResult_CreatedAt, v.CreatedAt)
+		case schemas.CreateNetworkingFlexCostAllocationPolicyResult_ExpectedEffectiveAt:
+			v.ExpectedEffectiveAt = new(time.Time)
+			return d.ReadTime(schemas.CreateNetworkingFlexCostAllocationPolicyResult_ExpectedEffectiveAt, v.ExpectedEffectiveAt)
+		case schemas.CreateNetworkingFlexCostAllocationPolicyResult_FcaPolicyArn:
+			v.FcaPolicyArn = new(string)
+			return d.ReadString(schemas.CreateNetworkingFlexCostAllocationPolicyResult_FcaPolicyArn, v.FcaPolicyArn)
+		case schemas.CreateNetworkingFlexCostAllocationPolicyResult_FcaPolicyId:
+			v.FcaPolicyId = new(string)
+			return d.ReadString(schemas.CreateNetworkingFlexCostAllocationPolicyResult_FcaPolicyId, v.FcaPolicyId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateNetworkingFlexCostAllocationPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateNetworkingFlexCostAllocationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkingFlexCostAllocationPolicy, schemas.CreateNetworkingFlexCostAllocationPolicyRequest, schemas.CreateNetworkingFlexCostAllocationPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateNetworkingFlexCostAllocationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkingFlexCostAllocationPolicy, schemas.CreateNetworkingFlexCostAllocationPolicyRequest, schemas.CreateNetworkingFlexCostAllocationPolicyResult), output: &CreateNetworkingFlexCostAllocationPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

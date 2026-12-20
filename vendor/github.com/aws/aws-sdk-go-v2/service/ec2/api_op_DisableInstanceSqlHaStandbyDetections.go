@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,21 @@ type DisableInstanceSqlHaStandbyDetectionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableInstanceSqlHaStandbyDetectionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableInstanceSqlHaStandbyDetectionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableInstanceSqlHaStandbyDetectionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableInstanceSqlHaStandbyDetectionsRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdUpdateStringList(s, schemas.DisableInstanceSqlHaStandbyDetectionsRequest_InstanceIds, v.InstanceIds)
+	}
+}
+
 type DisableInstanceSqlHaStandbyDetectionsOutput struct {
 
 	// Information about the instances that were disabled from SQL Server High
@@ -57,13 +74,31 @@ type DisableInstanceSqlHaStandbyDetectionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableInstanceSqlHaStandbyDetectionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableInstanceSqlHaStandbyDetectionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableInstanceSqlHaStandbyDetectionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Instances != nil {
+		serializeRegisteredInstanceList(s, schemas.DisableInstanceSqlHaStandbyDetectionsResult_Instances, v.Instances)
+	}
+}
+func (v *DisableInstanceSqlHaStandbyDetectionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableInstanceSqlHaStandbyDetectionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableInstanceSqlHaStandbyDetectionsResult_Instances:
+			return deserializeRegisteredInstanceList(d, schemas.DisableInstanceSqlHaStandbyDetectionsResult_Instances, &v.Instances)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableInstanceSqlHaStandbyDetectionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableInstanceSqlHaStandbyDetections{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableInstanceSqlHaStandbyDetections, schemas.DisableInstanceSqlHaStandbyDetectionsRequest, schemas.DisableInstanceSqlHaStandbyDetectionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableInstanceSqlHaStandbyDetections{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableInstanceSqlHaStandbyDetections, schemas.DisableInstanceSqlHaStandbyDetectionsRequest, schemas.DisableInstanceSqlHaStandbyDetectionsResult), output: &DisableInstanceSqlHaStandbyDetectionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

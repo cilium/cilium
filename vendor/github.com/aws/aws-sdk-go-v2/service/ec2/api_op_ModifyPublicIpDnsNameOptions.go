@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -66,6 +68,24 @@ type ModifyPublicIpDnsNameOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyPublicIpDnsNameOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyPublicIpDnsNameOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyPublicIpDnsNameOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyPublicIpDnsNameOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.HostnameType != "" {
+		s.WriteString(schemas.ModifyPublicIpDnsNameOptionsRequest_HostnameType, string(v.HostnameType))
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.ModifyPublicIpDnsNameOptionsRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+}
+
 type ModifyPublicIpDnsNameOptionsOutput struct {
 
 	// Whether or not the request was successful.
@@ -77,13 +97,32 @@ type ModifyPublicIpDnsNameOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyPublicIpDnsNameOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyPublicIpDnsNameOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyPublicIpDnsNameOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Successful != nil {
+		s.WriteBool(schemas.ModifyPublicIpDnsNameOptionsResult_Successful, *v.Successful)
+	}
+}
+func (v *ModifyPublicIpDnsNameOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyPublicIpDnsNameOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyPublicIpDnsNameOptionsResult_Successful:
+			v.Successful = new(bool)
+			return d.ReadBool(schemas.ModifyPublicIpDnsNameOptionsResult_Successful, v.Successful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyPublicIpDnsNameOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyPublicIpDnsNameOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyPublicIpDnsNameOptions, schemas.ModifyPublicIpDnsNameOptionsRequest, schemas.ModifyPublicIpDnsNameOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyPublicIpDnsNameOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyPublicIpDnsNameOptions, schemas.ModifyPublicIpDnsNameOptionsRequest, schemas.ModifyPublicIpDnsNameOptionsResult), output: &ModifyPublicIpDnsNameOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

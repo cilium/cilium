@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -62,6 +64,30 @@ type GetIpamPolicyOrganizationTargetsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamPolicyOrganizationTargetsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamPolicyOrganizationTargetsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamPolicyOrganizationTargetsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamPolicyOrganizationTargetsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamPolicyOrganizationTargetsRequest_Filters, v.Filters)
+	}
+	if v.IpamPolicyId != nil {
+		s.WriteString(schemas.GetIpamPolicyOrganizationTargetsRequest_IpamPolicyId, *v.IpamPolicyId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamPolicyOrganizationTargetsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamPolicyOrganizationTargetsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamPolicyOrganizationTargetsOutput struct {
 
 	// The token to use to retrieve the next page of results.
@@ -79,13 +105,37 @@ type GetIpamPolicyOrganizationTargetsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamPolicyOrganizationTargetsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamPolicyOrganizationTargetsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamPolicyOrganizationTargetsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamPolicyOrganizationTargetsResult_NextToken, *v.NextToken)
+	}
+	if v.OrganizationTargets != nil {
+		serializeIpamPolicyOrganizationTargetSet(s, schemas.GetIpamPolicyOrganizationTargetsResult_OrganizationTargets, v.OrganizationTargets)
+	}
+}
+func (v *GetIpamPolicyOrganizationTargetsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamPolicyOrganizationTargetsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamPolicyOrganizationTargetsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamPolicyOrganizationTargetsResult_NextToken, v.NextToken)
+		case schemas.GetIpamPolicyOrganizationTargetsResult_OrganizationTargets:
+			return deserializeIpamPolicyOrganizationTargetSet(d, schemas.GetIpamPolicyOrganizationTargetsResult_OrganizationTargets, &v.OrganizationTargets)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamPolicyOrganizationTargetsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamPolicyOrganizationTargets{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamPolicyOrganizationTargets, schemas.GetIpamPolicyOrganizationTargetsRequest, schemas.GetIpamPolicyOrganizationTargetsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamPolicyOrganizationTargets{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamPolicyOrganizationTargets, schemas.GetIpamPolicyOrganizationTargetsRequest, schemas.GetIpamPolicyOrganizationTargetsResult), output: &GetIpamPolicyOrganizationTargetsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type DisableVgwRoutePropagationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableVgwRoutePropagationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableVgwRoutePropagationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableVgwRoutePropagationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableVgwRoutePropagationRequest_DryRun, *v.DryRun)
+	}
+	if v.GatewayId != nil {
+		s.WriteString(schemas.DisableVgwRoutePropagationRequest_GatewayId, *v.GatewayId)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.DisableVgwRoutePropagationRequest_RouteTableId, *v.RouteTableId)
+	}
+}
+
 type DisableVgwRoutePropagationOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -53,13 +73,26 @@ type DisableVgwRoutePropagationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableVgwRoutePropagationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableVgwRoutePropagationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *DisableVgwRoutePropagationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableVgwRoutePropagationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableVgwRoutePropagation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableVgwRoutePropagation, schemas.DisableVgwRoutePropagationRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableVgwRoutePropagation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableVgwRoutePropagation, schemas.DisableVgwRoutePropagationRequest, nil), output: &DisableVgwRoutePropagationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

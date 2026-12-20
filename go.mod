@@ -10,11 +10,11 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v9 v9.0.1
 	github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12 v12.2.0
 	github.com/aliyun/alibaba-cloud-sdk-go v1.63.107
-	github.com/aws/aws-sdk-go-v2 v1.49.0
-	github.com/aws/aws-sdk-go-v2/config v1.33.27
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.12
-	github.com/aws/aws-sdk-go-v2/service/ec2 v1.352.0
-	github.com/aws/smithy-go v1.28.13
+	github.com/aws/aws-sdk-go-v2 v1.50.0
+	github.com/aws/aws-sdk-go-v2/config v1.34.0
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.14
+	github.com/aws/aws-sdk-go-v2/service/ec2 v1.355.0
+	github.com/aws/smithy-go v1.30.1
 	github.com/blang/semver/v4 v4.0.0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/cilium/charts v0.0.0-20261203020103-4e87e627bf51
@@ -35,23 +35,23 @@ require (
 	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
 	github.com/envoyproxy/go-control-plane v0.15.0
-	github.com/envoyproxy/go-control-plane/envoy v1.40.0
+	github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261014170222-9c4befd3c419
 	github.com/evanphx/json-patch/v5 v5.9.11
 	github.com/fatih/color v1.19.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-logr/logr v1.4.4
 	github.com/go-openapi/errors v0.22.9
-	github.com/go-openapi/loads v0.25.5
-	github.com/go-openapi/runtime v0.33.6
-	github.com/go-openapi/spec v1.0.2
-	github.com/go-openapi/strfmt v0.27.5
-	github.com/go-openapi/swag v0.29.3
-	github.com/go-openapi/swag/cmdutils v0.29.3
-	github.com/go-openapi/swag/conv v0.29.3
-	github.com/go-openapi/swag/jsonutils v0.29.3
-	github.com/go-openapi/swag/netutils v0.29.3
-	github.com/go-openapi/swag/typeutils v0.29.3
-	github.com/go-openapi/validate v1.0.4
+	github.com/go-openapi/loads v0.26.0
+	github.com/go-openapi/runtime v0.34.0
+	github.com/go-openapi/spec v1.0.3
+	github.com/go-openapi/strfmt v0.28.0
+	github.com/go-openapi/swag v0.30.0
+	github.com/go-openapi/swag/cmdutils v0.30.0
+	github.com/go-openapi/swag/conv v0.30.0
+	github.com/go-openapi/swag/jsonutils v0.30.0
+	github.com/go-openapi/swag/netutils v0.30.0
+	github.com/go-openapi/swag/typeutils v0.30.0
+	github.com/go-openapi/validate v1.0.5
 	github.com/google/go-cmp v0.7.0
 	github.com/google/go-github/v93 v93.0.0
 	github.com/google/go-licenses/v2 v2.0.1
@@ -67,9 +67,9 @@ require (
 	github.com/jeremywohl/flatten v1.0.1
 	github.com/json-iterator/go v1.1.12
 	github.com/kevinburke/ssh_config v1.6.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/lthibault/jitterbug/v2 v2.2.2
-	github.com/mackerelio/go-osstat v0.2.8
+	github.com/mackerelio/go-osstat v0.2.9
 	github.com/mattn/go-shellwords v1.0.17
 	github.com/mdlayher/arp v0.0.0-20260923112748-e9ee4960293e
 	github.com/mdlayher/ethernet v0.0.0-20220221185849-529eae5b6118
@@ -97,11 +97,11 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
 	github.com/spiffe/go-spiffe/v2 v2.10.0
-	github.com/spiffe/spire-api-sdk v1.16.0
+	github.com/spiffe/spire-api-sdk v1.16.1
 	github.com/stretchr/testify v1.12.1
 	github.com/tidwall/gjson v1.21.3
 	github.com/tidwall/sjson v1.2.12
-	github.com/vishvananda/netlink v1.3.2-0.20261119170902-574e8aea312c
+	github.com/vishvananda/netlink v1.3.2-0.20261218072138-649861d2f56e
 	github.com/vishvananda/netns v0.0.5
 	go.etcd.io/etcd/api/v3 v3.7.4
 	go.etcd.io/etcd/client/pkg/v3 v3.7.4
@@ -123,22 +123,22 @@ require (
 	golang.org/x/time v0.16.0
 	golang.org/x/tools v0.54.0
 	golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261123191846-1e707ab9fbc2
-	google.golang.org/grpc v1.85.0
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	helm.sh/helm/v4 v4.3.3
-	k8s.io/api v0.37.3
-	k8s.io/apiextensions-apiserver v0.37.3
-	k8s.io/apimachinery v0.37.3
-	k8s.io/cli-runtime v0.37.3
-	k8s.io/client-go v0.37.3
-	k8s.io/component-base v0.37.3
-	k8s.io/dynamic-resource-allocation v0.37.3
-	k8s.io/endpointslice v0.37.3
+	k8s.io/api v0.37.4
+	k8s.io/apiextensions-apiserver v0.37.4
+	k8s.io/apimachinery v0.37.4
+	k8s.io/cli-runtime v0.37.4
+	k8s.io/client-go v0.37.4
+	k8s.io/component-base v0.37.4
+	k8s.io/dynamic-resource-allocation v0.37.4
+	k8s.io/endpointslice v0.37.4
 	k8s.io/klog/v2 v2.140.0
-	k8s.io/kubectl v0.37.3
-	k8s.io/metrics v0.37.3
-	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+	k8s.io/kubectl v0.37.4
+	k8s.io/metrics v0.37.4
+	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
 	sigs.k8s.io/controller-runtime v0.25.3
 	sigs.k8s.io/gateway-api v1.7.0
 	sigs.k8s.io/gateway-api-inference-extension v1.6.2
@@ -171,16 +171,16 @@ require (
 	github.com/alecthomas/participle/v2 v2.1.0 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.8 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.14.3 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.39.8 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.8 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.55.0 // indirect
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.0 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.29 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/chai2010/gettext-go v1.0.2 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
@@ -220,16 +220,18 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-logr/zapr v1.3.0 // indirect
-	github.com/go-openapi/analysis v1.0.2 // indirect
-	github.com/go-openapi/jsonpointer v1.0.3 // indirect
-	github.com/go-openapi/jsonreference v1.0.3 // indirect
-	github.com/go-openapi/runtime/server-middleware v0.33.5 // indirect
-	github.com/go-openapi/swag/fileutils v0.29.3 // indirect
-	github.com/go-openapi/swag/loading v0.29.3 // indirect
-	github.com/go-openapi/swag/mangling v0.29.3 // indirect
-	github.com/go-openapi/swag/pools v0.29.3 // indirect
-	github.com/go-openapi/swag/stringutils v0.29.3 // indirect
-	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
+	github.com/go-openapi/analysis v1.0.3 // indirect
+	github.com/go-openapi/core/json v0.0.5 // indirect
+	github.com/go-openapi/go-yaml v0.0.5 // indirect
+	github.com/go-openapi/jsonpointer v1.0.4 // indirect
+	github.com/go-openapi/jsonreference v1.0.4 // indirect
+	github.com/go-openapi/runtime/server-middleware v0.34.0 // indirect
+	github.com/go-openapi/swag/fileutils v0.30.0 // indirect
+	github.com/go-openapi/swag/loading v0.30.0 // indirect
+	github.com/go-openapi/swag/mangling v0.30.0 // indirect
+	github.com/go-openapi/swag/pools v0.30.0 // indirect
+	github.com/go-openapi/swag/stringutils v0.30.0 // indirect
+	github.com/go-openapi/swag/yamlutils v0.30.0 // indirect
 	github.com/go-task/slim-sprig v0.0.0-20210107165309-348f09dbbbc0 // indirect
 	github.com/go-task/slim-sprig/v3 v3.0.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
@@ -334,12 +336,12 @@ require (
 	gopkg.in/ini.v1 v1.67.1 // indirect
 	gopkg.in/tomb.v1 v1.0.0-20141024135613-dd632973f1e7 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	k8s.io/apiserver v0.37.3 // indirect
-	k8s.io/code-generator v0.37.3 // indirect
+	k8s.io/apiserver v0.37.4 // indirect
+	k8s.io/code-generator v0.37.4 // indirect
 	k8s.io/gengo/v2 v2.0.0-20260408192533-25e2208e0dc3 // indirect
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect
-	k8s.io/kubelet v0.37.3 // indirect
-	k8s.io/streaming v0.37.3 // indirect
+	k8s.io/kubelet v0.37.4 // indirect
+	k8s.io/streaming v0.37.4 // indirect
 	oras.land/oras-go/v2 v2.6.2 // indirect
 	sigs.k8s.io/controller-tools v0.21.0 // indirect
 	sigs.k8s.io/gateway-api-conformance-images v0.2.0 // indirect

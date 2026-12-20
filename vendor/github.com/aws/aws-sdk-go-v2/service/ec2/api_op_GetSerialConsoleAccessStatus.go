@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,18 @@ type GetSerialConsoleAccessStatusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSerialConsoleAccessStatusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSerialConsoleAccessStatusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSerialConsoleAccessStatusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetSerialConsoleAccessStatusRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetSerialConsoleAccessStatusOutput struct {
 
 	// The entity that manages access to the serial console. Possible values include:
@@ -60,13 +74,42 @@ type GetSerialConsoleAccessStatusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSerialConsoleAccessStatusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSerialConsoleAccessStatusResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSerialConsoleAccessStatusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ManagedBy != "" {
+		s.WriteString(schemas.GetSerialConsoleAccessStatusResult_ManagedBy, string(v.ManagedBy))
+	}
+	if v.SerialConsoleAccessEnabled != nil {
+		s.WriteBool(schemas.GetSerialConsoleAccessStatusResult_SerialConsoleAccessEnabled, *v.SerialConsoleAccessEnabled)
+	}
+}
+func (v *GetSerialConsoleAccessStatusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetSerialConsoleAccessStatusResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetSerialConsoleAccessStatusResult_ManagedBy:
+			var ev string
+			if err := d.ReadString(schemas.GetSerialConsoleAccessStatusResult_ManagedBy, &ev); err != nil {
+				return err
+			}
+			v.ManagedBy = types.ManagedBy(ev)
+			return nil
+		case schemas.GetSerialConsoleAccessStatusResult_SerialConsoleAccessEnabled:
+			v.SerialConsoleAccessEnabled = new(bool)
+			return d.ReadBool(schemas.GetSerialConsoleAccessStatusResult_SerialConsoleAccessEnabled, v.SerialConsoleAccessEnabled)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetSerialConsoleAccessStatusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetSerialConsoleAccessStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSerialConsoleAccessStatus, schemas.GetSerialConsoleAccessStatusRequest, schemas.GetSerialConsoleAccessStatusResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetSerialConsoleAccessStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSerialConsoleAccessStatus, schemas.GetSerialConsoleAccessStatusRequest, schemas.GetSerialConsoleAccessStatusResult), output: &GetSerialConsoleAccessStatusOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

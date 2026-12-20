@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,30 @@ type DescribeLockedSnapshotsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLockedSnapshotsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLockedSnapshotsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLockedSnapshotsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeLockedSnapshotsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeLockedSnapshotsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeLockedSnapshotsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLockedSnapshotsRequest_NextToken, *v.NextToken)
+	}
+	if v.SnapshotIds != nil {
+		serializeSnapshotIdStringList(s, schemas.DescribeLockedSnapshotsRequest_SnapshotIds, v.SnapshotIds)
+	}
+}
+
 type DescribeLockedSnapshotsOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -70,13 +96,37 @@ type DescribeLockedSnapshotsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLockedSnapshotsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLockedSnapshotsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLockedSnapshotsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLockedSnapshotsResult_NextToken, *v.NextToken)
+	}
+	if v.Snapshots != nil {
+		serializeLockedSnapshotsInfoList(s, schemas.DescribeLockedSnapshotsResult_Snapshots, v.Snapshots)
+	}
+}
+func (v *DescribeLockedSnapshotsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeLockedSnapshotsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeLockedSnapshotsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeLockedSnapshotsResult_NextToken, v.NextToken)
+		case schemas.DescribeLockedSnapshotsResult_Snapshots:
+			return deserializeLockedSnapshotsInfoList(d, schemas.DescribeLockedSnapshotsResult_Snapshots, &v.Snapshots)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeLockedSnapshotsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeLockedSnapshots{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLockedSnapshots, schemas.DescribeLockedSnapshotsRequest, schemas.DescribeLockedSnapshotsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeLockedSnapshots{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLockedSnapshots, schemas.DescribeLockedSnapshotsRequest, schemas.DescribeLockedSnapshotsResult), output: &DescribeLockedSnapshotsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

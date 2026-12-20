@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type ModifySecurityGroupRulesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifySecurityGroupRulesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifySecurityGroupRulesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifySecurityGroupRulesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifySecurityGroupRulesRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.ModifySecurityGroupRulesRequest_GroupId, *v.GroupId)
+	}
+	if v.SecurityGroupRules != nil {
+		serializeSecurityGroupRuleUpdateList(s, schemas.ModifySecurityGroupRulesRequest_SecurityGroupRules, v.SecurityGroupRules)
+	}
+}
+
 type ModifySecurityGroupRulesOutput struct {
 
 	// Returns true if the request succeeds; otherwise, returns an error.
@@ -56,13 +76,32 @@ type ModifySecurityGroupRulesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifySecurityGroupRulesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifySecurityGroupRulesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifySecurityGroupRulesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifySecurityGroupRulesResult_Return, *v.Return)
+	}
+}
+func (v *ModifySecurityGroupRulesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifySecurityGroupRulesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifySecurityGroupRulesResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifySecurityGroupRulesResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifySecurityGroupRulesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifySecurityGroupRules{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifySecurityGroupRules, schemas.ModifySecurityGroupRulesRequest, schemas.ModifySecurityGroupRulesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifySecurityGroupRules{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifySecurityGroupRules, schemas.ModifySecurityGroupRulesRequest, schemas.ModifySecurityGroupRulesResult), output: &ModifySecurityGroupRulesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,27 @@ type GetInstanceTpmEkPubInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceTpmEkPubInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceTpmEkPubRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceTpmEkPubInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetInstanceTpmEkPubRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetInstanceTpmEkPubRequest_InstanceId, *v.InstanceId)
+	}
+	if v.KeyFormat != "" {
+		s.WriteString(schemas.GetInstanceTpmEkPubRequest_KeyFormat, string(v.KeyFormat))
+	}
+	if v.KeyType != "" {
+		s.WriteString(schemas.GetInstanceTpmEkPubRequest_KeyType, string(v.KeyType))
+	}
+}
+
 type GetInstanceTpmEkPubOutput struct {
 
 	// The ID of the instance.
@@ -72,13 +95,58 @@ type GetInstanceTpmEkPubOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceTpmEkPubOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceTpmEkPubResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceTpmEkPubOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetInstanceTpmEkPubResult_InstanceId, *v.InstanceId)
+	}
+	if v.KeyFormat != "" {
+		s.WriteString(schemas.GetInstanceTpmEkPubResult_KeyFormat, string(v.KeyFormat))
+	}
+	if v.KeyType != "" {
+		s.WriteString(schemas.GetInstanceTpmEkPubResult_KeyType, string(v.KeyType))
+	}
+	if v.KeyValue != nil {
+		s.WriteString(schemas.GetInstanceTpmEkPubResult_KeyValue, *v.KeyValue)
+	}
+}
+func (v *GetInstanceTpmEkPubOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetInstanceTpmEkPubResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetInstanceTpmEkPubResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.GetInstanceTpmEkPubResult_InstanceId, v.InstanceId)
+		case schemas.GetInstanceTpmEkPubResult_KeyFormat:
+			var ev string
+			if err := d.ReadString(schemas.GetInstanceTpmEkPubResult_KeyFormat, &ev); err != nil {
+				return err
+			}
+			v.KeyFormat = types.EkPubKeyFormat(ev)
+			return nil
+		case schemas.GetInstanceTpmEkPubResult_KeyType:
+			var ev string
+			if err := d.ReadString(schemas.GetInstanceTpmEkPubResult_KeyType, &ev); err != nil {
+				return err
+			}
+			v.KeyType = types.EkPubKeyType(ev)
+			return nil
+		case schemas.GetInstanceTpmEkPubResult_KeyValue:
+			v.KeyValue = new(string)
+			return d.ReadString(schemas.GetInstanceTpmEkPubResult_KeyValue, v.KeyValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetInstanceTpmEkPubMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetInstanceTpmEkPub{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceTpmEkPub, schemas.GetInstanceTpmEkPubRequest, schemas.GetInstanceTpmEkPubResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetInstanceTpmEkPub{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceTpmEkPub, schemas.GetInstanceTpmEkPubRequest, schemas.GetInstanceTpmEkPubResult), output: &GetInstanceTpmEkPubOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

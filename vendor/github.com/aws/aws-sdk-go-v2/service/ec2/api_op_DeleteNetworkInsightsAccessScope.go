@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteNetworkInsightsAccessScopeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsAccessScopeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsAccessScopeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsAccessScopeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteNetworkInsightsAccessScopeRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInsightsAccessScopeId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsAccessScopeRequest_NetworkInsightsAccessScopeId, *v.NetworkInsightsAccessScopeId)
+	}
+}
+
 type DeleteNetworkInsightsAccessScopeOutput struct {
 
 	// The ID of the Network Access Scope.
@@ -50,13 +67,32 @@ type DeleteNetworkInsightsAccessScopeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsAccessScopeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsAccessScopeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsAccessScopeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInsightsAccessScopeId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsAccessScopeResult_NetworkInsightsAccessScopeId, *v.NetworkInsightsAccessScopeId)
+	}
+}
+func (v *DeleteNetworkInsightsAccessScopeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteNetworkInsightsAccessScopeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteNetworkInsightsAccessScopeResult_NetworkInsightsAccessScopeId:
+			v.NetworkInsightsAccessScopeId = new(string)
+			return d.ReadString(schemas.DeleteNetworkInsightsAccessScopeResult_NetworkInsightsAccessScopeId, v.NetworkInsightsAccessScopeId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteNetworkInsightsAccessScopeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteNetworkInsightsAccessScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsAccessScope, schemas.DeleteNetworkInsightsAccessScopeRequest, schemas.DeleteNetworkInsightsAccessScopeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteNetworkInsightsAccessScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsAccessScope, schemas.DeleteNetworkInsightsAccessScopeRequest, schemas.DeleteNetworkInsightsAccessScopeResult), output: &DeleteNetworkInsightsAccessScopeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,24 @@ type UnmonitorInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UnmonitorInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UnmonitorInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UnmonitorInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.UnmonitorInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.UnmonitorInstancesRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MetricCategoryIds != nil {
+		serializeMetricCategoryIdList(s, schemas.UnmonitorInstancesRequest_MetricCategoryIds, v.MetricCategoryIds)
+	}
+}
+
 type UnmonitorInstancesOutput struct {
 
 	// The monitoring information.
@@ -60,13 +80,31 @@ type UnmonitorInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UnmonitorInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UnmonitorInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UnmonitorInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceMonitorings != nil {
+		serializeInstanceMonitoringList(s, schemas.UnmonitorInstancesResult_InstanceMonitorings, v.InstanceMonitorings)
+	}
+}
+func (v *UnmonitorInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.UnmonitorInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.UnmonitorInstancesResult_InstanceMonitorings:
+			return deserializeInstanceMonitoringList(d, schemas.UnmonitorInstancesResult_InstanceMonitorings, &v.InstanceMonitorings)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationUnmonitorInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpUnmonitorInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UnmonitorInstances, schemas.UnmonitorInstancesRequest, schemas.UnmonitorInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpUnmonitorInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UnmonitorInstances, schemas.UnmonitorInstancesRequest, schemas.UnmonitorInstancesResult), output: &UnmonitorInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteTrafficMirrorFilterRuleInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTrafficMirrorFilterRuleInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTrafficMirrorFilterRuleRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTrafficMirrorFilterRuleInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteTrafficMirrorFilterRuleRequest_DryRun, *v.DryRun)
+	}
+	if v.TrafficMirrorFilterRuleId != nil {
+		s.WriteString(schemas.DeleteTrafficMirrorFilterRuleRequest_TrafficMirrorFilterRuleId, *v.TrafficMirrorFilterRuleId)
+	}
+}
+
 type DeleteTrafficMirrorFilterRuleOutput struct {
 
 	// The ID of the deleted Traffic Mirror rule.
@@ -50,13 +67,32 @@ type DeleteTrafficMirrorFilterRuleOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTrafficMirrorFilterRuleOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTrafficMirrorFilterRuleResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTrafficMirrorFilterRuleOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TrafficMirrorFilterRuleId != nil {
+		s.WriteString(schemas.DeleteTrafficMirrorFilterRuleResult_TrafficMirrorFilterRuleId, *v.TrafficMirrorFilterRuleId)
+	}
+}
+func (v *DeleteTrafficMirrorFilterRuleOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteTrafficMirrorFilterRuleResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteTrafficMirrorFilterRuleResult_TrafficMirrorFilterRuleId:
+			v.TrafficMirrorFilterRuleId = new(string)
+			return d.ReadString(schemas.DeleteTrafficMirrorFilterRuleResult_TrafficMirrorFilterRuleId, v.TrafficMirrorFilterRuleId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteTrafficMirrorFilterRuleMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteTrafficMirrorFilterRule{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTrafficMirrorFilterRule, schemas.DeleteTrafficMirrorFilterRuleRequest, schemas.DeleteTrafficMirrorFilterRuleResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteTrafficMirrorFilterRule{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTrafficMirrorFilterRule, schemas.DeleteTrafficMirrorFilterRuleRequest, schemas.DeleteTrafficMirrorFilterRuleResult), output: &DeleteTrafficMirrorFilterRuleOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

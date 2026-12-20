@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -65,6 +67,33 @@ type CreateVpcEndpointConnectionNotificationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcEndpointConnectionNotificationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcEndpointConnectionNotificationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcEndpointConnectionNotificationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVpcEndpointConnectionNotificationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.ConnectionEvents != nil {
+		serializeValueStringList(s, schemas.CreateVpcEndpointConnectionNotificationRequest_ConnectionEvents, v.ConnectionEvents)
+	}
+	if v.ConnectionNotificationArn != nil {
+		s.WriteString(schemas.CreateVpcEndpointConnectionNotificationRequest_ConnectionNotificationArn, *v.ConnectionNotificationArn)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVpcEndpointConnectionNotificationRequest_DryRun, *v.DryRun)
+	}
+	if v.ServiceId != nil {
+		s.WriteString(schemas.CreateVpcEndpointConnectionNotificationRequest_ServiceId, *v.ServiceId)
+	}
+	if v.VpcEndpointId != nil {
+		s.WriteString(schemas.CreateVpcEndpointConnectionNotificationRequest_VpcEndpointId, *v.VpcEndpointId)
+	}
+}
+
 type CreateVpcEndpointConnectionNotificationOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -80,13 +109,40 @@ type CreateVpcEndpointConnectionNotificationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcEndpointConnectionNotificationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcEndpointConnectionNotificationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcEndpointConnectionNotificationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVpcEndpointConnectionNotificationResult_ClientToken, *v.ClientToken)
+	}
+	if v.ConnectionNotification != nil {
+		s.WriteStruct(schemas.CreateVpcEndpointConnectionNotificationResult_ConnectionNotification)
+		v.ConnectionNotification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVpcEndpointConnectionNotificationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVpcEndpointConnectionNotificationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVpcEndpointConnectionNotificationResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateVpcEndpointConnectionNotificationResult_ClientToken, v.ClientToken)
+		case schemas.CreateVpcEndpointConnectionNotificationResult_ConnectionNotification:
+			v.ConnectionNotification = &types.ConnectionNotification{}
+			return v.ConnectionNotification.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVpcEndpointConnectionNotificationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVpcEndpointConnectionNotification{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcEndpointConnectionNotification, schemas.CreateVpcEndpointConnectionNotificationRequest, schemas.CreateVpcEndpointConnectionNotificationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVpcEndpointConnectionNotification{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcEndpointConnectionNotification, schemas.CreateVpcEndpointConnectionNotificationRequest, schemas.CreateVpcEndpointConnectionNotificationResult), output: &CreateVpcEndpointConnectionNotificationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

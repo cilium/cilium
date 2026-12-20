@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -129,6 +131,30 @@ type DescribeCapacityReservationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationIds != nil {
+		serializeCapacityReservationIdSet(s, schemas.DescribeCapacityReservationsRequest_CapacityReservationIds, v.CapacityReservationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCapacityReservationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCapacityReservationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCapacityReservationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeCapacityReservationsOutput struct {
 
 	// Information about the Capacity Reservations.
@@ -144,13 +170,37 @@ type DescribeCapacityReservationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservations != nil {
+		serializeCapacityReservationSet(s, schemas.DescribeCapacityReservationsResult_CapacityReservations, v.CapacityReservations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCapacityReservationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCapacityReservationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCapacityReservationsResult_CapacityReservations:
+			return deserializeCapacityReservationSet(d, schemas.DescribeCapacityReservationsResult_CapacityReservations, &v.CapacityReservations)
+		case schemas.DescribeCapacityReservationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCapacityReservationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCapacityReservationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCapacityReservations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservations, schemas.DescribeCapacityReservationsRequest, schemas.DescribeCapacityReservationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCapacityReservations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservations, schemas.DescribeCapacityReservationsRequest, schemas.DescribeCapacityReservationsResult), output: &DescribeCapacityReservationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

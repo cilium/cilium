@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,27 @@ type CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayRouteTableId != nil {
+		s.WriteString(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest_LocalGatewayRouteTableId, *v.LocalGatewayRouteTableId)
+	}
+	if v.LocalGatewayVirtualInterfaceGroupId != nil {
+		s.WriteString(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest_LocalGatewayVirtualInterfaceGroupId, *v.LocalGatewayVirtualInterfaceGroupId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput struct {
 
 	// Information about the local gateway route table virtual interface group
@@ -61,13 +84,34 @@ type CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation != nil {
+		s.WriteStruct(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult_LocalGatewayRouteTableVirtualInterfaceGroupAssociation)
+		v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult_LocalGatewayRouteTableVirtualInterfaceGroupAssociation:
+			v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation = &types.LocalGatewayRouteTableVirtualInterfaceGroupAssociation{}
+			return v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateLocalGatewayRouteTableVirtualInterfaceGroupAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociation, schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest, schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateLocalGatewayRouteTableVirtualInterfaceGroupAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociation, schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest, schemas.CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult), output: &CreateLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

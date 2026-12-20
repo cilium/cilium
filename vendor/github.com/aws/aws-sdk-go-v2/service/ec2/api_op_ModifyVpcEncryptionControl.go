@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -87,6 +89,54 @@ type ModifyVpcEncryptionControlInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEncryptionControlInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEncryptionControlRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEncryptionControlInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApiGatewayV2Exclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_ApiGatewayV2Exclusion, string(v.ApiGatewayV2Exclusion))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpcEncryptionControlRequest_DryRun, *v.DryRun)
+	}
+	if v.EgressOnlyInternetGatewayExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_EgressOnlyInternetGatewayExclusion, string(v.EgressOnlyInternetGatewayExclusion))
+	}
+	if v.ElasticFileSystemExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_ElasticFileSystemExclusion, string(v.ElasticFileSystemExclusion))
+	}
+	if v.GlobalAcceleratorExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_GlobalAcceleratorExclusion, string(v.GlobalAcceleratorExclusion))
+	}
+	if v.InternetGatewayExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_InternetGatewayExclusion, string(v.InternetGatewayExclusion))
+	}
+	if v.LambdaExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_LambdaExclusion, string(v.LambdaExclusion))
+	}
+	if v.Mode != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_Mode, string(v.Mode))
+	}
+	if v.NatGatewayExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_NatGatewayExclusion, string(v.NatGatewayExclusion))
+	}
+	if v.VirtualPrivateGatewayExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_VirtualPrivateGatewayExclusion, string(v.VirtualPrivateGatewayExclusion))
+	}
+	if v.VpcEncryptionControlId != nil {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_VpcEncryptionControlId, *v.VpcEncryptionControlId)
+	}
+	if v.VpcLatticeExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_VpcLatticeExclusion, string(v.VpcLatticeExclusion))
+	}
+	if v.VpcPeeringExclusion != "" {
+		s.WriteString(schemas.ModifyVpcEncryptionControlRequest_VpcPeeringExclusion, string(v.VpcPeeringExclusion))
+	}
+}
+
 type ModifyVpcEncryptionControlOutput struct {
 
 	// Information about the VPC Encryption Control configuration.
@@ -98,13 +148,34 @@ type ModifyVpcEncryptionControlOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEncryptionControlOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEncryptionControlResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEncryptionControlOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpcEncryptionControl != nil {
+		s.WriteStruct(schemas.ModifyVpcEncryptionControlResult_VpcEncryptionControl)
+		v.VpcEncryptionControl.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVpcEncryptionControlOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpcEncryptionControlResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpcEncryptionControlResult_VpcEncryptionControl:
+			v.VpcEncryptionControl = &types.VpcEncryptionControl{}
+			return v.VpcEncryptionControl.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpcEncryptionControlMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpcEncryptionControl{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEncryptionControl, schemas.ModifyVpcEncryptionControlRequest, schemas.ModifyVpcEncryptionControlResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpcEncryptionControl{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEncryptionControl, schemas.ModifyVpcEncryptionControlRequest, schemas.ModifyVpcEncryptionControlResult), output: &ModifyVpcEncryptionControlOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

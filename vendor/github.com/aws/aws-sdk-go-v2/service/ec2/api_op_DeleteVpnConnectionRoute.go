@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type DeleteVpnConnectionRouteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpnConnectionRouteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpnConnectionRouteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpnConnectionRouteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DestinationCidrBlock != nil {
+		s.WriteString(schemas.DeleteVpnConnectionRouteRequest_DestinationCidrBlock, *v.DestinationCidrBlock)
+	}
+	if v.VpnConnectionId != nil {
+		s.WriteString(schemas.DeleteVpnConnectionRouteRequest_VpnConnectionId, *v.VpnConnectionId)
+	}
+}
+
 type DeleteVpnConnectionRouteOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -49,13 +66,26 @@ type DeleteVpnConnectionRouteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpnConnectionRouteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpnConnectionRouteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *DeleteVpnConnectionRouteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVpnConnectionRouteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVpnConnectionRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpnConnectionRoute, schemas.DeleteVpnConnectionRouteRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVpnConnectionRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpnConnectionRoute, schemas.DeleteVpnConnectionRouteRequest, nil), output: &DeleteVpnConnectionRouteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,30 @@ type DescribeTransitGatewayVpcAttachmentsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayVpcAttachmentsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayVpcAttachmentsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayVpcAttachmentsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeTransitGatewayVpcAttachmentsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeTransitGatewayVpcAttachmentsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeTransitGatewayVpcAttachmentsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayVpcAttachmentsRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayAttachmentIds != nil {
+		serializeTransitGatewayAttachmentIdStringList(s, schemas.DescribeTransitGatewayVpcAttachmentsRequest_TransitGatewayAttachmentIds, v.TransitGatewayAttachmentIds)
+	}
+}
+
 type DescribeTransitGatewayVpcAttachmentsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -75,13 +101,37 @@ type DescribeTransitGatewayVpcAttachmentsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayVpcAttachmentsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayVpcAttachmentsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayVpcAttachmentsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayVpcAttachmentsResult_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayVpcAttachments != nil {
+		serializeTransitGatewayVpcAttachmentList(s, schemas.DescribeTransitGatewayVpcAttachmentsResult_TransitGatewayVpcAttachments, v.TransitGatewayVpcAttachments)
+	}
+}
+func (v *DescribeTransitGatewayVpcAttachmentsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeTransitGatewayVpcAttachmentsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeTransitGatewayVpcAttachmentsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeTransitGatewayVpcAttachmentsResult_NextToken, v.NextToken)
+		case schemas.DescribeTransitGatewayVpcAttachmentsResult_TransitGatewayVpcAttachments:
+			return deserializeTransitGatewayVpcAttachmentList(d, schemas.DescribeTransitGatewayVpcAttachmentsResult_TransitGatewayVpcAttachments, &v.TransitGatewayVpcAttachments)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeTransitGatewayVpcAttachmentsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeTransitGatewayVpcAttachments{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayVpcAttachments, schemas.DescribeTransitGatewayVpcAttachmentsRequest, schemas.DescribeTransitGatewayVpcAttachmentsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeTransitGatewayVpcAttachments{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayVpcAttachments, schemas.DescribeTransitGatewayVpcAttachmentsRequest, schemas.DescribeTransitGatewayVpcAttachmentsResult), output: &DescribeTransitGatewayVpcAttachmentsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

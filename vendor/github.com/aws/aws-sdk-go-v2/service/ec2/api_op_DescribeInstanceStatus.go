@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -27,6 +28,12 @@ import (
 //   - Application status checks - Amazon EC2 reports application-level health
 //     status for instances, indicating whether applications running on the instance
 //     are functioning properly.
+//
+//   - Performance status checks - Amazon EC2 monitors for hardware issues that
+//     affect the performance of accelerated computing instances without making the
+//     instance unreachable. Performance status checks run only on supported
+//     accelerated instance types. For more information, see [Status checks for your instances]in the Amazon EC2 User
+//     Guide.
 //
 //   - Scheduled events - Amazon EC2 can schedule events (such as reboot, stop, or
 //     terminate) for your instances related to hardware issues, software updates, or
@@ -128,6 +135,15 @@ type DescribeInstanceStatusInput struct {
 	//
 	//   - application-status.status - The application status of the instance ( ok |
 	//   impaired | initializing | insufficient-data | not-applicable ).
+	//
+	//   - performance-status.status - The performance status of the instance ( ok |
+	//   impaired | initializing | insufficient-data | not-applicable ).
+	//
+	//   - performance-status.impaired-since - The date and time when the performance
+	//   status became impaired (for example, 2014-09-15T17:15:20.000Z ).
+	//
+	//   - performance-status.remediation - The recommended action to remediate the
+	//   impaired instance, if one is available (for example, reboot ).
 	Filters []types.Filter
 
 	// When true , includes the health status for all instances. When false , includes
@@ -165,6 +181,36 @@ type DescribeInstanceStatusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceStatusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceStatusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceStatusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceStatusRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceStatusRequest_Filters, v.Filters)
+	}
+	if v.IncludeAllInstances != nil {
+		s.WriteBool(schemas.DescribeInstanceStatusRequest_IncludeAllInstances, *v.IncludeAllInstances)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeInstanceStatusRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.DescribeInstanceStatusRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceStatusRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceStatusRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceStatusOutput struct {
 
 	// Information about the status of the instances.
@@ -180,13 +226,37 @@ type DescribeInstanceStatusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceStatusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceStatusResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceStatusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceStatuses != nil {
+		serializeInstanceStatusList(s, schemas.DescribeInstanceStatusResult_InstanceStatuses, v.InstanceStatuses)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceStatusResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceStatusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceStatusResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceStatusResult_InstanceStatuses:
+			return deserializeInstanceStatusList(d, schemas.DescribeInstanceStatusResult_InstanceStatuses, &v.InstanceStatuses)
+		case schemas.DescribeInstanceStatusResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceStatusResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceStatusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceStatus, schemas.DescribeInstanceStatusRequest, schemas.DescribeInstanceStatusResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceStatus, schemas.DescribeInstanceStatusRequest, schemas.DescribeInstanceStatusResult), output: &DescribeInstanceStatusOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

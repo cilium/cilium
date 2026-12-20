@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,26 @@ type BundleInstanceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *BundleInstanceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.BundleInstanceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *BundleInstanceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.BundleInstanceRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.BundleInstanceRequest_InstanceId, *v.InstanceId)
+	}
+	if v.Storage != nil {
+		s.WriteStruct(schemas.BundleInstanceRequest_Storage)
+		v.Storage.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 // Contains the output of BundleInstance.
 type BundleInstanceOutput struct {
 
@@ -72,13 +94,34 @@ type BundleInstanceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *BundleInstanceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.BundleInstanceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *BundleInstanceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BundleTask != nil {
+		s.WriteStruct(schemas.BundleInstanceResult_BundleTask)
+		v.BundleTask.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *BundleInstanceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.BundleInstanceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.BundleInstanceResult_BundleTask:
+			v.BundleTask = &types.BundleTask{}
+			return v.BundleTask.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationBundleInstanceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpBundleInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.BundleInstance, schemas.BundleInstanceRequest, schemas.BundleInstanceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpBundleInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.BundleInstance, schemas.BundleInstanceRequest, schemas.BundleInstanceResult), output: &BundleInstanceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

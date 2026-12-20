@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -76,6 +78,33 @@ type CreateClientVpnRouteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateClientVpnRouteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateClientVpnRouteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateClientVpnRouteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateClientVpnRouteRequest_ClientToken, *v.ClientToken)
+	}
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.CreateClientVpnRouteRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateClientVpnRouteRequest_Description, *v.Description)
+	}
+	if v.DestinationCidrBlock != nil {
+		s.WriteString(schemas.CreateClientVpnRouteRequest_DestinationCidrBlock, *v.DestinationCidrBlock)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateClientVpnRouteRequest_DryRun, *v.DryRun)
+	}
+	if v.TargetVpcSubnetId != nil {
+		s.WriteString(schemas.CreateClientVpnRouteRequest_TargetVpcSubnetId, *v.TargetVpcSubnetId)
+	}
+}
+
 type CreateClientVpnRouteOutput struct {
 
 	// The current state of the route.
@@ -87,13 +116,34 @@ type CreateClientVpnRouteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateClientVpnRouteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateClientVpnRouteResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateClientVpnRouteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Status != nil {
+		s.WriteStruct(schemas.CreateClientVpnRouteResult_Status)
+		v.Status.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateClientVpnRouteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateClientVpnRouteResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateClientVpnRouteResult_Status:
+			v.Status = &types.ClientVpnRouteStatus{}
+			return v.Status.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateClientVpnRouteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateClientVpnRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateClientVpnRoute, schemas.CreateClientVpnRouteRequest, schemas.CreateClientVpnRouteResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateClientVpnRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateClientVpnRoute, schemas.CreateClientVpnRouteRequest, schemas.CreateClientVpnRouteResult), output: &CreateClientVpnRouteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

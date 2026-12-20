@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,21 @@ type RestoreAddressToClassicInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreAddressToClassicInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreAddressToClassicRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreAddressToClassicInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RestoreAddressToClassicRequest_DryRun, *v.DryRun)
+	}
+	if v.PublicIp != nil {
+		s.WriteString(schemas.RestoreAddressToClassicRequest_PublicIp, *v.PublicIp)
+	}
+}
+
 type RestoreAddressToClassicOutput struct {
 
 	// The Elastic IP address.
@@ -59,13 +76,42 @@ type RestoreAddressToClassicOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreAddressToClassicOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreAddressToClassicResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreAddressToClassicOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PublicIp != nil {
+		s.WriteString(schemas.RestoreAddressToClassicResult_PublicIp, *v.PublicIp)
+	}
+	if v.Status != "" {
+		s.WriteString(schemas.RestoreAddressToClassicResult_Status, string(v.Status))
+	}
+}
+func (v *RestoreAddressToClassicOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RestoreAddressToClassicResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RestoreAddressToClassicResult_PublicIp:
+			v.PublicIp = new(string)
+			return d.ReadString(schemas.RestoreAddressToClassicResult_PublicIp, v.PublicIp)
+		case schemas.RestoreAddressToClassicResult_Status:
+			var ev string
+			if err := d.ReadString(schemas.RestoreAddressToClassicResult_Status, &ev); err != nil {
+				return err
+			}
+			v.Status = types.Status(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRestoreAddressToClassicMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRestoreAddressToClassic{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreAddressToClassic, schemas.RestoreAddressToClassicRequest, schemas.RestoreAddressToClassicResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRestoreAddressToClassic{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreAddressToClassic, schemas.RestoreAddressToClassicRequest, schemas.RestoreAddressToClassicResult), output: &RestoreAddressToClassicOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

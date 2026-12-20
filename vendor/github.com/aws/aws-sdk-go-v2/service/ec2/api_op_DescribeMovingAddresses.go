@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,30 @@ type DescribeMovingAddressesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeMovingAddressesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeMovingAddressesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeMovingAddressesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeMovingAddressesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeMovingAddressesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeMovingAddressesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeMovingAddressesRequest_NextToken, *v.NextToken)
+	}
+	if v.PublicIps != nil {
+		serializeValueStringList(s, schemas.DescribeMovingAddressesRequest_PublicIps, v.PublicIps)
+	}
+}
+
 type DescribeMovingAddressesOutput struct {
 
 	// The status for each Elastic IP address.
@@ -75,13 +101,37 @@ type DescribeMovingAddressesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeMovingAddressesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeMovingAddressesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeMovingAddressesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MovingAddressStatuses != nil {
+		serializeMovingAddressStatusSet(s, schemas.DescribeMovingAddressesResult_MovingAddressStatuses, v.MovingAddressStatuses)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeMovingAddressesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeMovingAddressesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeMovingAddressesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeMovingAddressesResult_MovingAddressStatuses:
+			return deserializeMovingAddressStatusSet(d, schemas.DescribeMovingAddressesResult_MovingAddressStatuses, &v.MovingAddressStatuses)
+		case schemas.DescribeMovingAddressesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeMovingAddressesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeMovingAddressesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeMovingAddresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeMovingAddresses, schemas.DescribeMovingAddressesRequest, schemas.DescribeMovingAddressesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeMovingAddresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeMovingAddresses, schemas.DescribeMovingAddressesRequest, schemas.DescribeMovingAddressesResult), output: &DescribeMovingAddressesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

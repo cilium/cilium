@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -135,6 +137,66 @@ type CreateApplicationStatusCheckInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateApplicationStatusCheckInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateApplicationStatusCheckRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateApplicationStatusCheckInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Aggregation != "" {
+		s.WriteString(schemas.CreateApplicationStatusCheckRequest_Aggregation, string(v.Aggregation))
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateApplicationStatusCheckRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DeviceIndex != nil {
+		s.WriteInt32(schemas.CreateApplicationStatusCheckRequest_DeviceIndex, *v.DeviceIndex)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateApplicationStatusCheckRequest_DryRun, *v.DryRun)
+	}
+	if v.FailureThreshold != nil {
+		s.WriteInt32(schemas.CreateApplicationStatusCheckRequest_FailureThreshold, *v.FailureThreshold)
+	}
+	if v.HealthCheckPaths != nil {
+		serializeHealthCheckPathRequestList(s, schemas.CreateApplicationStatusCheckRequest_HealthCheckPaths, v.HealthCheckPaths)
+	}
+	if v.InitializationGracePeriodSeconds != nil {
+		s.WriteInt32(schemas.CreateApplicationStatusCheckRequest_InitializationGracePeriodSeconds, *v.InitializationGracePeriodSeconds)
+	}
+	if v.Interval != nil {
+		s.WriteInt32(schemas.CreateApplicationStatusCheckRequest_Interval, *v.Interval)
+	}
+	if v.IpScope != "" {
+		s.WriteString(schemas.CreateApplicationStatusCheckRequest_IpScope, string(v.IpScope))
+	}
+	if v.IpVersion != "" {
+		s.WriteString(schemas.CreateApplicationStatusCheckRequest_IpVersion, string(v.IpVersion))
+	}
+	if v.Path != nil {
+		s.WriteString(schemas.CreateApplicationStatusCheckRequest_Path, *v.Path)
+	}
+	if v.Port != nil {
+		s.WriteInt32(schemas.CreateApplicationStatusCheckRequest_Port, *v.Port)
+	}
+	if v.Protocol != "" {
+		s.WriteString(schemas.CreateApplicationStatusCheckRequest_Protocol, string(v.Protocol))
+	}
+	if v.StatusCodeMatcher != nil {
+		s.WriteString(schemas.CreateApplicationStatusCheckRequest_StatusCodeMatcher, *v.StatusCodeMatcher)
+	}
+	if v.SuccessThreshold != nil {
+		s.WriteInt32(schemas.CreateApplicationStatusCheckRequest_SuccessThreshold, *v.SuccessThreshold)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateApplicationStatusCheckRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.Timeout != nil {
+		s.WriteInt32(schemas.CreateApplicationStatusCheckRequest_Timeout, *v.Timeout)
+	}
+}
+
 type CreateApplicationStatusCheckOutput struct {
 
 	// Information about the application status check.
@@ -146,13 +208,34 @@ type CreateApplicationStatusCheckOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateApplicationStatusCheckOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateApplicationStatusCheckResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateApplicationStatusCheckOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatusCheck != nil {
+		s.WriteStruct(schemas.CreateApplicationStatusCheckResult_ApplicationStatusCheck)
+		v.ApplicationStatusCheck.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateApplicationStatusCheckOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateApplicationStatusCheckResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateApplicationStatusCheckResult_ApplicationStatusCheck:
+			v.ApplicationStatusCheck = &types.ApplicationStatusCheckResponseObject{}
+			return v.ApplicationStatusCheck.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateApplicationStatusCheckMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateApplicationStatusCheck{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateApplicationStatusCheck, schemas.CreateApplicationStatusCheckRequest, schemas.CreateApplicationStatusCheckResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateApplicationStatusCheck{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateApplicationStatusCheck, schemas.CreateApplicationStatusCheckRequest, schemas.CreateApplicationStatusCheckResult), output: &CreateApplicationStatusCheckOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

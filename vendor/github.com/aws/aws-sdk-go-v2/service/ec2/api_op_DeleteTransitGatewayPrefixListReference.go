@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type DeleteTransitGatewayPrefixListReferenceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayPrefixListReferenceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayPrefixListReferenceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayPrefixListReferenceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteTransitGatewayPrefixListReferenceRequest_DryRun, *v.DryRun)
+	}
+	if v.PrefixListId != nil {
+		s.WriteString(schemas.DeleteTransitGatewayPrefixListReferenceRequest_PrefixListId, *v.PrefixListId)
+	}
+	if v.TransitGatewayRouteTableId != nil {
+		s.WriteString(schemas.DeleteTransitGatewayPrefixListReferenceRequest_TransitGatewayRouteTableId, *v.TransitGatewayRouteTableId)
+	}
+}
+
 type DeleteTransitGatewayPrefixListReferenceOutput struct {
 
 	// Information about the deleted prefix list reference.
@@ -57,13 +77,34 @@ type DeleteTransitGatewayPrefixListReferenceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayPrefixListReferenceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayPrefixListReferenceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayPrefixListReferenceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayPrefixListReference != nil {
+		s.WriteStruct(schemas.DeleteTransitGatewayPrefixListReferenceResult_TransitGatewayPrefixListReference)
+		v.TransitGatewayPrefixListReference.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteTransitGatewayPrefixListReferenceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteTransitGatewayPrefixListReferenceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteTransitGatewayPrefixListReferenceResult_TransitGatewayPrefixListReference:
+			v.TransitGatewayPrefixListReference = &types.TransitGatewayPrefixListReference{}
+			return v.TransitGatewayPrefixListReference.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteTransitGatewayPrefixListReferenceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteTransitGatewayPrefixListReference{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayPrefixListReference, schemas.DeleteTransitGatewayPrefixListReferenceRequest, schemas.DeleteTransitGatewayPrefixListReferenceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteTransitGatewayPrefixListReference{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayPrefixListReference, schemas.DeleteTransitGatewayPrefixListReferenceRequest, schemas.DeleteTransitGatewayPrefixListReferenceResult), output: &DeleteTransitGatewayPrefixListReferenceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

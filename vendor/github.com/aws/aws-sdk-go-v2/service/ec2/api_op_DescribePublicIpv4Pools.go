@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,27 @@ type DescribePublicIpv4PoolsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribePublicIpv4PoolsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribePublicIpv4PoolsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribePublicIpv4PoolsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribePublicIpv4PoolsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribePublicIpv4PoolsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribePublicIpv4PoolsRequest_NextToken, *v.NextToken)
+	}
+	if v.PoolIds != nil {
+		serializePublicIpv4PoolIdStringList(s, schemas.DescribePublicIpv4PoolsRequest_PoolIds, v.PoolIds)
+	}
+}
+
 type DescribePublicIpv4PoolsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -66,13 +89,37 @@ type DescribePublicIpv4PoolsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribePublicIpv4PoolsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribePublicIpv4PoolsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribePublicIpv4PoolsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribePublicIpv4PoolsResult_NextToken, *v.NextToken)
+	}
+	if v.PublicIpv4Pools != nil {
+		serializePublicIpv4PoolSet(s, schemas.DescribePublicIpv4PoolsResult_PublicIpv4Pools, v.PublicIpv4Pools)
+	}
+}
+func (v *DescribePublicIpv4PoolsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribePublicIpv4PoolsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribePublicIpv4PoolsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribePublicIpv4PoolsResult_NextToken, v.NextToken)
+		case schemas.DescribePublicIpv4PoolsResult_PublicIpv4Pools:
+			return deserializePublicIpv4PoolSet(d, schemas.DescribePublicIpv4PoolsResult_PublicIpv4Pools, &v.PublicIpv4Pools)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribePublicIpv4PoolsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribePublicIpv4Pools{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribePublicIpv4Pools, schemas.DescribePublicIpv4PoolsRequest, schemas.DescribePublicIpv4PoolsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribePublicIpv4Pools{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribePublicIpv4Pools, schemas.DescribePublicIpv4PoolsRequest, schemas.DescribePublicIpv4PoolsResult), output: &DescribePublicIpv4PoolsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

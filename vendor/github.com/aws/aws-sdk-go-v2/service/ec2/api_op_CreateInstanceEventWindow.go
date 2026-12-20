@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -93,6 +95,30 @@ type CreateInstanceEventWindowInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInstanceEventWindowInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInstanceEventWindowRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInstanceEventWindowInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CronExpression != nil {
+		s.WriteString(schemas.CreateInstanceEventWindowRequest_CronExpression, *v.CronExpression)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateInstanceEventWindowRequest_DryRun, *v.DryRun)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.CreateInstanceEventWindowRequest_Name, *v.Name)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateInstanceEventWindowRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TimeRanges != nil {
+		serializeInstanceEventWindowTimeRangeRequestSet(s, schemas.CreateInstanceEventWindowRequest_TimeRanges, v.TimeRanges)
+	}
+}
+
 type CreateInstanceEventWindowOutput struct {
 
 	// Information about the event window.
@@ -104,13 +130,34 @@ type CreateInstanceEventWindowOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInstanceEventWindowOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInstanceEventWindowResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInstanceEventWindowOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceEventWindow != nil {
+		s.WriteStruct(schemas.CreateInstanceEventWindowResult_InstanceEventWindow)
+		v.InstanceEventWindow.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateInstanceEventWindowOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateInstanceEventWindowResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateInstanceEventWindowResult_InstanceEventWindow:
+			v.InstanceEventWindow = &types.InstanceEventWindow{}
+			return v.InstanceEventWindow.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateInstanceEventWindowMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateInstanceEventWindow{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInstanceEventWindow, schemas.CreateInstanceEventWindowRequest, schemas.CreateInstanceEventWindowResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateInstanceEventWindow{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInstanceEventWindow, schemas.CreateInstanceEventWindowRequest, schemas.CreateInstanceEventWindowResult), output: &CreateInstanceEventWindowOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

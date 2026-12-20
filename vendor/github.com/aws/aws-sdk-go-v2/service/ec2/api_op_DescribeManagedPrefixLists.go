@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,30 @@ type DescribeManagedPrefixListsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeManagedPrefixListsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeManagedPrefixListsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeManagedPrefixListsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeManagedPrefixListsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeManagedPrefixListsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeManagedPrefixListsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeManagedPrefixListsRequest_NextToken, *v.NextToken)
+	}
+	if v.PrefixListIds != nil {
+		serializeValueStringList(s, schemas.DescribeManagedPrefixListsRequest_PrefixListIds, v.PrefixListIds)
+	}
+}
+
 type DescribeManagedPrefixListsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -71,13 +97,37 @@ type DescribeManagedPrefixListsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeManagedPrefixListsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeManagedPrefixListsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeManagedPrefixListsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeManagedPrefixListsResult_NextToken, *v.NextToken)
+	}
+	if v.PrefixLists != nil {
+		serializeManagedPrefixListSet(s, schemas.DescribeManagedPrefixListsResult_PrefixLists, v.PrefixLists)
+	}
+}
+func (v *DescribeManagedPrefixListsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeManagedPrefixListsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeManagedPrefixListsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeManagedPrefixListsResult_NextToken, v.NextToken)
+		case schemas.DescribeManagedPrefixListsResult_PrefixLists:
+			return deserializeManagedPrefixListSet(d, schemas.DescribeManagedPrefixListsResult_PrefixLists, &v.PrefixLists)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeManagedPrefixListsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeManagedPrefixLists{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeManagedPrefixLists, schemas.DescribeManagedPrefixListsRequest, schemas.DescribeManagedPrefixListsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeManagedPrefixLists{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeManagedPrefixLists, schemas.DescribeManagedPrefixListsRequest, schemas.DescribeManagedPrefixListsResult), output: &DescribeManagedPrefixListsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

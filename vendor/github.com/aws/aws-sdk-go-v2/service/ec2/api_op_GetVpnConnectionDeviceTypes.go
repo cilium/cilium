@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,24 @@ type GetVpnConnectionDeviceTypesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVpnConnectionDeviceTypesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVpnConnectionDeviceTypesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVpnConnectionDeviceTypesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetVpnConnectionDeviceTypesRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetVpnConnectionDeviceTypesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetVpnConnectionDeviceTypesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetVpnConnectionDeviceTypesOutput struct {
 
 	// The NextToken value to include in a future GetVpnConnectionDeviceTypes request.
@@ -75,13 +95,37 @@ type GetVpnConnectionDeviceTypesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVpnConnectionDeviceTypesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVpnConnectionDeviceTypesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVpnConnectionDeviceTypesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetVpnConnectionDeviceTypesResult_NextToken, *v.NextToken)
+	}
+	if v.VpnConnectionDeviceTypes != nil {
+		serializeVpnConnectionDeviceTypeList(s, schemas.GetVpnConnectionDeviceTypesResult_VpnConnectionDeviceTypes, v.VpnConnectionDeviceTypes)
+	}
+}
+func (v *GetVpnConnectionDeviceTypesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetVpnConnectionDeviceTypesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetVpnConnectionDeviceTypesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetVpnConnectionDeviceTypesResult_NextToken, v.NextToken)
+		case schemas.GetVpnConnectionDeviceTypesResult_VpnConnectionDeviceTypes:
+			return deserializeVpnConnectionDeviceTypeList(d, schemas.GetVpnConnectionDeviceTypesResult_VpnConnectionDeviceTypes, &v.VpnConnectionDeviceTypes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetVpnConnectionDeviceTypesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetVpnConnectionDeviceTypes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVpnConnectionDeviceTypes, schemas.GetVpnConnectionDeviceTypesRequest, schemas.GetVpnConnectionDeviceTypesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetVpnConnectionDeviceTypes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVpnConnectionDeviceTypes, schemas.GetVpnConnectionDeviceTypesRequest, schemas.GetVpnConnectionDeviceTypesResult), output: &GetVpnConnectionDeviceTypesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

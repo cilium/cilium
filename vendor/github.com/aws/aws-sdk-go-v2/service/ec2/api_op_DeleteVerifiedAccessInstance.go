@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type DeleteVerifiedAccessInstanceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVerifiedAccessInstanceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVerifiedAccessInstanceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVerifiedAccessInstanceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVerifiedAccessInstanceRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVerifiedAccessInstanceRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessInstanceId != nil {
+		s.WriteString(schemas.DeleteVerifiedAccessInstanceRequest_VerifiedAccessInstanceId, *v.VerifiedAccessInstanceId)
+	}
+}
+
 type DeleteVerifiedAccessInstanceOutput struct {
 
 	// Details about the Verified Access instance.
@@ -58,13 +78,34 @@ type DeleteVerifiedAccessInstanceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVerifiedAccessInstanceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVerifiedAccessInstanceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVerifiedAccessInstanceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessInstance != nil {
+		s.WriteStruct(schemas.DeleteVerifiedAccessInstanceResult_VerifiedAccessInstance)
+		v.VerifiedAccessInstance.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVerifiedAccessInstanceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVerifiedAccessInstanceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVerifiedAccessInstanceResult_VerifiedAccessInstance:
+			v.VerifiedAccessInstance = &types.VerifiedAccessInstance{}
+			return v.VerifiedAccessInstance.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVerifiedAccessInstanceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVerifiedAccessInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVerifiedAccessInstance, schemas.DeleteVerifiedAccessInstanceRequest, schemas.DeleteVerifiedAccessInstanceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVerifiedAccessInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVerifiedAccessInstance, schemas.DeleteVerifiedAccessInstanceRequest, schemas.DeleteVerifiedAccessInstanceResult), output: &DeleteVerifiedAccessInstanceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -97,6 +99,69 @@ type ReplaceRouteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceRouteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceRouteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceRouteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CarrierGatewayId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_CarrierGatewayId, *v.CarrierGatewayId)
+	}
+	if v.CoreNetworkArn != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_CoreNetworkArn, *v.CoreNetworkArn)
+	}
+	if v.DestinationCidrBlock != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_DestinationCidrBlock, *v.DestinationCidrBlock)
+	}
+	if v.DestinationIpv6CidrBlock != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_DestinationIpv6CidrBlock, *v.DestinationIpv6CidrBlock)
+	}
+	if v.DestinationPrefixListId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_DestinationPrefixListId, *v.DestinationPrefixListId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReplaceRouteRequest_DryRun, *v.DryRun)
+	}
+	if v.EgressOnlyInternetGatewayId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_EgressOnlyInternetGatewayId, *v.EgressOnlyInternetGatewayId)
+	}
+	if v.GatewayId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_GatewayId, *v.GatewayId)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_InstanceId, *v.InstanceId)
+	}
+	if v.LocalGatewayId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_LocalGatewayId, *v.LocalGatewayId)
+	}
+	if v.LocalTarget != nil {
+		s.WriteBool(schemas.ReplaceRouteRequest_LocalTarget, *v.LocalTarget)
+	}
+	if v.NatGatewayId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_NatGatewayId, *v.NatGatewayId)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+	if v.OdbNetworkArn != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_OdbNetworkArn, *v.OdbNetworkArn)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_RouteTableId, *v.RouteTableId)
+	}
+	if v.TransitGatewayId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_TransitGatewayId, *v.TransitGatewayId)
+	}
+	if v.VpcEndpointId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_VpcEndpointId, *v.VpcEndpointId)
+	}
+	if v.VpcPeeringConnectionId != nil {
+		s.WriteString(schemas.ReplaceRouteRequest_VpcPeeringConnectionId, *v.VpcPeeringConnectionId)
+	}
+}
+
 type ReplaceRouteOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -104,13 +169,26 @@ type ReplaceRouteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceRouteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceRouteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ReplaceRouteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReplaceRouteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReplaceRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceRoute, schemas.ReplaceRouteRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReplaceRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceRoute, schemas.ReplaceRouteRequest, nil), output: &ReplaceRouteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

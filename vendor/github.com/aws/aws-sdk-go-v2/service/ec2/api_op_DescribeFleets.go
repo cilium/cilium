@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,30 @@ type DescribeFleetsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFleetsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFleetsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFleetsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeFleetsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeFleetsRequest_Filters, v.Filters)
+	}
+	if v.FleetIds != nil {
+		serializeFleetIdSet(s, schemas.DescribeFleetsRequest_FleetIds, v.FleetIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeFleetsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFleetsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeFleetsOutput struct {
 
 	// Information about the EC2 Fleets.
@@ -93,13 +119,37 @@ type DescribeFleetsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFleetsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFleetsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFleetsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Fleets != nil {
+		serializeFleetSet(s, schemas.DescribeFleetsResult_Fleets, v.Fleets)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFleetsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeFleetsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeFleetsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeFleetsResult_Fleets:
+			return deserializeFleetSet(d, schemas.DescribeFleetsResult_Fleets, &v.Fleets)
+		case schemas.DescribeFleetsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeFleetsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeFleetsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeFleets{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFleets, schemas.DescribeFleetsRequest, schemas.DescribeFleetsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeFleets{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFleets, schemas.DescribeFleetsRequest, schemas.DescribeFleetsResult), output: &DescribeFleetsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

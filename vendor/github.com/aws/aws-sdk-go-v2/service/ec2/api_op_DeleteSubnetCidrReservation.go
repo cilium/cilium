@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteSubnetCidrReservationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSubnetCidrReservationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSubnetCidrReservationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSubnetCidrReservationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteSubnetCidrReservationRequest_DryRun, *v.DryRun)
+	}
+	if v.SubnetCidrReservationId != nil {
+		s.WriteString(schemas.DeleteSubnetCidrReservationRequest_SubnetCidrReservationId, *v.SubnetCidrReservationId)
+	}
+}
+
 type DeleteSubnetCidrReservationOutput struct {
 
 	// Information about the deleted subnet CIDR reservation.
@@ -51,13 +68,34 @@ type DeleteSubnetCidrReservationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSubnetCidrReservationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSubnetCidrReservationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSubnetCidrReservationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DeletedSubnetCidrReservation != nil {
+		s.WriteStruct(schemas.DeleteSubnetCidrReservationResult_DeletedSubnetCidrReservation)
+		v.DeletedSubnetCidrReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteSubnetCidrReservationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteSubnetCidrReservationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteSubnetCidrReservationResult_DeletedSubnetCidrReservation:
+			v.DeletedSubnetCidrReservation = &types.SubnetCidrReservation{}
+			return v.DeletedSubnetCidrReservation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteSubnetCidrReservationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteSubnetCidrReservation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSubnetCidrReservation, schemas.DeleteSubnetCidrReservationRequest, schemas.DeleteSubnetCidrReservationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteSubnetCidrReservation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSubnetCidrReservation, schemas.DeleteSubnetCidrReservationRequest, schemas.DeleteSubnetCidrReservationResult), output: &DeleteSubnetCidrReservationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

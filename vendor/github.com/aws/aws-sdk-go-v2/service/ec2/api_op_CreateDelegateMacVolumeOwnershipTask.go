@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,30 @@ type CreateDelegateMacVolumeOwnershipTaskInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateDelegateMacVolumeOwnershipTaskInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateDelegateMacVolumeOwnershipTaskRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateDelegateMacVolumeOwnershipTaskInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateDelegateMacVolumeOwnershipTaskRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateDelegateMacVolumeOwnershipTaskRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.CreateDelegateMacVolumeOwnershipTaskRequest_InstanceId, *v.InstanceId)
+	}
+	if v.MacCredentials != nil {
+		s.WriteString(schemas.CreateDelegateMacVolumeOwnershipTaskRequest_MacCredentials, *v.MacCredentials)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateDelegateMacVolumeOwnershipTaskRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateDelegateMacVolumeOwnershipTaskOutput struct {
 
 	// Information about the volume ownership delegation task.
@@ -89,13 +115,34 @@ type CreateDelegateMacVolumeOwnershipTaskOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateDelegateMacVolumeOwnershipTaskOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateDelegateMacVolumeOwnershipTaskResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateDelegateMacVolumeOwnershipTaskOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MacModificationTask != nil {
+		s.WriteStruct(schemas.CreateDelegateMacVolumeOwnershipTaskResult_MacModificationTask)
+		v.MacModificationTask.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateDelegateMacVolumeOwnershipTaskOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateDelegateMacVolumeOwnershipTaskResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateDelegateMacVolumeOwnershipTaskResult_MacModificationTask:
+			v.MacModificationTask = &types.MacModificationTask{}
+			return v.MacModificationTask.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateDelegateMacVolumeOwnershipTaskMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateDelegateMacVolumeOwnershipTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateDelegateMacVolumeOwnershipTask, schemas.CreateDelegateMacVolumeOwnershipTaskRequest, schemas.CreateDelegateMacVolumeOwnershipTaskResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateDelegateMacVolumeOwnershipTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateDelegateMacVolumeOwnershipTask, schemas.CreateDelegateMacVolumeOwnershipTaskRequest, schemas.CreateDelegateMacVolumeOwnershipTaskResult), output: &CreateDelegateMacVolumeOwnershipTaskOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

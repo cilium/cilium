@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -71,6 +73,33 @@ type AssociateClientVpnTargetNetworkInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateClientVpnTargetNetworkInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateClientVpnTargetNetworkRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateClientVpnTargetNetworkInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.AssociateClientVpnTargetNetworkRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.AssociateClientVpnTargetNetworkRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.AssociateClientVpnTargetNetworkRequest_ClientToken, *v.ClientToken)
+	}
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.AssociateClientVpnTargetNetworkRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateClientVpnTargetNetworkRequest_DryRun, *v.DryRun)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.AssociateClientVpnTargetNetworkRequest_SubnetId, *v.SubnetId)
+	}
+}
+
 type AssociateClientVpnTargetNetworkOutput struct {
 
 	// The unique ID of the target network association.
@@ -85,13 +114,40 @@ type AssociateClientVpnTargetNetworkOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateClientVpnTargetNetworkOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateClientVpnTargetNetworkResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateClientVpnTargetNetworkOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.AssociateClientVpnTargetNetworkResult_AssociationId, *v.AssociationId)
+	}
+	if v.Status != nil {
+		s.WriteStruct(schemas.AssociateClientVpnTargetNetworkResult_Status)
+		v.Status.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AssociateClientVpnTargetNetworkOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateClientVpnTargetNetworkResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateClientVpnTargetNetworkResult_AssociationId:
+			v.AssociationId = new(string)
+			return d.ReadString(schemas.AssociateClientVpnTargetNetworkResult_AssociationId, v.AssociationId)
+		case schemas.AssociateClientVpnTargetNetworkResult_Status:
+			v.Status = &types.AssociationStatus{}
+			return v.Status.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateClientVpnTargetNetworkMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateClientVpnTargetNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateClientVpnTargetNetwork, schemas.AssociateClientVpnTargetNetworkRequest, schemas.AssociateClientVpnTargetNetworkResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateClientVpnTargetNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateClientVpnTargetNetwork, schemas.AssociateClientVpnTargetNetworkRequest, schemas.AssociateClientVpnTargetNetworkResult), output: &AssociateClientVpnTargetNetworkOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

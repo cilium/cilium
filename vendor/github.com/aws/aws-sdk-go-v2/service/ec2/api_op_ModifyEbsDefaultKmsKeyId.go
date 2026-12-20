@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -72,6 +74,21 @@ type ModifyEbsDefaultKmsKeyIdInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyEbsDefaultKmsKeyIdInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyEbsDefaultKmsKeyIdRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyEbsDefaultKmsKeyIdInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyEbsDefaultKmsKeyIdRequest_DryRun, *v.DryRun)
+	}
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.ModifyEbsDefaultKmsKeyIdRequest_KmsKeyId, *v.KmsKeyId)
+	}
+}
+
 type ModifyEbsDefaultKmsKeyIdOutput struct {
 
 	// The Amazon Resource Name (ARN) of the default KMS key for encryption by default.
@@ -83,13 +100,32 @@ type ModifyEbsDefaultKmsKeyIdOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyEbsDefaultKmsKeyIdOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyEbsDefaultKmsKeyIdResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyEbsDefaultKmsKeyIdOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.ModifyEbsDefaultKmsKeyIdResult_KmsKeyId, *v.KmsKeyId)
+	}
+}
+func (v *ModifyEbsDefaultKmsKeyIdOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyEbsDefaultKmsKeyIdResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyEbsDefaultKmsKeyIdResult_KmsKeyId:
+			v.KmsKeyId = new(string)
+			return d.ReadString(schemas.ModifyEbsDefaultKmsKeyIdResult_KmsKeyId, v.KmsKeyId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyEbsDefaultKmsKeyIdMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyEbsDefaultKmsKeyId{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyEbsDefaultKmsKeyId, schemas.ModifyEbsDefaultKmsKeyIdRequest, schemas.ModifyEbsDefaultKmsKeyIdResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyEbsDefaultKmsKeyId{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyEbsDefaultKmsKeyId, schemas.ModifyEbsDefaultKmsKeyIdRequest, schemas.ModifyEbsDefaultKmsKeyIdResult), output: &ModifyEbsDefaultKmsKeyIdOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

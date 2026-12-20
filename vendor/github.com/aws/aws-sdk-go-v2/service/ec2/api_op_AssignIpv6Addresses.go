@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -66,6 +68,30 @@ type AssignIpv6AddressesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssignIpv6AddressesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssignIpv6AddressesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssignIpv6AddressesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipv6AddressCount != nil {
+		s.WriteInt32(schemas.AssignIpv6AddressesRequest_Ipv6AddressCount, *v.Ipv6AddressCount)
+	}
+	if v.Ipv6Addresses != nil {
+		serializeIpv6AddressList(s, schemas.AssignIpv6AddressesRequest_Ipv6Addresses, v.Ipv6Addresses)
+	}
+	if v.Ipv6PrefixCount != nil {
+		s.WriteInt32(schemas.AssignIpv6AddressesRequest_Ipv6PrefixCount, *v.Ipv6PrefixCount)
+	}
+	if v.Ipv6Prefixes != nil {
+		serializeIpPrefixList(s, schemas.AssignIpv6AddressesRequest_Ipv6Prefixes, v.Ipv6Prefixes)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.AssignIpv6AddressesRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+}
+
 type AssignIpv6AddressesOutput struct {
 
 	// The new IPv6 addresses assigned to the network interface. Existing IPv6
@@ -85,13 +111,42 @@ type AssignIpv6AddressesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssignIpv6AddressesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssignIpv6AddressesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssignIpv6AddressesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssignedIpv6Addresses != nil {
+		serializeIpv6AddressList(s, schemas.AssignIpv6AddressesResult_AssignedIpv6Addresses, v.AssignedIpv6Addresses)
+	}
+	if v.AssignedIpv6Prefixes != nil {
+		serializeIpPrefixList(s, schemas.AssignIpv6AddressesResult_AssignedIpv6Prefixes, v.AssignedIpv6Prefixes)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.AssignIpv6AddressesResult_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+}
+func (v *AssignIpv6AddressesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssignIpv6AddressesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssignIpv6AddressesResult_AssignedIpv6Addresses:
+			return deserializeIpv6AddressList(d, schemas.AssignIpv6AddressesResult_AssignedIpv6Addresses, &v.AssignedIpv6Addresses)
+		case schemas.AssignIpv6AddressesResult_AssignedIpv6Prefixes:
+			return deserializeIpPrefixList(d, schemas.AssignIpv6AddressesResult_AssignedIpv6Prefixes, &v.AssignedIpv6Prefixes)
+		case schemas.AssignIpv6AddressesResult_NetworkInterfaceId:
+			v.NetworkInterfaceId = new(string)
+			return d.ReadString(schemas.AssignIpv6AddressesResult_NetworkInterfaceId, v.NetworkInterfaceId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssignIpv6AddressesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssignIpv6Addresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssignIpv6Addresses, schemas.AssignIpv6AddressesRequest, schemas.AssignIpv6AddressesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssignIpv6Addresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssignIpv6Addresses, schemas.AssignIpv6AddressesRequest, schemas.AssignIpv6AddressesResult), output: &AssignIpv6AddressesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

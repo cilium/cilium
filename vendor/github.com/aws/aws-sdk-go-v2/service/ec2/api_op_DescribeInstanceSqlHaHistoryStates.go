@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -84,6 +86,36 @@ type DescribeInstanceSqlHaHistoryStatesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceSqlHaHistoryStatesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceSqlHaHistoryStatesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceSqlHaHistoryStatesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceSqlHaHistoryStatesRequest_DryRun, *v.DryRun)
+	}
+	if v.EndTime != nil {
+		s.WriteTime(schemas.DescribeInstanceSqlHaHistoryStatesRequest_EndTime, *v.EndTime)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceSqlHaHistoryStatesRequest_Filters, v.Filters)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.DescribeInstanceSqlHaHistoryStatesRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceSqlHaHistoryStatesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceSqlHaHistoryStatesRequest_NextToken, *v.NextToken)
+	}
+	if v.StartTime != nil {
+		s.WriteTime(schemas.DescribeInstanceSqlHaHistoryStatesRequest_StartTime, *v.StartTime)
+	}
+}
+
 type DescribeInstanceSqlHaHistoryStatesOutput struct {
 
 	// Information about the historical SQL Server High Availability states of the SQL
@@ -100,13 +132,37 @@ type DescribeInstanceSqlHaHistoryStatesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceSqlHaHistoryStatesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceSqlHaHistoryStatesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceSqlHaHistoryStatesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Instances != nil {
+		serializeRegisteredInstanceList(s, schemas.DescribeInstanceSqlHaHistoryStatesResult_Instances, v.Instances)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceSqlHaHistoryStatesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceSqlHaHistoryStatesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceSqlHaHistoryStatesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceSqlHaHistoryStatesResult_Instances:
+			return deserializeRegisteredInstanceList(d, schemas.DescribeInstanceSqlHaHistoryStatesResult_Instances, &v.Instances)
+		case schemas.DescribeInstanceSqlHaHistoryStatesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceSqlHaHistoryStatesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceSqlHaHistoryStatesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceSqlHaHistoryStates{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceSqlHaHistoryStates, schemas.DescribeInstanceSqlHaHistoryStatesRequest, schemas.DescribeInstanceSqlHaHistoryStatesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceSqlHaHistoryStates{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceSqlHaHistoryStates, schemas.DescribeInstanceSqlHaHistoryStatesRequest, schemas.DescribeInstanceSqlHaHistoryStatesResult), output: &DescribeInstanceSqlHaHistoryStatesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

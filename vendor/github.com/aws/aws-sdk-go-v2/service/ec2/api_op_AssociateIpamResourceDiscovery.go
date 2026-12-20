@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,30 @@ type AssociateIpamResourceDiscoveryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateIpamResourceDiscoveryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateIpamResourceDiscoveryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateIpamResourceDiscoveryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.AssociateIpamResourceDiscoveryRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateIpamResourceDiscoveryRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamId != nil {
+		s.WriteString(schemas.AssociateIpamResourceDiscoveryRequest_IpamId, *v.IpamId)
+	}
+	if v.IpamResourceDiscoveryId != nil {
+		s.WriteString(schemas.AssociateIpamResourceDiscoveryRequest_IpamResourceDiscoveryId, *v.IpamResourceDiscoveryId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.AssociateIpamResourceDiscoveryRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type AssociateIpamResourceDiscoveryOutput struct {
 
 	// A resource discovery association. An associated resource discovery is a
@@ -66,13 +92,34 @@ type AssociateIpamResourceDiscoveryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateIpamResourceDiscoveryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateIpamResourceDiscoveryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateIpamResourceDiscoveryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamResourceDiscoveryAssociation != nil {
+		s.WriteStruct(schemas.AssociateIpamResourceDiscoveryResult_IpamResourceDiscoveryAssociation)
+		v.IpamResourceDiscoveryAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AssociateIpamResourceDiscoveryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateIpamResourceDiscoveryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateIpamResourceDiscoveryResult_IpamResourceDiscoveryAssociation:
+			v.IpamResourceDiscoveryAssociation = &types.IpamResourceDiscoveryAssociation{}
+			return v.IpamResourceDiscoveryAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateIpamResourceDiscoveryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateIpamResourceDiscovery{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateIpamResourceDiscovery, schemas.AssociateIpamResourceDiscoveryRequest, schemas.AssociateIpamResourceDiscoveryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateIpamResourceDiscovery{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateIpamResourceDiscovery, schemas.AssociateIpamResourceDiscoveryRequest, schemas.AssociateIpamResourceDiscoveryResult), output: &AssociateIpamResourceDiscoveryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

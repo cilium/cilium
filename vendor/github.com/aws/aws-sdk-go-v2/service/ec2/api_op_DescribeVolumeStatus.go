@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -136,6 +138,33 @@ type DescribeVolumeStatusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumeStatusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumeStatusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumeStatusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVolumeStatusRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVolumeStatusRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeVolumeStatusRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVolumeStatusRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVolumeStatusRequest_NextToken, *v.NextToken)
+	}
+	if v.VolumeIds != nil {
+		serializeVolumeIdStringList(s, schemas.DescribeVolumeStatusRequest_VolumeIds, v.VolumeIds)
+	}
+}
+
 type DescribeVolumeStatusOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -151,13 +180,37 @@ type DescribeVolumeStatusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumeStatusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumeStatusResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumeStatusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVolumeStatusResult_NextToken, *v.NextToken)
+	}
+	if v.VolumeStatuses != nil {
+		serializeVolumeStatusList(s, schemas.DescribeVolumeStatusResult_VolumeStatuses, v.VolumeStatuses)
+	}
+}
+func (v *DescribeVolumeStatusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVolumeStatusResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVolumeStatusResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVolumeStatusResult_NextToken, v.NextToken)
+		case schemas.DescribeVolumeStatusResult_VolumeStatuses:
+			return deserializeVolumeStatusList(d, schemas.DescribeVolumeStatusResult_VolumeStatuses, &v.VolumeStatuses)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVolumeStatusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVolumeStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumeStatus, schemas.DescribeVolumeStatusRequest, schemas.DescribeVolumeStatusResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVolumeStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumeStatus, schemas.DescribeVolumeStatusRequest, schemas.DescribeVolumeStatusResult), output: &DescribeVolumeStatusOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

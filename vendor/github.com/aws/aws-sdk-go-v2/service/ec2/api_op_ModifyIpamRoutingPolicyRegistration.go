@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -75,6 +77,42 @@ type ModifyIpamRoutingPolicyRegistrationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamRoutingPolicyRegistrationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamRoutingPolicyRegistrationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamRoutingPolicyRegistrationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Asns != nil {
+		serializeAsnList(s, schemas.ModifyIpamRoutingPolicyRegistrationRequest_Asns, v.Asns)
+	}
+	if v.Cidr != nil {
+		s.WriteString(schemas.ModifyIpamRoutingPolicyRegistrationRequest_Cidr, *v.Cidr)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyIpamRoutingPolicyRegistrationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyIpamRoutingPolicyRegistrationRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamRoutingPolicyRegistrationRequest_DryRun, *v.DryRun)
+	}
+	if v.Force != nil {
+		s.WriteBool(schemas.ModifyIpamRoutingPolicyRegistrationRequest_Force, *v.Force)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.ModifyIpamRoutingPolicyRegistrationRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+	if v.MaxLength != nil {
+		s.WriteInt32(schemas.ModifyIpamRoutingPolicyRegistrationRequest_MaxLength, *v.MaxLength)
+	}
+	if v.PermitMoreSpecificAnnouncements != nil {
+		s.WriteBool(schemas.ModifyIpamRoutingPolicyRegistrationRequest_PermitMoreSpecificAnnouncements, *v.PermitMoreSpecificAnnouncements)
+	}
+}
+
 type ModifyIpamRoutingPolicyRegistrationOutput struct {
 
 	// Information about the routing policy registration delta created by this
@@ -87,13 +125,34 @@ type ModifyIpamRoutingPolicyRegistrationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamRoutingPolicyRegistrationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamRoutingPolicyRegistrationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamRoutingPolicyRegistrationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamRoutingPolicyRegistrationDelta != nil {
+		s.WriteStruct(schemas.ModifyIpamRoutingPolicyRegistrationResult_IpamRoutingPolicyRegistrationDelta)
+		v.IpamRoutingPolicyRegistrationDelta.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamRoutingPolicyRegistrationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamRoutingPolicyRegistrationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamRoutingPolicyRegistrationResult_IpamRoutingPolicyRegistrationDelta:
+			v.IpamRoutingPolicyRegistrationDelta = &types.IpamRoutingPolicyRegistrationDelta{}
+			return v.IpamRoutingPolicyRegistrationDelta.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamRoutingPolicyRegistrationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpamRoutingPolicyRegistration{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamRoutingPolicyRegistration, schemas.ModifyIpamRoutingPolicyRegistrationRequest, schemas.ModifyIpamRoutingPolicyRegistrationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpamRoutingPolicyRegistration{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamRoutingPolicyRegistration, schemas.ModifyIpamRoutingPolicyRegistrationRequest, schemas.ModifyIpamRoutingPolicyRegistrationResult), output: &ModifyIpamRoutingPolicyRegistrationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

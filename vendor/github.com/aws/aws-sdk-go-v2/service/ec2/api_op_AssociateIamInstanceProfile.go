@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,23 @@ type AssociateIamInstanceProfileInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateIamInstanceProfileInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateIamInstanceProfileRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateIamInstanceProfileInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IamInstanceProfile != nil {
+		s.WriteStruct(schemas.AssociateIamInstanceProfileRequest_IamInstanceProfile)
+		v.IamInstanceProfile.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.AssociateIamInstanceProfileRequest_InstanceId, *v.InstanceId)
+	}
+}
+
 type AssociateIamInstanceProfileOutput struct {
 
 	// Information about the IAM instance profile association.
@@ -51,13 +70,34 @@ type AssociateIamInstanceProfileOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateIamInstanceProfileOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateIamInstanceProfileResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateIamInstanceProfileOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IamInstanceProfileAssociation != nil {
+		s.WriteStruct(schemas.AssociateIamInstanceProfileResult_IamInstanceProfileAssociation)
+		v.IamInstanceProfileAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AssociateIamInstanceProfileOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateIamInstanceProfileResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateIamInstanceProfileResult_IamInstanceProfileAssociation:
+			v.IamInstanceProfileAssociation = &types.IamInstanceProfileAssociation{}
+			return v.IamInstanceProfileAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateIamInstanceProfileMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateIamInstanceProfile{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateIamInstanceProfile, schemas.AssociateIamInstanceProfileRequest, schemas.AssociateIamInstanceProfileResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateIamInstanceProfile{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateIamInstanceProfile, schemas.AssociateIamInstanceProfileRequest, schemas.AssociateIamInstanceProfileResult), output: &AssociateIamInstanceProfileOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

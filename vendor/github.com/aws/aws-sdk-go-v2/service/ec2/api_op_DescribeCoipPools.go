@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,30 @@ type DescribeCoipPoolsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCoipPoolsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCoipPoolsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCoipPoolsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCoipPoolsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCoipPoolsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCoipPoolsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCoipPoolsRequest_NextToken, *v.NextToken)
+	}
+	if v.PoolIds != nil {
+		serializeCoipPoolIdSet(s, schemas.DescribeCoipPoolsRequest_PoolIds, v.PoolIds)
+	}
+}
+
 type DescribeCoipPoolsOutput struct {
 
 	// Information about the address pools.
@@ -70,13 +96,37 @@ type DescribeCoipPoolsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCoipPoolsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCoipPoolsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCoipPoolsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CoipPools != nil {
+		serializeCoipPoolSet(s, schemas.DescribeCoipPoolsResult_CoipPools, v.CoipPools)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCoipPoolsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCoipPoolsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCoipPoolsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCoipPoolsResult_CoipPools:
+			return deserializeCoipPoolSet(d, schemas.DescribeCoipPoolsResult_CoipPools, &v.CoipPools)
+		case schemas.DescribeCoipPoolsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCoipPoolsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCoipPoolsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCoipPools{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCoipPools, schemas.DescribeCoipPoolsRequest, schemas.DescribeCoipPoolsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCoipPools{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCoipPools, schemas.DescribeCoipPoolsRequest, schemas.DescribeCoipPoolsResult), output: &DescribeCoipPoolsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

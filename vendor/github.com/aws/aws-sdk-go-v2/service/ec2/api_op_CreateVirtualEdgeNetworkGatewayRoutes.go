@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,24 @@ type CreateVirtualEdgeNetworkGatewayRoutesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayRoutesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRoutesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayRoutesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVirtualEdgeNetworkGatewayRoutesRequest_DryRun, *v.DryRun)
+	}
+	if v.Routes != nil {
+		serializeVirtualEdgeNetworkGatewayRouteRequestList(s, schemas.CreateVirtualEdgeNetworkGatewayRoutesRequest_Routes, v.Routes)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRoutesRequest_VirtualEdgeNetworkGatewayRouteTableId, *v.VirtualEdgeNetworkGatewayRouteTableId)
+	}
+}
+
 type CreateVirtualEdgeNetworkGatewayRoutesOutput struct {
 
 	// Information about the routes that were created.
@@ -60,13 +80,31 @@ type CreateVirtualEdgeNetworkGatewayRoutesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayRoutesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRoutesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayRoutesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VirtualEdgeNetworkGatewayRoutes != nil {
+		serializeVirtualEdgeNetworkGatewayRouteList(s, schemas.CreateVirtualEdgeNetworkGatewayRoutesResult_VirtualEdgeNetworkGatewayRoutes, v.VirtualEdgeNetworkGatewayRoutes)
+	}
+}
+func (v *CreateVirtualEdgeNetworkGatewayRoutesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVirtualEdgeNetworkGatewayRoutesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVirtualEdgeNetworkGatewayRoutesResult_VirtualEdgeNetworkGatewayRoutes:
+			return deserializeVirtualEdgeNetworkGatewayRouteList(d, schemas.CreateVirtualEdgeNetworkGatewayRoutesResult_VirtualEdgeNetworkGatewayRoutes, &v.VirtualEdgeNetworkGatewayRoutes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVirtualEdgeNetworkGatewayRoutesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVirtualEdgeNetworkGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayRoutes, schemas.CreateVirtualEdgeNetworkGatewayRoutesRequest, schemas.CreateVirtualEdgeNetworkGatewayRoutesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVirtualEdgeNetworkGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayRoutes, schemas.CreateVirtualEdgeNetworkGatewayRoutesRequest, schemas.CreateVirtualEdgeNetworkGatewayRoutesResult), output: &CreateVirtualEdgeNetworkGatewayRoutesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

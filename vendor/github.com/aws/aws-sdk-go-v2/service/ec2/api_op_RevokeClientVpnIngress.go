@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,30 @@ type RevokeClientVpnIngressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RevokeClientVpnIngressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RevokeClientVpnIngressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RevokeClientVpnIngressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AccessGroupId != nil {
+		s.WriteString(schemas.RevokeClientVpnIngressRequest_AccessGroupId, *v.AccessGroupId)
+	}
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.RevokeClientVpnIngressRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RevokeClientVpnIngressRequest_DryRun, *v.DryRun)
+	}
+	if v.RevokeAllGroups != nil {
+		s.WriteBool(schemas.RevokeClientVpnIngressRequest_RevokeAllGroups, *v.RevokeAllGroups)
+	}
+	if v.TargetNetworkCidr != nil {
+		s.WriteString(schemas.RevokeClientVpnIngressRequest_TargetNetworkCidr, *v.TargetNetworkCidr)
+	}
+}
+
 type RevokeClientVpnIngressOutput struct {
 
 	// The current state of the authorization rule.
@@ -67,13 +93,34 @@ type RevokeClientVpnIngressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RevokeClientVpnIngressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RevokeClientVpnIngressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RevokeClientVpnIngressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Status != nil {
+		s.WriteStruct(schemas.RevokeClientVpnIngressResult_Status)
+		v.Status.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *RevokeClientVpnIngressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RevokeClientVpnIngressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RevokeClientVpnIngressResult_Status:
+			v.Status = &types.ClientVpnAuthorizationRuleStatus{}
+			return v.Status.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRevokeClientVpnIngressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRevokeClientVpnIngress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RevokeClientVpnIngress, schemas.RevokeClientVpnIngressRequest, schemas.RevokeClientVpnIngressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRevokeClientVpnIngress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RevokeClientVpnIngress, schemas.RevokeClientVpnIngressRequest, schemas.RevokeClientVpnIngressResult), output: &RevokeClientVpnIngressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

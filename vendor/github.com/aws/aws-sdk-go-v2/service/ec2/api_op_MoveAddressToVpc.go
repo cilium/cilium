@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,21 @@ type MoveAddressToVpcInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveAddressToVpcInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveAddressToVpcRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveAddressToVpcInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.MoveAddressToVpcRequest_DryRun, *v.DryRun)
+	}
+	if v.PublicIp != nil {
+		s.WriteString(schemas.MoveAddressToVpcRequest_PublicIp, *v.PublicIp)
+	}
+}
+
 type MoveAddressToVpcOutput struct {
 
 	// The allocation ID for the Elastic IP address.
@@ -61,13 +78,42 @@ type MoveAddressToVpcOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveAddressToVpcOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveAddressToVpcResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveAddressToVpcOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationId != nil {
+		s.WriteString(schemas.MoveAddressToVpcResult_AllocationId, *v.AllocationId)
+	}
+	if v.Status != "" {
+		s.WriteString(schemas.MoveAddressToVpcResult_Status, string(v.Status))
+	}
+}
+func (v *MoveAddressToVpcOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.MoveAddressToVpcResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.MoveAddressToVpcResult_AllocationId:
+			v.AllocationId = new(string)
+			return d.ReadString(schemas.MoveAddressToVpcResult_AllocationId, v.AllocationId)
+		case schemas.MoveAddressToVpcResult_Status:
+			var ev string
+			if err := d.ReadString(schemas.MoveAddressToVpcResult_Status, &ev); err != nil {
+				return err
+			}
+			v.Status = types.Status(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationMoveAddressToVpcMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpMoveAddressToVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveAddressToVpc, schemas.MoveAddressToVpcRequest, schemas.MoveAddressToVpcResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpMoveAddressToVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveAddressToVpc, schemas.MoveAddressToVpcRequest, schemas.MoveAddressToVpcResult), output: &MoveAddressToVpcOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

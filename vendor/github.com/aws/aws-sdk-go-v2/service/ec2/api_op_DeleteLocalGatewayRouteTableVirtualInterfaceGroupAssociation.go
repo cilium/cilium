@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayRouteTableVirtualInterfaceGroupAssociationId != nil {
+		s.WriteString(schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest_LocalGatewayRouteTableVirtualInterfaceGroupAssociationId, *v.LocalGatewayRouteTableVirtualInterfaceGroupAssociationId)
+	}
+}
+
 type DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput struct {
 
 	// Information about the association.
@@ -51,13 +68,34 @@ type DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation != nil {
+		s.WriteStruct(schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult_LocalGatewayRouteTableVirtualInterfaceGroupAssociation)
+		v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult_LocalGatewayRouteTableVirtualInterfaceGroupAssociation:
+			v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation = &types.LocalGatewayRouteTableVirtualInterfaceGroupAssociation{}
+			return v.LocalGatewayRouteTableVirtualInterfaceGroupAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociation, schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest, schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociation, schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationRequest, schemas.DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationResult), output: &DeleteLocalGatewayRouteTableVirtualInterfaceGroupAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -93,6 +95,38 @@ type CreateSnapshotsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSnapshotsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSnapshotsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSnapshotsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CopyTagsFromSource != "" {
+		s.WriteString(schemas.CreateSnapshotsRequest_CopyTagsFromSource, string(v.CopyTagsFromSource))
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateSnapshotsRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSnapshotsRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceSpecification != nil {
+		s.WriteStruct(schemas.CreateSnapshotsRequest_InstanceSpecification)
+		v.InstanceSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Location != "" {
+		s.WriteString(schemas.CreateSnapshotsRequest_Location, string(v.Location))
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.CreateSnapshotsRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateSnapshotsRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateSnapshotsOutput struct {
 
 	// List of snapshots.
@@ -104,13 +138,31 @@ type CreateSnapshotsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSnapshotsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSnapshotsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSnapshotsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Snapshots != nil {
+		serializeSnapshotSet(s, schemas.CreateSnapshotsResult_Snapshots, v.Snapshots)
+	}
+}
+func (v *CreateSnapshotsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateSnapshotsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateSnapshotsResult_Snapshots:
+			return deserializeSnapshotSet(d, schemas.CreateSnapshotsResult_Snapshots, &v.Snapshots)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSnapshotsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSnapshots{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSnapshots, schemas.CreateSnapshotsRequest, schemas.CreateSnapshotsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSnapshots{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSnapshots, schemas.CreateSnapshotsRequest, schemas.CreateSnapshotsResult), output: &CreateSnapshotsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

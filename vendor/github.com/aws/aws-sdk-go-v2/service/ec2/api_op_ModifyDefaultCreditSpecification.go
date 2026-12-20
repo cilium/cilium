@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -62,6 +64,24 @@ type ModifyDefaultCreditSpecificationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyDefaultCreditSpecificationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyDefaultCreditSpecificationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyDefaultCreditSpecificationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CpuCredits != nil {
+		s.WriteString(schemas.ModifyDefaultCreditSpecificationRequest_CpuCredits, *v.CpuCredits)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyDefaultCreditSpecificationRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceFamily != "" {
+		s.WriteString(schemas.ModifyDefaultCreditSpecificationRequest_InstanceFamily, string(v.InstanceFamily))
+	}
+}
+
 type ModifyDefaultCreditSpecificationOutput struct {
 
 	// The default credit option for CPU usage of the instance family.
@@ -73,13 +93,34 @@ type ModifyDefaultCreditSpecificationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyDefaultCreditSpecificationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyDefaultCreditSpecificationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyDefaultCreditSpecificationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceFamilyCreditSpecification != nil {
+		s.WriteStruct(schemas.ModifyDefaultCreditSpecificationResult_InstanceFamilyCreditSpecification)
+		v.InstanceFamilyCreditSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyDefaultCreditSpecificationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyDefaultCreditSpecificationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyDefaultCreditSpecificationResult_InstanceFamilyCreditSpecification:
+			v.InstanceFamilyCreditSpecification = &types.InstanceFamilyCreditSpecification{}
+			return v.InstanceFamilyCreditSpecification.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyDefaultCreditSpecificationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyDefaultCreditSpecification{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyDefaultCreditSpecification, schemas.ModifyDefaultCreditSpecificationRequest, schemas.ModifyDefaultCreditSpecificationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyDefaultCreditSpecification{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyDefaultCreditSpecification, schemas.ModifyDefaultCreditSpecificationRequest, schemas.ModifyDefaultCreditSpecificationResult), output: &ModifyDefaultCreditSpecificationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

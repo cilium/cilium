@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -84,6 +86,39 @@ type CreateSecondarySubnetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondarySubnetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondarySubnetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondarySubnetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.CreateSecondarySubnetRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.CreateSecondarySubnetRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateSecondarySubnetRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSecondarySubnetRequest_DryRun, *v.DryRun)
+	}
+	if v.Ipv4CidrBlock != nil {
+		s.WriteString(schemas.CreateSecondarySubnetRequest_Ipv4CidrBlock, *v.Ipv4CidrBlock)
+	}
+	if v.Ipv6CidrBlock != nil {
+		s.WriteString(schemas.CreateSecondarySubnetRequest_Ipv6CidrBlock, *v.Ipv6CidrBlock)
+	}
+	if v.SecondaryNetworkId != nil {
+		s.WriteString(schemas.CreateSecondarySubnetRequest_SecondaryNetworkId, *v.SecondaryNetworkId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateSecondarySubnetRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateSecondarySubnetOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -99,13 +134,40 @@ type CreateSecondarySubnetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondarySubnetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondarySubnetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondarySubnetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateSecondarySubnetResult_ClientToken, *v.ClientToken)
+	}
+	if v.SecondarySubnet != nil {
+		s.WriteStruct(schemas.CreateSecondarySubnetResult_SecondarySubnet)
+		v.SecondarySubnet.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateSecondarySubnetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateSecondarySubnetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateSecondarySubnetResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateSecondarySubnetResult_ClientToken, v.ClientToken)
+		case schemas.CreateSecondarySubnetResult_SecondarySubnet:
+			v.SecondarySubnet = &types.SecondarySubnet{}
+			return v.SecondarySubnet.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSecondarySubnetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSecondarySubnet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondarySubnet, schemas.CreateSecondarySubnetRequest, schemas.CreateSecondarySubnetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSecondarySubnet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondarySubnet, schemas.CreateSecondarySubnetRequest, schemas.CreateSecondarySubnetResult), output: &CreateSecondarySubnetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -83,6 +85,36 @@ type ModifyIpamResourceDiscoveryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamResourceDiscoveryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamResourceDiscoveryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamResourceDiscoveryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddOperatingRegions != nil {
+		serializeAddIpamOperatingRegionSet(s, schemas.ModifyIpamResourceDiscoveryRequest_AddOperatingRegions, v.AddOperatingRegions)
+	}
+	if v.AddOrganizationalUnitExclusions != nil {
+		serializeAddIpamOrganizationalUnitExclusionSet(s, schemas.ModifyIpamResourceDiscoveryRequest_AddOrganizationalUnitExclusions, v.AddOrganizationalUnitExclusions)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyIpamResourceDiscoveryRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamResourceDiscoveryRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamResourceDiscoveryId != nil {
+		s.WriteString(schemas.ModifyIpamResourceDiscoveryRequest_IpamResourceDiscoveryId, *v.IpamResourceDiscoveryId)
+	}
+	if v.RemoveOperatingRegions != nil {
+		serializeRemoveIpamOperatingRegionSet(s, schemas.ModifyIpamResourceDiscoveryRequest_RemoveOperatingRegions, v.RemoveOperatingRegions)
+	}
+	if v.RemoveOrganizationalUnitExclusions != nil {
+		serializeRemoveIpamOrganizationalUnitExclusionSet(s, schemas.ModifyIpamResourceDiscoveryRequest_RemoveOrganizationalUnitExclusions, v.RemoveOrganizationalUnitExclusions)
+	}
+}
+
 type ModifyIpamResourceDiscoveryOutput struct {
 
 	// A resource discovery.
@@ -94,13 +126,34 @@ type ModifyIpamResourceDiscoveryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamResourceDiscoveryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamResourceDiscoveryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamResourceDiscoveryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamResourceDiscovery != nil {
+		s.WriteStruct(schemas.ModifyIpamResourceDiscoveryResult_IpamResourceDiscovery)
+		v.IpamResourceDiscovery.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamResourceDiscoveryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamResourceDiscoveryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamResourceDiscoveryResult_IpamResourceDiscovery:
+			v.IpamResourceDiscovery = &types.IpamResourceDiscovery{}
+			return v.IpamResourceDiscovery.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamResourceDiscoveryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpamResourceDiscovery{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamResourceDiscovery, schemas.ModifyIpamResourceDiscoveryRequest, schemas.ModifyIpamResourceDiscoveryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpamResourceDiscovery{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamResourceDiscovery, schemas.ModifyIpamResourceDiscoveryRequest, schemas.ModifyIpamResourceDiscoveryResult), output: &ModifyIpamResourceDiscoveryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

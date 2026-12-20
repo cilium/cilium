@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,24 @@ type DisassociateRouteServerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateRouteServerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateRouteServerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateRouteServerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateRouteServerRequest_DryRun, *v.DryRun)
+	}
+	if v.RouteServerId != nil {
+		s.WriteString(schemas.DisassociateRouteServerRequest_RouteServerId, *v.RouteServerId)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.DisassociateRouteServerRequest_VpcId, *v.VpcId)
+	}
+}
+
 type DisassociateRouteServerOutput struct {
 
 	// Information about the disassociated route server.
@@ -63,13 +83,34 @@ type DisassociateRouteServerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateRouteServerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateRouteServerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateRouteServerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.RouteServerAssociation != nil {
+		s.WriteStruct(schemas.DisassociateRouteServerResult_RouteServerAssociation)
+		v.RouteServerAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DisassociateRouteServerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateRouteServerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateRouteServerResult_RouteServerAssociation:
+			v.RouteServerAssociation = &types.RouteServerAssociation{}
+			return v.RouteServerAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateRouteServerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateRouteServer{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateRouteServer, schemas.DisassociateRouteServerRequest, schemas.DisassociateRouteServerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateRouteServer{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateRouteServer, schemas.DisassociateRouteServerRequest, schemas.DisassociateRouteServerResult), output: &DisassociateRouteServerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

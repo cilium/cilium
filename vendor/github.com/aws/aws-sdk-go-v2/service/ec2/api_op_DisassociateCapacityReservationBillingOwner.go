@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,24 @@ type DisassociateCapacityReservationBillingOwnerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateCapacityReservationBillingOwnerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateCapacityReservationBillingOwnerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateCapacityReservationBillingOwnerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationId != nil {
+		s.WriteString(schemas.DisassociateCapacityReservationBillingOwnerRequest_CapacityReservationId, *v.CapacityReservationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateCapacityReservationBillingOwnerRequest_DryRun, *v.DryRun)
+	}
+	if v.UnusedReservationBillingOwnerId != nil {
+		s.WriteString(schemas.DisassociateCapacityReservationBillingOwnerRequest_UnusedReservationBillingOwnerId, *v.UnusedReservationBillingOwnerId)
+	}
+}
+
 type DisassociateCapacityReservationBillingOwnerOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -59,13 +79,32 @@ type DisassociateCapacityReservationBillingOwnerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateCapacityReservationBillingOwnerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateCapacityReservationBillingOwnerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateCapacityReservationBillingOwnerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DisassociateCapacityReservationBillingOwnerResult_Return, *v.Return)
+	}
+}
+func (v *DisassociateCapacityReservationBillingOwnerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateCapacityReservationBillingOwnerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateCapacityReservationBillingOwnerResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DisassociateCapacityReservationBillingOwnerResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateCapacityReservationBillingOwnerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateCapacityReservationBillingOwner{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateCapacityReservationBillingOwner, schemas.DisassociateCapacityReservationBillingOwnerRequest, schemas.DisassociateCapacityReservationBillingOwnerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateCapacityReservationBillingOwner{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateCapacityReservationBillingOwner, schemas.DisassociateCapacityReservationBillingOwnerRequest, schemas.DisassociateCapacityReservationBillingOwnerResult), output: &DisassociateCapacityReservationBillingOwnerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

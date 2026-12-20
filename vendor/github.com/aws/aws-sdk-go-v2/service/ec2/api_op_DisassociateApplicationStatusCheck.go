@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -69,6 +71,30 @@ type DisassociateApplicationStatusCheckInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateApplicationStatusCheckInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateApplicationStatusCheckRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateApplicationStatusCheckInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatusCheckId != nil {
+		s.WriteString(schemas.DisassociateApplicationStatusCheckRequest_ApplicationStatusCheckId, *v.ApplicationStatusCheckId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DisassociateApplicationStatusCheckRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateApplicationStatusCheckRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdList(s, schemas.DisassociateApplicationStatusCheckRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.TargetTagAssociations != nil {
+		serializeCustomKeyValuePairRequestSet(s, schemas.DisassociateApplicationStatusCheckRequest_TargetTagAssociations, v.TargetTagAssociations)
+	}
+}
+
 type DisassociateApplicationStatusCheckOutput struct {
 
 	// The associations that were successfully removed.
@@ -83,13 +109,36 @@ type DisassociateApplicationStatusCheckOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateApplicationStatusCheckOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateApplicationStatusCheckResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateApplicationStatusCheckOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SuccessfulResults != nil {
+		serializeSuccessfulAssociationResponseSet(s, schemas.DisassociateApplicationStatusCheckResult_SuccessfulResults, v.SuccessfulResults)
+	}
+	if v.UnsuccessfulResults != nil {
+		serializeUnsuccessfulAssociationResponseSet(s, schemas.DisassociateApplicationStatusCheckResult_UnsuccessfulResults, v.UnsuccessfulResults)
+	}
+}
+func (v *DisassociateApplicationStatusCheckOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateApplicationStatusCheckResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateApplicationStatusCheckResult_SuccessfulResults:
+			return deserializeSuccessfulAssociationResponseSet(d, schemas.DisassociateApplicationStatusCheckResult_SuccessfulResults, &v.SuccessfulResults)
+		case schemas.DisassociateApplicationStatusCheckResult_UnsuccessfulResults:
+			return deserializeUnsuccessfulAssociationResponseSet(d, schemas.DisassociateApplicationStatusCheckResult_UnsuccessfulResults, &v.UnsuccessfulResults)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateApplicationStatusCheckMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateApplicationStatusCheck{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateApplicationStatusCheck, schemas.DisassociateApplicationStatusCheckRequest, schemas.DisassociateApplicationStatusCheckResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateApplicationStatusCheck{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateApplicationStatusCheck, schemas.DisassociateApplicationStatusCheckRequest, schemas.DisassociateApplicationStatusCheckResult), output: &DisassociateApplicationStatusCheckOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

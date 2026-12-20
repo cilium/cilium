@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type DescribeFastLaunchImagesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFastLaunchImagesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFastLaunchImagesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFastLaunchImagesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeFastLaunchImagesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeFastLaunchImagesRequest_Filters, v.Filters)
+	}
+	if v.ImageIds != nil {
+		serializeFastLaunchImageIdList(s, schemas.DescribeFastLaunchImagesRequest_ImageIds, v.ImageIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeFastLaunchImagesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFastLaunchImagesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeFastLaunchImagesOutput struct {
 
 	// A collection of details about the fast-launch enabled Windows images that meet
@@ -75,13 +101,37 @@ type DescribeFastLaunchImagesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFastLaunchImagesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFastLaunchImagesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFastLaunchImagesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FastLaunchImages != nil {
+		serializeDescribeFastLaunchImagesSuccessSet(s, schemas.DescribeFastLaunchImagesResult_FastLaunchImages, v.FastLaunchImages)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFastLaunchImagesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeFastLaunchImagesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeFastLaunchImagesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeFastLaunchImagesResult_FastLaunchImages:
+			return deserializeDescribeFastLaunchImagesSuccessSet(d, schemas.DescribeFastLaunchImagesResult_FastLaunchImages, &v.FastLaunchImages)
+		case schemas.DescribeFastLaunchImagesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeFastLaunchImagesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeFastLaunchImagesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeFastLaunchImages{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFastLaunchImages, schemas.DescribeFastLaunchImagesRequest, schemas.DescribeFastLaunchImagesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeFastLaunchImages{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFastLaunchImages, schemas.DescribeFastLaunchImagesRequest, schemas.DescribeFastLaunchImagesResult), output: &DescribeFastLaunchImagesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

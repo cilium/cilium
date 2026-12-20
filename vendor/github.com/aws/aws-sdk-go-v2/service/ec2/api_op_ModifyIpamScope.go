@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,32 @@ type ModifyIpamScopeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamScopeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamScopeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamScopeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyIpamScopeRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamScopeRequest_DryRun, *v.DryRun)
+	}
+	if v.ExternalAuthorityConfiguration != nil {
+		s.WriteStruct(schemas.ModifyIpamScopeRequest_ExternalAuthorityConfiguration)
+		v.ExternalAuthorityConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.IpamScopeId != nil {
+		s.WriteString(schemas.ModifyIpamScopeRequest_IpamScopeId, *v.IpamScopeId)
+	}
+	if v.RemoveExternalAuthorityConfiguration != nil {
+		s.WriteBool(schemas.ModifyIpamScopeRequest_RemoveExternalAuthorityConfiguration, *v.RemoveExternalAuthorityConfiguration)
+	}
+}
+
 type ModifyIpamScopeOutput struct {
 
 	// The results of the modification.
@@ -68,13 +96,34 @@ type ModifyIpamScopeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamScopeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamScopeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamScopeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamScope != nil {
+		s.WriteStruct(schemas.ModifyIpamScopeResult_IpamScope)
+		v.IpamScope.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamScopeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamScopeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamScopeResult_IpamScope:
+			v.IpamScope = &types.IpamScope{}
+			return v.IpamScope.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamScopeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpamScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamScope, schemas.ModifyIpamScopeRequest, schemas.ModifyIpamScopeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpamScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamScope, schemas.ModifyIpamScopeRequest, schemas.ModifyIpamScopeResult), output: &ModifyIpamScopeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

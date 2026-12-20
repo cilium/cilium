@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -96,6 +97,30 @@ type DescribeSecondarySubnetsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecondarySubnetsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecondarySubnetsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecondarySubnetsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSecondarySubnetsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeSecondarySubnetsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeSecondarySubnetsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSecondarySubnetsRequest_NextToken, *v.NextToken)
+	}
+	if v.SecondarySubnetIds != nil {
+		serializeSecondarySubnetIdList(s, schemas.DescribeSecondarySubnetsRequest_SecondarySubnetIds, v.SecondarySubnetIds)
+	}
+}
+
 type DescribeSecondarySubnetsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -111,13 +136,37 @@ type DescribeSecondarySubnetsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecondarySubnetsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecondarySubnetsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecondarySubnetsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSecondarySubnetsResult_NextToken, *v.NextToken)
+	}
+	if v.SecondarySubnets != nil {
+		serializeSecondarySubnetList(s, schemas.DescribeSecondarySubnetsResult_SecondarySubnets, v.SecondarySubnets)
+	}
+}
+func (v *DescribeSecondarySubnetsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSecondarySubnetsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSecondarySubnetsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeSecondarySubnetsResult_NextToken, v.NextToken)
+		case schemas.DescribeSecondarySubnetsResult_SecondarySubnets:
+			return deserializeSecondarySubnetList(d, schemas.DescribeSecondarySubnetsResult_SecondarySubnets, &v.SecondarySubnets)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSecondarySubnetsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSecondarySubnets{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecondarySubnets, schemas.DescribeSecondarySubnetsRequest, schemas.DescribeSecondarySubnetsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSecondarySubnets{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecondarySubnets, schemas.DescribeSecondarySubnetsRequest, schemas.DescribeSecondarySubnetsResult), output: &DescribeSecondarySubnetsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

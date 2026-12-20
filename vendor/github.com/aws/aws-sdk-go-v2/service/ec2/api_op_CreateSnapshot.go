@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -109,6 +111,33 @@ type CreateSnapshotInput struct {
 	TagSpecifications []types.TagSpecification
 
 	noSmithyDocumentSerde
+}
+
+func (v *CreateSnapshotInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSnapshotRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSnapshotInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.CreateSnapshotRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSnapshotRequest_DryRun, *v.DryRun)
+	}
+	if v.Location != "" {
+		s.WriteString(schemas.CreateSnapshotRequest_Location, string(v.Location))
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.CreateSnapshotRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateSnapshotRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.CreateSnapshotRequest_VolumeId, *v.VolumeId)
+	}
 }
 
 // Describes a snapshot.
@@ -231,13 +260,184 @@ type CreateSnapshotOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSnapshotOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.Snapshot)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSnapshotOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociatedKmsKeys != nil {
+		serializeAssociatedKmsKeySet(s, schemas.Snapshot_AssociatedKmsKeys, v.AssociatedKmsKeys)
+	}
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.Snapshot_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.CompletionDurationMinutes != nil {
+		s.WriteInt32(schemas.Snapshot_CompletionDurationMinutes, *v.CompletionDurationMinutes)
+	}
+	if v.CompletionTime != nil {
+		s.WriteTime(schemas.Snapshot_CompletionTime, *v.CompletionTime)
+	}
+	if v.DataEncryptionKeyId != nil {
+		s.WriteString(schemas.Snapshot_DataEncryptionKeyId, *v.DataEncryptionKeyId)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.Snapshot_Description, *v.Description)
+	}
+	if v.Encrypted != nil {
+		s.WriteBool(schemas.Snapshot_Encrypted, *v.Encrypted)
+	}
+	if v.FullSnapshotSizeInBytes != nil {
+		s.WriteInt64(schemas.Snapshot_FullSnapshotSizeInBytes, *v.FullSnapshotSizeInBytes)
+	}
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.Snapshot_KmsKeyId, *v.KmsKeyId)
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.Snapshot_OutpostArn, *v.OutpostArn)
+	}
+	if v.OwnerAlias != nil {
+		s.WriteString(schemas.Snapshot_OwnerAlias, *v.OwnerAlias)
+	}
+	if v.OwnerId != nil {
+		s.WriteString(schemas.Snapshot_OwnerId, *v.OwnerId)
+	}
+	if v.Progress != nil {
+		s.WriteString(schemas.Snapshot_Progress, *v.Progress)
+	}
+	if v.RestoreExpiryTime != nil {
+		s.WriteTime(schemas.Snapshot_RestoreExpiryTime, *v.RestoreExpiryTime)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.Snapshot_SnapshotId, *v.SnapshotId)
+	}
+	if v.SseType != "" {
+		s.WriteString(schemas.Snapshot_SseType, string(v.SseType))
+	}
+	if v.StartTime != nil {
+		s.WriteTime(schemas.Snapshot_StartTime, *v.StartTime)
+	}
+	if v.State != "" {
+		s.WriteString(schemas.Snapshot_State, string(v.State))
+	}
+	if v.StateMessage != nil {
+		s.WriteString(schemas.Snapshot_StateMessage, *v.StateMessage)
+	}
+	if v.StorageTier != "" {
+		s.WriteString(schemas.Snapshot_StorageTier, string(v.StorageTier))
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.Snapshot_Tags, v.Tags)
+	}
+	if v.TransferType != "" {
+		s.WriteString(schemas.Snapshot_TransferType, string(v.TransferType))
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.Snapshot_VolumeId, *v.VolumeId)
+	}
+	if v.VolumeSize != nil {
+		s.WriteInt32(schemas.Snapshot_VolumeSize, *v.VolumeSize)
+	}
+}
+func (v *CreateSnapshotOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.Snapshot, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.Snapshot_AssociatedKmsKeys:
+			return deserializeAssociatedKmsKeySet(d, schemas.Snapshot_AssociatedKmsKeys, &v.AssociatedKmsKeys)
+		case schemas.Snapshot_AvailabilityZone:
+			v.AvailabilityZone = new(string)
+			return d.ReadString(schemas.Snapshot_AvailabilityZone, v.AvailabilityZone)
+		case schemas.Snapshot_CompletionDurationMinutes:
+			v.CompletionDurationMinutes = new(int32)
+			return d.ReadInt32(schemas.Snapshot_CompletionDurationMinutes, v.CompletionDurationMinutes)
+		case schemas.Snapshot_CompletionTime:
+			v.CompletionTime = new(time.Time)
+			return d.ReadTime(schemas.Snapshot_CompletionTime, v.CompletionTime)
+		case schemas.Snapshot_DataEncryptionKeyId:
+			v.DataEncryptionKeyId = new(string)
+			return d.ReadString(schemas.Snapshot_DataEncryptionKeyId, v.DataEncryptionKeyId)
+		case schemas.Snapshot_Description:
+			v.Description = new(string)
+			return d.ReadString(schemas.Snapshot_Description, v.Description)
+		case schemas.Snapshot_Encrypted:
+			v.Encrypted = new(bool)
+			return d.ReadBool(schemas.Snapshot_Encrypted, v.Encrypted)
+		case schemas.Snapshot_FullSnapshotSizeInBytes:
+			v.FullSnapshotSizeInBytes = new(int64)
+			return d.ReadInt64(schemas.Snapshot_FullSnapshotSizeInBytes, v.FullSnapshotSizeInBytes)
+		case schemas.Snapshot_KmsKeyId:
+			v.KmsKeyId = new(string)
+			return d.ReadString(schemas.Snapshot_KmsKeyId, v.KmsKeyId)
+		case schemas.Snapshot_OutpostArn:
+			v.OutpostArn = new(string)
+			return d.ReadString(schemas.Snapshot_OutpostArn, v.OutpostArn)
+		case schemas.Snapshot_OwnerAlias:
+			v.OwnerAlias = new(string)
+			return d.ReadString(schemas.Snapshot_OwnerAlias, v.OwnerAlias)
+		case schemas.Snapshot_OwnerId:
+			v.OwnerId = new(string)
+			return d.ReadString(schemas.Snapshot_OwnerId, v.OwnerId)
+		case schemas.Snapshot_Progress:
+			v.Progress = new(string)
+			return d.ReadString(schemas.Snapshot_Progress, v.Progress)
+		case schemas.Snapshot_RestoreExpiryTime:
+			v.RestoreExpiryTime = new(time.Time)
+			return d.ReadTime(schemas.Snapshot_RestoreExpiryTime, v.RestoreExpiryTime)
+		case schemas.Snapshot_SnapshotId:
+			v.SnapshotId = new(string)
+			return d.ReadString(schemas.Snapshot_SnapshotId, v.SnapshotId)
+		case schemas.Snapshot_SseType:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_SseType, &ev); err != nil {
+				return err
+			}
+			v.SseType = types.SSEType(ev)
+			return nil
+		case schemas.Snapshot_StartTime:
+			v.StartTime = new(time.Time)
+			return d.ReadTime(schemas.Snapshot_StartTime, v.StartTime)
+		case schemas.Snapshot_State:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.SnapshotState(ev)
+			return nil
+		case schemas.Snapshot_StateMessage:
+			v.StateMessage = new(string)
+			return d.ReadString(schemas.Snapshot_StateMessage, v.StateMessage)
+		case schemas.Snapshot_StorageTier:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_StorageTier, &ev); err != nil {
+				return err
+			}
+			v.StorageTier = types.StorageTier(ev)
+			return nil
+		case schemas.Snapshot_Tags:
+			return deserializeTagList(d, schemas.Snapshot_Tags, &v.Tags)
+		case schemas.Snapshot_TransferType:
+			var ev string
+			if err := d.ReadString(schemas.Snapshot_TransferType, &ev); err != nil {
+				return err
+			}
+			v.TransferType = types.TransferType(ev)
+			return nil
+		case schemas.Snapshot_VolumeId:
+			v.VolumeId = new(string)
+			return d.ReadString(schemas.Snapshot_VolumeId, v.VolumeId)
+		case schemas.Snapshot_VolumeSize:
+			v.VolumeSize = new(int32)
+			return d.ReadInt32(schemas.Snapshot_VolumeSize, v.VolumeSize)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSnapshotMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSnapshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSnapshot, schemas.CreateSnapshotRequest, schemas.Snapshot)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSnapshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSnapshot, schemas.CreateSnapshotRequest, schemas.Snapshot), output: &CreateSnapshotOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

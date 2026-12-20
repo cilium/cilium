@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,29 @@ type CreateTransitGatewayMulticastDomainInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTransitGatewayMulticastDomainInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTransitGatewayMulticastDomainRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTransitGatewayMulticastDomainInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateTransitGatewayMulticastDomainRequest_DryRun, *v.DryRun)
+	}
+	if v.Options != nil {
+		s.WriteStruct(schemas.CreateTransitGatewayMulticastDomainRequest_Options)
+		v.Options.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateTransitGatewayMulticastDomainRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TransitGatewayId != nil {
+		s.WriteString(schemas.CreateTransitGatewayMulticastDomainRequest_TransitGatewayId, *v.TransitGatewayId)
+	}
+}
+
 type CreateTransitGatewayMulticastDomainOutput struct {
 
 	// Information about the transit gateway multicast domain.
@@ -62,13 +87,34 @@ type CreateTransitGatewayMulticastDomainOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTransitGatewayMulticastDomainOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTransitGatewayMulticastDomainResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTransitGatewayMulticastDomainOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayMulticastDomain != nil {
+		s.WriteStruct(schemas.CreateTransitGatewayMulticastDomainResult_TransitGatewayMulticastDomain)
+		v.TransitGatewayMulticastDomain.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateTransitGatewayMulticastDomainOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateTransitGatewayMulticastDomainResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateTransitGatewayMulticastDomainResult_TransitGatewayMulticastDomain:
+			v.TransitGatewayMulticastDomain = &types.TransitGatewayMulticastDomain{}
+			return v.TransitGatewayMulticastDomain.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateTransitGatewayMulticastDomainMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateTransitGatewayMulticastDomain{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTransitGatewayMulticastDomain, schemas.CreateTransitGatewayMulticastDomainRequest, schemas.CreateTransitGatewayMulticastDomainResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateTransitGatewayMulticastDomain{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTransitGatewayMulticastDomain, schemas.CreateTransitGatewayMulticastDomainRequest, schemas.CreateTransitGatewayMulticastDomainResult), output: &CreateTransitGatewayMulticastDomainOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
 	smithywaiter "github.com/aws/smithy-go/waiter"
@@ -75,6 +77,24 @@ type DescribeCustomerGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCustomerGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCustomerGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCustomerGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CustomerGatewayIds != nil {
+		serializeCustomerGatewayIdStringList(s, schemas.DescribeCustomerGatewaysRequest_CustomerGatewayIds, v.CustomerGatewayIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCustomerGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCustomerGatewaysRequest_Filters, v.Filters)
+	}
+}
+
 // Contains the output of DescribeCustomerGateways.
 type DescribeCustomerGatewaysOutput struct {
 
@@ -87,13 +107,31 @@ type DescribeCustomerGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCustomerGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCustomerGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCustomerGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CustomerGateways != nil {
+		serializeCustomerGatewayList(s, schemas.DescribeCustomerGatewaysResult_CustomerGateways, v.CustomerGateways)
+	}
+}
+func (v *DescribeCustomerGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCustomerGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCustomerGatewaysResult_CustomerGateways:
+			return deserializeCustomerGatewayList(d, schemas.DescribeCustomerGatewaysResult_CustomerGateways, &v.CustomerGateways)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCustomerGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCustomerGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCustomerGateways, schemas.DescribeCustomerGatewaysRequest, schemas.DescribeCustomerGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCustomerGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCustomerGateways, schemas.DescribeCustomerGatewaysRequest, schemas.DescribeCustomerGatewaysResult), output: &DescribeCustomerGatewaysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

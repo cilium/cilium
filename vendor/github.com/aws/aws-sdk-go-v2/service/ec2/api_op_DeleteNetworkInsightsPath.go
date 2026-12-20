@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteNetworkInsightsPathInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsPathInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsPathRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsPathInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteNetworkInsightsPathRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInsightsPathId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsPathRequest_NetworkInsightsPathId, *v.NetworkInsightsPathId)
+	}
+}
+
 type DeleteNetworkInsightsPathOutput struct {
 
 	// The ID of the path.
@@ -50,13 +67,32 @@ type DeleteNetworkInsightsPathOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsPathOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsPathResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsPathOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInsightsPathId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsPathResult_NetworkInsightsPathId, *v.NetworkInsightsPathId)
+	}
+}
+func (v *DeleteNetworkInsightsPathOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteNetworkInsightsPathResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteNetworkInsightsPathResult_NetworkInsightsPathId:
+			v.NetworkInsightsPathId = new(string)
+			return d.ReadString(schemas.DeleteNetworkInsightsPathResult_NetworkInsightsPathId, v.NetworkInsightsPathId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteNetworkInsightsPathMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteNetworkInsightsPath{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsPath, schemas.DeleteNetworkInsightsPathRequest, schemas.DeleteNetworkInsightsPathResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteNetworkInsightsPath{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsPath, schemas.DeleteNetworkInsightsPathRequest, schemas.DeleteNetworkInsightsPathResult), output: &DeleteNetworkInsightsPathOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

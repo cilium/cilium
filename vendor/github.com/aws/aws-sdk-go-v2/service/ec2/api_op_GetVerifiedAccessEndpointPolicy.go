@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type GetVerifiedAccessEndpointPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVerifiedAccessEndpointPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVerifiedAccessEndpointPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVerifiedAccessEndpointPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetVerifiedAccessEndpointPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessEndpointId != nil {
+		s.WriteString(schemas.GetVerifiedAccessEndpointPolicyRequest_VerifiedAccessEndpointId, *v.VerifiedAccessEndpointId)
+	}
+}
+
 type GetVerifiedAccessEndpointPolicyOutput struct {
 
 	// The Verified Access policy document.
@@ -53,13 +70,38 @@ type GetVerifiedAccessEndpointPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVerifiedAccessEndpointPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVerifiedAccessEndpointPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVerifiedAccessEndpointPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.GetVerifiedAccessEndpointPolicyResult_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.PolicyEnabled != nil {
+		s.WriteBool(schemas.GetVerifiedAccessEndpointPolicyResult_PolicyEnabled, *v.PolicyEnabled)
+	}
+}
+func (v *GetVerifiedAccessEndpointPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetVerifiedAccessEndpointPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetVerifiedAccessEndpointPolicyResult_PolicyDocument:
+			v.PolicyDocument = new(string)
+			return d.ReadString(schemas.GetVerifiedAccessEndpointPolicyResult_PolicyDocument, v.PolicyDocument)
+		case schemas.GetVerifiedAccessEndpointPolicyResult_PolicyEnabled:
+			v.PolicyEnabled = new(bool)
+			return d.ReadBool(schemas.GetVerifiedAccessEndpointPolicyResult_PolicyEnabled, v.PolicyEnabled)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetVerifiedAccessEndpointPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetVerifiedAccessEndpointPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVerifiedAccessEndpointPolicy, schemas.GetVerifiedAccessEndpointPolicyRequest, schemas.GetVerifiedAccessEndpointPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetVerifiedAccessEndpointPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVerifiedAccessEndpointPolicy, schemas.GetVerifiedAccessEndpointPolicyRequest, schemas.GetVerifiedAccessEndpointPolicyResult), output: &GetVerifiedAccessEndpointPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

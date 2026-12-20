@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,24 @@ type DeprovisionIpamByoasnInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeprovisionIpamByoasnInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeprovisionIpamByoasnRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeprovisionIpamByoasnInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Asn != nil {
+		s.WriteString(schemas.DeprovisionIpamByoasnRequest_Asn, *v.Asn)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeprovisionIpamByoasnRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamId != nil {
+		s.WriteString(schemas.DeprovisionIpamByoasnRequest_IpamId, *v.IpamId)
+	}
+}
+
 type DeprovisionIpamByoasnOutput struct {
 
 	// An ASN and BYOIP CIDR association.
@@ -62,13 +82,34 @@ type DeprovisionIpamByoasnOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeprovisionIpamByoasnOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeprovisionIpamByoasnResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeprovisionIpamByoasnOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Byoasn != nil {
+		s.WriteStruct(schemas.DeprovisionIpamByoasnResult_Byoasn)
+		v.Byoasn.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeprovisionIpamByoasnOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeprovisionIpamByoasnResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeprovisionIpamByoasnResult_Byoasn:
+			v.Byoasn = &types.Byoasn{}
+			return v.Byoasn.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeprovisionIpamByoasnMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeprovisionIpamByoasn{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeprovisionIpamByoasn, schemas.DeprovisionIpamByoasnRequest, schemas.DeprovisionIpamByoasnResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeprovisionIpamByoasn{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeprovisionIpamByoasn, schemas.DeprovisionIpamByoasnRequest, schemas.DeprovisionIpamByoasnResult), output: &DeprovisionIpamByoasnOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

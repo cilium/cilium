@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -97,6 +99,33 @@ type DescribeInstanceTopologyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceTopologyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceTopologyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceTopologyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceTopologyRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceTopologyRequest_Filters, v.Filters)
+	}
+	if v.GroupNames != nil {
+		serializeDescribeInstanceTopologyGroupNameSet(s, schemas.DescribeInstanceTopologyRequest_GroupNames, v.GroupNames)
+	}
+	if v.InstanceIds != nil {
+		serializeDescribeInstanceTopologyInstanceIdSet(s, schemas.DescribeInstanceTopologyRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceTopologyRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceTopologyRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceTopologyOutput struct {
 
 	// Information about the topology of each instance.
@@ -112,13 +141,37 @@ type DescribeInstanceTopologyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceTopologyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceTopologyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceTopologyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Instances != nil {
+		serializeInstanceSet(s, schemas.DescribeInstanceTopologyResult_Instances, v.Instances)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceTopologyResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceTopologyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceTopologyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceTopologyResult_Instances:
+			return deserializeInstanceSet(d, schemas.DescribeInstanceTopologyResult_Instances, &v.Instances)
+		case schemas.DescribeInstanceTopologyResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceTopologyResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceTopologyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceTopology{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceTopology, schemas.DescribeInstanceTopologyRequest, schemas.DescribeInstanceTopologyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceTopology{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceTopology, schemas.DescribeInstanceTopologyRequest, schemas.DescribeInstanceTopologyResult), output: &DescribeInstanceTopologyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -74,6 +76,30 @@ type DescribeVirtualEdgeNetworkGatewayRouteTableFibInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVirtualEdgeNetworkGatewayRouteTableFibInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVirtualEdgeNetworkGatewayRouteTableFibInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest_NextToken, *v.NextToken)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableId != nil {
+		s.WriteString(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest_VirtualEdgeNetworkGatewayRouteTableId, *v.VirtualEdgeNetworkGatewayRouteTableId)
+	}
+}
+
 type DescribeVirtualEdgeNetworkGatewayRouteTableFibOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -89,13 +115,37 @@ type DescribeVirtualEdgeNetworkGatewayRouteTableFibOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVirtualEdgeNetworkGatewayRouteTableFibOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVirtualEdgeNetworkGatewayRouteTableFibOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult_NextToken, *v.NextToken)
+	}
+	if v.VirtualEdgeNetworkGatewayRoutes != nil {
+		serializeVirtualEdgeNetworkGatewayRouteFibEntryList(s, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult_VirtualEdgeNetworkGatewayRoutes, v.VirtualEdgeNetworkGatewayRoutes)
+	}
+}
+func (v *DescribeVirtualEdgeNetworkGatewayRouteTableFibOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult_NextToken, v.NextToken)
+		case schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult_VirtualEdgeNetworkGatewayRoutes:
+			return deserializeVirtualEdgeNetworkGatewayRouteFibEntryList(d, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult_VirtualEdgeNetworkGatewayRoutes, &v.VirtualEdgeNetworkGatewayRoutes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVirtualEdgeNetworkGatewayRouteTableFibMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVirtualEdgeNetworkGatewayRouteTableFib{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFib, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVirtualEdgeNetworkGatewayRouteTableFib{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFib, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibRequest, schemas.DescribeVirtualEdgeNetworkGatewayRouteTableFibResult), output: &DescribeVirtualEdgeNetworkGatewayRouteTableFibOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

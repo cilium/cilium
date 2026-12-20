@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -85,6 +87,30 @@ type ModifyIpamPolicyAllocationRulesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamPolicyAllocationRulesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamPolicyAllocationRulesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamPolicyAllocationRulesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationRules != nil {
+		serializeIpamPolicyAllocationRuleListRequest(s, schemas.ModifyIpamPolicyAllocationRulesRequest_AllocationRules, v.AllocationRules)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamPolicyAllocationRulesRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPolicyId != nil {
+		s.WriteString(schemas.ModifyIpamPolicyAllocationRulesRequest_IpamPolicyId, *v.IpamPolicyId)
+	}
+	if v.Locale != nil {
+		s.WriteString(schemas.ModifyIpamPolicyAllocationRulesRequest_Locale, *v.Locale)
+	}
+	if v.ResourceType != "" {
+		s.WriteString(schemas.ModifyIpamPolicyAllocationRulesRequest_ResourceType, string(v.ResourceType))
+	}
+}
+
 type ModifyIpamPolicyAllocationRulesOutput struct {
 
 	// The modified IPAM policy containing the updated allocation rules.
@@ -96,13 +122,34 @@ type ModifyIpamPolicyAllocationRulesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamPolicyAllocationRulesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamPolicyAllocationRulesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamPolicyAllocationRulesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPolicyDocument != nil {
+		s.WriteStruct(schemas.ModifyIpamPolicyAllocationRulesResult_IpamPolicyDocument)
+		v.IpamPolicyDocument.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamPolicyAllocationRulesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamPolicyAllocationRulesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamPolicyAllocationRulesResult_IpamPolicyDocument:
+			v.IpamPolicyDocument = &types.IpamPolicyDocument{}
+			return v.IpamPolicyDocument.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamPolicyAllocationRulesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpamPolicyAllocationRules{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamPolicyAllocationRules, schemas.ModifyIpamPolicyAllocationRulesRequest, schemas.ModifyIpamPolicyAllocationRulesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpamPolicyAllocationRules{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamPolicyAllocationRules, schemas.ModifyIpamPolicyAllocationRulesRequest, schemas.ModifyIpamPolicyAllocationRulesResult), output: &ModifyIpamPolicyAllocationRulesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

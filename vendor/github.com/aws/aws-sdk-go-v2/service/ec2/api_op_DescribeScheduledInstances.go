@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,35 @@ type DescribeScheduledInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeScheduledInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeScheduledInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeScheduledInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeScheduledInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeScheduledInstancesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeScheduledInstancesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeScheduledInstancesRequest_NextToken, *v.NextToken)
+	}
+	if v.ScheduledInstanceIds != nil {
+		serializeScheduledInstanceIdRequestSet(s, schemas.DescribeScheduledInstancesRequest_ScheduledInstanceIds, v.ScheduledInstanceIds)
+	}
+	if v.SlotStartTimeRange != nil {
+		s.WriteStruct(schemas.DescribeScheduledInstancesRequest_SlotStartTimeRange)
+		v.SlotStartTimeRange.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 // Contains the output of DescribeScheduledInstances.
 type DescribeScheduledInstancesOutput struct {
 
@@ -76,13 +107,37 @@ type DescribeScheduledInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeScheduledInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeScheduledInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeScheduledInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeScheduledInstancesResult_NextToken, *v.NextToken)
+	}
+	if v.ScheduledInstanceSet != nil {
+		serializeScheduledInstanceSet(s, schemas.DescribeScheduledInstancesResult_ScheduledInstanceSet, v.ScheduledInstanceSet)
+	}
+}
+func (v *DescribeScheduledInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeScheduledInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeScheduledInstancesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeScheduledInstancesResult_NextToken, v.NextToken)
+		case schemas.DescribeScheduledInstancesResult_ScheduledInstanceSet:
+			return deserializeScheduledInstanceSet(d, schemas.DescribeScheduledInstancesResult_ScheduledInstanceSet, &v.ScheduledInstanceSet)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeScheduledInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeScheduledInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeScheduledInstances, schemas.DescribeScheduledInstancesRequest, schemas.DescribeScheduledInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeScheduledInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeScheduledInstances, schemas.DescribeScheduledInstancesRequest, schemas.DescribeScheduledInstancesResult), output: &DescribeScheduledInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

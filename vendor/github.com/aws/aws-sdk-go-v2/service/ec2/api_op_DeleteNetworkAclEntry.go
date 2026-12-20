@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,27 @@ type DeleteNetworkAclEntryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkAclEntryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkAclEntryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkAclEntryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteNetworkAclEntryRequest_DryRun, *v.DryRun)
+	}
+	if v.Egress != nil {
+		s.WriteBool(schemas.DeleteNetworkAclEntryRequest_Egress, *v.Egress)
+	}
+	if v.NetworkAclId != nil {
+		s.WriteString(schemas.DeleteNetworkAclEntryRequest_NetworkAclId, *v.NetworkAclId)
+	}
+	if v.RuleNumber != nil {
+		s.WriteInt32(schemas.DeleteNetworkAclEntryRequest_RuleNumber, *v.RuleNumber)
+	}
+}
+
 type DeleteNetworkAclEntryOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -57,13 +80,26 @@ type DeleteNetworkAclEntryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkAclEntryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkAclEntryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *DeleteNetworkAclEntryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteNetworkAclEntryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteNetworkAclEntry{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkAclEntry, schemas.DeleteNetworkAclEntryRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteNetworkAclEntry{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkAclEntry, schemas.DeleteNetworkAclEntryRequest, nil), output: &DeleteNetworkAclEntryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

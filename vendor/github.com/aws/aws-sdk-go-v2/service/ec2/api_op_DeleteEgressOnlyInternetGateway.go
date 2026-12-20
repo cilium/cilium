@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteEgressOnlyInternetGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteEgressOnlyInternetGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteEgressOnlyInternetGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteEgressOnlyInternetGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteEgressOnlyInternetGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.EgressOnlyInternetGatewayId != nil {
+		s.WriteString(schemas.DeleteEgressOnlyInternetGatewayRequest_EgressOnlyInternetGatewayId, *v.EgressOnlyInternetGatewayId)
+	}
+}
+
 type DeleteEgressOnlyInternetGatewayOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -50,13 +67,32 @@ type DeleteEgressOnlyInternetGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteEgressOnlyInternetGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteEgressOnlyInternetGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteEgressOnlyInternetGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnCode != nil {
+		s.WriteBool(schemas.DeleteEgressOnlyInternetGatewayResult_ReturnCode, *v.ReturnCode)
+	}
+}
+func (v *DeleteEgressOnlyInternetGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteEgressOnlyInternetGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteEgressOnlyInternetGatewayResult_ReturnCode:
+			v.ReturnCode = new(bool)
+			return d.ReadBool(schemas.DeleteEgressOnlyInternetGatewayResult_ReturnCode, v.ReturnCode)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteEgressOnlyInternetGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteEgressOnlyInternetGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteEgressOnlyInternetGateway, schemas.DeleteEgressOnlyInternetGatewayRequest, schemas.DeleteEgressOnlyInternetGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteEgressOnlyInternetGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteEgressOnlyInternetGateway, schemas.DeleteEgressOnlyInternetGatewayRequest, schemas.DeleteEgressOnlyInternetGatewayResult), output: &DeleteEgressOnlyInternetGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

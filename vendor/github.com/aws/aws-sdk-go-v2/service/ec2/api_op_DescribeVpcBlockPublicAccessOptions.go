@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,18 @@ type DescribeVpcBlockPublicAccessOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcBlockPublicAccessOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcBlockPublicAccessOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcBlockPublicAccessOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcBlockPublicAccessOptionsRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DescribeVpcBlockPublicAccessOptionsOutput struct {
 
 	// Details related to the options.
@@ -52,13 +66,34 @@ type DescribeVpcBlockPublicAccessOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcBlockPublicAccessOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcBlockPublicAccessOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcBlockPublicAccessOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpcBlockPublicAccessOptions != nil {
+		s.WriteStruct(schemas.DescribeVpcBlockPublicAccessOptionsResult_VpcBlockPublicAccessOptions)
+		v.VpcBlockPublicAccessOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeVpcBlockPublicAccessOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcBlockPublicAccessOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcBlockPublicAccessOptionsResult_VpcBlockPublicAccessOptions:
+			v.VpcBlockPublicAccessOptions = &types.VpcBlockPublicAccessOptions{}
+			return v.VpcBlockPublicAccessOptions.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcBlockPublicAccessOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcBlockPublicAccessOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcBlockPublicAccessOptions, schemas.DescribeVpcBlockPublicAccessOptionsRequest, schemas.DescribeVpcBlockPublicAccessOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcBlockPublicAccessOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcBlockPublicAccessOptions, schemas.DescribeVpcBlockPublicAccessOptionsRequest, schemas.DescribeVpcBlockPublicAccessOptionsResult), output: &DescribeVpcBlockPublicAccessOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

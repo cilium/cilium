@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteFpgaImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteFpgaImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteFpgaImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteFpgaImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteFpgaImageRequest_DryRun, *v.DryRun)
+	}
+	if v.FpgaImageId != nil {
+		s.WriteString(schemas.DeleteFpgaImageRequest_FpgaImageId, *v.FpgaImageId)
+	}
+}
+
 type DeleteFpgaImageOutput struct {
 
 	// Is true if the request succeeds, and an error otherwise.
@@ -50,13 +67,32 @@ type DeleteFpgaImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteFpgaImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteFpgaImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteFpgaImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DeleteFpgaImageResult_Return, *v.Return)
+	}
+}
+func (v *DeleteFpgaImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteFpgaImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteFpgaImageResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DeleteFpgaImageResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteFpgaImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteFpgaImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteFpgaImage, schemas.DeleteFpgaImageRequest, schemas.DeleteFpgaImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteFpgaImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteFpgaImage, schemas.DeleteFpgaImageRequest, schemas.DeleteFpgaImageResult), output: &DeleteFpgaImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

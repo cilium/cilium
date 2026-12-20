@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,37 @@ type ImportVolumeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportVolumeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportVolumeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportVolumeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.ImportVolumeRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.ImportVolumeRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ImportVolumeRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ImportVolumeRequest_DryRun, *v.DryRun)
+	}
+	if v.Image != nil {
+		s.WriteStruct(schemas.ImportVolumeRequest_Image)
+		v.Image.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Volume != nil {
+		s.WriteStruct(schemas.ImportVolumeRequest_Volume)
+		v.Volume.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 type ImportVolumeOutput struct {
 
 	// Information about the conversion task.
@@ -78,13 +111,34 @@ type ImportVolumeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportVolumeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportVolumeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportVolumeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConversionTask != nil {
+		s.WriteStruct(schemas.ImportVolumeResult_ConversionTask)
+		v.ConversionTask.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ImportVolumeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ImportVolumeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ImportVolumeResult_ConversionTask:
+			v.ConversionTask = &types.ConversionTask{}
+			return v.ConversionTask.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationImportVolumeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpImportVolume{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportVolume, schemas.ImportVolumeRequest, schemas.ImportVolumeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpImportVolume{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportVolume, schemas.ImportVolumeRequest, schemas.ImportVolumeResult), output: &ImportVolumeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,35 @@ type ModifyVerifiedAccessEndpointPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessEndpointPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessEndpointPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessEndpointPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointPolicyRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessEndpointPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointPolicyRequest_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.PolicyEnabled != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessEndpointPolicyRequest_PolicyEnabled, *v.PolicyEnabled)
+	}
+	if v.SseSpecification != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointPolicyRequest_SseSpecification)
+		v.SseSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VerifiedAccessEndpointId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointPolicyRequest_VerifiedAccessEndpointId, *v.VerifiedAccessEndpointId)
+	}
+}
+
 type ModifyVerifiedAccessEndpointPolicyOutput struct {
 
 	// The Verified Access policy document.
@@ -73,13 +104,46 @@ type ModifyVerifiedAccessEndpointPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessEndpointPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessEndpointPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessEndpointPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointPolicyResult_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.PolicyEnabled != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessEndpointPolicyResult_PolicyEnabled, *v.PolicyEnabled)
+	}
+	if v.SseSpecification != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointPolicyResult_SseSpecification)
+		v.SseSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVerifiedAccessEndpointPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVerifiedAccessEndpointPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVerifiedAccessEndpointPolicyResult_PolicyDocument:
+			v.PolicyDocument = new(string)
+			return d.ReadString(schemas.ModifyVerifiedAccessEndpointPolicyResult_PolicyDocument, v.PolicyDocument)
+		case schemas.ModifyVerifiedAccessEndpointPolicyResult_PolicyEnabled:
+			v.PolicyEnabled = new(bool)
+			return d.ReadBool(schemas.ModifyVerifiedAccessEndpointPolicyResult_PolicyEnabled, v.PolicyEnabled)
+		case schemas.ModifyVerifiedAccessEndpointPolicyResult_SseSpecification:
+			v.SseSpecification = &types.VerifiedAccessSseSpecificationResponse{}
+			return v.SseSpecification.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVerifiedAccessEndpointPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVerifiedAccessEndpointPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessEndpointPolicy, schemas.ModifyVerifiedAccessEndpointPolicyRequest, schemas.ModifyVerifiedAccessEndpointPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVerifiedAccessEndpointPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessEndpointPolicy, schemas.ModifyVerifiedAccessEndpointPolicyRequest, schemas.ModifyVerifiedAccessEndpointPolicyResult), output: &ModifyVerifiedAccessEndpointPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

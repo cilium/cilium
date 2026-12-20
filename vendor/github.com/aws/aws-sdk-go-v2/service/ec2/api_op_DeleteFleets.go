@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -99,6 +101,24 @@ type DeleteFleetsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteFleetsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteFleetsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteFleetsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteFleetsRequest_DryRun, *v.DryRun)
+	}
+	if v.FleetIds != nil {
+		serializeFleetIdSet(s, schemas.DeleteFleetsRequest_FleetIds, v.FleetIds)
+	}
+	if v.TerminateInstances != nil {
+		s.WriteBool(schemas.DeleteFleetsRequest_TerminateInstances, *v.TerminateInstances)
+	}
+}
+
 type DeleteFleetsOutput struct {
 
 	// Information about the EC2 Fleets that are successfully deleted.
@@ -113,13 +133,36 @@ type DeleteFleetsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteFleetsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteFleetsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteFleetsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SuccessfulFleetDeletions != nil {
+		serializeDeleteFleetSuccessSet(s, schemas.DeleteFleetsResult_SuccessfulFleetDeletions, v.SuccessfulFleetDeletions)
+	}
+	if v.UnsuccessfulFleetDeletions != nil {
+		serializeDeleteFleetErrorSet(s, schemas.DeleteFleetsResult_UnsuccessfulFleetDeletions, v.UnsuccessfulFleetDeletions)
+	}
+}
+func (v *DeleteFleetsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteFleetsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteFleetsResult_SuccessfulFleetDeletions:
+			return deserializeDeleteFleetSuccessSet(d, schemas.DeleteFleetsResult_SuccessfulFleetDeletions, &v.SuccessfulFleetDeletions)
+		case schemas.DeleteFleetsResult_UnsuccessfulFleetDeletions:
+			return deserializeDeleteFleetErrorSet(d, schemas.DeleteFleetsResult_UnsuccessfulFleetDeletions, &v.UnsuccessfulFleetDeletions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteFleetsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteFleets{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteFleets, schemas.DeleteFleetsRequest, schemas.DeleteFleetsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteFleets{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteFleets, schemas.DeleteFleetsRequest, schemas.DeleteFleetsResult), output: &DeleteFleetsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

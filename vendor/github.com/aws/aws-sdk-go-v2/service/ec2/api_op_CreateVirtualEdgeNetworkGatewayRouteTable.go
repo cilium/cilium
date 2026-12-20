@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type CreateVirtualEdgeNetworkGatewayRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddressType != "" {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest_AddressType, string(v.AddressType))
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VirtualEdgeNetworkGatewayId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest_VirtualEdgeNetworkGatewayId, *v.VirtualEdgeNetworkGatewayId)
+	}
+}
+
 type CreateVirtualEdgeNetworkGatewayRouteTableOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -68,13 +94,40 @@ type CreateVirtualEdgeNetworkGatewayRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTable != nil {
+		s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult_VirtualEdgeNetworkGatewayRouteTable)
+		v.VirtualEdgeNetworkGatewayRouteTable.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult_ClientToken, v.ClientToken)
+		case schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult_VirtualEdgeNetworkGatewayRouteTable:
+			v.VirtualEdgeNetworkGatewayRouteTable = &types.VirtualEdgeNetworkGatewayRouteTable{}
+			return v.VirtualEdgeNetworkGatewayRouteTable.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVirtualEdgeNetworkGatewayRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVirtualEdgeNetworkGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayRouteTable, schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest, schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVirtualEdgeNetworkGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayRouteTable, schemas.CreateVirtualEdgeNetworkGatewayRouteTableRequest, schemas.CreateVirtualEdgeNetworkGatewayRouteTableResult), output: &CreateVirtualEdgeNetworkGatewayRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

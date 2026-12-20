@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,24 @@ type CancelSpotFleetRequestsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelSpotFleetRequestsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelSpotFleetRequestsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelSpotFleetRequestsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CancelSpotFleetRequestsRequest_DryRun, *v.DryRun)
+	}
+	if v.SpotFleetRequestIds != nil {
+		serializeSpotFleetRequestIdList(s, schemas.CancelSpotFleetRequestsRequest_SpotFleetRequestIds, v.SpotFleetRequestIds)
+	}
+	if v.TerminateInstances != nil {
+		s.WriteBool(schemas.CancelSpotFleetRequestsRequest_TerminateInstances, *v.TerminateInstances)
+	}
+}
+
 // Contains the output of CancelSpotFleetRequests.
 type CancelSpotFleetRequestsOutput struct {
 
@@ -93,13 +113,36 @@ type CancelSpotFleetRequestsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelSpotFleetRequestsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelSpotFleetRequestsResponse)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelSpotFleetRequestsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SuccessfulFleetRequests != nil {
+		serializeCancelSpotFleetRequestsSuccessSet(s, schemas.CancelSpotFleetRequestsResponse_SuccessfulFleetRequests, v.SuccessfulFleetRequests)
+	}
+	if v.UnsuccessfulFleetRequests != nil {
+		serializeCancelSpotFleetRequestsErrorSet(s, schemas.CancelSpotFleetRequestsResponse_UnsuccessfulFleetRequests, v.UnsuccessfulFleetRequests)
+	}
+}
+func (v *CancelSpotFleetRequestsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelSpotFleetRequestsResponse, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelSpotFleetRequestsResponse_SuccessfulFleetRequests:
+			return deserializeCancelSpotFleetRequestsSuccessSet(d, schemas.CancelSpotFleetRequestsResponse_SuccessfulFleetRequests, &v.SuccessfulFleetRequests)
+		case schemas.CancelSpotFleetRequestsResponse_UnsuccessfulFleetRequests:
+			return deserializeCancelSpotFleetRequestsErrorSet(d, schemas.CancelSpotFleetRequestsResponse_UnsuccessfulFleetRequests, &v.UnsuccessfulFleetRequests)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelSpotFleetRequestsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelSpotFleetRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelSpotFleetRequests, schemas.CancelSpotFleetRequestsRequest, schemas.CancelSpotFleetRequestsResponse)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelSpotFleetRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelSpotFleetRequests, schemas.CancelSpotFleetRequestsRequest, schemas.CancelSpotFleetRequestsResponse), output: &CancelSpotFleetRequestsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

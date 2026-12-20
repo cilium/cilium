@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -38,6 +40,18 @@ type DisableSerialConsoleAccessInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableSerialConsoleAccessInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableSerialConsoleAccessRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableSerialConsoleAccessInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableSerialConsoleAccessRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DisableSerialConsoleAccessOutput struct {
 
 	// If true , access to the EC2 serial console of all instances is enabled for your
@@ -51,13 +65,32 @@ type DisableSerialConsoleAccessOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableSerialConsoleAccessOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableSerialConsoleAccessResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableSerialConsoleAccessOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SerialConsoleAccessEnabled != nil {
+		s.WriteBool(schemas.DisableSerialConsoleAccessResult_SerialConsoleAccessEnabled, *v.SerialConsoleAccessEnabled)
+	}
+}
+func (v *DisableSerialConsoleAccessOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableSerialConsoleAccessResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableSerialConsoleAccessResult_SerialConsoleAccessEnabled:
+			v.SerialConsoleAccessEnabled = new(bool)
+			return d.ReadBool(schemas.DisableSerialConsoleAccessResult_SerialConsoleAccessEnabled, v.SerialConsoleAccessEnabled)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableSerialConsoleAccessMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableSerialConsoleAccess{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableSerialConsoleAccess, schemas.DisableSerialConsoleAccessRequest, schemas.DisableSerialConsoleAccessResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableSerialConsoleAccess{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableSerialConsoleAccess, schemas.DisableSerialConsoleAccessRequest, schemas.DisableSerialConsoleAccessResult), output: &DisableSerialConsoleAccessOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

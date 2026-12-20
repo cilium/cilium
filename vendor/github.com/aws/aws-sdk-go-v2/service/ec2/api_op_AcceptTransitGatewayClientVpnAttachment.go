@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type AcceptTransitGatewayClientVpnAttachmentInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptTransitGatewayClientVpnAttachmentInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptTransitGatewayClientVpnAttachmentRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptTransitGatewayClientVpnAttachmentInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AcceptTransitGatewayClientVpnAttachmentRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.AcceptTransitGatewayClientVpnAttachmentRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type AcceptTransitGatewayClientVpnAttachmentOutput struct {
 
 	// Information about the Transit Gateway Client VPN attachment.
@@ -53,13 +70,34 @@ type AcceptTransitGatewayClientVpnAttachmentOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptTransitGatewayClientVpnAttachmentOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptTransitGatewayClientVpnAttachmentResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptTransitGatewayClientVpnAttachmentOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayClientVpnAttachment != nil {
+		s.WriteStruct(schemas.AcceptTransitGatewayClientVpnAttachmentResult_TransitGatewayClientVpnAttachment)
+		v.TransitGatewayClientVpnAttachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AcceptTransitGatewayClientVpnAttachmentOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AcceptTransitGatewayClientVpnAttachmentResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AcceptTransitGatewayClientVpnAttachmentResult_TransitGatewayClientVpnAttachment:
+			v.TransitGatewayClientVpnAttachment = &types.TransitGatewayClientVpnAttachment{}
+			return v.TransitGatewayClientVpnAttachment.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAcceptTransitGatewayClientVpnAttachmentMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAcceptTransitGatewayClientVpnAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptTransitGatewayClientVpnAttachment, schemas.AcceptTransitGatewayClientVpnAttachmentRequest, schemas.AcceptTransitGatewayClientVpnAttachmentResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAcceptTransitGatewayClientVpnAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptTransitGatewayClientVpnAttachment, schemas.AcceptTransitGatewayClientVpnAttachmentRequest, schemas.AcceptTransitGatewayClientVpnAttachmentResult), output: &AcceptTransitGatewayClientVpnAttachmentOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

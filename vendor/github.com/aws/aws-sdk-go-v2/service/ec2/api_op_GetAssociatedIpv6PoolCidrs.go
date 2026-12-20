@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,27 @@ type GetAssociatedIpv6PoolCidrsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAssociatedIpv6PoolCidrsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAssociatedIpv6PoolCidrsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAssociatedIpv6PoolCidrsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetAssociatedIpv6PoolCidrsRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetAssociatedIpv6PoolCidrsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetAssociatedIpv6PoolCidrsRequest_NextToken, *v.NextToken)
+	}
+	if v.PoolId != nil {
+		s.WriteString(schemas.GetAssociatedIpv6PoolCidrsRequest_PoolId, *v.PoolId)
+	}
+}
+
 type GetAssociatedIpv6PoolCidrsOutput struct {
 
 	// Information about the IPv6 CIDR block associations.
@@ -64,13 +87,37 @@ type GetAssociatedIpv6PoolCidrsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAssociatedIpv6PoolCidrsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAssociatedIpv6PoolCidrsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAssociatedIpv6PoolCidrsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipv6CidrAssociations != nil {
+		serializeIpv6CidrAssociationSet(s, schemas.GetAssociatedIpv6PoolCidrsResult_Ipv6CidrAssociations, v.Ipv6CidrAssociations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetAssociatedIpv6PoolCidrsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetAssociatedIpv6PoolCidrsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetAssociatedIpv6PoolCidrsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetAssociatedIpv6PoolCidrsResult_Ipv6CidrAssociations:
+			return deserializeIpv6CidrAssociationSet(d, schemas.GetAssociatedIpv6PoolCidrsResult_Ipv6CidrAssociations, &v.Ipv6CidrAssociations)
+		case schemas.GetAssociatedIpv6PoolCidrsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetAssociatedIpv6PoolCidrsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetAssociatedIpv6PoolCidrsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetAssociatedIpv6PoolCidrs{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAssociatedIpv6PoolCidrs, schemas.GetAssociatedIpv6PoolCidrsRequest, schemas.GetAssociatedIpv6PoolCidrsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetAssociatedIpv6PoolCidrs{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAssociatedIpv6PoolCidrs, schemas.GetAssociatedIpv6PoolCidrsRequest, schemas.GetAssociatedIpv6PoolCidrsResult), output: &GetAssociatedIpv6PoolCidrsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

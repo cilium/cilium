@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type CreateCoipCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCoipCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCoipCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCoipCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.CreateCoipCidrRequest_Cidr, *v.Cidr)
+	}
+	if v.CoipPoolId != nil {
+		s.WriteString(schemas.CreateCoipCidrRequest_CoipPoolId, *v.CoipPoolId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCoipCidrRequest_DryRun, *v.DryRun)
+	}
+}
+
 type CreateCoipCidrOutput struct {
 
 	//  Information about a range of customer-owned IP addresses.
@@ -56,13 +76,34 @@ type CreateCoipCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCoipCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCoipCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCoipCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CoipCidr != nil {
+		s.WriteStruct(schemas.CreateCoipCidrResult_CoipCidr)
+		v.CoipCidr.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateCoipCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCoipCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCoipCidrResult_CoipCidr:
+			v.CoipCidr = &types.CoipCidr{}
+			return v.CoipCidr.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCoipCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCoipCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCoipCidr, schemas.CreateCoipCidrRequest, schemas.CreateCoipCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCoipCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCoipCidr, schemas.CreateCoipCidrRequest, schemas.CreateCoipCidrResult), output: &CreateCoipCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

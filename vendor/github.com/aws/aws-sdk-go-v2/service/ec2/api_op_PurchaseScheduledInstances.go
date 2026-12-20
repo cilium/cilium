@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,24 @@ type PurchaseScheduledInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PurchaseScheduledInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PurchaseScheduledInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PurchaseScheduledInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.PurchaseScheduledInstancesRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.PurchaseScheduledInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.PurchaseRequests != nil {
+		serializePurchaseRequestSet(s, schemas.PurchaseScheduledInstancesRequest_PurchaseRequests, v.PurchaseRequests)
+	}
+}
+
 // Contains the output of PurchaseScheduledInstances.
 type PurchaseScheduledInstancesOutput struct {
 
@@ -70,13 +90,31 @@ type PurchaseScheduledInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PurchaseScheduledInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PurchaseScheduledInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PurchaseScheduledInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ScheduledInstanceSet != nil {
+		serializePurchasedScheduledInstanceSet(s, schemas.PurchaseScheduledInstancesResult_ScheduledInstanceSet, v.ScheduledInstanceSet)
+	}
+}
+func (v *PurchaseScheduledInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.PurchaseScheduledInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.PurchaseScheduledInstancesResult_ScheduledInstanceSet:
+			return deserializePurchasedScheduledInstanceSet(d, schemas.PurchaseScheduledInstancesResult_ScheduledInstanceSet, &v.ScheduledInstanceSet)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationPurchaseScheduledInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpPurchaseScheduledInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PurchaseScheduledInstances, schemas.PurchaseScheduledInstancesRequest, schemas.PurchaseScheduledInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpPurchaseScheduledInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PurchaseScheduledInstances, schemas.PurchaseScheduledInstancesRequest, schemas.PurchaseScheduledInstancesResult), output: &PurchaseScheduledInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

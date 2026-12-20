@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,30 @@ type ModifyLaunchTemplateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyLaunchTemplateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyLaunchTemplateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyLaunchTemplateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyLaunchTemplateRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DefaultVersion != nil {
+		s.WriteString(schemas.ModifyLaunchTemplateRequest_DefaultVersion, *v.DefaultVersion)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyLaunchTemplateRequest_DryRun, *v.DryRun)
+	}
+	if v.LaunchTemplateId != nil {
+		s.WriteString(schemas.ModifyLaunchTemplateRequest_LaunchTemplateId, *v.LaunchTemplateId)
+	}
+	if v.LaunchTemplateName != nil {
+		s.WriteString(schemas.ModifyLaunchTemplateRequest_LaunchTemplateName, *v.LaunchTemplateName)
+	}
+}
+
 type ModifyLaunchTemplateOutput struct {
 
 	// Information about the launch template.
@@ -75,13 +101,34 @@ type ModifyLaunchTemplateOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyLaunchTemplateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyLaunchTemplateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyLaunchTemplateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LaunchTemplate != nil {
+		s.WriteStruct(schemas.ModifyLaunchTemplateResult_LaunchTemplate)
+		v.LaunchTemplate.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyLaunchTemplateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyLaunchTemplateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyLaunchTemplateResult_LaunchTemplate:
+			v.LaunchTemplate = &types.LaunchTemplate{}
+			return v.LaunchTemplate.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyLaunchTemplateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyLaunchTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyLaunchTemplate, schemas.ModifyLaunchTemplateRequest, schemas.ModifyLaunchTemplateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyLaunchTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyLaunchTemplate, schemas.ModifyLaunchTemplateRequest, schemas.ModifyLaunchTemplateResult), output: &ModifyLaunchTemplateOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

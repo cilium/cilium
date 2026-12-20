@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DeleteTransitGatewayConnectInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayConnectInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayConnectRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayConnectInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteTransitGatewayConnectRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.DeleteTransitGatewayConnectRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type DeleteTransitGatewayConnectOutput struct {
 
 	// Information about the deleted Connect attachment.
@@ -52,13 +69,34 @@ type DeleteTransitGatewayConnectOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayConnectOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayConnectResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayConnectOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayConnect != nil {
+		s.WriteStruct(schemas.DeleteTransitGatewayConnectResult_TransitGatewayConnect)
+		v.TransitGatewayConnect.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteTransitGatewayConnectOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteTransitGatewayConnectResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteTransitGatewayConnectResult_TransitGatewayConnect:
+			v.TransitGatewayConnect = &types.TransitGatewayConnect{}
+			return v.TransitGatewayConnect.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteTransitGatewayConnectMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteTransitGatewayConnect{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayConnect, schemas.DeleteTransitGatewayConnectRequest, schemas.DeleteTransitGatewayConnectResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteTransitGatewayConnect{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayConnect, schemas.DeleteTransitGatewayConnectRequest, schemas.DeleteTransitGatewayConnectResult), output: &DeleteTransitGatewayConnectOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

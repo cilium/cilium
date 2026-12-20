@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type GetClientVpnEndpointAuthorizationPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetClientVpnEndpointAuthorizationPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetClientVpnEndpointAuthorizationPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetClientVpnEndpointAuthorizationPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.GetClientVpnEndpointAuthorizationPolicyRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetClientVpnEndpointAuthorizationPolicyRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetClientVpnEndpointAuthorizationPolicyOutput struct {
 
 	// The ID of the Client VPN endpoint.
@@ -69,13 +86,64 @@ type GetClientVpnEndpointAuthorizationPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetClientVpnEndpointAuthorizationPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetClientVpnEndpointAuthorizationPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetClientVpnEndpointAuthorizationPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_Description, *v.Description)
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.ShadowMode != "" {
+		s.WriteString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_ShadowMode, string(v.ShadowMode))
+	}
+	if v.Status != "" {
+		s.WriteString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_Status, string(v.Status))
+	}
+}
+func (v *GetClientVpnEndpointAuthorizationPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetClientVpnEndpointAuthorizationPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetClientVpnEndpointAuthorizationPolicyResult_ClientVpnEndpointId:
+			v.ClientVpnEndpointId = new(string)
+			return d.ReadString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_ClientVpnEndpointId, v.ClientVpnEndpointId)
+		case schemas.GetClientVpnEndpointAuthorizationPolicyResult_Description:
+			v.Description = new(string)
+			return d.ReadString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_Description, v.Description)
+		case schemas.GetClientVpnEndpointAuthorizationPolicyResult_PolicyDocument:
+			v.PolicyDocument = new(string)
+			return d.ReadString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_PolicyDocument, v.PolicyDocument)
+		case schemas.GetClientVpnEndpointAuthorizationPolicyResult_ShadowMode:
+			var ev string
+			if err := d.ReadString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_ShadowMode, &ev); err != nil {
+				return err
+			}
+			v.ShadowMode = types.ClientVpnAuthorizationPolicyShadowMode(ev)
+			return nil
+		case schemas.GetClientVpnEndpointAuthorizationPolicyResult_Status:
+			var ev string
+			if err := d.ReadString(schemas.GetClientVpnEndpointAuthorizationPolicyResult_Status, &ev); err != nil {
+				return err
+			}
+			v.Status = types.ClientVpnAuthorizationPolicyStatus(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetClientVpnEndpointAuthorizationPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetClientVpnEndpointAuthorizationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetClientVpnEndpointAuthorizationPolicy, schemas.GetClientVpnEndpointAuthorizationPolicyRequest, schemas.GetClientVpnEndpointAuthorizationPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetClientVpnEndpointAuthorizationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetClientVpnEndpointAuthorizationPolicy, schemas.GetClientVpnEndpointAuthorizationPolicyRequest, schemas.GetClientVpnEndpointAuthorizationPolicyResult), output: &GetClientVpnEndpointAuthorizationPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

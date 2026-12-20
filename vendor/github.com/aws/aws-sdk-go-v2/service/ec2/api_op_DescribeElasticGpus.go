@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -66,6 +68,30 @@ type DescribeElasticGpusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeElasticGpusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeElasticGpusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeElasticGpusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeElasticGpusRequest_DryRun, *v.DryRun)
+	}
+	if v.ElasticGpuIds != nil {
+		serializeElasticGpuIdSet(s, schemas.DescribeElasticGpusRequest_ElasticGpuIds, v.ElasticGpuIds)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeElasticGpusRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeElasticGpusRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeElasticGpusRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeElasticGpusOutput struct {
 
 	// Information about the Elastic Graphics accelerators.
@@ -86,13 +112,43 @@ type DescribeElasticGpusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeElasticGpusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeElasticGpusResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeElasticGpusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ElasticGpuSet != nil {
+		serializeElasticGpuSet(s, schemas.DescribeElasticGpusResult_ElasticGpuSet, v.ElasticGpuSet)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeElasticGpusResult_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeElasticGpusResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeElasticGpusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeElasticGpusResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeElasticGpusResult_ElasticGpuSet:
+			return deserializeElasticGpuSet(d, schemas.DescribeElasticGpusResult_ElasticGpuSet, &v.ElasticGpuSet)
+		case schemas.DescribeElasticGpusResult_MaxResults:
+			v.MaxResults = new(int32)
+			return d.ReadInt32(schemas.DescribeElasticGpusResult_MaxResults, v.MaxResults)
+		case schemas.DescribeElasticGpusResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeElasticGpusResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeElasticGpusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeElasticGpus{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeElasticGpus, schemas.DescribeElasticGpusRequest, schemas.DescribeElasticGpusResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeElasticGpus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeElasticGpus, schemas.DescribeElasticGpusRequest, schemas.DescribeElasticGpusResult), output: &DescribeElasticGpusOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

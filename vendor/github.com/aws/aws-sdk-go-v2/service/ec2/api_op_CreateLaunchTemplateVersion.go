@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -103,6 +105,41 @@ type CreateLaunchTemplateVersionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLaunchTemplateVersionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLaunchTemplateVersionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLaunchTemplateVersionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateLaunchTemplateVersionRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateLaunchTemplateVersionRequest_DryRun, *v.DryRun)
+	}
+	if v.LaunchTemplateData != nil {
+		s.WriteStruct(schemas.CreateLaunchTemplateVersionRequest_LaunchTemplateData)
+		v.LaunchTemplateData.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.LaunchTemplateId != nil {
+		s.WriteString(schemas.CreateLaunchTemplateVersionRequest_LaunchTemplateId, *v.LaunchTemplateId)
+	}
+	if v.LaunchTemplateName != nil {
+		s.WriteString(schemas.CreateLaunchTemplateVersionRequest_LaunchTemplateName, *v.LaunchTemplateName)
+	}
+	if v.ResolveAlias != nil {
+		s.WriteBool(schemas.CreateLaunchTemplateVersionRequest_ResolveAlias, *v.ResolveAlias)
+	}
+	if v.SourceVersion != nil {
+		s.WriteString(schemas.CreateLaunchTemplateVersionRequest_SourceVersion, *v.SourceVersion)
+	}
+	if v.VersionDescription != nil {
+		s.WriteString(schemas.CreateLaunchTemplateVersionRequest_VersionDescription, *v.VersionDescription)
+	}
+}
+
 type CreateLaunchTemplateVersionOutput struct {
 
 	// Information about the launch template version.
@@ -119,13 +156,42 @@ type CreateLaunchTemplateVersionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLaunchTemplateVersionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLaunchTemplateVersionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLaunchTemplateVersionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LaunchTemplateVersion != nil {
+		s.WriteStruct(schemas.CreateLaunchTemplateVersionResult_LaunchTemplateVersion)
+		v.LaunchTemplateVersion.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Warning != nil {
+		s.WriteStruct(schemas.CreateLaunchTemplateVersionResult_Warning)
+		v.Warning.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateLaunchTemplateVersionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateLaunchTemplateVersionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateLaunchTemplateVersionResult_LaunchTemplateVersion:
+			v.LaunchTemplateVersion = &types.LaunchTemplateVersion{}
+			return v.LaunchTemplateVersion.Deserialize(d)
+		case schemas.CreateLaunchTemplateVersionResult_Warning:
+			v.Warning = &types.ValidationWarning{}
+			return v.Warning.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateLaunchTemplateVersionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateLaunchTemplateVersion{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLaunchTemplateVersion, schemas.CreateLaunchTemplateVersionRequest, schemas.CreateLaunchTemplateVersionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateLaunchTemplateVersion{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLaunchTemplateVersion, schemas.CreateLaunchTemplateVersionRequest, schemas.CreateLaunchTemplateVersionResult), output: &CreateLaunchTemplateVersionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

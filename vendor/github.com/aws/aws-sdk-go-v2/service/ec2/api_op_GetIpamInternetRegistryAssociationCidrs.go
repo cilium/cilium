@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type GetIpamInternetRegistryAssociationCidrsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamInternetRegistryAssociationCidrsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamInternetRegistryAssociationCidrsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamInternetRegistryAssociationCidrsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamInternetRegistryAssociationCidrsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamInternetRegistryAssociationCidrsRequest_Filters, v.Filters)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.GetIpamInternetRegistryAssociationCidrsRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamInternetRegistryAssociationCidrsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamInternetRegistryAssociationCidrsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamInternetRegistryAssociationCidrsOutput struct {
 
 	// The CIDRs registered with the internet registry.
@@ -67,13 +93,37 @@ type GetIpamInternetRegistryAssociationCidrsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamInternetRegistryAssociationCidrsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamInternetRegistryAssociationCidrsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamInternetRegistryAssociationCidrsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamInternetRegistryAssociationCidrs != nil {
+		serializeIpamInternetRegistryAssociationCidrSet(s, schemas.GetIpamInternetRegistryAssociationCidrsResult_IpamInternetRegistryAssociationCidrs, v.IpamInternetRegistryAssociationCidrs)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamInternetRegistryAssociationCidrsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamInternetRegistryAssociationCidrsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamInternetRegistryAssociationCidrsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamInternetRegistryAssociationCidrsResult_IpamInternetRegistryAssociationCidrs:
+			return deserializeIpamInternetRegistryAssociationCidrSet(d, schemas.GetIpamInternetRegistryAssociationCidrsResult_IpamInternetRegistryAssociationCidrs, &v.IpamInternetRegistryAssociationCidrs)
+		case schemas.GetIpamInternetRegistryAssociationCidrsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamInternetRegistryAssociationCidrsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamInternetRegistryAssociationCidrsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamInternetRegistryAssociationCidrs{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamInternetRegistryAssociationCidrs, schemas.GetIpamInternetRegistryAssociationCidrsRequest, schemas.GetIpamInternetRegistryAssociationCidrsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamInternetRegistryAssociationCidrs{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamInternetRegistryAssociationCidrs, schemas.GetIpamInternetRegistryAssociationCidrsRequest, schemas.GetIpamInternetRegistryAssociationCidrsResult), output: &GetIpamInternetRegistryAssociationCidrsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

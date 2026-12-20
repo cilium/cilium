@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -87,6 +89,36 @@ type CreateInstanceConnectEndpointInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInstanceConnectEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInstanceConnectEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInstanceConnectEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateInstanceConnectEndpointRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateInstanceConnectEndpointRequest_DryRun, *v.DryRun)
+	}
+	if v.IpAddressType != "" {
+		s.WriteString(schemas.CreateInstanceConnectEndpointRequest_IpAddressType, string(v.IpAddressType))
+	}
+	if v.PreserveClientIp != nil {
+		s.WriteBool(schemas.CreateInstanceConnectEndpointRequest_PreserveClientIp, *v.PreserveClientIp)
+	}
+	if v.SecurityGroupIds != nil {
+		serializeSecurityGroupIdStringListRequest(s, schemas.CreateInstanceConnectEndpointRequest_SecurityGroupIds, v.SecurityGroupIds)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.CreateInstanceConnectEndpointRequest_SubnetId, *v.SubnetId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateInstanceConnectEndpointRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateInstanceConnectEndpointOutput struct {
 
 	// Unique, case-sensitive idempotency token provided by the client in the the
@@ -102,13 +134,40 @@ type CreateInstanceConnectEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInstanceConnectEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInstanceConnectEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInstanceConnectEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateInstanceConnectEndpointResult_ClientToken, *v.ClientToken)
+	}
+	if v.InstanceConnectEndpoint != nil {
+		s.WriteStruct(schemas.CreateInstanceConnectEndpointResult_InstanceConnectEndpoint)
+		v.InstanceConnectEndpoint.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateInstanceConnectEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateInstanceConnectEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateInstanceConnectEndpointResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateInstanceConnectEndpointResult_ClientToken, v.ClientToken)
+		case schemas.CreateInstanceConnectEndpointResult_InstanceConnectEndpoint:
+			v.InstanceConnectEndpoint = &types.Ec2InstanceConnectEndpoint{}
+			return v.InstanceConnectEndpoint.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateInstanceConnectEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateInstanceConnectEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInstanceConnectEndpoint, schemas.CreateInstanceConnectEndpointRequest, schemas.CreateInstanceConnectEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateInstanceConnectEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInstanceConnectEndpoint, schemas.CreateInstanceConnectEndpointRequest, schemas.CreateInstanceConnectEndpointResult), output: &CreateInstanceConnectEndpointOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

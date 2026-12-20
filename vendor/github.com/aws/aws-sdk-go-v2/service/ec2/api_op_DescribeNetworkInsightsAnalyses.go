@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -65,6 +67,39 @@ type DescribeNetworkInsightsAnalysesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInsightsAnalysesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInsightsAnalysesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInsightsAnalysesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AnalysisEndTime != nil {
+		s.WriteTime(schemas.DescribeNetworkInsightsAnalysesRequest_AnalysisEndTime, *v.AnalysisEndTime)
+	}
+	if v.AnalysisStartTime != nil {
+		s.WriteTime(schemas.DescribeNetworkInsightsAnalysesRequest_AnalysisStartTime, *v.AnalysisStartTime)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNetworkInsightsAnalysesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeNetworkInsightsAnalysesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNetworkInsightsAnalysesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NetworkInsightsAnalysisIds != nil {
+		serializeNetworkInsightsAnalysisIdList(s, schemas.DescribeNetworkInsightsAnalysesRequest_NetworkInsightsAnalysisIds, v.NetworkInsightsAnalysisIds)
+	}
+	if v.NetworkInsightsPathId != nil {
+		s.WriteString(schemas.DescribeNetworkInsightsAnalysesRequest_NetworkInsightsPathId, *v.NetworkInsightsPathId)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInsightsAnalysesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNetworkInsightsAnalysesOutput struct {
 
 	// Information about the network insights analyses.
@@ -80,13 +115,37 @@ type DescribeNetworkInsightsAnalysesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInsightsAnalysesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInsightsAnalysesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInsightsAnalysesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInsightsAnalyses != nil {
+		serializeNetworkInsightsAnalysisList(s, schemas.DescribeNetworkInsightsAnalysesResult_NetworkInsightsAnalyses, v.NetworkInsightsAnalyses)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInsightsAnalysesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNetworkInsightsAnalysesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkInsightsAnalysesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkInsightsAnalysesResult_NetworkInsightsAnalyses:
+			return deserializeNetworkInsightsAnalysisList(d, schemas.DescribeNetworkInsightsAnalysesResult_NetworkInsightsAnalyses, &v.NetworkInsightsAnalyses)
+		case schemas.DescribeNetworkInsightsAnalysesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNetworkInsightsAnalysesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkInsightsAnalysesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkInsightsAnalyses{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInsightsAnalyses, schemas.DescribeNetworkInsightsAnalysesRequest, schemas.DescribeNetworkInsightsAnalysesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkInsightsAnalyses{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInsightsAnalyses, schemas.DescribeNetworkInsightsAnalysesRequest, schemas.DescribeNetworkInsightsAnalysesResult), output: &DescribeNetworkInsightsAnalysesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

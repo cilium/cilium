@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type CancelImageLaunchPermissionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelImageLaunchPermissionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelImageLaunchPermissionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelImageLaunchPermissionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CancelImageLaunchPermissionRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.CancelImageLaunchPermissionRequest_ImageId, *v.ImageId)
+	}
+}
+
 type CancelImageLaunchPermissionOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -53,13 +70,32 @@ type CancelImageLaunchPermissionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelImageLaunchPermissionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelImageLaunchPermissionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelImageLaunchPermissionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.CancelImageLaunchPermissionResult_Return, *v.Return)
+	}
+}
+func (v *CancelImageLaunchPermissionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelImageLaunchPermissionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelImageLaunchPermissionResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.CancelImageLaunchPermissionResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelImageLaunchPermissionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelImageLaunchPermission{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelImageLaunchPermission, schemas.CancelImageLaunchPermissionRequest, schemas.CancelImageLaunchPermissionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelImageLaunchPermission{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelImageLaunchPermission, schemas.CancelImageLaunchPermissionRequest, schemas.CancelImageLaunchPermissionResult), output: &CancelImageLaunchPermissionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

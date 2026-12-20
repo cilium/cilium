@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -103,6 +104,30 @@ type DescribeVpcsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVpcsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVpcsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcsRequest_NextToken, *v.NextToken)
+	}
+	if v.VpcIds != nil {
+		serializeVpcIdStringList(s, schemas.DescribeVpcsRequest_VpcIds, v.VpcIds)
+	}
+}
+
 type DescribeVpcsOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -118,13 +143,37 @@ type DescribeVpcsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcsResult_NextToken, *v.NextToken)
+	}
+	if v.Vpcs != nil {
+		serializeVpcList(s, schemas.DescribeVpcsResult_Vpcs, v.Vpcs)
+	}
+}
+func (v *DescribeVpcsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVpcsResult_NextToken, v.NextToken)
+		case schemas.DescribeVpcsResult_Vpcs:
+			return deserializeVpcList(d, schemas.DescribeVpcsResult_Vpcs, &v.Vpcs)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcs{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcs, schemas.DescribeVpcsRequest, schemas.DescribeVpcsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcs{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcs, schemas.DescribeVpcsRequest, schemas.DescribeVpcsResult), output: &DescribeVpcsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

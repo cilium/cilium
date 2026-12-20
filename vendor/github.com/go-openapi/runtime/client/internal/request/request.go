@@ -440,7 +440,7 @@ func (r *Request) buildBufferedRequest(ctx context.Context, mediaType, basePath 
 
 	if auth != nil {
 		if err := r.recordCredentials(func() error {
-			return auth.AuthenticateRequest(r, registry)
+			return Authenticate(ctx, auth, r, registry)
 		}); err != nil {
 			return nil, err
 		}
@@ -486,7 +486,7 @@ func (r *Request) buildStreamingRequest(ctx context.Context, mediaType, basePath
 		r.header.Set(runtime.HeaderContentType, mediaType)
 	}
 
-	body, err := r.applyAuthWithBodyCopy(auth, body, registry)
+	body, err := r.applyAuthWithBodyCopy(ctx, auth, body, registry)
 	if err != nil {
 		return nil, err
 	}
@@ -568,7 +568,7 @@ func (r *Request) resolveURLPath(basePath string) (string, url.Values, error) {
 	return urlPath, staticQueryParams, nil
 }
 
-// applyAuthWithBodyCopy runs auth.AuthenticateRequest for the
+// applyAuthWithBodyCopy runs [Authenticate] for the
 // streaming flow, where the http.Request body is a pipe or a payload
 // reader rather than r.buf. If AuthenticateRequest asks for the body
 // via r.GetBody(), the lazy closure copies the stream into r.buf on
@@ -583,7 +583,7 @@ func (r *Request) resolveURLPath(basePath string) (string, url.Values, error) {
 // interfered with auth.
 //
 // No-op when auth is nil; returns body unchanged.
-func (r *Request) applyAuthWithBodyCopy(auth runtime.ClientAuthInfoWriter, body io.Reader, registry strfmt.Registry) (io.Reader, error) {
+func (r *Request) applyAuthWithBodyCopy(ctx context.Context, auth runtime.ClientAuthInfoWriter, body io.Reader, registry strfmt.Registry) (io.Reader, error) {
 	if auth == nil {
 		return body, nil
 	}
@@ -614,7 +614,7 @@ func (r *Request) applyAuthWithBodyCopy(auth runtime.ClientAuthInfoWriter, body 
 	}
 
 	authErr := r.recordCredentials(func() error {
-		return auth.AuthenticateRequest(r, registry)
+		return Authenticate(ctx, auth, r, registry)
 	})
 
 	// On error we return body alongside the error so the caller's

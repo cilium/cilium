@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -92,6 +94,30 @@ type DescribeInstanceEventWindowsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceEventWindowsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceEventWindowsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceEventWindowsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceEventWindowsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceEventWindowsRequest_Filters, v.Filters)
+	}
+	if v.InstanceEventWindowIds != nil {
+		serializeInstanceEventWindowIdSet(s, schemas.DescribeInstanceEventWindowsRequest_InstanceEventWindowIds, v.InstanceEventWindowIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceEventWindowsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceEventWindowsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceEventWindowsOutput struct {
 
 	// Information about the event windows.
@@ -107,13 +133,37 @@ type DescribeInstanceEventWindowsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceEventWindowsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceEventWindowsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceEventWindowsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceEventWindows != nil {
+		serializeInstanceEventWindowSet(s, schemas.DescribeInstanceEventWindowsResult_InstanceEventWindows, v.InstanceEventWindows)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceEventWindowsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceEventWindowsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceEventWindowsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceEventWindowsResult_InstanceEventWindows:
+			return deserializeInstanceEventWindowSet(d, schemas.DescribeInstanceEventWindowsResult_InstanceEventWindows, &v.InstanceEventWindows)
+		case schemas.DescribeInstanceEventWindowsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceEventWindowsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceEventWindowsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceEventWindows{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceEventWindows, schemas.DescribeInstanceEventWindowsRequest, schemas.DescribeInstanceEventWindowsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceEventWindows{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceEventWindows, schemas.DescribeInstanceEventWindowsRequest, schemas.DescribeInstanceEventWindowsResult), output: &DescribeInstanceEventWindowsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

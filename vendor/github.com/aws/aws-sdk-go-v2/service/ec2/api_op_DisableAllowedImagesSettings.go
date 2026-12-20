@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,18 @@ type DisableAllowedImagesSettingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableAllowedImagesSettingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableAllowedImagesSettingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableAllowedImagesSettingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableAllowedImagesSettingsRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DisableAllowedImagesSettingsOutput struct {
 
 	// Returns disabled if the request succeeds; otherwise, it returns an error.
@@ -58,13 +72,36 @@ type DisableAllowedImagesSettingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableAllowedImagesSettingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableAllowedImagesSettingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableAllowedImagesSettingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllowedImagesSettingsState != "" {
+		s.WriteString(schemas.DisableAllowedImagesSettingsResult_AllowedImagesSettingsState, string(v.AllowedImagesSettingsState))
+	}
+}
+func (v *DisableAllowedImagesSettingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableAllowedImagesSettingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableAllowedImagesSettingsResult_AllowedImagesSettingsState:
+			var ev string
+			if err := d.ReadString(schemas.DisableAllowedImagesSettingsResult_AllowedImagesSettingsState, &ev); err != nil {
+				return err
+			}
+			v.AllowedImagesSettingsState = types.AllowedImagesSettingsDisabledState(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableAllowedImagesSettingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableAllowedImagesSettings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableAllowedImagesSettings, schemas.DisableAllowedImagesSettingsRequest, schemas.DisableAllowedImagesSettingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableAllowedImagesSettings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableAllowedImagesSettings, schemas.DisableAllowedImagesSettingsRequest, schemas.DisableAllowedImagesSettingsResult), output: &DisableAllowedImagesSettingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

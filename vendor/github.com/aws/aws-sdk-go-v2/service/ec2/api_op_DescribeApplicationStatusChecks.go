@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,33 @@ type DescribeApplicationStatusChecksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeApplicationStatusChecksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeApplicationStatusChecksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeApplicationStatusChecksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatusCheckIds != nil {
+		serializeApplicationStatusCheckIdList(s, schemas.DescribeApplicationStatusChecksRequest_ApplicationStatusCheckIds, v.ApplicationStatusCheckIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeApplicationStatusChecksRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeApplicationStatusChecksRequest_Filters, v.Filters)
+	}
+	if v.IncludeAll != nil {
+		s.WriteBool(schemas.DescribeApplicationStatusChecksRequest_IncludeAll, *v.IncludeAll)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeApplicationStatusChecksRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeApplicationStatusChecksRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeApplicationStatusChecksOutput struct {
 
 	// Information about the application status checks.
@@ -82,13 +111,37 @@ type DescribeApplicationStatusChecksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeApplicationStatusChecksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeApplicationStatusChecksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeApplicationStatusChecksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatusChecks != nil {
+		serializeApplicationStatusCheckResponseSet(s, schemas.DescribeApplicationStatusChecksResult_ApplicationStatusChecks, v.ApplicationStatusChecks)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeApplicationStatusChecksResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeApplicationStatusChecksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeApplicationStatusChecksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeApplicationStatusChecksResult_ApplicationStatusChecks:
+			return deserializeApplicationStatusCheckResponseSet(d, schemas.DescribeApplicationStatusChecksResult_ApplicationStatusChecks, &v.ApplicationStatusChecks)
+		case schemas.DescribeApplicationStatusChecksResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeApplicationStatusChecksResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeApplicationStatusChecksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeApplicationStatusChecks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeApplicationStatusChecks, schemas.DescribeApplicationStatusChecksRequest, schemas.DescribeApplicationStatusChecksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeApplicationStatusChecks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeApplicationStatusChecks, schemas.DescribeApplicationStatusChecksRequest, schemas.DescribeApplicationStatusChecksResult), output: &DescribeApplicationStatusChecksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

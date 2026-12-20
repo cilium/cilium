@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -74,6 +76,27 @@ type DescribeAddressesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationIds != nil {
+		serializeAllocationIdList(s, schemas.DescribeAddressesRequest_AllocationIds, v.AllocationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAddressesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeAddressesRequest_Filters, v.Filters)
+	}
+	if v.PublicIps != nil {
+		serializePublicIpStringList(s, schemas.DescribeAddressesRequest_PublicIps, v.PublicIps)
+	}
+}
+
 type DescribeAddressesOutput struct {
 
 	// Information about the Elastic IP addresses.
@@ -85,13 +108,31 @@ type DescribeAddressesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Addresses != nil {
+		serializeAddressList(s, schemas.DescribeAddressesResult_Addresses, v.Addresses)
+	}
+}
+func (v *DescribeAddressesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAddressesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAddressesResult_Addresses:
+			return deserializeAddressList(d, schemas.DescribeAddressesResult_Addresses, &v.Addresses)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAddressesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAddresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddresses, schemas.DescribeAddressesRequest, schemas.DescribeAddressesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAddresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddresses, schemas.DescribeAddressesRequest, schemas.DescribeAddressesResult), output: &DescribeAddressesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

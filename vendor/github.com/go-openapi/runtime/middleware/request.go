@@ -92,7 +92,10 @@ func (o *UntypedRequestBinder) bind(request *http.Request, routeParams RoutePara
 			continue
 		}
 
-		if binder.validator != nil {
+		// A nil pointer is a missing optional parameter (Bind rejects a missing required one): there is
+		// nothing to validate. An empty value accepted by allowEmptyValue skips the other validations.
+		absent := target.Kind() == reflect.Pointer && target.IsNil()
+		if binder.validator != nil && !absent && !binder.sentEmpty(request) {
 			rr := binder.validator.Validate(target.Interface())
 			if rr != nil && rr.HasErrors() {
 				result = append(result, rr.AsError())

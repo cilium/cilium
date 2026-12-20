@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -74,6 +76,30 @@ type DescribeInstanceTypeOfferingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceTypeOfferingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceTypeOfferingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceTypeOfferingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceTypeOfferingsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceTypeOfferingsRequest_Filters, v.Filters)
+	}
+	if v.LocationType != "" {
+		s.WriteString(schemas.DescribeInstanceTypeOfferingsRequest_LocationType, string(v.LocationType))
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceTypeOfferingsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceTypeOfferingsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceTypeOfferingsOutput struct {
 
 	// The instance types offered in the location.
@@ -89,13 +115,37 @@ type DescribeInstanceTypeOfferingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceTypeOfferingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceTypeOfferingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceTypeOfferingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceTypeOfferings != nil {
+		serializeInstanceTypeOfferingsList(s, schemas.DescribeInstanceTypeOfferingsResult_InstanceTypeOfferings, v.InstanceTypeOfferings)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceTypeOfferingsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceTypeOfferingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceTypeOfferingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceTypeOfferingsResult_InstanceTypeOfferings:
+			return deserializeInstanceTypeOfferingsList(d, schemas.DescribeInstanceTypeOfferingsResult_InstanceTypeOfferings, &v.InstanceTypeOfferings)
+		case schemas.DescribeInstanceTypeOfferingsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceTypeOfferingsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceTypeOfferingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceTypeOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceTypeOfferings, schemas.DescribeInstanceTypeOfferingsRequest, schemas.DescribeInstanceTypeOfferingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceTypeOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceTypeOfferings, schemas.DescribeInstanceTypeOfferingsRequest, schemas.DescribeInstanceTypeOfferingsResult), output: &DescribeInstanceTypeOfferingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

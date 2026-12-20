@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,30 @@ type ModifyInstanceCpuOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceCpuOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceCpuOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceCpuOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CoreCount != nil {
+		s.WriteInt32(schemas.ModifyInstanceCpuOptionsRequest_CoreCount, *v.CoreCount)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyInstanceCpuOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceCpuOptionsRequest_InstanceId, *v.InstanceId)
+	}
+	if v.NestedVirtualization != "" {
+		s.WriteString(schemas.ModifyInstanceCpuOptionsRequest_NestedVirtualization, string(v.NestedVirtualization))
+	}
+	if v.ThreadsPerCore != nil {
+		s.WriteInt32(schemas.ModifyInstanceCpuOptionsRequest_ThreadsPerCore, *v.ThreadsPerCore)
+	}
+}
+
 type ModifyInstanceCpuOptionsOutput struct {
 
 	// The number of CPU cores that are running for the specified instance after the
@@ -85,13 +111,54 @@ type ModifyInstanceCpuOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceCpuOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceCpuOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceCpuOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CoreCount != nil {
+		s.WriteInt32(schemas.ModifyInstanceCpuOptionsResult_CoreCount, *v.CoreCount)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceCpuOptionsResult_InstanceId, *v.InstanceId)
+	}
+	if v.NestedVirtualization != "" {
+		s.WriteString(schemas.ModifyInstanceCpuOptionsResult_NestedVirtualization, string(v.NestedVirtualization))
+	}
+	if v.ThreadsPerCore != nil {
+		s.WriteInt32(schemas.ModifyInstanceCpuOptionsResult_ThreadsPerCore, *v.ThreadsPerCore)
+	}
+}
+func (v *ModifyInstanceCpuOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyInstanceCpuOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyInstanceCpuOptionsResult_CoreCount:
+			v.CoreCount = new(int32)
+			return d.ReadInt32(schemas.ModifyInstanceCpuOptionsResult_CoreCount, v.CoreCount)
+		case schemas.ModifyInstanceCpuOptionsResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.ModifyInstanceCpuOptionsResult_InstanceId, v.InstanceId)
+		case schemas.ModifyInstanceCpuOptionsResult_NestedVirtualization:
+			var ev string
+			if err := d.ReadString(schemas.ModifyInstanceCpuOptionsResult_NestedVirtualization, &ev); err != nil {
+				return err
+			}
+			v.NestedVirtualization = types.NestedVirtualizationSpecification(ev)
+			return nil
+		case schemas.ModifyInstanceCpuOptionsResult_ThreadsPerCore:
+			v.ThreadsPerCore = new(int32)
+			return d.ReadInt32(schemas.ModifyInstanceCpuOptionsResult_ThreadsPerCore, v.ThreadsPerCore)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstanceCpuOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstanceCpuOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceCpuOptions, schemas.ModifyInstanceCpuOptionsRequest, schemas.ModifyInstanceCpuOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstanceCpuOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceCpuOptions, schemas.ModifyInstanceCpuOptionsRequest, schemas.ModifyInstanceCpuOptionsResult), output: &ModifyInstanceCpuOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

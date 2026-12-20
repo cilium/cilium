@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type ExportVerifiedAccessInstanceClientConfigurationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportVerifiedAccessInstanceClientConfigurationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportVerifiedAccessInstanceClientConfigurationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportVerifiedAccessInstanceClientConfigurationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ExportVerifiedAccessInstanceClientConfigurationRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessInstanceId != nil {
+		s.WriteString(schemas.ExportVerifiedAccessInstanceClientConfigurationRequest_VerifiedAccessInstanceId, *v.VerifiedAccessInstanceId)
+	}
+}
+
 type ExportVerifiedAccessInstanceClientConfigurationOutput struct {
 
 	// The device trust providers.
@@ -66,13 +83,62 @@ type ExportVerifiedAccessInstanceClientConfigurationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportVerifiedAccessInstanceClientConfigurationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportVerifiedAccessInstanceClientConfigurationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportVerifiedAccessInstanceClientConfigurationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DeviceTrustProviders != nil {
+		serializeDeviceTrustProviderTypeList(s, schemas.ExportVerifiedAccessInstanceClientConfigurationResult_DeviceTrustProviders, v.DeviceTrustProviders)
+	}
+	if v.OpenVpnConfigurations != nil {
+		serializeVerifiedAccessInstanceOpenVpnClientConfigurationList(s, schemas.ExportVerifiedAccessInstanceClientConfigurationResult_OpenVpnConfigurations, v.OpenVpnConfigurations)
+	}
+	if v.Region != nil {
+		s.WriteString(schemas.ExportVerifiedAccessInstanceClientConfigurationResult_Region, *v.Region)
+	}
+	if v.UserTrustProvider != nil {
+		s.WriteStruct(schemas.ExportVerifiedAccessInstanceClientConfigurationResult_UserTrustProvider)
+		v.UserTrustProvider.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VerifiedAccessInstanceId != nil {
+		s.WriteString(schemas.ExportVerifiedAccessInstanceClientConfigurationResult_VerifiedAccessInstanceId, *v.VerifiedAccessInstanceId)
+	}
+	if v.Version != nil {
+		s.WriteString(schemas.ExportVerifiedAccessInstanceClientConfigurationResult_Version, *v.Version)
+	}
+}
+func (v *ExportVerifiedAccessInstanceClientConfigurationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ExportVerifiedAccessInstanceClientConfigurationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ExportVerifiedAccessInstanceClientConfigurationResult_DeviceTrustProviders:
+			return deserializeDeviceTrustProviderTypeList(d, schemas.ExportVerifiedAccessInstanceClientConfigurationResult_DeviceTrustProviders, &v.DeviceTrustProviders)
+		case schemas.ExportVerifiedAccessInstanceClientConfigurationResult_OpenVpnConfigurations:
+			return deserializeVerifiedAccessInstanceOpenVpnClientConfigurationList(d, schemas.ExportVerifiedAccessInstanceClientConfigurationResult_OpenVpnConfigurations, &v.OpenVpnConfigurations)
+		case schemas.ExportVerifiedAccessInstanceClientConfigurationResult_Region:
+			v.Region = new(string)
+			return d.ReadString(schemas.ExportVerifiedAccessInstanceClientConfigurationResult_Region, v.Region)
+		case schemas.ExportVerifiedAccessInstanceClientConfigurationResult_UserTrustProvider:
+			v.UserTrustProvider = &types.VerifiedAccessInstanceUserTrustProviderClientConfiguration{}
+			return v.UserTrustProvider.Deserialize(d)
+		case schemas.ExportVerifiedAccessInstanceClientConfigurationResult_VerifiedAccessInstanceId:
+			v.VerifiedAccessInstanceId = new(string)
+			return d.ReadString(schemas.ExportVerifiedAccessInstanceClientConfigurationResult_VerifiedAccessInstanceId, v.VerifiedAccessInstanceId)
+		case schemas.ExportVerifiedAccessInstanceClientConfigurationResult_Version:
+			v.Version = new(string)
+			return d.ReadString(schemas.ExportVerifiedAccessInstanceClientConfigurationResult_Version, v.Version)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationExportVerifiedAccessInstanceClientConfigurationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpExportVerifiedAccessInstanceClientConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportVerifiedAccessInstanceClientConfiguration, schemas.ExportVerifiedAccessInstanceClientConfigurationRequest, schemas.ExportVerifiedAccessInstanceClientConfigurationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpExportVerifiedAccessInstanceClientConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportVerifiedAccessInstanceClientConfiguration, schemas.ExportVerifiedAccessInstanceClientConfigurationRequest, schemas.ExportVerifiedAccessInstanceClientConfigurationResult), output: &ExportVerifiedAccessInstanceClientConfigurationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

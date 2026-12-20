@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type DeleteVirtualEdgeNetworkRouteServerPeerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkRouteServerPeerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkRouteServerPeerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkRouteServerPeerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkRouteServerPeerRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVirtualEdgeNetworkRouteServerPeerRequest_DryRun, *v.DryRun)
+	}
+	if v.VirtualEdgeNetworkRouteServerPeerId != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkRouteServerPeerRequest_VirtualEdgeNetworkRouteServerPeerId, *v.VirtualEdgeNetworkRouteServerPeerId)
+	}
+}
+
 type DeleteVirtualEdgeNetworkRouteServerPeerOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -62,13 +82,40 @@ type DeleteVirtualEdgeNetworkRouteServerPeerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkRouteServerPeerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkRouteServerPeerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkRouteServerPeer != nil {
+		s.WriteStruct(schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult_VirtualEdgeNetworkRouteServerPeer)
+		v.VirtualEdgeNetworkRouteServerPeer.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVirtualEdgeNetworkRouteServerPeerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult_ClientToken, v.ClientToken)
+		case schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult_VirtualEdgeNetworkRouteServerPeer:
+			v.VirtualEdgeNetworkRouteServerPeer = &types.VirtualEdgeNetworkRouteServerPeer{}
+			return v.VirtualEdgeNetworkRouteServerPeer.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVirtualEdgeNetworkRouteServerPeerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVirtualEdgeNetworkRouteServerPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkRouteServerPeer, schemas.DeleteVirtualEdgeNetworkRouteServerPeerRequest, schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVirtualEdgeNetworkRouteServerPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkRouteServerPeer, schemas.DeleteVirtualEdgeNetworkRouteServerPeerRequest, schemas.DeleteVirtualEdgeNetworkRouteServerPeerResult), output: &DeleteVirtualEdgeNetworkRouteServerPeerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

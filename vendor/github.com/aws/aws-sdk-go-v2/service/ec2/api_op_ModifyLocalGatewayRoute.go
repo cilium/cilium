@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,33 @@ type ModifyLocalGatewayRouteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyLocalGatewayRouteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyLocalGatewayRouteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyLocalGatewayRouteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DestinationCidrBlock != nil {
+		s.WriteString(schemas.ModifyLocalGatewayRouteRequest_DestinationCidrBlock, *v.DestinationCidrBlock)
+	}
+	if v.DestinationPrefixListId != nil {
+		s.WriteString(schemas.ModifyLocalGatewayRouteRequest_DestinationPrefixListId, *v.DestinationPrefixListId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyLocalGatewayRouteRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayRouteTableId != nil {
+		s.WriteString(schemas.ModifyLocalGatewayRouteRequest_LocalGatewayRouteTableId, *v.LocalGatewayRouteTableId)
+	}
+	if v.LocalGatewayVirtualInterfaceGroupId != nil {
+		s.WriteString(schemas.ModifyLocalGatewayRouteRequest_LocalGatewayVirtualInterfaceGroupId, *v.LocalGatewayVirtualInterfaceGroupId)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.ModifyLocalGatewayRouteRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+}
+
 type ModifyLocalGatewayRouteOutput struct {
 
 	// Information about the local gateway route table.
@@ -66,13 +95,34 @@ type ModifyLocalGatewayRouteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyLocalGatewayRouteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyLocalGatewayRouteResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyLocalGatewayRouteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Route != nil {
+		s.WriteStruct(schemas.ModifyLocalGatewayRouteResult_Route)
+		v.Route.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyLocalGatewayRouteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyLocalGatewayRouteResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyLocalGatewayRouteResult_Route:
+			v.Route = &types.LocalGatewayRoute{}
+			return v.Route.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyLocalGatewayRouteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyLocalGatewayRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyLocalGatewayRoute, schemas.ModifyLocalGatewayRouteRequest, schemas.ModifyLocalGatewayRouteResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyLocalGatewayRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyLocalGatewayRoute, schemas.ModifyLocalGatewayRouteRequest, schemas.ModifyLocalGatewayRouteResult), output: &ModifyLocalGatewayRouteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 
