@@ -655,9 +655,10 @@ func (ops *BPFOps) deleteFrontend(fe *loadbalancer.Frontend) error {
 	}
 
 	// Delete all slots including master.
+	svcKeyNet := svcKey.ToNetwork()
 	debug := ops.log.DebugEnabled()
 	for i := 0; i <= feState.slotCount; i++ {
-		svcKey.SetBackendSlot(i)
+		svcKeyNet.SetBackendSlot(i)
 		if debug {
 			ops.log.Debug("Delete service slot",
 				logfields.ID, feID,
@@ -665,7 +666,7 @@ func (ops *BPFOps) deleteFrontend(fe *loadbalancer.Frontend) error {
 				logfields.Slot, i,
 			)
 		}
-		err := ops.LBMaps.DeleteService(svcKey.ToNetwork())
+		err := ops.LBMaps.DeleteService(svcKeyNet)
 		if err != nil {
 			return fmt.Errorf("delete from services map: %w", err)
 		}
@@ -1324,6 +1325,8 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 	activeCount, terminatingCount, inactiveCount := 0, 0, 0
 	affinityDesired := false
 	debug := ops.log.DebugEnabled()
+	svcKeyNet := svcKey.ToNetwork()
+	slotValNet := slotVal.ToNetwork()
 
 	// Update backends that are new or changed.
 	slotID := 1
@@ -1406,9 +1409,9 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		}
 
 		if state == loadbalancer.BackendStateQuarantined {
-			slotVal.SetFlags(quarantinedSlotFlags.UInt16())
+			slotValNet.SetFlags(quarantinedSlotFlags.UInt16())
 		} else {
-			slotVal.SetFlags(healthySlotFlags.UInt16())
+			slotValNet.SetFlags(healthySlotFlags.UInt16())
 		}
 
 		// Update the service slot for the backend. We do this regardless
@@ -1423,9 +1426,9 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 				logfields.BackendID, beID)
 		}
 
-		slotVal.SetBackendID(beID)
-		svcKey.SetBackendSlot(slotID)
-		if err := ops.upsertService(svcKey, slotVal); err != nil {
+		slotValNet.SetBackendID(beID)
+		svcKeyNet.SetBackendSlot(slotID)
+		if err := ops.upsertServiceNet(svcKeyNet, slotValNet); err != nil {
 			return fmt.Errorf("upsert service: %w", err)
 		}
 		feState.slotCount = max(feState.slotCount, slotID)
@@ -1647,11 +1650,11 @@ func (ops *BPFOps) isDatapathCandidate(fe *loadbalancer.Frontend) bool {
 }
 
 func (ops *BPFOps) upsertService(svcKey maps.ServiceKey, svcVal maps.ServiceValue) error {
-	var err error
-	svcKey = svcKey.ToNetwork()
-	svcVal = svcVal.ToNetwork()
+	return ops.upsertServiceNet(svcKey.ToNetwork(), svcVal.ToNetwork())
+}
 
-	err = ops.LBMaps.UpdateService(svcKey, svcVal)
+func (ops *BPFOps) upsertServiceNet(svcKey maps.ServiceKey, svcVal maps.ServiceValue) error {
+	err := ops.LBMaps.UpdateService(svcKey, svcVal)
 	if errors.Is(err, unix.E2BIG) {
 		return fmt.Errorf("Unable to update service entry %+v => %+v: "+
 			"Unable to update element for LB bpf map: "+
@@ -1689,11 +1692,12 @@ func (ops *BPFOps) upsertMaster(svcKey maps.ServiceKey, svcVal maps.ServiceValue
 }
 
 func (ops *BPFOps) cleanupSlots(svcKey maps.ServiceKey, oldCount, newCount int) error {
+	svcKeyNet := svcKey.ToNetwork()
 	for i := newCount; i < oldCount; i++ {
-		svcKey.SetBackendSlot(i + 1)
-		err := ops.LBMaps.DeleteService(svcKey.ToNetwork())
+		svcKeyNet.SetBackendSlot(i + 1)
+		err := ops.LBMaps.DeleteService(svcKeyNet)
 		if err != nil {
-			return fmt.Errorf("cleanup service slot %q: %w", svcKey.String(), err)
+			return fmt.Errorf("cleanup service slot %q: %w", svcKeyNet.String(), err)
 		}
 	}
 	return nil
