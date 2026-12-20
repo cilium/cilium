@@ -59,25 +59,30 @@ var policyCacheGetCmd = func(name, description string, f func() (models.Selector
 				sort.Slice(resp, func(i, j int) bool {
 					return resp[i].Selector < resp[j].Selector
 				})
-				fmt.Fprintf(w, "SELECTOR\tLABELS\tUSERS\tIDENTITIES\n")
-
-				for _, mapping := range resp {
-					lbls := constructLabelArrayListFromAPIType(mapping.Labels)
-
-					var labelText string
-					if verbosePolicySelectors {
-						if len(lbls) != 0 {
-							labelText = lbls.Sort().String()
-						}
-					} else {
-						labelText = getNameAndNamespaceFromLabels(lbls)
-					}
-					writeSelectorRows(w, mapping, labelText)
-				}
-
+				writeSelectorTable(w, resp, verbosePolicySelectors)
 				w.Flush()
 			}
 		},
+	}
+}
+
+func writeSelectorTable(w io.Writer, mappings models.SelectorCache, verbose bool) {
+	column := "POLICIES"
+	if verbose {
+		column = "POLICY LABELS"
+	}
+	fmt.Fprintf(w, "SELECTOR\t%s\tSUBSCRIBERS\tIDENTITIES\n", column)
+	for _, mapping := range mappings {
+		lbls := constructLabelArrayListFromAPIType(mapping.Labels)
+		var entries []string
+		if verbose {
+			if len(lbls) > 0 {
+				entries = []string{lbls.Sort().String()}
+			}
+		} else {
+			entries = policyNames(lbls)
+		}
+		writeSelectorRows(w, mapping, entries)
 	}
 }
 
@@ -133,36 +138,54 @@ func selectorValue(value string) string {
 	return value
 }
 
-func writeSelectorRows(w io.Writer, mapping *models.SelectorIdentityMapping, labelText string) {
+// writeSelectorRows lays out one cache entry. For example, five selector
+// lines, two policies and three identities need max(5, 2, 3) = 5 rows.
+//
+//	for each row i:
+//	    selector    = lines[i]      if available, otherwise blank
+//	    policy      = entries[i]    if available, otherwise blank
+//	    subscribers = mapping.Users if i == 0, otherwise blank
+//	    identity    = identities[i] if available, otherwise blank
+//
+//	i   SELECTOR   POLICIES   SUBSCRIBERS   IDENTITIES
+//	0   A          X          2             1001
+//	1   B          Y                        1002
+//	2   C                                   1003
+//	3   D
+//	4   E
+func writeSelectorRows(w io.Writer, mapping *models.SelectorIdentityMapping, entries []string) {
 	lines := selectorLines(mapping)
 	users := strconv.FormatInt(mapping.Users, 10)
-	for i := range max(len(lines), len(mapping.Identities)) {
-		var line, id string
+	for i := range max(len(lines), len(entries), len(mapping.Identities)) {
+		var line, labelText, id string
 		if i < len(lines) {
 			line = lines[i]
+		}
+		if i < len(entries) {
+			labelText = entries[i]
 		}
 		if i < len(mapping.Identities) {
 			id = strconv.FormatInt(mapping.Identities[i], 10)
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", line, labelText, users, id)
-		labelText, users = "", ""
+		users = ""
 	}
 }
 
-func getNameAndNamespaceFromLabels(list labels.LabelArrayList) string {
-	var sb strings.Builder
+func policyNames(list labels.LabelArrayList) []string {
+	var names []string
 	for _, lbls := range list {
-		ns := lbls.Get(labels.LabelSourceK8sKeyPrefix + k8sconst.PolicyLabelNamespace)
-		if ns != "" {
-			if sb.Len() > 0 {
-				sb.WriteString(",")
-			}
-			sb.WriteString(ns)
-			sb.WriteRune('/')
-			sb.WriteString(lbls.Get(labels.LabelSourceK8sKeyPrefix + k8sconst.PolicyLabelName))
+		name := lbls.Get(labels.LabelSourceK8sKeyPrefix + k8sconst.PolicyLabelName)
+		if name == "" {
+			continue
 		}
+		if ns := lbls.Get(labels.LabelSourceK8sKeyPrefix + k8sconst.PolicyLabelNamespace); ns != "" {
+			name = ns + "/" + name
+		}
+		names = append(names, name)
 	}
-	return sb.String()
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 func constructLabelArrayListFromAPIType(in models.LabelArrayList) labels.LabelArrayList {

@@ -11,7 +11,9 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/cilium/cilium/api/v1/models"
+	k8sconst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+	"github.com/cilium/cilium/pkg/labels"
 )
 
 func TestSelectorLines(t *testing.T) {
@@ -47,12 +49,32 @@ func TestSelectorLines(t *testing.T) {
 func TestWriteSelectorRows(t *testing.T) {
 	var out strings.Builder
 	m := &models.SelectorIdentityMapping{Users: 2, LabelSelector: &slim_metav1.LabelSelector{MatchLabels: map[string]string{"app": "web"}}}
-	writeSelectorRows(&out, m, "ns/policy")
+	writeSelectorRows(&out, m, []string{"ns/policy"})
 	require.Equal(t, "- matchLabels:\tns/policy\t2\t\n    app = web\t\t\t\n", out.String())
 	out.Reset()
 	m.Identities = []int64{1, 2, 3}
-	writeSelectorRows(&out, m, "labels")
+	writeSelectorRows(&out, m, []string{"labels"})
 	require.Equal(t, "- matchLabels:\tlabels\t2\t1\n    app = web\t\t\t2\n\t\t\t3\n", out.String())
+}
+
+func TestWriteSelectorTable(t *testing.T) {
+	name := &models.Label{Source: labels.LabelSourceK8s, Key: k8sconst.PolicyLabelName, Value: "allow"}
+	ns := &models.Label{Source: labels.LabelSourceK8s, Key: k8sconst.PolicyLabelNamespace, Value: "default"}
+	mappings := models.SelectorCache{{
+		Selector: "legacy", Users: 3, Identities: []int64{42},
+		Labels: models.LabelArrayList{{name, ns}, {name}, {name, ns}, {ns}},
+	}}
+	var out strings.Builder
+	writeSelectorTable(&out, mappings, false)
+	require.Equal(t, "SELECTOR\tPOLICIES\tSUBSCRIBERS\tIDENTITIES\n"+
+		"legacy\tallow\t3\t42\n"+
+		"\tdefault/allow\t\t\n", out.String())
+
+	out.Reset()
+	writeSelectorTable(&out, mappings, true)
+	require.Contains(t, out.String(), "SELECTOR\tPOLICY LABELS\tSUBSCRIBERS\tIDENTITIES\n")
+	require.Contains(t, out.String(), k8sconst.PolicyLabelName+"=allow")
+	require.Contains(t, out.String(), k8sconst.PolicyLabelNamespace+"=default")
 }
 
 func TestSelectorCacheOutputYAML(t *testing.T) {
