@@ -5,12 +5,17 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"maps"
 	"os"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+	k8sjson "k8s.io/apimachinery/pkg/util/json"
 
 	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/pkg/command"
@@ -19,6 +24,22 @@ import (
 )
 
 var verbosePolicySelectors bool
+
+type selectorCacheOutput models.SelectorCache
+
+// YAML lowercases struct field names by default, so we convert the data
+// to maps via JSON to preserve the original JSON field names.
+func (cache selectorCacheOutput) MarshalYAML() (any, error) {
+	data, err := k8sjson.Marshal(cache)
+	if err != nil {
+		return nil, err
+	}
+	var out []map[string]any
+	if err := k8sjson.Unmarshal(data, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
 
 // policyCacheGetCmd represents the policy selectors commands
 var policyCacheGetCmd = func(name, description string, f func() (models.SelectorCache, error)) *cobra.Command {
@@ -29,7 +50,7 @@ var policyCacheGetCmd = func(name, description string, f func() (models.Selector
 			if resp, err := f(); err != nil {
 				Fatalf("Cannot get policy: %s\n", err)
 			} else if command.OutputOption() {
-				if err := command.PrintOutput(resp); err != nil {
+				if err := command.PrintOutput(selectorCacheOutput(resp)); err != nil {
 					os.Exit(1)
 				}
 			} else if resp != nil {
@@ -43,34 +64,88 @@ var policyCacheGetCmd = func(name, description string, f func() (models.Selector
 				for _, mapping := range resp {
 					lbls := constructLabelArrayListFromAPIType(mapping.Labels)
 
-					first := true
-					fmt.Fprintf(w, "%s", mapping.Selector)
+					var labelText string
 					if verbosePolicySelectors {
-						var lstr string
 						if len(lbls) != 0 {
-							lstr = lbls.Sort().String()
+							labelText = lbls.Sort().String()
 						}
-						fmt.Fprintf(w, "\t%s", lstr)
 					} else {
-						fmt.Fprintf(w, "\t%s", getNameAndNamespaceFromLabels(lbls))
+						labelText = getNameAndNamespaceFromLabels(lbls)
 					}
-					fmt.Fprintf(w, "\t%d", mapping.Users)
-					if len(mapping.Identities) == 0 {
-						fmt.Fprintf(w, "\t\n")
-					}
-					for _, idty := range mapping.Identities {
-						if first {
-							fmt.Fprintf(w, "\t%d\t\n", idty)
-							first = false
-						} else {
-							fmt.Fprintf(w, "\t\t\t%d\t\n", idty)
-						}
-					}
+					writeSelectorRows(w, mapping, labelText)
 				}
 
 				w.Flush()
 			}
 		},
+	}
+}
+
+// selectorLines formats the selector in a models.SelectorIdentityMapping
+// as a []string with one entry per line of the SELECTOR column. For example,
+//
+//	[]string{
+//		"- matchLabels:",
+//		"    any:org = empire",
+//		"  matchExpressions:",
+//		"    any:class In [tiefighter, deathstar]",
+//	}
+func selectorLines(mapping *models.SelectorIdentityMapping) []string {
+	sel := mapping.LabelSelector
+	if sel == nil {
+		// Older agents and non-label selectors only provide the cache key.
+		return []string{mapping.Selector}
+	}
+	if len(sel.MatchLabels) == 0 && len(sel.MatchExpressions) == 0 {
+		return []string{"- {}"}
+	}
+
+	var lines []string
+	prefix := "- "
+	if len(sel.MatchLabels) > 0 {
+		lines = append(lines, prefix+"matchLabels:")
+		for _, key := range slices.Sorted(maps.Keys(sel.MatchLabels)) {
+			lines = append(lines, "    "+key+" = "+selectorValue(sel.MatchLabels[key]))
+		}
+		prefix = "  "
+	}
+	if len(sel.MatchExpressions) > 0 {
+		lines = append(lines, prefix+"matchExpressions:")
+		for _, expr := range sel.MatchExpressions {
+			line := "    " + expr.Key + " " + string(expr.Operator)
+			if len(expr.Values) > 0 {
+				values := make([]string, len(expr.Values))
+				for i, value := range expr.Values {
+					values[i] = selectorValue(value)
+				}
+				line += " [" + strings.Join(values, ", ") + "]"
+			}
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+func selectorValue(value string) string {
+	if value == "" {
+		return `""`
+	}
+	return value
+}
+
+func writeSelectorRows(w io.Writer, mapping *models.SelectorIdentityMapping, labelText string) {
+	lines := selectorLines(mapping)
+	users := strconv.FormatInt(mapping.Users, 10)
+	for i := range max(len(lines), len(mapping.Identities)) {
+		var line, id string
+		if i < len(lines) {
+			line = lines[i]
+		}
+		if i < len(mapping.Identities) {
+			id = strconv.FormatInt(mapping.Identities[i], 10)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", line, labelText, users, id)
+		labelText, users = "", ""
 	}
 }
 
