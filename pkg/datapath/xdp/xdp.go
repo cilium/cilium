@@ -20,8 +20,8 @@ const (
 	AccelerationModeNative AccelerationMode = "native"
 
 	// AccelerationModeBestEffort for loading progs with TCModeLinkDriver,
-	// falling back to TCModeLinkGeneric if unsupported by the
-	// underlying device.
+	// skipping devices whose driver does not support native XDP. There is
+	// no fallback to generic XDP; such devices rely on the tc datapath.
 	AccelerationModeBestEffort AccelerationMode = "best-effort"
 
 	// AccelerationModeGeneric for loading progs with TCModeLinkGeneric
