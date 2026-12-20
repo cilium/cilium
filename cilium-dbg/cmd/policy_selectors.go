@@ -76,9 +76,7 @@ func writeSelectorTable(w io.Writer, mappings models.SelectorCache, verbose bool
 		lbls := constructLabelArrayListFromAPIType(mapping.Labels)
 		var entries []string
 		if verbose {
-			if len(lbls) > 0 {
-				entries = []string{lbls.Sort().String()}
-			}
+			entries = policyLabelLines(lbls)
 		} else {
 			entries = policyNames(lbls)
 		}
@@ -172,17 +170,27 @@ func writeSelectorRows(w io.Writer, mapping *models.SelectorIdentityMapping, ent
 	}
 }
 
+func policyLabelLines(list labels.LabelArrayList) []string {
+	var lines []string
+	for _, group := range list.Sort() {
+		prefix := "- "
+		for _, label := range group {
+			lines = append(lines, prefix+label.String())
+			prefix = "  "
+		}
+	}
+	return lines
+}
+
 func policyNames(list labels.LabelArrayList) []string {
 	var names []string
 	for _, lbls := range list {
 		name := lbls.Get(labels.LabelSourceK8sKeyPrefix + k8sconst.PolicyLabelName)
-		if name == "" {
+		ns := lbls.Get(labels.LabelSourceK8sKeyPrefix + k8sconst.PolicyLabelNamespace)
+		if ns == "" {
 			continue
 		}
-		if ns := lbls.Get(labels.LabelSourceK8sKeyPrefix + k8sconst.PolicyLabelNamespace); ns != "" {
-			name = ns + "/" + name
-		}
-		names = append(names, name)
+		names = append(names, ns+"/"+name)
 	}
 	slices.Sort(names)
 	return slices.Compact(names)

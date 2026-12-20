@@ -60,21 +60,26 @@ func TestWriteSelectorRows(t *testing.T) {
 func TestWriteSelectorTable(t *testing.T) {
 	name := &models.Label{Source: labels.LabelSourceK8s, Key: k8sconst.PolicyLabelName, Value: "allow"}
 	ns := &models.Label{Source: labels.LabelSourceK8s, Key: k8sconst.PolicyLabelNamespace, Value: "default"}
+	other := &models.Label{Source: labels.LabelSourceK8s, Key: k8sconst.PolicyLabelName, Value: "web"}
 	mappings := models.SelectorCache{{
 		Selector: "legacy", Users: 3, Identities: []int64{42},
-		Labels: models.LabelArrayList{{name, ns}, {name}, {name, ns}, {ns}},
+		Labels: models.LabelArrayList{{other, ns}, {name}, {name, ns}, {name, ns}, {ns}},
 	}}
 	var out strings.Builder
 	writeSelectorTable(&out, mappings, false)
 	require.Equal(t, "SELECTOR\tPOLICIES\tSUBSCRIBERS\tIDENTITIES\n"+
-		"legacy\tallow\t3\t42\n"+
-		"\tdefault/allow\t\t\n", out.String())
+		"legacy\tdefault/\t3\t42\n"+
+		"\tdefault/allow\t\t\n"+
+		"\tdefault/web\t\t\n", out.String())
 
 	out.Reset()
+	mappings[0].Labels = models.LabelArrayList{{other, ns}, {name, ns}}
 	writeSelectorTable(&out, mappings, true)
-	require.Contains(t, out.String(), "SELECTOR\tPOLICY LABELS\tSUBSCRIBERS\tIDENTITIES\n")
-	require.Contains(t, out.String(), k8sconst.PolicyLabelName+"=allow")
-	require.Contains(t, out.String(), k8sconst.PolicyLabelNamespace+"=default")
+	require.Equal(t, "SELECTOR\tPOLICY LABELS\tSUBSCRIBERS\tIDENTITIES\n"+
+		"legacy\t- k8s:io.cilium.k8s.policy.name=allow\t3\t42\n"+
+		"\t  k8s:io.cilium.k8s.policy.namespace=default\t\t\n"+
+		"\t- k8s:io.cilium.k8s.policy.name=web\t\t\n"+
+		"\t  k8s:io.cilium.k8s.policy.namespace=default\t\t\n", out.String())
 }
 
 func TestSelectorCacheOutputYAML(t *testing.T) {
