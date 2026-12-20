@@ -108,8 +108,7 @@ Images dependency:
     ├── cilium/cilium-builder
     │   └── cilium/cilium-llvm
     └── cilium/cilium-runtime
-        ├── cilium/cilium-bpftool
-        └── cilium/cilium-llvm
+        └── cilium/cilium-bpftool
 
     cilium/cilium-envoy
     └── cilium/cilium-envoy-builder
