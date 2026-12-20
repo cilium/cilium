@@ -2412,7 +2412,7 @@ k8s.io/kube-openapi/pkg/validation/validate
 ## explicit; go 1.25.0
 k8s.io/kubectl/pkg/util
 k8s.io/kubectl/pkg/util/podutils
-# k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+# k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
 ## explicit; go 1.26
 k8s.io/utils/buffer
 k8s.io/utils/clock
