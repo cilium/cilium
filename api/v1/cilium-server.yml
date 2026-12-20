@@ -7,6 +7,11 @@ layout:
       target: "{{ joinFilePath .Target .ServerPackage }}"
       file_name: "configure_{{ .Name }}.go"
       skip_exists: true
+    - name: swagger_json
+      source: swaggerJson
+      target: "{{ joinFilePath .Target .ServerPackage }}"
+      file_name: "swagger.json"
+      skip_format: true
     - name: embedded_spec
       source: swaggerJsonEmbed
       target: "{{ joinFilePath .Target .ServerPackage }}"
