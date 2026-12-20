@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 /* Copyright Authors of Cilium */
-/* This file was not reviewed by a human before submission */
 //go:build ignore
 
 #include <bpf/ctx/skb.h>
@@ -699,6 +698,11 @@ static __always_inline int __tail_handle_ipv6(struct __ctx_buff *ctx,
 	void *data, *data_end;
 	struct ipv6hdr *ip6;
 	bool from_l7lb = false;
+	int ret;
+
+	ret = qos_mark_egress(ctx, bpf_htons(ETH_P_IPV6), LXC_ID);
+	if (IS_ERR(ret))
+		return ret;
 
 	if (!revalidate_data(ctx, &data, &data_end, &ip6))
 		return DROP_INVALID;
@@ -1286,6 +1290,11 @@ static __always_inline int __tail_handle_ipv4(struct __ctx_buff *ctx,
 	void *data, *data_end;
 	struct iphdr *ip4;
 	bool from_l7lb = false;
+	int ret;
+
+	ret = qos_mark_egress(ctx, bpf_htons(ETH_P_IP), LXC_ID);
+	if (IS_ERR(ret))
+		return ret;
 
 	if (!revalidate_data(ctx, &data, &data_end, &ip4))
 		return DROP_INVALID;
