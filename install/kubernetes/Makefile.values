@@ -37,8 +37,8 @@ export BUSYBOX_DIGEST?=sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e
 
 # renovate: datasource=docker
 export CERTGEN_REPO?=quay.io/cilium/certgen
-export CERTGEN_VERSION?=v0.4.15
-export CERTGEN_DIGEST?=sha256:2f3b4dc1b2e16e57622a600922bb21d04f17448b68bae494c0c427f6b38fabf4
+export CERTGEN_VERSION?=v0.4.16
+export CERTGEN_DIGEST?=sha256:7fcc4bc95abe5554fbf0f35e1049af042f1bc2b1d94b0d193c3874b41868ebff
 
 # renovate: datasource=docker
 export CILIUM_NODEINIT_REPO?=quay.io/cilium/startup-script
