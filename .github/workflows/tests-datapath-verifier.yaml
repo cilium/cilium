@@ -154,19 +154,19 @@ jobs:
           KERNEL="${{ matrix.kernel }}"
           case "$KERNEL" in
             # renovate: datasource=docker depName=quay.io/lvh-images/complexity-test
-            "5.10") FULL_KERNEL="5.10-20261209.112315" ;;
+            "5.10") FULL_KERNEL="5.10-20261215.093431" ;;
             # renovate: datasource=docker depName=quay.io/lvh-images/complexity-test
-            "5.15") FULL_KERNEL="5.15-20261209.112315" ;;
+            "5.15") FULL_KERNEL="5.15-20261215.093431" ;;
             # renovate: datasource=docker depName=quay.io/lvh-images/complexity-test
-            "6.1") FULL_KERNEL="6.1-20261209.112315" ;;
+            "6.1") FULL_KERNEL="6.1-20261215.093431" ;;
             # renovate: datasource=docker depName=quay.io/lvh-images/complexity-test
-            "6.6") FULL_KERNEL="6.6-20261209.112315" ;;
+            "6.6") FULL_KERNEL="6.6-20261215.093431" ;;
             # renovate: datasource=docker depName=quay.io/lvh-images/complexity-test
-            "6.12") FULL_KERNEL="6.12-20261209.112315" ;;
+            "6.12") FULL_KERNEL="6.12-20261215.093431" ;;
             # renovate: datasource=docker depName=quay.io/lvh-images/complexity-test
-            "6.18") FULL_KERNEL="6.18-20261209.112315" ;;
+            "6.18") FULL_KERNEL="6.18-20261215.093431" ;;
             # renovate: datasource=docker depName=quay.io/lvh-images/complexity-test
-            "7.2") FULL_KERNEL="7.2-20261209.112315" ;;
+            "7.2") FULL_KERNEL="7.2-20261215.093431" ;;
             *) FULL_KERNEL="$KERNEL" ;;
           esac
           echo "full=${FULL_KERNEL}" >> $GITHUB_OUTPUT
