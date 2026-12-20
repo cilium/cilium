@@ -244,6 +244,9 @@ type Config struct {
 	// EnableBandwidthManager enables BPF bandwidth manager (EDT)
 	EnableBandwidthManager bool
 
+	// EnableQoS enables Network QoS marking of endpoint traffic.
+	EnableQoS bool
+
 	// Ephemeral port range minimun.
 	EphemeralMin uint16
 
