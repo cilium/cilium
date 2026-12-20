@@ -215,9 +215,9 @@ func activeBackend(proto loadbalancer.L4Type, ip string, port uint16) loadbalanc
 // seedBackend writes a backend with the legacy protocol ANY.
 func (e *restoreEnv) seedBackend(addr loadbalancer.L3n4Addr, id loadbalancer.BackendID) {
 	e.t.Helper()
-	be, err := maps.NewBackend4V3(id, addr.AddrCluster(), addr.Port(), u8proto.ANY, loadbalancer.BackendStateActive, 0)
+	val, err := maps.NewBackend4ValueV3(addr.AddrCluster(), addr.Port(), u8proto.ANY, loadbalancer.BackendStateActive, 0)
 	require.NoError(e.t, err)
-	require.NoError(e.t, e.lbmaps.UpdateBackend(be.GetKey(), be.GetValue().ToNetwork()))
+	require.NoError(e.t, e.lbmaps.UpdateBackend(maps.NewBackend4KeyV3(id), val.ToNetwork()))
 }
 
 func (e *restoreEnv) restore() {

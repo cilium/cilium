@@ -510,15 +510,6 @@ type BackendValue interface {
 	ToHost() BackendValue
 }
 
-// Backend is the interface describing protocol independent backend used by services v2.
-type Backend interface {
-	// Get key of the backend entry
-	GetKey() BackendKey
-
-	// Get value of the backend entry
-	GetValue() BackendValue
-}
-
 type Backend4KeyV3 struct {
 	ID loadbalancer.BackendID
 }
@@ -599,27 +590,6 @@ func (v *Backend4ValueV3) ToHost() BackendValue {
 	h.Port = byteorder.NetworkToHost16(h.Port)
 	return &h
 }
-
-type Backend4V3 struct {
-	Key   *Backend4KeyV3
-	Value *Backend4ValueV3
-}
-
-func NewBackend4V3(id loadbalancer.BackendID, addrCluster cmtypes.AddrCluster, port uint16,
-	proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) (*Backend4V3, error) {
-	val, err := NewBackend4ValueV3(addrCluster, port, proto, state, zone)
-	if err != nil {
-		return nil, err
-	}
-
-	return &Backend4V3{
-		Key:   NewBackend4KeyV3(id),
-		Value: val,
-	}, nil
-}
-
-func (b *Backend4V3) GetKey() BackendKey     { return b.Key }
-func (b *Backend4V3) GetValue() BackendValue { return b.Value }
 
 type Backend6KeyV3 struct {
 	ID loadbalancer.BackendID
@@ -702,30 +672,8 @@ func (v *Backend6ValueV3) ToHost() BackendValue {
 	return &h
 }
 
-type Backend6V3 struct {
-	Key   *Backend6KeyV3
-	Value *Backend6ValueV3
-}
-
-func NewBackend6V3(id loadbalancer.BackendID, addrCluster cmtypes.AddrCluster, port uint16,
-	proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) (*Backend6V3, error) {
-	val, err := NewBackend6ValueV3(addrCluster, port, proto, state, zone)
-	if err != nil {
-		return nil, err
-	}
-
-	return &Backend6V3{
-		Key:   NewBackend6KeyV3(id),
-		Value: val,
-	}, nil
-}
-
-func (b *Backend6V3) GetKey() BackendKey     { return b.Key }
-func (b *Backend6V3) GetValue() BackendValue { return b.Value }
-
 var _ BackendKey = (*Backend4KeyV3)(nil)
 var _ BackendValue = (*Backend4ValueV3)(nil)
-var _ Backend = (*Backend4V3)(nil)
 
 //
 // RevNat (reverse nat)

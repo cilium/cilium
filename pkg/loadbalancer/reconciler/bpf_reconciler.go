@@ -1688,29 +1688,27 @@ func (ops *BPFOps) cleanupSlots(svcKey maps.ServiceKey, oldCount, newCount int) 
 }
 
 func (ops *BPFOps) upsertBackend(id loadbalancer.BackendID, be *loadbalancer.Backend) (err error) {
-	var lbbe maps.Backend
 	proto, err := u8proto.ParseProtocol(be.Address.Protocol())
 	if err != nil {
 		return fmt.Errorf("invalid L4 protocol %q: %w", be.Address.Protocol(), err)
 	}
+	addrCluster := be.Address.AddrCluster()
+	portNet := byteorder.HostToNetwork16(be.Address.Port())
+	zoneID := ops.extCfg.GetZoneID(be.GetZone())
 
-	if be.Address.AddrCluster().Is6() {
-		lbbe, err = maps.NewBackend6V3(id, be.Address.AddrCluster(), be.Address.Port(), proto,
-			be.State, ops.extCfg.GetZoneID(be.GetZone()))
-		if err != nil {
-			return err
-		}
+	var key maps.BackendKey
+	var val maps.BackendValue
+	if addrCluster.Is6() {
+		key = maps.NewBackend6KeyV3(id)
+		val, err = maps.NewBackend6ValueV3(addrCluster, portNet, proto, be.State, zoneID)
 	} else {
-		lbbe, err = maps.NewBackend4V3(id, be.Address.AddrCluster(), be.Address.Port(), proto,
-			be.State, ops.extCfg.GetZoneID(be.GetZone()))
-		if err != nil {
-			return err
-		}
+		key = maps.NewBackend4KeyV3(id)
+		val, err = maps.NewBackend4ValueV3(addrCluster, portNet, proto, be.State, zoneID)
 	}
-	return ops.LBMaps.UpdateBackend(
-		lbbe.GetKey(),
-		lbbe.GetValue().ToNetwork(),
-	)
+	if err != nil {
+		return err
+	}
+	return ops.LBMaps.UpdateBackend(key, val)
 }
 
 func (ops *BPFOps) deleteBackend(ipv6 bool, id loadbalancer.BackendID) error {
