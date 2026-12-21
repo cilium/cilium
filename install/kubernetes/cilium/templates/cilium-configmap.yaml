@@ -1157,7 +1157,11 @@ data:
   hubble-dynamic-metrics-config-path: /dynamic-metrics-config/dynamic-metrics.yaml
 {{- end }}
 
-{{- if hasKey .Values.hubble.networkPolicyCorrelation "enabled" }}
+{{- if not (kindIs "invalid" .Values.hubble.flowLookups) }}
+  hubble-flow-lookups: {{ .Values.hubble.flowLookups | join "," | quote }}
+{{- end }}
+{{- /* Deprecated in v1.22, remove in v1.23 */ -}}
+{{- if and .Values.hubble.networkPolicyCorrelation (not (kindIs "invalid" .Values.hubble.networkPolicyCorrelation.enabled)) }}
   hubble-network-policy-correlation-enabled: {{ .Values.hubble.networkPolicyCorrelation.enabled | quote }}
 {{- end }}
 {{- if .Values.hubble.redact }}
