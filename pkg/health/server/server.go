@@ -403,7 +403,7 @@ func (s *Server) newServer(logger *slog.Logger, spec *healthApi.Spec) *healthApi
 	restAPI.ConnectivityPutStatusProbeHandler = NewPutStatusProbeHandler(s)
 
 	api.DisableAPIs(logger, spec.DeniedAPIs, restAPI.AddMiddlewareFor)
-	srv := healthApi.NewServer(restAPI)
+	srv := healthApi.NewServer(logger, restAPI)
 	srv.EnabledListeners = []string{"unix"}
 	srv.SocketPath = defaults.SockPath
 
