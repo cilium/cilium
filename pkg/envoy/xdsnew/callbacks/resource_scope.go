@@ -206,6 +206,13 @@ func (coverage *responseCoverage) contains(name string) bool {
 	return len(coverage.requested) == 0 || slices.Contains(coverage.requested, name)
 }
 
+// TypeHasDeletionSemantics reports whether omitting a resource from a SotW
+// response removes it: true for LDS, CDS and Cilium's full-state policy APIs,
+// false for EDS, RDS and SDS.
+func TypeHasDeletionSemantics(index typeurl.Index) bool {
+	return typeHasDeletionSemantics(index)
+}
+
 func typeHasDeletionSemantics(index typeurl.Index) bool {
 	return index == typeurl.Listener || index == typeurl.Cluster ||
 		index == typeurl.NetworkPolicy || index == typeurl.NetworkPolicyHosts
@@ -338,17 +345,6 @@ func ResponseCoversType(response ResponseMetadata, generation Generation) bool {
 	// Delta responses claim rollback per explicit update or removal, even
 	// when the subscription is wildcard.
 	return generation <= snapshotGenerationFromContext(ctx) && coverage.complete()
-}
-
-// SnapshotResourceStateIsObservable reports whether SotW can communicate this
-// name's presence or removal in the snapshot. EDS/RDS/SDS omission is not a
-// removal, so an absent name must not acquire response-owned recovery state.
-func SnapshotResourceStateIsObservable(snapshot cache.ResourceSnapshot, index typeurl.Index, name string) bool {
-	if typeHasDeletionSemantics(index) {
-		return true
-	}
-	_, exists := snapshot.GetResourcesAndTTL(index.URL())[name]
-	return exists
 }
 
 // ResourceStateIsObservable reports whether SotW responses from the source

@@ -9,7 +9,6 @@ import (
 	"maps"
 	"slices"
 
-	cluster "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	cache_types "github.com/envoyproxy/go-control-plane/pkg/cache/types"
 	cache "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 
@@ -146,7 +145,7 @@ func (r *rollbackState) preparePublicationLocked(tx *resourceTransaction, change
 				entry.expectedTransaction = transaction
 				current[name] = entry
 			}
-			current.pruneUnobservableResources(state, typeURL, nil, tx.cache.deltaADS)
+			current.pruneUnobservableResources(state, typeURL, nil)
 			if len(current) == 0 {
 				current = nil
 			}
@@ -158,7 +157,7 @@ func (r *rollbackState) preparePublicationLocked(tx *resourceTransaction, change
 		for typeURL := range changedTypeURLs.Members() {
 			rollback, _ := rollbacks.Get(typeURL)
 			rollback.reconcileDesiredState(state, typeURL)
-			rollback.pruneUnobservableResources(state, typeURL, nil, tx.cache.deltaADS)
+			rollback.pruneUnobservableResources(state, typeURL, nil)
 			if len(rollback) == 0 {
 				rollback = nil
 			}
@@ -246,7 +245,7 @@ func (r *rollbackState) retainUnsentLocked(c *cacheImpl, state *nodeState, typeU
 				existing.resources.reconcileDesiredState(state, typeURL)
 			}
 			existing.resources = existing.resources.mergeHistory(state, typeURL, rollback)
-			existing.resources.pruneUnobservableResources(state, typeURL, snapshot, c.deltaADS)
+			existing.resources.pruneUnobservableResources(state, typeURL, snapshot)
 			existing.generation = generation
 			if len(existing.resources) == 0 && c.completionCbs.DiscardUnsentTypeGeneration(nodeID, typeURL, generation) {
 				// The cache lock prevents a response from claiming this unsent
@@ -261,7 +260,7 @@ func (r *rollbackState) retainUnsentLocked(c *cacheImpl, state *nodeState, typeU
 		// Leave that lifecycle response-owned and start another unsent chain.
 		state.typeStates[typeURL].rollbacks.unsent = nil
 	}
-	rollback.pruneUnobservableResources(state, typeURL, snapshot, c.deltaADS)
+	rollback.pruneUnobservableResources(state, typeURL, snapshot)
 	if len(rollback) == 0 {
 		return
 	}
@@ -734,46 +733,20 @@ func (entry rollbackEntry) previousEquals(resource cache_types.Resource) bool {
 		(previous != nil && resource != nil && xds.ResourceEqual(previous, resource))
 }
 
-// resourceStateIsObservable uses the snapshot when published, or desired state
-// before publication. Referenced EDS removals remain observable because their
-// projection supplies a named empty CLA.
-func (r *rollbackState) resourceStateIsObservable(state *nodeState, snapshot cache.ResourceSnapshot, index typeurl.Index, name string) bool {
-	if snapshot != nil {
-		return callbacks.SnapshotResourceStateIsObservable(snapshot, index, name)
-	}
-	switch index {
-	case typeurl.Listener, typeurl.Cluster, typeurl.NetworkPolicy, typeurl.NetworkPolicyHosts:
-		return true
-	case typeurl.Endpoint:
-		if state.resources[index][name].resource != nil {
-			return true
+// pruneUnobservableResources releases response inverses that no response on
+// the node's streams can carry, such as a SotW EDS/RDS/SDS removal or a Delta
+// removal of a name the stream no longer subscribes to. No ACK or NACK would
+// ever resolve them. Caller rollback retains separate ownership. Synthesized
+// empty CLAs remain observable and therefore retain response recovery.
+func (rollback *rollbackResources) pruneUnobservableResources(state *nodeState, index typeurl.Index, snapshot cache.ResourceSnapshot) {
+	typeState := &state.typeStates[index]
+	for name, entry := range *rollback {
+		if state.resourceStateIsObservable(snapshot, index, name) {
+			continue
 		}
-		for clusterName, entry := range state.resources[typeurl.Cluster] {
-			if clusterEndpointName(clusterName, typedResource[*cluster.Cluster](entry.resource)) == name {
-				return true
-			}
-		}
-		return false
-	default:
-		return state.resources[index][name].resource != nil
-	}
-}
-
-// SotW omission cannot reject an EDS/RDS/SDS removal, while Delta communicates
-// every removal explicitly. Release only unobservable SotW response inverses;
-// caller rollback retains separate ownership. Synthesized empty CLAs remain
-// observable and therefore retain response recovery.
-func (rollback *rollbackResources) pruneUnobservableResources(state *nodeState, index typeurl.Index, snapshot cache.ResourceSnapshot, delta bool) {
-	if !delta {
-		typeState := &state.typeStates[index]
-		for name, entry := range *rollback {
-			if state.rollbacks.resourceStateIsObservable(state, snapshot, index, name) {
-				continue
-			}
-			typeState.rollbacks.removeOwner(rollbackOwnerKey{name: name, transaction: entry.expectedTransaction})
-			delete(*rollback, name)
-			typeState.rollbacks.pruneTombstone(state.resources[index], rollbackOwnerKey{name: name, transaction: entry.expectedTransaction})
-		}
+		typeState.rollbacks.removeOwner(rollbackOwnerKey{name: name, transaction: entry.expectedTransaction})
+		delete(*rollback, name)
+		typeState.rollbacks.pruneTombstone(state.resources[index], rollbackOwnerKey{name: name, transaction: entry.expectedTransaction})
 	}
 	if len(state.resources[index]) == 0 {
 		state.resources[index] = nil

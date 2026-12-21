@@ -93,6 +93,28 @@ func (s *deltaCoverageStream) reply(t *testing.T, response *discovery.DeltaDisco
 	s.requestNonce = response.Nonce
 }
 
+// unsubscribe sends a subscription-only request dropping names, as Envoy does
+// for an EDS name once no cluster references it. The watch is canceled at once:
+// the cache must remember the subscription between watches.
+func (s *deltaCoverageStream) unsubscribe(t *testing.T, names ...string) {
+	t.Helper()
+	request := &cache.DeltaRequest{
+		Node: &core.Node{Id: "coverage-node"}, TypeUrl: s.typeURL.URL(),
+		ResourceNamesUnsubscribe: names,
+	}
+	require.NoError(t, s.cache.completionCbs.OnStreamDeltaRequest(t.Context(), 1, request))
+	s.sub.UpdateResourceSubscriptions(nil, names)
+	responses := make(chan cache.DeltaResponse, 1)
+	cancel, err := s.cache.CreateDeltaWatch(request, &s.sub, responses)
+	require.NoError(t, err)
+	cancel()
+	select {
+	case response := <-responses:
+		t.Fatalf("unsubscribing must not produce a response, got %v", response.GetReturnedResources())
+	default:
+	}
+}
+
 func TestDeltaNACKBatchCorrectsOnceAndSerializesCallers(t *testing.T) {
 	c, handler := newGatedNACKCache(t, WithDeltaADS())
 	t.Cleanup(func() { c.completionCbs.OnDeltaStreamClosed(t.Context(), 1, nil) })
@@ -766,4 +788,45 @@ func TestDeltaResponseWithoutCoverageFailsToMarshal(t *testing.T) {
 	}, 1)
 	_, err := response.GetDeltaDiscoveryResponse()
 	require.ErrorContains(t, err, "has no recorded changes")
+}
+
+func TestDeltaRemovalAfterUnsubscribeReleasesRollback(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		t.Run(fmt.Sprintf("other-subscriptions=%t", keep), func(t *testing.T) {
+			c := newCoverageCache(t, WithDeltaADS())
+			t.Cleanup(func() { c.completionCbs.OnDeltaStreamClosed(t.Context(), 1, nil) })
+			s := deltaCoverageStream{cache: c, typeURL: typeurl.Endpoint}
+			state := c.getNodeState("coverage-node")
+			if keep {
+				_, done := upsertCoverageEndpoint(t, c, "keep")
+				s.reply(t, s.receive(t, "keep"), "")
+				require.NoError(t, <-done)
+			}
+			for update := range 20 {
+				name := fmt.Sprintf("a-%d", update)
+				_, done := upsertCoverageEndpoint(t, c, name)
+				s.reply(t, s.receive(t, name), "")
+				require.NoError(t, <-done)
+				// Envoy drops the name before the agent removes it. Delta sends
+				// removed_resources only for subscribed names, so no response
+				// will ever carry this removal or resolve its rollback.
+				s.unsubscribe(t, name)
+				require.NoError(t, c.ApplyResource(t.Context(), "coverage-node", typeurl.Endpoint, name, nil, nil))
+			}
+			if keep {
+				// Publish what is pending through a still-subscribed name.
+				wg := completion.NewWaitGroup(t.Context())
+				t.Cleanup(wg.Cancel)
+				require.NoError(t, c.ApplyResource(t.Context(), "coverage-node", typeurl.Endpoint, "keep",
+					&endpoint.ClusterLoadAssignment{ClusterName: "keep", Endpoints: []*endpoint.LocalityLbEndpoints{{Priority: 1}}}, wg))
+				s.reply(t, s.receive(t), "")
+				require.NoError(t, wg.Wait())
+				require.Len(t, state.resources[typeurl.Endpoint], 1, "removal tombstones must not accumulate")
+			} else {
+				require.Empty(t, state.resources[typeurl.Endpoint], "removal tombstones must not accumulate")
+			}
+			state.requireNoUnsentRollbacks(t)
+			state.requireNoRollbackOwners(t)
+		})
+	}
 }
