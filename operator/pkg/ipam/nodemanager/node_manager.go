@@ -180,7 +180,7 @@ type MetricsAPI interface {
 
 type MetricsNodeAPI interface {
 	SetIPAvailable(node string, cap int)
-	SetIPUsed(node string, used int)
+	SetIPRequested(node string, req int)
 	SetIPNeeded(node string, needed int)
 	DeleteNode(node string)
 }
@@ -519,7 +519,7 @@ func (s *resyncStats) add(r nodeResyncResult) {
 	// availableOnNode is the number of available IPs on the node at this
 	// current moment. It does not take into account the number of IPs that
 	// can be allocated in the future.
-	availableOnNode := r.stats.IPv4.AvailableIPs - r.stats.IPv4.UsedIPs
+	availableOnNode := r.stats.IPv4.AvailableIPs - r.stats.IPv4.EstimatedUsedIPs
 	s.interfaceCandidates += r.stats.IPv4.InterfaceCandidates
 	s.emptyInterfaceSlots += r.stats.EmptyInterfaceSlots
 	s.nodes++
@@ -528,7 +528,7 @@ func (s *resyncStats) add(r nodeResyncResult) {
 		s.nodesInDeficit++
 	}
 
-	if r.stats.IPv4.RemainingInterfaces == 0 && availableOnNode == 0 {
+	if r.stats.IPv4.RemainingInterfaces == 0 && availableOnNode <= 0 {
 		s.nodesAtCapacity++
 	}
 }
@@ -556,7 +556,7 @@ func (n *NodeManager) resyncNode(ctx context.Context, node *Node, syncTime time.
 
 	// Set per Node metrics.
 	n.metricsAPI.SetIPAvailable(node.name, nodeStats.IPv4.Capacity)
-	n.metricsAPI.SetIPUsed(node.name, nodeStats.IPv4.UsedIPs)
+	n.metricsAPI.SetIPRequested(node.name, nodeStats.IPv4.RequestedIPs)
 	n.metricsAPI.SetIPNeeded(node.name, nodeStats.IPv4.NeededIPs)
 
 	node.k8sSync.Trigger()

@@ -179,7 +179,7 @@ func shouldSkipMasqForPool(db *statedb.DB, podIPPools statedb.Table[podippool.Lo
 	}
 }
 
-func waitForAllPools(logger *slog.Logger, db *statedb.DB, podIPPools statedb.Table[podippool.LocalPodIPPool], preallocMap preAllocatePerPool) {
+func waitForAllPools(logger *slog.Logger, db *statedb.DB, podIPPools statedb.Table[podippool.LocalPodIPPool], preallocMap watermarkPerPool) {
 	for pool := range preallocMap {
 		if !waitForPool(logger, db, podIPPools, pool) {
 			return
