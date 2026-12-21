@@ -32,6 +32,10 @@ type IdentityUpdater interface {
 	// The caller is responsible for making sure the same identity is not
 	// present in both 'added' and 'deleted'.
 	//
+	// The maps are handed to the identity handlers and the SelectorCache, which
+	// prunes no-op entries from them in place. The caller must not modify them
+	// concurrently, nor after the call returns if they are still used.
+	//
 	// Returns a channel that is closed when all identities have been completely
 	// programmed in the policy maps.
 	UpdateIdentities(added, deleted identity.IdentityMap) <-chan struct{}
