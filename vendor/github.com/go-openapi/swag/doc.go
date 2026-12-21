@@ -41,7 +41,7 @@
 //
 // This repo has a few dependencies outside of the standard library:
 //
-//   - YAML utilities depend on [go.yaml.in/yaml/v3]
+//   - YAML utilities depend on [github.com/go-openapi/go-yaml], and on [go.yaml.in/yaml/v3] for deprecated types
 package swag
 
 //go:generate mockery
