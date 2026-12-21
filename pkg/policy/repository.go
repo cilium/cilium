@@ -434,6 +434,7 @@ func (p *Repository) computePolicyEnforcementAndRules(securityIdentity *identity
 	rulesEgress = []*rule{}
 
 	var hasIngressNormalDefaultDeny, hasEgressNormalDefaultDeny bool
+	var hasIngressNormalPass, hasEgressNormalPass bool
 
 	processKey := func(rKey ruleKey) {
 		r := p.rules[rKey]
@@ -445,6 +446,9 @@ func (p *Repository) computePolicyEnforcementAndRules(securityIdentity *identity
 						hasIngressNormalDefaultDeny = true
 					}
 				}
+				if r.Tier == types.Normal && r.Verdict == types.Pass {
+					hasIngressNormalPass = true
+				}
 				rulesIngress = append(rulesIngress, r)
 			} else {
 				if r.DefaultDeny {
@@ -452,6 +456,9 @@ func (p *Repository) computePolicyEnforcementAndRules(securityIdentity *identity
 					if r.Tier == types.Normal {
 						hasEgressNormalDefaultDeny = true
 					}
+				}
+				if r.Tier == types.Normal && r.Verdict == types.Pass {
+					hasEgressNormalPass = true
 				}
 				rulesEgress = append(rulesEgress, r)
 			}
@@ -487,16 +494,14 @@ func (p *Repository) computePolicyEnforcementAndRules(securityIdentity *identity
 	}
 
 	// A Normal-tier default-deny policy (NP/CNP/CCNP) makes a final decision for
-	// selected endpoints in that direction, so lower Baseline-tier rules must not apply.
-	// Note: No Normal-tier policy currently supports the Pass verdict; if Pass is
-	// ever supported in the Normal tier, Baseline rules should only be preserved
-	// when a Normal-tier Pass verdict is present.
-	if hasIngressNormalDefaultDeny {
+	// selected endpoints in that direction, so lower Baseline-tier rules must not apply,
+	// unless a Normal-tier rule passes traffic on to the Baseline tier.
+	if hasIngressNormalDefaultDeny && !hasIngressNormalPass {
 		rulesIngress = slices.DeleteFunc(rulesIngress, func(r *rule) bool {
 			return r.Tier == types.Baseline
 		})
 	}
-	if hasEgressNormalDefaultDeny {
+	if hasEgressNormalDefaultDeny && !hasEgressNormalPass {
 		rulesEgress = slices.DeleteFunc(rulesEgress, func(r *rule) bool {
 			return r.Tier == types.Baseline
 		})
