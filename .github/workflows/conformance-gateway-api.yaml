@@ -352,6 +352,8 @@ jobs:
 
       - name: Run Gateway API conformance test
         timeout-minutes: 30
+        env:
+          GATEWAY_API_CONFORMANCE_CILIUM_FAILURE_SYSDUMP_DIR: ${{ github.workspace }}
         run: |
           KIND_NET_CIDR=$(docker network inspect kind -f '{{json .IPAM.Config}}' | jq -r '.[] | select(.Subnet | test("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+")) | .Subnet')
           echo "KIND_NET_CIDR: $KIND_NET_CIDR"
