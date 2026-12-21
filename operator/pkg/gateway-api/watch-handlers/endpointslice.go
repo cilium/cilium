@@ -9,65 +9,79 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	gwModel "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
-// EnqueueFrontendsForBackendEndpointSlice returns an event handler that, when
-// passed a backend EndpointSlice, returns reconcile.Requests for all managed
-// frontend EndpointSlices whose BackendServiceAnnotation matches the backend
-// Service the slice belongs to (via the kubernetes.io/service-name label).
-func EnqueueFrontendsForBackendEndpointSlice(c client.Client, logger *slog.Logger) handler.EventHandler {
+const FrontendEndpointSliceBackendIndex = "frontendEndpointSliceBackend"
+
+// IndexFrontendEndpointSliceByBackend indexes managed slices by backend namespace/name.
+func IndexFrontendEndpointSliceByBackend(obj client.Object) []string {
+	if backend := obj.GetAnnotations()[gwModel.BackendServiceAnnotation]; backend != "" && predicates.IsManagedFrontendEndpointSlice(obj) {
+		return []string{backend}
+	}
+	return nil
+}
+
+// EnqueueGatewaysForBackendEndpointSlice queues Gateways that mirror a backend slice.
+func EnqueueGatewaysForBackendEndpointSlice(c client.Client, logger *slog.Logger) handler.EventHandler {
 	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
-		eps, ok := o.(*discoveryv1.EndpointSlice)
-		if !ok {
+		slice, ok := o.(*discoveryv1.EndpointSlice)
+		if !ok || predicates.IsManagedFrontendEndpointSlice(slice) {
 			return nil
 		}
-		svcName := eps.Labels[gwModel.EndpointSliceServiceNameLabel]
+		svcName := slice.Labels[gwModel.EndpointSliceServiceNameLabel]
 		if svcName == "" {
 			return nil
 		}
-		return frontendsMatchingBackend(ctx, c, logger, eps.Namespace, svcName)
+		return gatewaysMirroringBackend(ctx, c, logger, types.NamespacedName{Namespace: slice.Namespace, Name: svcName})
 	})
 }
 
-// EnqueueFrontendsForBackendService returns an event handler that, when passed
-// a Service, returns reconcile.Requests for all managed frontend EndpointSlices
-// whose BackendServiceAnnotation references that Service.
-func EnqueueFrontendsForBackendService(c client.Client, logger *slog.Logger) handler.EventHandler {
+// EnqueueGatewaysForMirroredService also handles changes to the resolved Service
+// behind a route reference, such as the derived Service for a ServiceImport.
+func EnqueueGatewaysForMirroredService(c client.Client, logger *slog.Logger) handler.EventHandler {
 	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
 		svc, ok := o.(*corev1.Service)
 		if !ok {
 			return nil
 		}
-		return frontendsMatchingBackend(ctx, c, logger, svc.Namespace, svc.Name)
+		return gatewaysMirroringBackend(ctx, c, logger, client.ObjectKeyFromObject(svc))
 	})
 }
 
-func frontendsMatchingBackend(ctx context.Context, c client.Client, logger *slog.Logger, ns, name string) []reconcile.Request {
-	wantBackend := ns + "/" + name
-
-	list := &discoveryv1.EndpointSliceList{}
-	if err := c.List(ctx, list, client.MatchingLabels{
-		gwModel.EndpointSliceManagedByLabel: gwModel.EndpointSliceManagedByValue,
-	}); err != nil {
-		logger.WarnContext(ctx, "Failed to list managed EndpointSlices",
-			logfields.Error, err)
+func gatewaysMirroringBackend(ctx context.Context, c client.Client, logger *slog.Logger, backend types.NamespacedName) []reconcile.Request {
+	var slices discoveryv1.EndpointSliceList
+	if err := c.List(ctx, &slices, client.MatchingFields{FrontendEndpointSliceBackendIndex: backend.String()}); err != nil {
+		logger.WarnContext(ctx, "Failed to list frontend EndpointSlices for backend",
+			logfields.Backend, backend,
+			logfields.Error, err,
+		)
 		return nil
 	}
 
+	gateways := sets.New[types.NamespacedName]()
 	var reqs []reconcile.Request
-	for i := range list.Items {
-		fe := list.Items[i]
-		if fe.Annotations[gwModel.BackendServiceAnnotation] == wantBackend {
-			reqs = append(reqs, reconcile.Request{
-				NamespacedName: types.NamespacedName{Namespace: fe.Namespace, Name: fe.Name},
-			})
+	for i := range slices.Items {
+		slice := &slices.Items[i]
+		owner := metav1.GetControllerOfNoCopy(slice)
+		if owner == nil || owner.Kind != "Gateway" || schema.FromAPIVersionAndKind(owner.APIVersion, owner.Kind).Group != gatewayv1.GroupVersion.Group {
+			continue
+		}
+		gateway := types.NamespacedName{Namespace: slice.Namespace, Name: owner.Name}
+		if !gateways.Has(gateway) {
+			gateways.Insert(gateway)
+			reqs = append(reqs, reconcile.Request{NamespacedName: gateway})
 		}
 	}
 	return reqs
