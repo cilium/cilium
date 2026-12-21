@@ -370,6 +370,9 @@ const (
 	// retain for expired DNS lookups with still-active connections"
 	ToFQDNsMaxDeferredConnectionDeletes = "tofqdns-max-deferred-connection-deletes"
 
+	// ToFQDNsMaxNamesPerIP limits names retained per zombie IP in each endpoint.
+	ToFQDNsMaxNamesPerIP = "tofqdns-max-names-per-ip"
+
 	// ToFQDNsIdleConnectionGracePeriod defines the connection idle time during which
 	// previously active connections with expired DNS lookups are still considered alive
 	ToFQDNsIdleConnectionGracePeriod = "tofqdns-idle-connection-grace-period"
@@ -1457,6 +1460,9 @@ type DaemonConfig struct {
 	// expired DNS lookups with still-active connections
 	ToFQDNsMaxDeferredConnectionDeletes int
 
+	// ToFQDNsMaxNamesPerIP limits names retained per zombie IP. Zero means unlimited.
+	ToFQDNsMaxNamesPerIP int
+
 	// ToFQDNsIdleConnectionGracePeriod Time during which idle but
 	// previously active connections with expired DNS lookups are
 	// still considered alive
@@ -2141,6 +2147,10 @@ func (c *DaemonConfig) validateContainerIPLocalReservedPorts() error {
 
 // Validate validates the daemon configuration
 func (c *DaemonConfig) Validate(vp *viper.Viper) error {
+	if c.ToFQDNsMaxNamesPerIP < 0 {
+		return fmt.Errorf("%s must be non-negative (0 means unlimited)", ToFQDNsMaxNamesPerIP)
+	}
+
 	if err := c.validateIPv6ClusterAllocCIDR(); err != nil {
 		return fmt.Errorf("unable to parse CIDR value '%s' of option --%s: %w",
 			c.IPv6ClusterAllocCIDR, IPv6ClusterAllocCIDRName, err)
@@ -2616,6 +2626,7 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.DNSPolicyUnloadOnShutdown = vp.GetBool(DNSPolicyUnloadOnShutdown)
 	c.FQDNRegexCompileLRUSize = vp.GetUint(FQDNRegexCompileLRUSize)
 	c.ToFQDNsMaxIPsPerHost = vp.GetInt(ToFQDNsMaxIPsPerHost)
+	c.ToFQDNsMaxNamesPerIP = vp.GetInt(ToFQDNsMaxNamesPerIP)
 	if maxZombies := vp.GetInt(ToFQDNsMaxDeferredConnectionDeletes); maxZombies >= 0 {
 		c.ToFQDNsMaxDeferredConnectionDeletes = vp.GetInt(ToFQDNsMaxDeferredConnectionDeletes)
 	} else {

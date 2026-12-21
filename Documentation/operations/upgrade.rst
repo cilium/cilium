@@ -279,6 +279,24 @@ available during the upgrade:
   events will be lost.
 
 
+Limiting retained DNS names
+---------------------------
+
+The ``--tofqdns-max-names-per-ip`` agent flag limits the number of DNS names
+retained per zombie IP, independently for each endpoint. Its default of ``0``
+preserves unlimited retention. Negative values are rejected.
+
+The limit applies only to expired or evicted DNS records retained as zombies,
+not to unexpired DNS records. When a zombie is full, existing names are kept
+and additional names are discarded until space becomes available. Restored
+zombies also respect the limit; if persisted state exceeds it, an unspecified
+subset of names is retained.
+
+Discarding a name can remove the last name supporting an FQDN policy rule for
+an IP and interrupt connections. It can also prevent subsequently added FQDN
+policy rules from matching the IP until another DNS response is observed.
+Enable this limit only when that trade-off is acceptable.
+
 .. _kvstore_to_crd_migration:
 
 Migrating from kvstore-backed identities to Kubernetes CRD-backed identities
