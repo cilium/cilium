@@ -641,6 +641,36 @@ func TestADSKnownNodeEmptyStateAndReconnect(t *testing.T) {
 	require.Empty(t, reconnected.GetResources(), "the empty local node remains known across disconnects")
 }
 
+// Envoy's bootstrap and the agent restart separately, so during a mode change
+// or an upgrade Envoy can connect with either transport. Every ADS mode must
+// serve both.
+func TestADSModesServeSotWAndDeltaStreams(t *testing.T) {
+	for _, mode := range []config.XDSMode{config.EnvoyXDSModeADS, config.EnvoyXDSModeStrictADS, config.EnvoyXDSModeDeltaADS} {
+		t.Run(string(mode), func(t *testing.T) {
+			server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{envoyXDSMode: mode}, nil, nil)
+			client := newTestADSClient(t, server)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			resource := &listener.Listener{Name: "listener"}
+			require.NoError(t, server.cache.ApplyResource(ctx, localNodeID, typeurl.Listener, resource.Name, resource, nil))
+
+			sotw, err := client.StreamAggregatedResources(ctx)
+			require.NoError(t, err)
+			require.NoError(t, sotw.Send(&discovery.DiscoveryRequest{Node: &core.Node{Id: localNodeID}, TypeUrl: ListenerTypeURL}))
+			sotwResponse, err := sotw.Recv()
+			require.NoError(t, err)
+			require.Len(t, sotwResponse.GetResources(), 1)
+
+			delta, err := client.DeltaAggregatedResources(ctx)
+			require.NoError(t, err)
+			require.NoError(t, delta.Send(&discovery.DeltaDiscoveryRequest{Node: &core.Node{Id: localNodeID}, TypeUrl: ListenerTypeURL}))
+			deltaResponse, err := delta.Recv()
+			require.NoError(t, err, "Delta ADS must not be rejected in %s mode", mode)
+			require.Equal(t, []string{resource.Name}, deltaResponseResourceNames(deltaResponse))
+		})
+	}
+}
+
 func TestDeltaADSIncrementalACKAndNACKRollback(t *testing.T) {
 	server := newTestADSServer(t, hivetest.Logger(t), nil, nil, xdsServerConfig{
 		envoyXDSMode: config.EnvoyXDSModeDeltaADS,
@@ -890,7 +920,7 @@ func TestADSGRPCServerStopsOnContextCancel(t *testing.T) {
 
 func TestADSCallbacksPinStreamNode(t *testing.T) {
 	logger := hivetest.Logger(t)
-	server := newTestADSServerWithCache(t, newADSCache(logger, config.EnvoyXDSModeDeltaADS, nil), logger, nil, nil, xdsServerConfig{}, nil, nil)
+	server := newTestADSServerWithCache(t, newADSCache(logger, nil), logger, nil, nil, xdsServerConfig{}, nil, nil)
 	cbs := server.newCallbacks()
 	local := &core.Node{Id: localNodeID}
 	other := &core.Node{Id: "other-node"}
