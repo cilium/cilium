@@ -117,7 +117,7 @@ func TestLinuxNodeOpsRetriesFailedUpdate(t *testing.T) {
 
 	require.NoError(t, ops.Update(t.Context(), nil, statedb.Revision(2), n))
 	require.NotContains(t, handler.pendingNodes, n.Identity())
-	require.Equal(t, uint16(minNodeID), handler.nodeIDsByIPs["192.0.2.1"])
+	require.Equal(t, uint16(minNodeID), handler.nodeIDsByIPs[netip.MustParseAddr("192.0.2.1")])
 }
 
 func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
@@ -135,7 +135,7 @@ func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
 		},
 	}}
 	require.Error(t, ops.Update(t.Context(), nil, statedb.Revision(1), n))
-	require.Contains(t, handler.nodeIDsByIPs, "192.0.2.1")
+	require.Contains(t, handler.nodeIDsByIPs, netip.MustParseAddr("192.0.2.1"))
 	require.Contains(t, handler.pendingNodes, n.Identity())
 
 	n = &node.Node{Node: nodeTypes.Node{
@@ -147,8 +147,8 @@ func TestLinuxNodeOpsSupersedesFailedUpdate(t *testing.T) {
 		}},
 	}}
 	require.NoError(t, ops.Update(t.Context(), nil, statedb.Revision(2), n))
-	require.NotContains(t, handler.nodeIDsByIPs, "192.0.2.1")
-	require.Contains(t, handler.nodeIDsByIPs, "192.0.2.3")
+	require.NotContains(t, handler.nodeIDsByIPs, netip.MustParseAddr("192.0.2.1"))
+	require.Contains(t, handler.nodeIDsByIPs, netip.MustParseAddr("192.0.2.3"))
 	require.NotContains(t, handler.pendingNodes, n.Identity())
 }
 

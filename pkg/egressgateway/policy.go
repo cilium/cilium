@@ -106,7 +106,7 @@ func (config *PolicyConfig) matchesNodeLabels(nodeLabels map[string]string) bool
 }
 
 // updateMatchedEndpointIDs update the policy's cache of matched endpoint IDs
-func (config *PolicyConfig) updateMatchedEndpointIDs(epDataStore map[endpointID]*endpointMetadata, nodesAddresses2Labels map[string]map[string]string) {
+func (config *PolicyConfig) updateMatchedEndpointIDs(epDataStore map[endpointID]*endpointMetadata, nodesAddresses2Labels map[netip.Addr]map[string]string) {
 	config.matchedEndpoints = make(map[endpointID]*endpointMetadata)
 	for _, endpoint := range epDataStore {
 		if config.matchesEndpointLabels(endpoint) && config.matchesNodeLabels(nodesAddresses2Labels[endpoint.nodeIP]) {
