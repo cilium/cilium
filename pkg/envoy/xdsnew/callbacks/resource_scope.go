@@ -371,6 +371,8 @@ type acceptedResource struct {
 	resource cache_types.ResourceWithTTL
 	// generation is the ACKed response boundary, not the resource's revision.
 	generation Generation
+	// version is the Delta wire version ACKed for this name, or empty.
+	version string
 }
 
 func (group acceptedResourceGroup) resource(name string, index typeurl.Index) (cache_types.ResourceWithTTL, bool, Generation) {
@@ -405,19 +407,28 @@ func (group *acceptedResourceGroup) acknowledge(coverage *responseCoverage, gene
 		}
 		return
 	}
-	for name := range coverage.returned {
-		group.acceptResource(name, coverage.resources[name], generation)
+	for name, version := range coverage.returned {
+		if !coverage.delta {
+			version = ""
+		}
+		group.acceptResource(name, coverage.resources[name], generation, version)
 	}
 	if typeHasDeletionSemantics(coverage.typeURL) {
 		for _, name := range coverage.requested {
 			if _, exists := coverage.resources[name]; !exists {
-				group.acceptResource(name, cache_types.ResourceWithTTL{}, generation)
+				group.acceptResource(name, cache_types.ResourceWithTTL{}, generation, "")
 			}
 		}
 	}
 }
 
-func (group *acceptedResourceGroup) acceptResource(name string, resource cache_types.ResourceWithTTL, generation Generation) {
+// acceptedDeltaVersion returns the Delta wire version ACKed for name, or empty
+// if this node has not ACKed a Delta response carrying it.
+func (group acceptedResourceGroup) acceptedDeltaVersion(name string) string {
+	return group.partial[name].version
+}
+
+func (group *acceptedResourceGroup) acceptResource(name string, resource cache_types.ResourceWithTTL, generation Generation, version string) {
 	if previous, exists := group.partial[name]; exists && previous.generation > generation {
 		return
 	}
@@ -427,5 +438,5 @@ func (group *acceptedResourceGroup) acceptResource(name string, resource cache_t
 	if group.partial == nil {
 		group.partial = make(map[string]acceptedResource)
 	}
-	group.partial[name] = acceptedResource{resource: resource, generation: generation}
+	group.partial[name] = acceptedResource{resource: resource, generation: generation, version: version}
 }
