@@ -61,6 +61,7 @@ func newMultiPoolManager(
 		JobGroup:             JobGroup,
 		PoolSpecAccessors:    ResourceMultiPoolAccessor,
 		PrefixLengthForAddr:  poolCIDRPrefixLength(DB, Pools),
+		CIDRRelease:          ipam.CIDRReleaseConfig{Enabled: true},
 	}), nil
 }
 

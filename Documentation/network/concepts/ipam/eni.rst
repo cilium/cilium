@@ -101,10 +101,10 @@ Configuration
   ``--auto-create-cilium-node-resource`` or set
   ``auto-create-cilium-node-resource: "true"`` in the ConfigMap.
 
-* If IPv4s are limited, set the Helm value
-  ``ipam.operator.releaseExcessIPs=true`` (operator option
-  ``--ipam-release-excess-ips``). When enabled, the operator checks the number
-  of IPv4s regularly and attempts to release excess free IPv4s from the ENI.
+* If IPv4 addresses are limited, set the Helm value ``ipam.cloudRelease.enabled=true``
+  (agent option ``--ipam-cloud-release``). When enabled, the agent hands back
+  IPv4s it has not needed for some time and the operator releases them from
+  the ENI. See `IP Release`_.
 
 * It is generally a good idea to enable metrics in the Operator as well with
   the option ``--enable-metrics``. See the section :ref:`install_metrics` for
@@ -381,8 +381,8 @@ in `Operational Details`_:
   ``max-allocate`` settings, as well as the deficit
   and excess calculations, apply to IPv4 only. IPv6 has a simple boolean demand:
   request one prefix if the agent needs IPv6 and none is present.
-* **No release.** IPv6 prefixes are never released by
-  ``--ipam-release-excess-ips``; a node's IPv6 prefix lives until the
+* **No release.** IPv6 prefixes are never released, even with
+  ``--ipam-cloud-release``; a node's IPv6 prefix lives until the
   ``CiliumNode`` (and thus the node) is deleted.
 
 The assigned prefix is recorded in the ``ipv6-prefixes`` field of the ENI in
@@ -453,16 +453,18 @@ occasions:
  * When a ``CiliumNode`` custom resource is updated
  * All nodes are scanned at a regular interval (once per minute)
 
-If ``--ipam-release-excess-ips`` is enabled, the check to recognize IPv4 excess
-is performed at the interval-based scan.
+The check to recognize IPv4 address excess is performed at the interval-based scan.
+Excess only affects the order in which nodes are handled; which IPv4 addresses are
+released is decided by the agent, see `IP Release`_.
 
 When determining whether a node has a deficit in IP addresses, the following
 calculation is performed:
 
 .. code-block:: go
 
-     // availableIPs is the number of IPs across all CIDRs published in
-     // spec.ipam.pools.allocated (default pool); requestedIPs is the IPv4
+     // availableIPs is the number of IPs attached to the node's ENIs,
+     // excluding the CIDRs the agent reports in spec.ipam.pools.released
+     // (default pool); requestedIPs is the IPv4
      // demand of the default pool in spec.ipam.pools.requested. The agent
      // computes spec.ipam.pools.requested as max(spec.ipam.min-allocate, 
      // usedIPs + pendingIPs + spec.ipam.pre-allocate).
@@ -533,26 +535,19 @@ are available meeting the above criteria, a new ENI is created.
 IP Release
 ==========
 
-IP release (IPv4 only) is driven by the agent removing CIDRs from
-``spec.ipam.pools.allocated``. When the multi-pool agent has fully freed a CIDR
-(all of its IPs are unused and the node has excess capacity), it removes that
-CIDR from ``spec.ipam.pools.allocated``. The operator tracks CIDRs that
-disappear from this field and, after the delay configured by
-``--excess-ip-release-delay`` (Helm value ``ipam.operator.excessIPReleaseDelay``,
-default 1800 seconds) has elapsed, releases the corresponding resources from AWS:
+.. include:: cloud-ip-release.inc
+
+The operator releases the CIDRs from AWS as follows:
 
 * A host-prefix CIDR (a single secondary IP) is released with
   ``UnassignPrivateIpAddresses``.
 * A delegated ``/28`` prefix is released as a whole with ``UnassignENIPrefixes``.
 
+The primary IP of an ENI, used when ``spec.eni.use-primary-address`` is set, is
+never released.
+
 There is no limit on ENIs per subnet, so ENIs remain attached to the node even
 after their IPs are released, see `ENI Deletion Policy`_.
-
-.. note::
-
-   IP release only happens when the operator runs with
-   ``--ipam-release-excess-ips=true``.
-
 
 ENI Creation
 ============

@@ -100,3 +100,24 @@ func TestPoolAccessorToResource(t *testing.T) {
 	require.True(t, spec.DeepEqual(&node.Spec.IPAM.Pools))
 	require.False(t, poolAccessor.ToResource(node, spec))
 }
+
+func TestPoolAccessorUnreleasableCIDRs(t *testing.T) {
+	primary := netip.MustParseAddr("10.0.0.1")
+	secondary := netip.MustParseAddr("10.0.0.2")
+	node := &ciliumv2.CiliumNode{}
+	require.Empty(t, poolAccessor.UnreleasableCIDRs(node))
+	node.Status.Azure.Interfaces = []azureTypes.AzureInterface{{
+		Name: "eth0", IP: iputil.AddrFrom(primary),
+		Addresses: []azureTypes.AzureAddress{
+			{IP: iputil.AddrFrom(primary), State: azureTypes.StateSucceeded},
+			{IP: iputil.AddrFrom(secondary), State: azureTypes.StateSucceeded},
+		},
+	}, {}}
+	// --azure-use-primary-address exposes the primary in Addresses too.
+	require.Contains(t, poolAccessor.FromResource(node).Allocated[0].CIDRs, iputil.PrefixFrom(netip.PrefixFrom(primary, 32)))
+	require.Equal(t, []netip.Prefix{netip.PrefixFrom(primary, 32)}, poolAccessor.UnreleasableCIDRs(node))
+
+	// The operator also refuses to release IPs on non-selected interfaces.
+	node.Spec.Azure.InterfaceName = "eth1"
+	require.Contains(t, poolAccessor.UnreleasableCIDRs(node), netip.PrefixFrom(secondary, 32))
+}

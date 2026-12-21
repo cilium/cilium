@@ -5346,6 +5346,26 @@
         "ciliumNodeUpdateRate": {
           "type": "string"
         },
+        "cloudRelease": {
+          "properties": {
+            "delay": {
+              "required": [],
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "enabled": {
+              "required": [],
+              "type": [
+                "null",
+                "boolean"
+              ]
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
         "defaultIPPool": {
           "type": "string"
         },
@@ -5436,13 +5456,6 @@
                 "string"
               ]
             },
-            "excessIPReleaseDelay": {
-              "required": [],
-              "type": [
-                "null",
-                "integer"
-              ]
-            },
             "externalAPILimitBurstSize": {
               "required": [],
               "type": [
@@ -5456,9 +5469,6 @@
                 "null",
                 "number"
               ]
-            },
-            "releaseExcessIPs": {
-              "type": "boolean"
             }
           },
           "required": [],
