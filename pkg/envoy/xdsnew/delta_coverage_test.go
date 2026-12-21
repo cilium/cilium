@@ -830,3 +830,32 @@ func TestDeltaRemovalAfterUnsubscribeReleasesRollback(t *testing.T) {
 		})
 	}
 }
+
+func TestDeltaResubscribeWaitsForRedelivery(t *testing.T) {
+	c := newCoverageCache(t, WithDeltaADS())
+	t.Cleanup(func() { c.completionCbs.OnDeltaStreamClosed(t.Context(), 1, nil) })
+	s := deltaCoverageStream{cache: c, typeURL: typeurl.Endpoint}
+	resource, done := upsertCoverageEndpoint(t, c, "a")
+	s.reply(t, s.receive(t, "a"), "")
+	require.NoError(t, <-done)
+
+	// Envoy discards a resource it unsubscribes from, so its earlier ACK no
+	// longer shows what Envoy has.
+	s.unsubscribe(t, "a")
+	require.False(t, c.completionCbs.ResourceAccepted("coverage-node", typeurl.Endpoint, "a", resource, true, callbacks.Revision{}))
+
+	// A wait for the unchanged resource must last until Envoy has it again.
+	wg := completion.NewWaitGroup(t.Context())
+	t.Cleanup(wg.Cancel)
+	require.NoError(t, c.ApplyResource(t.Context(), "coverage-node", typeurl.Endpoint, "a", resource, wg))
+	waited := waitForCoverageCompletion(wg)
+	response := s.receive(t, "a")
+	require.Len(t, response.Resources, 1)
+	select {
+	case err := <-waited:
+		t.Fatalf("wait completed before Envoy ACKed the resubscribed resource: %v", err)
+	default:
+	}
+	s.reply(t, response, "")
+	require.NoError(t, <-waited)
+}

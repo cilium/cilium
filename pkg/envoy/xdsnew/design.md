@@ -320,8 +320,9 @@ active sends to stop before go-control-plane can close the stream's response cha
 Stream keys include the transport mode because go-control-plane numbers SotW and
 Delta streams independently. Both transports share ACK/NACK processing after
 their request and response metadata is normalized. Delta subscription changes
-retain acceptance for unchanged resources because those resources need not be
-delivered again.
+retain acceptance for resources that stay subscribed because those resources
+need not be delivered again. Unsubscribing drops a name's acceptance: Envoy
+discards the resource, so a later subscription must deliver and ACK it again.
 
 An ACK acknowledges only the names communicated by the response identified by
 the nonce. In SotW, for types supporting deletion by omission (LDS, CDS, NPDS,
@@ -337,7 +338,7 @@ response, including for wildcard subscriptions. The server's
 returned-version map includes unacknowledged deliveries. Acceptance is retained
 per resource; a later ACK provides no new evidence for unchanged names omitted
 from its response. Subscription changes retain existing acceptance evidence for
-unchanged resources, which Delta need not deliver again.
+resources that stay subscribed, which Delta need not deliver again.
 Initial Delta requests and later subscription-only requests omit the response
 nonce; they are not ACKs. Matching nonempty nonces identify Delta responses
 without relying on an echoed aggregate version.

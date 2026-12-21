@@ -731,6 +731,7 @@ func (cb *CompletionCallbacks) onStreamRequest(key streamKey, req streamRequest)
 	typeIndex, supported := typeurl.FromURL(typeURL)
 	if supported && key.mode == StreamModeDelta {
 		cb.setDeltaRequestLocked(key.streamID, stream, req.deltaRequest)
+		cb.forgetUnsubscribedLocked(nodeID, typeIndex, req.deltaRequest.GetResourceNamesUnsubscribe())
 	}
 	if req.errorDetail != nil {
 		cb.mutex.Unlock()
@@ -756,8 +757,8 @@ func (cb *CompletionCallbacks) onStreamRequest(key streamKey, req streamRequest)
 	if req.version == "" && req.nonce == "" {
 		// Preserve in-flight identity until its actual ACK/NACK arrives. SotW
 		// replaces subscriptions, so acceptance is conservatively unknown.
-		// Delta subscriptions are additive and retain acceptance for unchanged
-		// names, which need not be delivered again.
+		// Delta subscriptions are additive and retain acceptance for names that
+		// stay subscribed, which need not be delivered again.
 		if key.mode == StreamModeSotW {
 			state.acceptedVersion = ""
 			state.acceptedGeneration = 0
@@ -873,6 +874,27 @@ func (cb *CompletionCallbacks) onStreamRequest(key streamKey, req streamRequest)
 		c.Complete(nil)
 	}
 	return nil
+}
+
+// forgetUnsubscribedLocked drops acceptance for names Envoy unsubscribed from.
+// Envoy discards an unsubscribed resource, so an earlier ACK no longer shows
+// what it has: if it subscribes again, a wait must last until it ACKs the
+// resource again. Caller holds cb.mutex.
+func (cb *CompletionCallbacks) forgetUnsubscribedLocked(nodeID string, typeURL typeurl.Index, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	typeState := cb.typeURLState(nodeID, typeURL)
+	if typeState == nil {
+		return
+	}
+	accepted := &typeState.acceptedResources
+	for _, name := range names {
+		delete(accepted.partial, name)
+	}
+	if len(accepted.partial) == 0 {
+		accepted.partial = nil
+	}
 }
 
 // resendUnacknowledged makes go-control-plane resend every resource the client
