@@ -82,53 +82,43 @@ func (r *endpointSliceReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	}
 
 	backendRef := frontend.Annotations[gwModel.BackendServiceAnnotation]
-	if backendRef == "" {
-		scopedLog.WarnContext(ctx, "Managed EndpointSlice missing backend-service annotation, skipping")
-		return controllerruntime.Success()
-	}
 	backendNs, backendName, ok := strings.Cut(backendRef, "/")
 	if !ok || backendNs == "" || backendName == "" {
 		scopedLog.WarnContext(ctx, "Invalid backend-service annotation",
 			logfields.Annotation, backendRef)
 		return controllerruntime.Success()
 	}
+	port, endpoints, err := resolveFrontendEndpoints(ctx, r.Client, frontend, types.NamespacedName{Namespace: backendNs, Name: backendName})
+	if err != nil {
+		return controllerruntime.Fail(err)
+	}
+	return r.patchFrontend(ctx, frontend, port, endpoints)
+}
+
+// resolveFrontendEndpoints computes the data-plane fields written by the
+// EndpointSlice controller. Gateway status uses the same calculation to tell
+// whether a frontend slice has caught up with its backend.
+func resolveFrontendEndpoints(ctx context.Context, c client.Client, frontend *discoveryv1.EndpointSlice, backend types.NamespacedName) (*int32, []discoveryv1.Endpoint, error) {
 
 	servicePort, err := strconv.ParseUint(frontend.Annotations[gwModel.BackendPortAnnotation], 10, 16)
 	if err != nil {
-		return controllerruntime.Fail(fmt.Errorf("invalid backend-port annotation %q: %w",
-			frontend.Annotations[gwModel.BackendPortAnnotation], err))
+		return nil, nil, fmt.Errorf("invalid backend-port annotation %q: %w",
+			frontend.Annotations[gwModel.BackendPortAnnotation], err)
 	}
 
 	backendSvc := &corev1.Service{}
-	if err := r.Client.Get(ctx, types.NamespacedName{Namespace: backendNs, Name: backendName}, backendSvc); err != nil {
+	if err := c.Get(ctx, backend, backendSvc); err != nil {
 		if k8serrors.IsNotFound(err) {
-			scopedLog.DebugContext(ctx, "Backend Service not found, clearing endpoints",
-				logfields.Backend, backendRef)
-			return r.patchFrontend(ctx, frontend, nil, nil)
+			return nil, nil, nil
 		}
-		return controllerruntime.Fail(fmt.Errorf("failed to get backend Service %s: %w", backendRef, err))
+		return nil, nil, fmt.Errorf("failed to get backend Service %s: %w", backend, err)
 	}
 
 	matchedPort := matchServicePort(backendSvc.Spec.Ports, uint16(servicePort), portProtocol(frontend.Ports))
 	if matchedPort == nil {
-		scopedLog.WarnContext(ctx, "Backend Service does not expose requested port; clearing endpoints",
-			logfields.Backend, backendRef,
-			logfields.Port, servicePort,
-		)
-		return r.patchFrontend(ctx, frontend, nil, nil)
+		return nil, nil, nil
 	}
-
-	endpointPort, addresses, err := r.resolveBackendEndpoints(ctx, backendNs, backendName, frontend.AddressType, *matchedPort)
-	if err != nil {
-		return controllerruntime.Fail(err)
-	}
-	if endpointPort == nil {
-		// Backend Service exists but no matching EndpointSlice port resolved yet.
-		// Keep frontend port name/proto stable; clear endpoints until backend appears.
-		return r.patchFrontend(ctx, frontend, nil, nil)
-	}
-
-	return r.patchFrontend(ctx, frontend, endpointPort, addresses)
+	return resolveBackendEndpoints(ctx, c, backend.Namespace, backend.Name, frontend.AddressType, *matchedPort)
 }
 
 func (r *endpointSliceReconciler) patchFrontend(ctx context.Context, frontend *discoveryv1.EndpointSlice, port *int32, endpoints []discoveryv1.Endpoint) (ctrl.Result, error) {
@@ -175,9 +165,9 @@ func matchServicePort(ports []corev1.ServicePort, want uint16, proto corev1.Prot
 // resolveBackendEndpoints returns the resolved target port and endpoint addresses
 // for the given backend Service's ServicePort. The target port is determined by
 // matching backend EndpointSlice ports by name (preferred) or by port number.
-func (r *endpointSliceReconciler) resolveBackendEndpoints(ctx context.Context, ns, svcName string, family discoveryv1.AddressType, svcPort corev1.ServicePort) (*int32, []discoveryv1.Endpoint, error) {
+func resolveBackendEndpoints(ctx context.Context, c client.Client, ns, svcName string, family discoveryv1.AddressType, svcPort corev1.ServicePort) (*int32, []discoveryv1.Endpoint, error) {
 	list := &discoveryv1.EndpointSliceList{}
-	if err := r.Client.List(ctx, list,
+	if err := c.List(ctx, list,
 		client.InNamespace(ns),
 		client.MatchingLabels{gwModel.EndpointSliceServiceNameLabel: svcName},
 	); err != nil {

@@ -120,9 +120,9 @@ func (m *GatewayStatusManager) validateTLSFrontend(gw *gatewayv1.Gateway) bool {
 }
 
 // SetAddressStatus reads the managed frontend Service and projects its observed
-// addresses into Gateway status. When at least one usable address is present,
-// it also marks the Gateway and accepted listeners as Programmed.
-func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gatewayv1.Gateway) error {
+// addresses into Gateway status. The Gateway is Programmed once it has a
+// usable address and its managed L4 EndpointSlices are in sync.
+func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gatewayv1.Gateway, pendingL4Ports map[l4ListenerPort]struct{}) error {
 	m.logger.InfoContext(ctx, "Checking address status for Gateway", logfields.Resource, client.ObjectKeyFromObject(gw).String())
 	setGatewayProgrammed(gw, metav1.ConditionFalse, "Gateway waiting for address", gatewayv1.GatewayReasonAddressNotAssigned)
 
@@ -215,8 +215,12 @@ func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gateway
 	}
 
 	if len(addresses) > 0 {
-		m.logger.InfoContext(ctx, "At least one valid address, marking gateway programmed", logfields.Resource, client.ObjectKeyFromObject(gw).String())
-		setGatewayProgrammed(gw, metav1.ConditionTrue, "Gateway Programmed", gatewayv1.GatewayReasonProgrammed)
+		const waitingForL4Endpoints = "Waiting for L4 EndpointSlices to sync"
+		if len(pendingL4Ports) > 0 {
+			setGatewayProgrammed(gw, metav1.ConditionFalse, waitingForL4Endpoints, gatewayv1.GatewayReasonPending)
+		} else {
+			setGatewayProgrammed(gw, metav1.ConditionTrue, "Gateway Programmed", gatewayv1.GatewayReasonProgrammed)
+		}
 		for i := range gw.Status.Listeners {
 			l := &gw.Status.Listeners[i]
 			// Is Listener Accepted?
@@ -230,14 +234,17 @@ func (m *GatewayStatusManager) SetAddressStatus(ctx context.Context, gw *gateway
 				}
 			}
 			if accepted {
-				l.Conditions = helpers.MergeConditions(l.Conditions, metav1.Condition{
-					Type:               string(gatewayv1.ListenerConditionProgrammed),
-					Status:             metav1.ConditionTrue,
-					Reason:             string(gatewayv1.ListenerReasonProgrammed),
-					Message:            "Listener Programmed",
-					ObservedGeneration: gw.Generation,
-					LastTransitionTime: metav1.Now(),
-				})
+				programmed := listenerProgrammedCondition(gw.Generation, true, gatewayv1.ListenerReasonProgrammed, "Listener Programmed")
+				for _, listener := range gw.Spec.Listeners {
+					if listener.Name != l.Name {
+						continue
+					}
+					if _, pending := pendingL4Ports[l4ListenerPort{protocol: listener.Protocol, port: listener.Port}]; pending {
+						programmed = listenerProgrammedCondition(gw.Generation, false, gatewayv1.ListenerReasonPending, waitingForL4Endpoints)
+					}
+					break
+				}
+				l.Conditions = helpers.MergeConditions(l.Conditions, programmed)
 			}
 		}
 	}

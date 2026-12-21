@@ -13,6 +13,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -24,6 +25,7 @@ import (
 
 	controllerruntime "github.com/cilium/cilium/operator/pkg/controller-runtime"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -249,6 +251,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("failed to create Service resource: %w", err), original, gw)
 	}
 
+	eps = r.filterEndpointSlicesByBackendFamilies(ctx, eps)
 	if err = r.reconcileEndpointSlices(ctx, gw, svc, eps); err != nil {
 		setGatewayAccepted(gw, false, "Unable to reconcile EndpointSlices", gatewayv1.GatewayReasonNoResources)
 		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to reconcile EndpointSlices", gatewayv1.GatewayReasonNoResources)
@@ -262,7 +265,12 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	// Step 5: Update the status of the Gateway
-	if err = r.gatewayStatusManager.SetAddressStatus(ctx, gw); err != nil {
+	pendingL4Ports, err := r.pendingL4EndpointSlices(ctx, svc, eps)
+	if err != nil {
+		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to check L4 EndpointSlice status", gatewayv1.GatewayReasonPending)
+		return r.handleReconcileErrorWithStatus(ctx, err, original, gw)
+	}
+	if err = r.gatewayStatusManager.SetAddressStatus(ctx, gw, pendingL4Ports); err != nil {
 		return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("failed to set address status: %w", err), original, gw)
 	}
 
@@ -274,6 +282,11 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, fmt.Errorf("failed to update Gateway status: %w", err)
 	}
 
+	if len(pendingL4Ports) > 0 {
+		// Owned slice writes normally trigger reconciliation. Retry as well in
+		// case the backend changes back to match without a frontend write.
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
 	scopedLog.InfoContext(ctx, "Successfully reconciled Gateway")
 	return controllerruntime.Success()
 }
@@ -358,8 +371,6 @@ func (r *gatewayReconciler) ensureEnvoyConfig(ctx context.Context, gw *gatewayv1
 // stale ones owned by the Gateway. Endpoints are populated later by
 // endpointSliceReconciler from the backend Service's own EndpointSlices.
 func (r *gatewayReconciler) reconcileEndpointSlices(ctx context.Context, gw *gatewayv1.Gateway, svc *corev1.Service, desired []*discoveryv1.EndpointSlice) error {
-	desired = r.filterEndpointSlicesByBackendFamilies(ctx, desired)
-
 	desiredByName := make(map[string]*discoveryv1.EndpointSlice, len(desired))
 	for _, d := range desired {
 		desiredByName[d.Name] = d
@@ -398,6 +409,76 @@ func (r *gatewayReconciler) reconcileEndpointSlices(ctx context.Context, gw *gat
 	}
 
 	return nil
+}
+
+type l4ListenerPort struct {
+	protocol gatewayv1.ProtocolType
+	port     gatewayv1.PortNumber
+}
+
+// pendingL4EndpointSlices returns the listener ports whose frontend slices
+// have not caught up with their backend slices. The EndpointSlice controller
+// remains responsible for writing the endpoints and resolved target ports.
+func (r *gatewayReconciler) pendingL4EndpointSlices(ctx context.Context, svc *corev1.Service, desired []*discoveryv1.EndpointSlice) (map[l4ListenerPort]struct{}, error) {
+	if svc == nil {
+		return nil, nil
+	}
+	pending := make(map[l4ListenerPort]struct{})
+	for _, slice := range desired {
+		// The dummy slice for HTTP and TLS has no backend to mirror.
+		if !predicates.IsManagedFrontendEndpointSlice(slice) {
+			continue
+		}
+		protocol := portProtocol(slice.Ports)
+		synced, err := r.l4EndpointSliceSynced(ctx, slice)
+		if err != nil {
+			return nil, err
+		}
+		if synced {
+			continue
+		}
+		for _, svcPort := range svc.Spec.Ports {
+			if svcPort.Protocol != protocol {
+				continue
+			}
+			for _, port := range slice.Ports {
+				if port.Name != nil && *port.Name == svcPort.Name {
+					pending[l4ListenerPort{protocol: gatewayv1.ProtocolType(protocol), port: gatewayv1.PortNumber(svcPort.Port)}] = struct{}{}
+				}
+			}
+		}
+	}
+	return pending, nil
+}
+
+func (r *gatewayReconciler) l4EndpointSliceSynced(ctx context.Context, desired *discoveryv1.EndpointSlice) (bool, error) {
+	key := client.ObjectKeyFromObject(desired)
+	var current discoveryv1.EndpointSlice
+	if err := r.client.Get(ctx, key, &current); err != nil {
+		return false, client.IgnoreNotFound(err)
+	}
+
+	backendRef := desired.Annotations[gatewayApiTranslation.BackendServiceAnnotation]
+	ns, name, ok := strings.Cut(backendRef, "/")
+	if !ok || ns == "" || name == "" {
+		return false, fmt.Errorf("invalid backend reference %q on EndpointSlice %s", backendRef, key)
+	}
+	port, endpoints, err := resolveFrontendEndpoints(ctx, r.client, desired, types.NamespacedName{Namespace: ns, Name: name})
+	if err != nil {
+		return false, fmt.Errorf("resolve endpoints for EndpointSlice %s: %w", key, err)
+	}
+	if !equality.Semantic.DeepEqual(current.Endpoints, endpoints) {
+		return false, nil
+	}
+	// An empty backend sends no traffic regardless of the stored target port.
+	if len(endpoints) != 0 {
+		for _, endpointPort := range current.Ports {
+			if !equality.Semantic.DeepEqual(endpointPort.Port, port) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }
 
 // filterEndpointSlicesByBackendFamilies drops slices whose AddressType is not

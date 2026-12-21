@@ -24,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -1464,7 +1465,7 @@ func Test_gatewayReconciler_setAddressStatus_updatesAcceptedListenerProgrammedCo
 		WithObjects(svc).
 		Build()
 
-	require.NoError(t, NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))).SetAddressStatus(t.Context(), gw))
+	require.NoError(t, NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))).SetAddressStatus(t.Context(), gw, nil))
 
 	require.Len(t, gw.Status.Addresses, 1)
 	require.Equal(t, "192.0.2.10", gw.Status.Addresses[0].Value)
@@ -1473,6 +1474,93 @@ func Test_gatewayReconciler_setAddressStatus_updatesAcceptedListenerProgrammedCo
 	require.Equal(t, metav1.ConditionTrue, programmed.Status)
 	require.Equal(t, string(gatewayv1.ListenerReasonProgrammed), programmed.Reason)
 	require.Equal(t, int64(7), programmed.ObservedGeneration)
+}
+
+func TestGatewayProgrammedWaitsForL4EndpointSlice(t *testing.T) {
+	t.Run("TCP", func(t *testing.T) {
+		testGatewayProgrammedWaitsForL4EndpointSlice(t, gatewayv1.TCPProtocolType, gatewayv1.UDPProtocolType)
+	})
+	t.Run("UDP", func(t *testing.T) {
+		testGatewayProgrammedWaitsForL4EndpointSlice(t, gatewayv1.UDPProtocolType, gatewayv1.TCPProtocolType)
+	})
+}
+
+func testGatewayProgrammedWaitsForL4EndpointSlice(t *testing.T, protocol, otherProtocol gatewayv1.ProtocolType) {
+	t.Helper()
+	ctx := t.Context()
+	serviceProtocol := corev1.Protocol(protocol)
+	gw := &gatewayv1.Gateway{
+		ObjectMeta: metav1.ObjectMeta{Name: "gateway", Namespace: testNS},
+		Spec: gatewayv1.GatewaySpec{Listeners: []gatewayv1.Listener{
+			{Name: "l4", Port: 5300, Protocol: protocol},
+			{Name: "other-l4", Port: 5300, Protocol: otherProtocol},
+			{Name: "http", Port: 80, Protocol: gatewayv1.HTTPProtocolType},
+		}},
+	}
+	for _, listener := range gw.Spec.Listeners {
+		gw.Status.Listeners = append(gw.Status.Listeners, gatewayv1.ListenerStatus{
+			Name: listener.Name,
+			Conditions: []metav1.Condition{{
+				Type: string(gatewayv1.ListenerConditionAccepted), Status: metav1.ConditionTrue,
+			}},
+		})
+	}
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "gateway-service", Namespace: testNS,
+			Labels: map[string]string{owningGatewayLabel: gw.Name},
+		},
+		Spec: corev1.ServiceSpec{
+			Type:  corev1.ServiceTypeLoadBalancer,
+			Ports: []corev1.ServicePort{{Name: "l4", Port: 5300, Protocol: serviceProtocol}},
+		},
+		Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{
+			Ingress: []corev1.LoadBalancerIngress{{IP: "192.0.2.10"}},
+		}},
+	}
+	mirror := frontend("l4", serviceProtocol, "53")
+	backend := backendService(53, "dns", serviceProtocol, intstr.FromInt(8080))
+	source := backendEPS("source", "dns", serviceProtocol, 8080, "10.0.0.1")
+	r, c := testReconcilerWithTCPRouteAndUDPRoute(t, svc, mirror, backend, source)
+	sliceReconciler := &endpointSliceReconciler{Client: c, logger: r.logger}
+	checkProgrammed := func(want metav1.ConditionStatus, reason gatewayv1.GatewayConditionReason) {
+		t.Helper()
+		pending, err := r.pendingL4EndpointSlices(ctx, svc, []*discoveryv1.EndpointSlice{mirror})
+		require.NoError(t, err)
+		require.NoError(t, r.gatewayStatusManager.SetAddressStatus(ctx, gw, pending))
+		programmed := meta.FindStatusCondition(gw.Status.Conditions, string(gatewayv1.GatewayConditionProgrammed))
+		require.NotNil(t, programmed)
+		require.Equal(t, want, programmed.Status)
+		require.Equal(t, string(reason), programmed.Reason)
+		require.Equal(t, []gatewayv1.GatewayStatusAddress{{Type: new(gatewayv1.IPAddressType), Value: "192.0.2.10"}}, gw.Status.Addresses)
+		require.Equal(t, want, listenerStatusCondition(t, gw.Status.Listeners, "l4", string(gatewayv1.ListenerConditionProgrammed)).Status)
+		require.Equal(t, metav1.ConditionTrue, listenerStatusCondition(t, gw.Status.Listeners, "other-l4", string(gatewayv1.ListenerConditionProgrammed)).Status)
+		require.Equal(t, metav1.ConditionTrue, listenerStatusCondition(t, gw.Status.Listeners, "http", string(gatewayv1.ListenerConditionProgrammed)).Status)
+	}
+	reconcileMirror := func() {
+		t.Helper()
+		_, err := sliceReconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(mirror)})
+		require.NoError(t, err)
+	}
+
+	checkProgrammed(metav1.ConditionFalse, gatewayv1.GatewayReasonPending)
+	reconcileMirror()
+	checkProgrammed(metav1.ConditionTrue, gatewayv1.GatewayReasonProgrammed)
+
+	// Change only the backend target port. Matching addresses alone aren't enough.
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(source), source))
+	source.Ports[0].Port = new(int32(8081))
+	require.NoError(t, c.Update(ctx, source))
+	checkProgrammed(metav1.ConditionFalse, gatewayv1.GatewayReasonPending)
+	reconcileMirror()
+	checkProgrammed(metav1.ConditionTrue, gatewayv1.GatewayReasonProgrammed)
+
+	// A backend scaled to zero is still in sync after its frontend is emptied.
+	source.Endpoints = nil
+	require.NoError(t, c.Update(ctx, source))
+	checkProgrammed(metav1.ConditionFalse, gatewayv1.GatewayReasonPending)
+	reconcileMirror()
+	checkProgrammed(metav1.ConditionTrue, gatewayv1.GatewayReasonProgrammed)
 }
 
 func listenerStatusCondition(t *testing.T, listeners []gatewayv1.ListenerStatus, name gatewayv1.SectionName, conditionType string) metav1.Condition {
