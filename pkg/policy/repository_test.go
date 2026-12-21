@@ -1832,4 +1832,43 @@ func TestBaselineTierBlockedByNormalDefaultDeny(t *testing.T) {
 		require.True(t, found8080)
 		require.False(t, allowed8080, "Baseline Deny must remain enforced when Normal does not enable default-deny")
 	})
+
+	t.Run("Normal Pass with default-deny delegates to Baseline", func(t *testing.T) {
+		entries := policytypes.PolicyEntries{
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Priority:    0,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Pass,
+				L3:          selC,
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Normal,
+				Priority:    1,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: true,
+				Verdict:     types.Deny,
+				L3:          types.WildcardSelectors,
+				Labels:      lblNormal,
+			},
+			&policytypes.PolicyEntry{
+				Tier:        types.Baseline,
+				Subject:     labelSelectorA,
+				Ingress:     false,
+				DefaultDeny: false,
+				Verdict:     types.Allow,
+				L3:          types.WildcardSelectors,
+				L4:          portRule("8080"),
+				Labels:      lblBaseline,
+			},
+		}
+		allowedC, _ := probe(t, entries, idC, 8080, false)
+		require.True(t, allowedC, "traffic passed by Normal tier must be evaluated by Baseline Accept")
+		allowedB, _ := probe(t, entries, idB, 8080, false)
+		require.False(t, allowedB, "traffic not passed by Normal tier must hit the Normal deny")
+	})
 }

@@ -78,6 +78,7 @@ func findEntries(entries types.PolicyEntries, flow types.Flow, ingress bool) (ty
 	out := types.PolicyEntries{}
 	defaultDeny := false
 	hasNormalDefaultDeny := false
+	hasNormalPass := false
 	for _, entry := range entries {
 		if entry.Ingress != ingress {
 			continue
@@ -90,6 +91,9 @@ func findEntries(entries types.PolicyEntries, flow types.Flow, ingress bool) (ty
 		defaultDeny = defaultDeny || entry.DefaultDeny
 		if entry.Tier == types.Normal && entry.DefaultDeny {
 			hasNormalDefaultDeny = true
+		}
+		if entry.Tier == types.Normal && entry.Verdict == types.Pass {
+			hasNormalPass = true
 		}
 
 		// nil L3 = match nothing. Empty L3 = match everything. Bah.
@@ -113,9 +117,8 @@ func findEntries(entries types.PolicyEntries, flow types.Flow, ingress bool) (ty
 			}
 		}
 	}
-	// No Normal-tier policy currently supports Pass; if Pass is added in the future,
-	// Baseline rules should be retained when a Normal-tier Pass entry exists.
-	if hasNormalDefaultDeny {
+	// Baseline rules are retained when a Normal-tier Pass entry exists.
+	if hasNormalDefaultDeny && !hasNormalPass {
 		out = slices.DeleteFunc(out, func(e *types.PolicyEntry) bool {
 			return e.Tier == types.Baseline
 		})
