@@ -19,6 +19,7 @@ type Options struct {
 	CacheSize                      int
 	HubbleRedactSettings           HubbleRedactSettings
 	EnableNetworkPolicyCorrelation bool
+	EnableEndpointNodeLabels       bool
 	SkipUnknownCGroupIDs           bool
 
 	DropNotifyDecoder          DropNotifyDecoderFunc
@@ -68,6 +69,14 @@ func WithRedact(httpQuery, httpUserInfo bool, allowHeaders, denyHeaders []string
 func WithNetworkPolicyCorrelation(enabled bool) Option {
 	return func(opt *Options) {
 		opt.EnableNetworkPolicyCorrelation = enabled
+	}
+}
+
+// WithEndpointNodeLabels configures whether Hubble flows are enriched with
+// source and destination node labels.
+func WithEndpointNodeLabels(enabled bool) Option {
+	return func(opt *Options) {
+		opt.EnableEndpointNodeLabels = enabled
 	}
 }
 

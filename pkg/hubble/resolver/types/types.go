@@ -79,6 +79,11 @@ type LocalNodeGetter interface {
 	NodeInfo() (name string, labels []string)
 }
 
+// NodeLabelsConfig controls whether the NodeLabelsGetter watcher is enabled.
+type NodeLabelsConfig struct {
+	Enabled bool
+}
+
 // NodeLabelsGetter resolves sorted key=val node labels for an IP address.
 type NodeLabelsGetter interface {
 	// GetNodeLabels returns the sorted key=val labels of the node owning ip

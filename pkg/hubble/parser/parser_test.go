@@ -19,6 +19,7 @@ import (
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 	observerTypes "github.com/cilium/cilium/pkg/hubble/observer/types"
 	"github.com/cilium/cilium/pkg/hubble/parser/errors"
+	"github.com/cilium/cilium/pkg/hubble/parser/options"
 	"github.com/cilium/cilium/pkg/hubble/testutils"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/labels"
@@ -220,5 +221,72 @@ func Test_EnrichDirectionalNodeLabels(t *testing.T) {
 		assert.Equal(t, localLabels, ev.GetFlow().GetNodeLabels())
 		assert.Equal(t, localLabels, ev.GetFlow().GetSourceNodeLabels())
 		assert.Equal(t, remoteLabels, ev.GetFlow().GetDestinationNodeLabels())
+	})
+
+	t.Run("local pod skips remote lookup even when local node has no labels", func(t *testing.T) {
+		remoteCalls = 0
+		pEmptyLocal, err := New(
+			hivetest.Logger(t),
+			&testutils.NoopEndpointGetter,
+			nil, nil, nil, nil, nil, nil,
+			fakeLocalNodeGetter{name: "worker-a", labels: nil},
+			nodeLabelsGetter,
+		)
+		require.NoError(t, err)
+
+		flow := &flowpb.Flow{
+			IP: &flowpb.IP{
+				Source:      "10.0.1.10",
+				Destination: "10.0.2.20",
+			},
+			Source: &flowpb.Endpoint{
+				ID:          42,
+				ClusterName: "default",
+			},
+			Destination: &flowpb.Endpoint{
+				ID:          0,
+				ClusterName: "default",
+			},
+		}
+		pEmptyLocal.enrichNodeLabels(flow)
+		assert.Nil(t, flow.GetSourceNodeLabels())
+		assert.Equal(t, remoteLabels, flow.GetDestinationNodeLabels())
+		assert.Equal(t, 1, remoteCalls, "local endpoint should not fall back to remote lookup when localNodeGetter is configured")
+	})
+
+	t.Run("WithEndpointNodeLabels(false) disables source and destination node labels", func(t *testing.T) {
+		remoteCalls = 0
+		pDisabled, err := New(
+			hivetest.Logger(t),
+			&testutils.NoopEndpointGetter,
+			nil, nil, nil, nil, nil, nil,
+			fakeLocalNodeGetter{name: "worker-a", labels: localLabels},
+			nodeLabelsGetter,
+			options.WithEndpointNodeLabels(false),
+		)
+		require.NoError(t, err)
+
+		ev, err := pDisabled.Decode(&observerTypes.MonitorEvent{
+			UUID: uuid.New(),
+			Payload: &observerTypes.AgentEvent{
+				Type: api.MessageTypeAccessLog,
+				Message: accesslog.LogRecord{
+					Timestamp: "2006-01-02T15:04:05.999999999Z",
+					SourceEndpoint: accesslog.EndpointInfo{
+						ID:   42,
+						IPv4: "10.0.1.10",
+					},
+					DestinationEndpoint: accesslog.EndpointInfo{
+						IPv4:   "10.0.2.20",
+						Labels: labels.NewLabelsFromModel([]string{"k8s:io.cilium.k8s.policy.cluster=default"}),
+					},
+				},
+			},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, localLabels, ev.GetFlow().GetNodeLabels())
+		assert.Nil(t, ev.GetFlow().GetSourceNodeLabels())
+		assert.Nil(t, ev.GetFlow().GetDestinationNodeLabels())
+		assert.Zero(t, remoteCalls)
 	})
 }

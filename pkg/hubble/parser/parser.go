@@ -60,6 +60,16 @@ func New(
 	opts ...options.Option,
 ) (*Parser, error) {
 
+	args := &options.Options{
+		EnableEndpointNodeLabels: true,
+	}
+	for _, opt := range opts {
+		opt(args)
+	}
+	if !args.EnableEndpointNodeLabels {
+		nodeLabelsGetter = nil
+	}
+
 	l34, err := threefour.New(log, endpointGetter, dnsGetter, serviceGetter, linkGetter, opts...)
 	if err != nil {
 		return nil, err
@@ -229,8 +239,8 @@ func (p *Parser) enrichNodeLabels(flow *pb.Flow) {
 }
 
 func (p *Parser) resolveEndpointNodeLabels(rawIP string, ep *pb.Endpoint, localNodeLabels []string) []string {
-	if ep != nil && len(localNodeLabels) > 0 {
-		if ep.GetID() != 0 || identity.NumericIdentity(ep.GetIdentity()) == identity.ReservedIdentityHost {
+	if ep != nil && (ep.GetID() != 0 || identity.NumericIdentity(ep.GetIdentity()) == identity.ReservedIdentityHost) {
+		if p.localNodeGetter != nil || len(localNodeLabels) > 0 {
 			return localNodeLabels
 		}
 	}

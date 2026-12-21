@@ -21,11 +21,17 @@ type nodeLabelsGetterParams struct {
 	DB       *statedb.DB
 	Nodes    statedb.Table[*node.Node]
 	IPGetter types.IPGetter
+	Config   *types.NodeLabelsConfig `optional:"true"`
 }
 
 // NewNodeLabelsGetter returns a NodeLabelsGetter kept up to date with the
-// StateDB node table by a job.OneShot.
+// StateDB node table by a job.OneShot. When Config disables node labels
+// lookups, no background watcher is started and nil is returned.
 func NewNodeLabelsGetter(params nodeLabelsGetterParams) types.NodeLabelsGetter {
+	if params.Config != nil && !params.Config.Enabled {
+		return nil
+	}
+
 	watcher := NewNodeLabelsWatcher(params.IPGetter)
 
 	params.JobGroup.Add(job.OneShot(

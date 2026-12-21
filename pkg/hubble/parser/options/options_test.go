@@ -34,6 +34,13 @@ func TestEnableNetworkPolicyCorrelation(t *testing.T) {
 	assert.True(t, opts.EnableNetworkPolicyCorrelation)
 }
 
+func TestEnableEndpointNodeLabels(t *testing.T) {
+	opt := WithEndpointNodeLabels(false)
+	opts := Options{EnableEndpointNodeLabels: true}
+	opt(&opts)
+	assert.False(t, opts.EnableEndpointNodeLabels)
+}
+
 func TestSkipUnknownCGroupIDs(t *testing.T) {
 	opt := WithSkipUnknownCGroupIDs(false)
 	opts := Options{SkipUnknownCGroupIDs: true}

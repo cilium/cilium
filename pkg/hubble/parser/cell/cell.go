@@ -19,13 +19,24 @@ var Cell = cell.Module(
 	"Provides a payload parser for Hubble",
 
 	cell.Provide(newPayloadParser),
+	cell.Provide(newNodeLabelsConfig),
 	cell.Config(defaultConfig),
 )
+
+func newNodeLabelsConfig(cfg config) (*resolverTypes.NodeLabelsConfig, error) {
+	if err := cfg.validate(); err != nil {
+		return nil, fmt.Errorf("failed to validate configuration: %w", err)
+	}
+	return &resolverTypes.NodeLabelsConfig{
+		Enabled: cfg.endpointNodeLabelsEnabled(),
+	}, nil
+}
 
 func newPayloadParser(params payloadParserParams) (parser.Decoder, error) {
 	if err := params.Config.validate(); err != nil {
 		return nil, fmt.Errorf("failed to validate configuration: %w", err)
 	}
+	params.Config.applyDeprecatedNetworkPolicyCorrelation(params.Log)
 	var parserOpts []parserOptions.Option
 	if params.Config.EnableRedact {
 		parserOpts = append(
@@ -41,10 +52,11 @@ func newPayloadParser(params payloadParserParams) (parser.Decoder, error) {
 	parserOpts = append(
 		parserOpts,
 		parserOptions.WithNetworkPolicyCorrelation(
-			params.Config.EnableNetworkPolicyCorrelation,
-		))
-	parserOpts = append(
-		parserOpts,
+			params.Config.networkPolicyCorrelationEnabled(),
+		),
+		parserOptions.WithEndpointNodeLabels(
+			params.Config.endpointNodeLabelsEnabled(),
+		),
 		parserOptions.WithSkipUnknownCGroupIDs(
 			params.Config.SkipUnknownCGroupIDs,
 		),
