@@ -233,8 +233,6 @@ func (c ciliumCleanup) whatWillBeRemoved() []string {
 		defaults.DefaultCgroupRoot))
 	toBeRemoved = append(toBeRemoved, fmt.Sprintf("mounted cgroupv2 at %s",
 		defaults.DefaultCgroupRoot))
-	toBeRemoved = append(toBeRemoved, fmt.Sprintf("library code in %s",
-		defaults.LibraryPath))
 	toBeRemoved = append(toBeRemoved, fmt.Sprintf("endpoint state in %s",
 		defaults.RuntimePath))
 	if customCNIConf != "" {
@@ -422,7 +420,7 @@ func unmountCgroup() error {
 }
 
 func removeDirs() error {
-	dirs := []string{defaults.RuntimePath, defaults.LibraryPath}
+	dirs := []string{defaults.RuntimePath}
 	for _, dir := range dirs {
 		// In the unlikely case one of the constants is the root directory, abort.
 		if dir == "/" {
