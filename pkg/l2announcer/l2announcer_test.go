@@ -1202,6 +1202,66 @@ func TestUpdateService_LoadBalancerClassNotMatch(t *testing.T) {
 	assert.Empty(t, entries)
 }
 
+// Test that when a policy is upserted, services with an unsupported load
+// balancer class are not selected.
+func TestUpdatePolicy_LoadBalancerClassNotMatch(t *testing.T) {
+	fix := newFixture(t)
+
+	fix.announcer.devices = []string{"eno01"}
+	require.NoError(t, fix.announcer.processDevicesChanged(context.Background()))
+	require.NoError(t, fix.announcer.upsertLocalNode(context.Background(), blueNode()))
+
+	svc, fe, be := blueService()
+	svc.LoadBalancerClass = ptr.To[string]("unsupported.io/lb-class")
+	fe.Type = loadbalancer.SVCTypeLoadBalancer
+	fix.insertService(svc)
+	fix.insertFrontends(fe)
+	fix.insertBackends(be)
+
+	policy := bluePolicy()
+	policy.Spec.ExternalIPs = false
+	policy.Spec.LoadBalancerIPs = true
+	fix.fakePolicyStore.slice = append(fix.fakePolicyStore.slice, policy)
+	err := fix.announcer.processPolicyEvent(context.Background(), resource.Event[*v2alpha1.CiliumL2AnnouncementPolicy]{
+		Kind:   resource.Upsert,
+		Key:    resource.NewKey(policy),
+		Object: policy,
+		Done:   func(error) {},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, fix.announcer.selectedServices, serviceKey(svc))
+}
+
+// Test that when a policy is upserted, services with the supported load
+// balancer class are selected.
+func TestUpdatePolicy_LoadBalancerClassMatch(t *testing.T) {
+	fix := newFixture(t)
+
+	fix.announcer.devices = []string{"eno01"}
+	require.NoError(t, fix.announcer.processDevicesChanged(context.Background()))
+	require.NoError(t, fix.announcer.upsertLocalNode(context.Background(), blueNode()))
+
+	svc, fe, be := blueService()
+	svc.LoadBalancerClass = ptr.To[string](v2alpha1.L2AnnounceLoadBalancerClass)
+	fe.Type = loadbalancer.SVCTypeLoadBalancer
+	fix.insertService(svc)
+	fix.insertFrontends(fe)
+	fix.insertBackends(be)
+
+	policy := bluePolicy()
+	policy.Spec.ExternalIPs = false
+	policy.Spec.LoadBalancerIPs = true
+	fix.fakePolicyStore.slice = append(fix.fakePolicyStore.slice, policy)
+	err := fix.announcer.processPolicyEvent(context.Background(), resource.Event[*v2alpha1.CiliumL2AnnouncementPolicy]{
+		Kind:   resource.Upsert,
+		Key:    resource.NewKey(policy),
+		Object: policy,
+		Done:   func(error) {},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, fix.announcer.selectedServices, serviceKey(svc))
+}
+
 // Test that when a service with external traffic policy local has local backends, it is selected and announced.
 func TestUpdateService_ExternalTrafficPolicyLocal(t *testing.T) {
 	fix := baseUpdateSetup(t)
