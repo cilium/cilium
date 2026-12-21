@@ -57,12 +57,6 @@ const (
 	// StateDir is the default path for the state directory relative to RuntimePath
 	StateDir = "state"
 
-	// BpfDir is the default path for template files relative to LibDir
-	BpfDir = "bpf"
-
-	// LibraryPath is the default path to the cilium libraries directory
-	LibraryPath = "/var/lib/cilium"
-
 	// SockPath is the path to the UNIX domain socket exposing the API to clients locally
 	SockPath = RuntimePath + "/cilium.sock"
 

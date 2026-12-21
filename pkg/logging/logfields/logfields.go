@@ -1886,10 +1886,6 @@ const (
 
 	RunDirectory = "runDirectory"
 
-	LibDirectory = "libDirectory"
-
-	BPFDirectory = "BPFDirectory"
-
 	StateDirectory = "StateDirectory"
 
 	Restored = "restored"

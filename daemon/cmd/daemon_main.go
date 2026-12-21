@@ -468,9 +468,6 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 		"To offer a concrete example, if Cilium is configured to use direct routing and the Kubernetes CIDR is included in the native routing CIDR, the user must configure the routes to reach pods, either manually or by setting the auto-direct-node-routes flag.")
 	option.BindEnv(vp, option.IPv6NativeRoutingCIDR)
 
-	flags.String(option.LibDir, defaults.LibraryPath, "Directory path to store runtime build environment")
-	option.BindEnv(vp, option.LibDir)
-
 	flags.StringSlice(option.LogDriver, []string{}, "Logging endpoints to use for example syslog")
 	option.BindEnv(vp, option.LogDriver)
 
@@ -862,13 +859,10 @@ func initEnv(logger *slog.Logger, vp *viper.Viper) {
 		bpf.EnableMapDistributedLRU()
 	}
 
-	option.Config.BpfDir = filepath.Join(option.Config.LibDir, defaults.BpfDir)
 	option.Config.StateDir = filepath.Join(option.Config.RunDir, defaults.StateDir)
 
 	scopedLog := logger.With(
 		logfields.RunDirectory, option.Config.RunDir,
-		logfields.LibDirectory, option.Config.LibDir,
-		logfields.BPFDirectory, option.Config.BpfDir,
 		logfields.StateDirectory, option.Config.StateDir,
 	)
 
@@ -884,10 +878,6 @@ func initEnv(logger *slog.Logger, vp *viper.Viper) {
 
 	if err := os.MkdirAll(option.Config.StateDir, defaults.StateDirRights); err != nil {
 		logging.Fatal(scopedLog, "Could not create state directory", logfields.Error, err)
-	}
-
-	if err := os.MkdirAll(option.Config.LibDir, defaults.RuntimePathRights); err != nil {
-		logging.Fatal(scopedLog, "Could not create library directory", logfields.Error, err)
 	}
 
 	// Creating Envoy sockets directory for cases which doesn't provide a volume mount
@@ -914,10 +904,6 @@ func initEnv(logger *slog.Logger, vp *viper.Viper) {
 			logfields.Path, option.Config.StateDir,
 		)
 	}
-	if _, err := os.Stat(option.Config.BpfDir); os.IsNotExist(err) {
-		logging.Fatal(scopedLog, "BPF template directory: NOT OK. Please run 'make install-bpf'", logfields.Error, err)
-	}
-
 	if err := pidfile.Write(defaults.PidFilePath); err != nil {
 		logging.Fatal(scopedLog, "Failed to create Pidfile",
 			logfields.Error, err,

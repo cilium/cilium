@@ -1175,8 +1175,6 @@ type DaemonConfig struct {
 	shaSum [32]byte
 
 	CreationTime       time.Time
-	BpfDir             string // BPF template files directory
-	LibDir             string // Cilium library files directory
 	RunDir             string // Cilium runtime directory
 	ExternalEnvoyProxy bool   // Whether Envoy is deployed as external DaemonSet or not
 	EnableXDPPrefilter bool   // Enable XDP-based prefiltering
@@ -2397,7 +2395,6 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.KeepConfig = vp.GetBool(KeepConfig)
 	c.LabelPrefixFile = vp.GetString(LabelPrefixFile)
 	c.Labels = vp.GetStringSlice(Labels)
-	c.LibDir = vp.GetString(LibDir)
 	c.LogSystemLoadConfig = vp.GetBool(LogSystemLoadConfigName)
 	c.LocalRouterIPv4 = vp.GetString(LocalRouterIPv4)
 	c.LocalRouterIPv6 = vp.GetString(LocalRouterIPv6)
