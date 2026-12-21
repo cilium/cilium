@@ -1334,6 +1334,9 @@ static __always_inline int nodeport_lb6(struct __ctx_buff *ctx,
 	lb6_fill_key(&key, &tuple);
 
 	svc = lb6_lookup_service(&key, false);
+	/* See nodeport_lb4(). */
+	if (svc && lb6_svc_is_hostport(svc) && snat_v6_has_rev_match(&tuple))
+		goto skip_service_lookup;
 	if (svc)
 		return nodeport_svc_lb6(ctx, &tuple, svc, &key, ip6, l3_off,
 					fraginfo, l4_off, src_sec_identity,
@@ -2482,7 +2485,7 @@ static __always_inline int nodeport_lb4(struct __ctx_buff *ctx,
 					bool __maybe_unused *dsr)
 {
 	fraginfo_t fraginfo;
-	struct ipv4_ct_tuple tuple = {};
+	struct ipv4_ct_tuple tuple __align_stack_8 = {};
 	bool is_svc_proto = true;
 	const struct lb4_service *svc;
 	struct lb4_key key = {};
@@ -2508,6 +2511,12 @@ static __always_inline int nodeport_lb4(struct __ctx_buff *ctx,
 	lb4_fill_key(&key, &tuple);
 
 	svc = lb4_lookup_service(&key, false);
+	/* A HostPort in the SNAT port range can match the reply of a
+	 * masqueraded connection. Let RevSNAT handle it instead of DNATing it
+	 * to the HostPort backend.
+	 */
+	if (svc && lb4_svc_is_hostport(svc) && snat_v4_has_rev_match(&tuple))
+		goto skip_service_lookup;
 	if (svc)
 		return nodeport_svc_lb4(ctx, &tuple, svc, &key, ip4, l3_off,
 					fraginfo, l4_off, src_sec_identity,

@@ -238,6 +238,33 @@ struct ipv4_nat_entry *snat_v4_lookup(const struct ipv4_ct_tuple *tuple)
 	return __snat_lookup(&cilium_snat_v4_external, tuple);
 }
 
+/* Check if the packet is a reply to a masqueraded connection. @tuple4 is the
+ * tuple filled by lb4_extract_tuple(), which has the ports in swapped order.
+ *
+ * A HostPort frontend inside the SNAT port range may overlap with the source
+ * port picked for a masqueraded connection. The RevSNAT entry is keyed on the
+ * remote address and port too, so an exact lookup tells the two apart.
+ */
+static __always_inline bool
+snat_v4_has_rev_match(struct ipv4_ct_tuple *tuple4)
+{
+	__u8 flags = tuple4->flags;
+	bool found;
+
+	if (!CONFIG(enable_masquerade_ipv4) ||
+	    !is_port_in_nat_range(bpf_ntohs(tuple4->sport)))
+		return false;
+
+	/* Swap, lookup, swap back to save stack. */
+	ipv4_ct_tuple_swap_ports(tuple4);
+	tuple4->flags = NAT_DIR_INGRESS;
+	found = snat_v4_lookup(tuple4) != NULL;
+	tuple4->flags = flags;
+	ipv4_ct_tuple_swap_ports(tuple4);
+
+	return found;
+}
+
 static __always_inline void
 set_v4_rtuple(const struct ipv4_ct_tuple *otuple,
 	      const struct ipv4_nat_entry *ostate,
@@ -1375,6 +1402,27 @@ static __always_inline
 struct ipv6_nat_entry *snat_v6_lookup(const struct ipv6_ct_tuple *tuple)
 {
 	return __snat_lookup(&cilium_snat_v6_external, tuple);
+}
+
+/* IPv6 variant of snat_v4_has_rev_match(). */
+static __always_inline bool
+snat_v6_has_rev_match(struct ipv6_ct_tuple *tuple6)
+{
+	__u8 flags = tuple6->flags;
+	bool found;
+
+	if (!CONFIG(enable_masquerade_ipv6) ||
+	    !is_port_in_nat_range(bpf_ntohs(tuple6->sport)))
+		return false;
+
+	/* Swap, lookup, swap back to save stack. */
+	ipv6_ct_tuple_swap_ports(tuple6);
+	tuple6->flags = NAT_DIR_INGRESS;
+	found = snat_v6_lookup(tuple6) != NULL;
+	tuple6->flags = flags;
+	ipv6_ct_tuple_swap_ports(tuple6);
+
+	return found;
 }
 
 static __always_inline void
