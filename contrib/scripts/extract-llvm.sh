@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# This file was not reviewed by a human before submission
 
 set -eu
 

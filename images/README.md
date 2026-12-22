@@ -1,4 +1,3 @@
-<!-- This file was not reviewed by a human before submission -->
 # Cilium Images
 
 This directory contains build definitions for Cilium images.

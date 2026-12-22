@@ -1,4 +1,3 @@
-# This file was not reviewed by a human before submission
 name: Conformance Runtime (ci-runtime)
 
 # Any change in triggers needs to be reflected in the concurrency group.
