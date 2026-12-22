@@ -146,6 +146,15 @@ type BPFOps struct {
 
 	// sortedBackendsBuf is a reusable scratch buffer for sortedBackends.
 	sortedBackendsBuf []backendWithRevision
+
+	// Those are scratch fields in order to avoid allocations whenever we need
+	// a new backend key or value. Note that because of this the LBMap cannot
+	// retain references when called and for instance can't enable [WithCache]
+	// or [WithEvents] from [bpf.Map] while using those.
+	be4Key maps.Backend4KeyV3
+	be4Val maps.Backend4ValueV3
+	be6Key maps.Backend6KeyV3
+	be6Val maps.Backend6ValueV3
 }
 
 type nodePortAddrKey struct {
@@ -1702,11 +1711,13 @@ func (ops *BPFOps) upsertBackend(id loadbalancer.BackendID, be *loadbalancer.Bac
 	var key maps.BackendKey
 	var val maps.BackendValue
 	if addrCluster.Is6() {
-		key = maps.NewBackend6KeyV3(id)
-		val, err = maps.NewBackend6ValueV3(addrCluster, portNet, proto, be.State, zoneID)
+		ops.be6Key.ID = id
+		err = ops.be6Val.Set(addrCluster, portNet, proto, be.State, zoneID)
+		key, val = &ops.be6Key, &ops.be6Val
 	} else {
-		key = maps.NewBackend4KeyV3(id)
-		val, err = maps.NewBackend4ValueV3(addrCluster, portNet, proto, be.State, zoneID)
+		ops.be4Key.ID = id
+		err = ops.be4Val.Set(addrCluster, portNet, proto, be.State, zoneID)
+		key, val = &ops.be4Key, &ops.be4Val
 	}
 	if err != nil {
 		return err
@@ -1717,9 +1728,11 @@ func (ops *BPFOps) upsertBackend(id loadbalancer.BackendID, be *loadbalancer.Bac
 func (ops *BPFOps) deleteBackend(ipv6 bool, id loadbalancer.BackendID) error {
 	var key maps.BackendKey
 	if ipv6 {
-		key = maps.NewBackend6KeyV3(id)
+		ops.be6Key.ID = id
+		key = &ops.be6Key
 	} else {
-		key = maps.NewBackend4KeyV3(id)
+		ops.be4Key.ID = id
+		key = &ops.be4Key
 	}
 	err := ops.LBMaps.DeleteBackend(key)
 	if err != nil {

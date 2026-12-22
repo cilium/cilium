@@ -533,30 +533,33 @@ type Backend4ValueV3 struct {
 	Pad       uint8           `align:"pad"`
 }
 
-func NewBackend4ValueV3(addrCluster cmtypes.AddrCluster, port uint16, proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) (*Backend4ValueV3, error) {
+func (v *Backend4ValueV3) Set(addrCluster cmtypes.AddrCluster, port uint16, proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) error {
 	addr := addrCluster.Addr()
 	if !addr.Is4() {
-		return nil, fmt.Errorf("Not an IPv4 address")
+		return fmt.Errorf("Not an IPv4 address")
 	}
 
 	clusterID := addrCluster.ClusterID()
-	if addrCluster.ClusterID() > cmtypes.ClusterIDMax {
-		return nil, fmt.Errorf("ClusterID %d is too large. ClusterID > %d is not supported with Backend4ValueV3", clusterID, cmtypes.ClusterIDMax)
+	if clusterID > cmtypes.ClusterIDMax {
+		return fmt.Errorf("ClusterID %d is too large. ClusterID > %d is not supported with Backend4ValueV3", clusterID, cmtypes.ClusterIDMax)
 	}
 
-	flags := loadbalancer.NewBackendFlags(state)
-
-	val := Backend4ValueV3{
+	*v = Backend4ValueV3{
+		Address:   types.IPv4(addr.As4()),
 		Port:      port,
 		Proto:     proto,
-		Flags:     flags,
+		Flags:     loadbalancer.NewBackendFlags(state),
 		ClusterID: uint16(clusterID),
 		Zone:      zone,
 	}
+	return nil
+}
 
-	ip4Array := addr.As4()
-	copy(val.Address[:], ip4Array[:])
-
+func NewBackend4ValueV3(addrCluster cmtypes.AddrCluster, port uint16, proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) (*Backend4ValueV3, error) {
+	var val Backend4ValueV3
+	if err := val.Set(addrCluster, port, proto, state, zone); err != nil {
+		return nil, err
+	}
 	return &val, nil
 }
 
@@ -614,30 +617,33 @@ type Backend6ValueV3 struct {
 	Pad       uint8           `align:"pad"`
 }
 
-func NewBackend6ValueV3(addrCluster cmtypes.AddrCluster, port uint16, proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) (*Backend6ValueV3, error) {
+func (v *Backend6ValueV3) Set(addrCluster cmtypes.AddrCluster, port uint16, proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) error {
 	addr := addrCluster.Addr()
 
 	// It is possible to have IPv4 backend in IPv6. We have NAT46/64.
 	if !addr.Is4() && !addr.Is6() {
-		return nil, fmt.Errorf("Not a valid IP address")
+		return fmt.Errorf("Not a valid IP address")
 	}
 
 	if addrCluster.ClusterID() > cmtypes.ClusterIDMax {
-		return nil, fmt.Errorf("ClusterID %d is too large. ClusterID > %d is not supported with Backend6ValueV3", addrCluster.ClusterID(), cmtypes.ClusterIDMax)
+		return fmt.Errorf("ClusterID %d is too large. ClusterID > %d is not supported with Backend6ValueV3", addrCluster.ClusterID(), cmtypes.ClusterIDMax)
 	}
 
-	flags := loadbalancer.NewBackendFlags(state)
-
-	val := Backend6ValueV3{
-		Port:  port,
-		Proto: proto,
-		Flags: flags,
-		Zone:  zone,
+	*v = Backend6ValueV3{
+		Address: types.IPv6(addr.As16()),
+		Port:    port,
+		Proto:   proto,
+		Flags:   loadbalancer.NewBackendFlags(state),
+		Zone:    zone,
 	}
+	return nil
+}
 
-	ipv6Array := addr.As16()
-	copy(val.Address[:], ipv6Array[:])
-
+func NewBackend6ValueV3(addrCluster cmtypes.AddrCluster, port uint16, proto u8proto.U8proto, state loadbalancer.BackendState, zone uint8) (*Backend6ValueV3, error) {
+	var val Backend6ValueV3
+	if err := val.Set(addrCluster, port, proto, state, zone); err != nil {
+		return nil, err
+	}
 	return &val, nil
 }
 
