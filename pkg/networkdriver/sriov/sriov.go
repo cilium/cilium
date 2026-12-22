@@ -9,74 +9,41 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/vishvananda/netlink"
 	resourceapi "k8s.io/api/resource/v1"
 	"k8s.io/utils/ptr"
 
-	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/logging/logfields"
+	sriovcommon "github.com/cilium/cilium/pkg/networkdriver/sriov/common"
 	"github.com/cilium/cilium/pkg/networkdriver/types"
 	"github.com/cilium/cilium/pkg/time"
 )
 
 const (
 	defaultSysfsPath = "/host/sys"
-	pciDevicesPath   = "bus/pci/devices"
 
 	defaultScanInterval = 30 * time.Second
 )
 
-var (
-	errNotAVF            = errors.New("device is not a vf")
-	errTooManyVFs        = errors.New("too many vfs")
-	errInterfaceNotFound = errors.New("interface not found")
-)
+var errNotAVF = errors.New("device is not a vf")
 
-type KernelIfName string
-
-// netlinkOps abstracts the netlink calls used by SRIOVManager and PciDevice.
-// The real implementation delegates to safenetlink/netlink; tests inject a fake.
+// netlinkOps is the base link ops plus the legacy VF-VLAN op. Tests inject a fake.
 type netlinkOps interface {
-	// LinkList returns all netlink links on the system.
-	LinkList() ([]netlink.Link, error)
-	// LinkByName returns the link with the given interface name.
-	LinkByName(name string) (netlink.Link, error)
+	sriovcommon.LinkOps
 	// LinkSetVfVlan sets the VLAN for a VF on a PF link.
 	LinkSetVfVlan(link netlink.Link, vf, vlan int) error
-	// LinkSetDown administratively downs a link (required before a rename).
-	LinkSetDown(link netlink.Link) error
-	// LinkSetName renames a link.
-	LinkSetName(link netlink.Link, name string) error
 }
 
-// netlinkImpl delegates to the production safenetlink/netlink implementations.
-type netlinkImpl struct{}
-
-func (netlinkImpl) LinkList() ([]netlink.Link, error) {
-	return safenetlink.LinkList()
-}
-
-func (netlinkImpl) LinkByName(name string) (netlink.Link, error) {
-	return safenetlink.LinkByName(name)
-}
+// netlinkImpl delegates to the production netlink stack.
+type netlinkImpl struct{ sriovcommon.NetlinkBase }
 
 func (netlinkImpl) LinkSetVfVlan(link netlink.Link, vf, vlan int) error {
 	return netlink.LinkSetVfVlan(link, vf, vlan)
-}
-
-func (netlinkImpl) LinkSetDown(link netlink.Link) error {
-	return netlink.LinkSetDown(link)
-}
-
-func (netlinkImpl) LinkSetName(link netlink.Link, name string) error {
-	return netlink.LinkSetName(link, name)
 }
 
 type PciDevice struct {
@@ -86,11 +53,12 @@ type PciDevice struct {
 	DeviceID string
 	PFName   string
 	VFID     int
+	// Manager is the device manager this VF belongs to; it is what Match
+	// checks against the filter's deviceManagers. Allows embedders
+	// to override with their own manager type.
+	Manager types.DeviceManagerType
 
-	// nl is the netlink ops used by Setup and Free.
-	// Populated by SRIOVManager at listDevices / RestoreDevice time.
-	// Not serialised — restored devices get the manager's ops re-injected
-	// via RestoreDevice.
+	// nl is re-injected by the manager at listDevices / RestoreDevice time.
 	nl netlinkOps
 }
 
@@ -123,17 +91,7 @@ func (d PciDevice) KernelIfName() string {
 // FindLink returns the VF's netdev in the caller's network namespace, found
 // by the VF's PCI address: its name changes once it has been in a pod.
 func (d *PciDevice) FindLink() (netlink.Link, error) {
-	links, err := d.nl.LinkList()
-	if err != nil {
-		return nil, err
-	}
-	for _, l := range links {
-		if l.Attrs().ParentDev == d.Addr {
-			return l, nil
-		}
-	}
-	// Not netlink.LinkNotFoundError{}: its zero value panics in Error().
-	return nil, fmt.Errorf("VF %s: %w", d.Addr, types.ErrLinkNotFound)
+	return sriovcommon.FindLinkByPCIAddr(d.nl, d.Addr)
 }
 
 // GetCapacity returns no consumable capacity because an SR-IOV VF is allocated
@@ -157,7 +115,7 @@ func (d *PciDevice) Setup(allocation types.DeviceAllocation) (types.Device, erro
 	}
 
 	// make sure device is clean before we proceed
-	if err := d.Reclaim(); err != nil {
+	if err := d.Canonicalize(); err != nil {
 		return nil, err
 	}
 
@@ -210,25 +168,13 @@ func (d *PciDevice) Free(_ types.DeviceAllocation) error {
 // Reclaim renames a VF back to its canonical kernel name, leaving VLAN
 // untouched.
 func (d *PciDevice) Reclaim() error {
-	link, err := d.FindLink()
-	if errors.Is(err, types.ErrLinkNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	canonical := d.KernelIfName()
-	if link.Attrs().Name == canonical {
-		return nil
-	}
-	if err := d.nl.LinkSetDown(link); err != nil {
-		return fmt.Errorf("failed to set vf %s down: %w", link.Attrs().Name, err)
-	}
-	if err := d.nl.LinkSetName(link, canonical); err != nil {
-		return fmt.Errorf("failed to rename vf %s to %s: %w", link.Attrs().Name, canonical, err)
-	}
+	return d.Canonicalize()
+}
 
-	return nil
+// Canonicalize renames the VF's link back to its canonical kernel name. It is
+// VLAN-agnostic, so embedders reuse it regardless of how they handle VLANs.
+func (d *PciDevice) Canonicalize() error {
+	return sriovcommon.EnsureName(d.nl, d.Addr, d.KernelIfName())
 }
 
 // vfVlan returns the VLAN configured for vfID on pf, or 0 if none.
@@ -244,7 +190,7 @@ func vfVlan(pf netlink.Link, vfID int) int {
 // Match evaluates a filter to determine if the device matches it.
 func (d PciDevice) Match(filter v2alpha1.CiliumNetworkDriverDeviceFilter) bool {
 	if len(filter.DeviceManagers) != 0 {
-		if !slices.Contains(filter.DeviceManagers, types.DeviceManagerTypeSRIOV.String()) {
+		if !slices.Contains(filter.DeviceManagers, d.Manager.String()) {
 			return false
 		}
 	}
@@ -348,55 +294,18 @@ func (mgr *SRIOVManager) Type() types.DeviceManagerType {
 // Run rescans every scanInterval, republishing only when the set of VFs changes
 // and invoking reclaim to handle unallocated devices.
 func (mgr *SRIOVManager) Run(ctx context.Context, publish func([]types.Device), reclaim func()) error {
-	var published []types.Device
-	first := true
-
-	for {
-		devices, err := mgr.listDevices()
-		if err != nil {
-			mgr.logger.Warn("failed to list SR-IOV devices", logfields.Error, err)
-		} else if first || deviceSetChanged(published, devices) {
-			publish(devices)
-			published = devices
-			first = false
-		}
-		if reclaim != nil {
-			reclaim()
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(mgr.scanInterval):
-		}
-	}
-}
-
-func deviceSetChanged(a, b []types.Device) bool {
-	if len(a) != len(b) {
-		return true
-	}
-	seen := make(map[string]struct{}, len(a))
-	for _, d := range a {
-		seen[d.IfName()] = struct{}{}
-	}
-	for _, d := range b {
-		if _, ok := seen[d.IfName()]; !ok {
-			return true
-		}
-	}
-	return false
+	return sriovcommon.RunScan(ctx, mgr.scanInterval, mgr.listDevices, publish, reclaim, mgr.logger)
 }
 
 func (mgr *SRIOVManager) pciDevicesPath() string {
-	return filepath.Join(mgr.sysPath, pciDevicesPath)
+	return filepath.Join(mgr.sysPath, sriovcommon.PCIDevicesPath)
 }
 
 // listDevices returns the VFs of the PFs listed in the configuration. VFs of
 // other PFs are not discovered: the driver only manages devices it was
 // explicitly given.
 func (mgr *SRIOVManager) listDevices() ([]types.Device, error) {
-	byName, err := mgr.linkAttrsByKernelIfname()
+	byName, err := sriovcommon.LinkAttrsByName(mgr.nl)
 	if err != nil {
 		return nil, err
 	}
@@ -405,60 +314,38 @@ func (mgr *SRIOVManager) listDevices() ([]types.Device, error) {
 	for _, iface := range mgr.config.Ifaces {
 		l := mgr.logger.With(logfields.Interface, iface.IfName)
 
-		pf, ok := byName[KernelIfName(iface.IfName)]
+		pf, ok := byName[iface.IfName]
 		if !ok {
 			l.Warn("configured PF not found, skipping its VFs")
 			continue
 		}
 
-		vfs, err := mgr.listVFs(iface.IfName, pf.ParentDev)
-		if err != nil {
-			l.Warn("failed to list VFs", logfields.Error, err)
-			continue
+		for _, ref := range mustListVFs(l, mgr.pciDevicesPath(), pf.ParentDev) {
+			dev, err := mgr.parseDevice(ref, iface.IfName)
+			if err != nil {
+				l.Warn(
+					"failed to parse device",
+					logfields.Device, ref.Addr,
+					logfields.Error, err,
+				)
+
+				continue
+			}
+
+			dev.nl = mgr.nl
+			result = append(result, dev)
 		}
-		result = append(result, vfs...)
 	}
 
 	return result, nil
 }
 
-// listVFs returns the VFs under the PF at pfAddr, found from its virtfnN
-// links. A VF that fails to parse is logged and skipped.
-func (mgr *SRIOVManager) listVFs(pfName, pfAddr string) ([]types.Device, error) {
-	links, err := filepath.Glob(filepath.Join(mgr.pciDevicesPath(), pfAddr, "virtfn*"))
+func mustListVFs(l *slog.Logger, pciDevicesPath, pfAddr string) []sriovcommon.VFRef {
+	refs, err := sriovcommon.ListVFs(pciDevicesPath, pfAddr)
 	if err != nil {
-		return nil, err
+		l.Warn("failed to list VFs", logfields.Error, err)
 	}
-
-	var result []types.Device
-	for _, link := range links {
-		vfID, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(link), "virtfn"))
-		if err != nil {
-			continue
-		}
-
-		target, err := os.Readlink(link)
-		if err != nil {
-			mgr.logger.Warn("failed to read VF link",
-				logfields.Path, link,
-				logfields.Error, err,
-			)
-			continue
-		}
-
-		dev, err := mgr.parseDevice(filepath.Base(target), pfName, vfID)
-		if err != nil {
-			mgr.logger.Warn("failed to parse device",
-				logfields.Device, filepath.Base(target),
-				logfields.Error, err)
-			continue
-		}
-
-		dev.nl = mgr.nl
-		result = append(result, dev)
-	}
-
-	return result, nil
+	return refs
 }
 
 func (mgr *SRIOVManager) RestoreDevice(data []byte) (types.Device, error) {
@@ -470,176 +357,30 @@ func (mgr *SRIOVManager) RestoreDevice(data []byte) (types.Device, error) {
 	return &dev, nil
 }
 
-// linkAttrsByKernelIfname returns the mapping netlink attributes to kernel ifnames.
-// indexed by interface name.
-func (mgr *SRIOVManager) linkAttrsByKernelIfname() (map[KernelIfName]netlink.LinkAttrs, error) {
-	links, err := mgr.nl.LinkList()
-	if err != nil {
-		return nil, err
-	}
-
-	result := make(map[KernelIfName]netlink.LinkAttrs)
-
-	for _, l := range links {
-		if l.Attrs().ParentDev == "" {
-			continue
-		}
-
-		result[KernelIfName(l.Attrs().Name)] = *l.Attrs()
-	}
-
-	return result, nil
-}
-
 // parseDevice constructs a PciDevice from a VF's sysfs attributes.
-func (mgr *SRIOVManager) parseDevice(addr, pfName string, vfID int) (*PciDevice, error) {
-	dev := PciDevice{
-		Addr:   addr,
-		PFName: pfName,
-		VFID:   vfID,
-	}
-
-	devicePath := filepath.Join(mgr.pciDevicesPath(), addr)
-	driver, err := os.Readlink(filepath.Join(devicePath, "driver"))
+func (mgr *SRIOVManager) parseDevice(ref sriovcommon.VFRef, pfName string) (*PciDevice, error) {
+	driver, vendor, deviceID, err := sriovcommon.ReadVFAttrs(mgr.pciDevicesPath(), ref.Addr)
 	if err != nil {
 		return nil, err
 	}
-
-	// 	/sys/bus/pci/devices/0000:02:00.0# readlink driver
-	// ../../../../bus/pci/drivers/mlx5_core
-	dev.Driver = filepath.Base(driver)
-
-	vendor, err := os.ReadFile(filepath.Join(devicePath, "vendor"))
-	if err != nil {
-		return nil, err
-	}
-	dev.Vendor = strings.TrimSpace(string(vendor))
-
-	device, err := os.ReadFile(filepath.Join(devicePath, "device"))
-	if err != nil {
-		return nil, err
-	}
-	dev.DeviceID = strings.TrimSpace(string(device))
-
-	return &dev, nil
+	return &PciDevice{
+		Addr:     ref.Addr,
+		PFName:   pfName,
+		VFID:     ref.ID,
+		Manager:  types.DeviceManagerTypeSRIOV,
+		Driver:   driver,
+		Vendor:   vendor,
+		DeviceID: deviceID,
+	}, nil
 }
 
-// setupVFs configures a PF that has an `ifname` with `vfCount` virtual functions by
-// writing to  `sriov_totalvfs` device attribute in sysfs.
+// setupVFs ensures every configured PF has its VFs, skipping PFs it cannot find.
 func (mgr *SRIOVManager) setupVFs(ifaces []v2alpha1.SRIOVDeviceConfig) error {
-	if len(ifaces) == 0 {
-		// nothing to do. early exit.
-		return nil
-	}
-
-	pciAddrByIfname, err := mgr.linkAttrsByKernelIfname()
-	if err != nil {
-		return err
-	}
-
 	var errs error
-
 	for _, iface := range ifaces {
-		ifaceAddr, ok := pciAddrByIfname[KernelIfName(iface.IfName)]
-		if !ok {
-			errs = errors.Join(errs, fmt.Errorf("pci address not found for ifname %s: %w", iface.IfName, errInterfaceNotFound))
-			continue
+		if err := sriovcommon.EnsureVFs(mgr.nl, mgr.pciDevicesPath(), iface.IfName, iface.VFCount, mgr.logger); err != nil {
+			errs = errors.Join(errs, err)
 		}
-
-		devicePath := filepath.Join(mgr.pciDevicesPath(), ifaceAddr.ParentDev)
-
-		maxVFs, numVFs, err := getVFs(devicePath)
-		if err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed retrieving vfs for interface %s: %w", iface.IfName, err))
-			continue
-		}
-
-		if iface.VFCount > int(maxVFs) {
-			errs = errors.Join(errs, fmt.Errorf(
-				"failed to set up sriov vfs on %s. max: %d, want: %d: %w",
-				iface.IfName, maxVFs, iface.VFCount, errTooManyVFs,
-			))
-
-			continue
-		}
-
-		// if there is an existing configuration (that is, there are vfs configured)
-		// we don't want to change that as it may disrupt existing VFs
-		// print out logging messages so the operator can intervene if the change was intentional.
-		if numVFs > 0 {
-			mgr.logger.Info(fmt.Sprintf("sriov_numvfs is already set for %s. not changing it", iface.IfName))
-			if numVFs != iface.VFCount {
-				mgr.logger.Warn(`vf count in configuration for interface is different from current configuration.
-						in order to change the vf count, the sriov configuration must be reset on the pf by
-						removing all existing VFs. ignoring configuration`,
-					logfields.Interface, iface.IfName,
-				)
-			}
-
-			continue
-		}
-
-		// if we get here, then the PF has no VFs configured. let's set it up
-		if err := writeVFs(devicePath, iface.VFCount); err != nil {
-			errs = errors.Join(errs, fmt.Errorf(
-				"failed to set sriov_numvfs for %s: %w",
-				iface.IfName, err,
-			))
-
-			continue
-		}
-
-		mgr.logger.Info(
-			"sriov configuration complete",
-			logfields.Interface, iface.IfName,
-			logfields.VFCount, iface.VFCount,
-		)
 	}
-
 	return errs
-}
-
-// writeVFs writes vfCount to this device's sriov_numvfs file.
-func writeVFs(devicePath string, vfCount int) error {
-	return os.WriteFile(filepath.Join(devicePath, "sriov_numvfs"),
-		[]byte(strconv.Itoa(vfCount)),
-		os.ModeAppend)
-}
-
-// getVFs returns the values for sriov_totalvfs and sriov_numvfs for a
-// device at path `devicePath`
-func getVFs(devicePath string) (maxVFsInt, numVFsInt int, err error) {
-	maxVFsStr, err := os.ReadFile(filepath.Join(devicePath, "sriov_totalvfs"))
-	if err != nil {
-		return 0, 0, fmt.Errorf(
-			"could not read sriov_totalvfs file %s: %w",
-			devicePath, err,
-		)
-	}
-
-	maxVFs, err := strconv.ParseUint(strings.TrimSpace(string(maxVFsStr)), 0, 32)
-	if err != nil {
-		return 0, 0, fmt.Errorf(
-			"could not parse int for sriov_totalvfs at file %s: %w",
-			devicePath, err,
-		)
-	}
-
-	numVFsStr, err := os.ReadFile(filepath.Join(devicePath, "sriov_numvfs"))
-	if err != nil {
-		return 0, 0, fmt.Errorf(
-			"could not read sriov_numvfs file %s: %w",
-			devicePath, err,
-		)
-	}
-
-	numVFs, err := strconv.ParseUint(strings.TrimSpace(string(numVFsStr)), 0, 32)
-	if err != nil {
-		return 0, 0, fmt.Errorf(
-			"could not parse int for sriov_numvfs for %s: %w",
-			devicePath, err,
-		)
-	}
-
-	return int(maxVFs), int(numVFs), nil
 }
