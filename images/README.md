@@ -1,3 +1,4 @@
+<!-- This file was not reviewed by a human before submission -->
 # Cilium Images
 
 This directory contains build definitions for Cilium images.
@@ -19,10 +20,9 @@ image) used to build the BPF datapath.
 
 This image is based on the Ubuntu image. It provides the user-space the
 `cilium-agent` needs at runtime: networking tooling (`iproute2`, `iptables`,
-`ipset`, `kmod`), the `clang`/`llc` toolchain (from the [`llvm`](https://github.com/cilium/image-tools#imagesllvm) image)
-and [`bpftool`](https://github.com/cilium/image-tools#imagesbpftool) (both from
-`cilium/image-tools`) used to compile and inspect the BPF datapath on the node,
-and the CNI loopback plugin.
+`ipset`, `kmod`) and [`bpftool`](https://github.com/cilium/image-tools#imagesbpftool)
+(from `cilium/image-tools`) for inspecting BPF state on the node.
+It also includes the CNI loopback plugin.
 
 It also includes [`gops`](https://github.com/google/gops) for debugging as well
 as Ubuntu user-space for troubleshooting.
