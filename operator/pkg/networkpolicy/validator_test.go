@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	cilium_api_v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	k8s_client "github.com/cilium/cilium/pkg/k8s/client/testutils"
@@ -175,7 +174,7 @@ func TestCNPGroupRefProviderValidationStatus(t *testing.T) {
 			SecurityGroupsIds: []string{"sg-foo"},
 		},
 		GroupRef: &api.GroupRef{
-			Group: ptr.To(testutils.TestGroupRefGroup),
+			Group: new(testutils.TestGroupRefGroup),
 			Kind:  testutils.TestGroupRefKind,
 			Name:  "foo",
 		},
@@ -194,7 +193,7 @@ func TestCNPGroupRefProviderValidationStatus(t *testing.T) {
 					IngressCommonRule: api.IngressCommonRule{
 						FromGroups: []api.Groups{{
 							GroupRef: &api.GroupRef{
-								Group: ptr.To(testutils.TestGroupRefGroup),
+								Group: new(testutils.TestGroupRefGroup),
 								Kind:  testutils.TestGroupRefKind,
 								Name:  "foo",
 							},
@@ -236,7 +235,7 @@ func TestCNPGroupRefProviderValidationStatus(t *testing.T) {
 					IngressCommonRule: api.IngressCommonRule{
 						FromGroups: []api.Groups{{
 							GroupRef: &api.GroupRef{
-								Group: ptr.To(testutils.TestGroupRefGroup),
+								Group: new(testutils.TestGroupRefGroup),
 								Kind:  "UnknownGroup",
 								Name:  "foo",
 							},
@@ -256,7 +255,7 @@ func TestCNPGroupRefProviderValidationStatus(t *testing.T) {
 					EgressCommonRule: api.EgressCommonRule{
 						ToGroups: []api.Groups{{
 							GroupRef: &api.GroupRef{
-								Group: ptr.To(testutils.TestGroupRefGroup),
+								Group: new(testutils.TestGroupRefGroup),
 								Kind:  testutils.TestGroupRefErrorKind,
 								Name:  "wildcard",
 							},

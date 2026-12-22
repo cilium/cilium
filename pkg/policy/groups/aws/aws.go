@@ -18,13 +18,13 @@ import (
 )
 
 var (
-	policySecurityGroupIDKey = aws.String("group-id")
-	policySecurityGroupName  = aws.String("group-name")
+	policySecurityGroupIDKey = new("group-id")
+	policySecurityGroupName  = new("group-name")
 	policyEC2Labelskey       = "tag"
 
-	policyManagedPrefixListID      = aws.String("prefix-list-id")
-	policyManagedPrefixListName    = aws.String("prefix-list-name")
-	policyManagedPrefixListOwnerID = aws.String("owner-id")
+	policyManagedPrefixListID      = new("prefix-list-id")
+	policyManagedPrefixListName    = new("prefix-list-name")
+	policyManagedPrefixListOwnerID = new("owner-id")
 )
 
 // GetIPsFromGroup will return the list of the IPs for the given group filter
@@ -131,7 +131,7 @@ func getInstancesIpsFromFilter(ctx context.Context, filter *api.AWSGroup, ec2Cli
 
 	for labelKey, labelValue := range filter.Labels {
 		newFilter := ec2_types.Filter{
-			Name:   aws.String(policyEC2Labelskey + ":" + labelKey),
+			Name:   new(policyEC2Labelskey + ":" + labelKey),
 			Values: []string{labelValue},
 		}
 		input.Filters = append(input.Filters, newFilter)
