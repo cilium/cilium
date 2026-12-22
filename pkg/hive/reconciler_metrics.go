@@ -103,29 +103,51 @@ type reconcilerMetricsImpl struct {
 
 // PruneDuration implements reconciler.Metrics.
 func (m *reconcilerMetricsImpl) PruneDuration(moduleID cell.FullModuleID, name string, duration time.Duration) {
+	if !m.m.PruneDuration.IsEnabled() {
+		return
+	}
 	m.m.PruneDuration.WithLabelValues(moduleID.String(), name).
 		Observe(duration.Seconds())
 }
 
 // FullReconciliationErrors implements reconciler.Metrics.
 func (m *reconcilerMetricsImpl) PruneError(moduleID cell.FullModuleID, name string, err error) {
+	countEnabled := m.m.PruneCount.IsEnabled()
+	errEnabled := err != nil && m.m.PruneTotalErrors.IsEnabled()
+	if !countEnabled && !errEnabled {
+		return
+	}
 	mod := moduleID.String()
-	m.m.PruneCount.WithLabelValues(mod, name).Inc()
-	if err != nil {
+	if countEnabled {
+		m.m.PruneCount.WithLabelValues(mod, name).Inc()
+	}
+	if errEnabled {
 		m.m.PruneTotalErrors.WithLabelValues(mod, name).Add(1)
 	}
 }
 
 // ReconciliationDuration implements reconciler.Metrics.
 func (m *reconcilerMetricsImpl) ReconciliationDuration(moduleID cell.FullModuleID, name string, operation string, duration time.Duration) {
+	countEnabled := m.m.ReconciliationCount.IsEnabled()
+	durEnabled := m.m.ReconciliationDuration.IsEnabled()
+	if !countEnabled && !durEnabled {
+		return
+	}
 	mod := moduleID.String()
-	m.m.ReconciliationCount.WithLabelValues(mod, name).Inc()
-	m.m.ReconciliationDuration.WithLabelValues(mod, name, operation).
-		Observe(duration.Seconds())
+	if countEnabled {
+		m.m.ReconciliationCount.WithLabelValues(mod, name).Inc()
+	}
+	if durEnabled {
+		m.m.ReconciliationDuration.WithLabelValues(mod, name, operation).
+			Observe(duration.Seconds())
+	}
 }
 
 // ReconciliationErrors implements reconciler.Metrics.
 func (m *reconcilerMetricsImpl) ReconciliationErrors(moduleID cell.FullModuleID, name string, new, current int) {
+	if !m.m.ReconciliationCurrentErrors.IsEnabled() {
+		return
+	}
 	mod := moduleID.String()
 	m.m.ReconciliationCurrentErrors.WithLabelValues(mod, name).Set(float64(current))
 	m.m.ReconciliationCurrentErrors.WithLabelValues(mod, name).Add(float64(new))
