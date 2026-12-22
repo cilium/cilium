@@ -14,6 +14,7 @@ import (
 
 	agentK8s "github.com/cilium/cilium/daemon/k8s"
 	"github.com/cilium/cilium/pkg/defaults"
+	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	cilium_v2 "github.com/cilium/cilium/pkg/k8s/client/clientset/versioned/typed/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/time"
@@ -128,6 +129,9 @@ func newCloudMultiPoolAllocators(ctx context.Context, p cloudMultiPoolParams) (i
 		JobGroup:             p.JobGroup,
 		PoolSpecAccessors:    p.Provider.PoolSpecAccessors(),
 		LinearPreAlloc:       true,
+		NodeIPAMWatermarksAccessor: func(node *ciliumv2.CiliumNode) NodeIPAMWatermarks {
+			return NodeIPAMWatermarks{PreAllocate: node.Spec.IPAM.PreAllocate}
+		},
 	})
 
 	allocCIDRsReady := startLocalNodeAllocCIDRsSync(p.IPv4Enabled, p.IPv6Enabled, p.JobGroup, p.Node, p.LocalNodeStore)

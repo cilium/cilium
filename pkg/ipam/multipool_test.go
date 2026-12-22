@@ -34,6 +34,7 @@ import (
 
 	"github.com/cilium/cilium/daemon/k8s"
 	"github.com/cilium/cilium/pkg/annotation"
+	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/hive"
 	iputil "github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/ipam/podippool"
@@ -806,6 +807,49 @@ func newReleasedCIDRsTestManager(t *testing.T) (*MultiPoolManager, *fakeCiliumNo
 		skipMasqueradeForPool:  func(Pool) (bool, error) { return false, nil },
 		metrics:                NewMultiPoolMetrics(),
 	}, cnClient
+}
+
+func TestMultiPoolManagerNodeIPAMWatermarks(t *testing.T) {
+	const (
+		nodePreallocatedIPs    = 10
+		defaultPreallocatedIPs = 4
+	)
+	for _, tt := range []struct {
+		name      string
+		accessor  NodeIPAMWatermarksAccessor
+		wantValue int
+	}{
+		{
+			// with no accessor we ignore the value of `node.Spec.IPAM.PreAllocate`
+			name:      "no accessor",
+			wantValue: defaultPreallocatedIPs,
+		},
+		{
+			name: "accessor",
+			accessor: func(node *ciliumv2.CiliumNode) NodeIPAMWatermarks {
+				return NodeIPAMWatermarks{PreAllocate: node.Spec.IPAM.PreAllocate}
+			},
+			wantValue: nodePreallocatedIPs,
+		},
+		{
+			// if the accessor return a 0 value for PreAllocate we should ignore the override.
+			name: "zero preAllocate",
+			accessor: func(node *ciliumv2.CiliumNode) NodeIPAMWatermarks {
+				return NodeIPAMWatermarks{PreAllocate: 0}
+			},
+			wantValue: defaultPreallocatedIPs,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mgr, _ := newReleasedCIDRsTestManager(t)
+			mgr.nodeIPAMWatermarksAccessor = tt.accessor
+			mgr.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)] = defaultPreallocatedIPs
+			mgr.ciliumNodeUpdated(&ciliumv2.CiliumNode{
+				Spec: ciliumv2.NodeSpec{IPAM: types.IPAMSpec{PreAllocate: nodePreallocatedIPs}},
+			})
+			require.Equal(t, tt.wantValue, mgr.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)])
+		})
+	}
 }
 
 func TestMultiPoolManagerAdvertisesReleasedCIDRs(t *testing.T) {

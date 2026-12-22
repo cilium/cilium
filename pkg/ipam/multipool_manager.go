@@ -258,6 +258,14 @@ type PoolSpecAccessors struct {
 	ToResource func(*ciliumv2.CiliumNode, types.IPAMPoolSpec) bool
 }
 
+// NodeIPAMWatermarks contains the node-level IPAM allocation watermarks.
+type NodeIPAMWatermarks struct {
+	PreAllocate int
+}
+
+// NodeIPAMWatermarksAccessor reads the watermarks relevant to an IPAM mode.
+type NodeIPAMWatermarksAccessor func(*ciliumv2.CiliumNode) NodeIPAMWatermarks
+
 // OperatorStatusAccessors reads and writes the OperatorStatus in the CiliumNode.
 //
 // This is needed to reuse the same multi-pool manager for different implementations,
@@ -291,6 +299,9 @@ type MultiPoolManagerParams struct {
 	CiliumNodeUpdateRate time.Duration
 	PreallocMap          preAllocatePerPool
 
+	// NodeIPAMWatermarksAccessor reads node-level watermarks, if applicable.
+	NodeIPAMWatermarksAccessor NodeIPAMWatermarksAccessor
+
 	Node     agentK8s.LocalCiliumNodeResource
 	CNClient cilium_v2.CiliumNodeInterface
 	JobGroup job.Group
@@ -314,8 +325,9 @@ type MultiPoolManager struct {
 	ipv4Enabled bool
 	ipv6Enabled bool
 
-	preallocatedIPsPerPool preAllocatePerPool
-	pendingIPsPerPool      *pendingAllocationsPerPool
+	preallocatedIPsPerPool     preAllocatePerPool
+	pendingIPsPerPool          *pendingAllocationsPerPool
+	nodeIPAMWatermarksAccessor NodeIPAMWatermarksAccessor
 
 	poolsMutex      lock.Mutex
 	pools           map[Pool]*poolPair
@@ -372,7 +384,8 @@ func NewMultiPoolManager(p MultiPoolManagerParams) *MultiPoolManager {
 		skipMasqueradeForPool: func(Pool) (bool, error) {
 			return false, nil
 		},
-		prefixLengthForAddr: p.PrefixLengthForAddr,
+		prefixLengthForAddr:        p.PrefixLengthForAddr,
+		nodeIPAMWatermarksAccessor: p.NodeIPAMWatermarksAccessor,
 	}
 	if p.SkipMasqueradeForPool != nil {
 		mgr.skipMasqueradeForPool = p.SkipMasqueradeForPool
@@ -520,11 +533,12 @@ func (m *MultiPoolManager) ciliumNodeUpdated(newNode *ciliumv2.CiliumNode) {
 		}
 	}
 
-	// Sync pre-allocate value from the CiliumNode spec. For cloud IPAM modes,
-	// the agent writes it during node discovery and the operator may adjust
-	// it. For standard multi-pool mode this field is unset (0).
-	if newNode.Spec.IPAM.PreAllocate > 0 {
-		m.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)] = newNode.Spec.IPAM.PreAllocate
+	// If a node IPAM accessor is configured we set the watermarks
+	if m.nodeIPAMWatermarksAccessor != nil {
+		watermarks := m.nodeIPAMWatermarksAccessor(newNode)
+		if watermarks.PreAllocate > 0 {
+			m.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)] = watermarks.PreAllocate
+		}
 	}
 
 	// node will only be nil the first time this callback is invoked
