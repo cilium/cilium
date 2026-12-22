@@ -3,4 +3,4 @@
 
 package types
 
-//go:generate go tool dpgen types ../../../bpf/bpf_*.o
+//go:generate go tool dpgen types ../../../bpf/*.o

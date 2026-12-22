@@ -82,7 +82,7 @@ Patterns are interpreted as glob patterns to match eBPF object files.
 Use with go:generate in a Go source file (e.g. gen.go) to automatically detect
 the current package name:
 
-    //go:generate go tool dpgen maps ../../../bpf/bpf_*.o
+    //go:generate go tool dpgen maps ../../../bpf/*.o
 
 If running outside of go:generate, the package name must be provided with -p/--package.`,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
@@ -117,7 +117,7 @@ must be provided in a single invocation in order for dpgen to merge their BTF.
 Use with go:generate in a Go source file (e.g. gen.go) to automatically detect
 the current package name:
 
-    //go:generate go tool dpgen types ../../../bpf/bpf_*.o`,
+    //go:generate go tool dpgen types ../../../bpf/*.o`,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			if typesOpts.goPkg == "" {
 				return fmt.Errorf("package name cannot be empty, set with -p/--package or GOPACKAGE")

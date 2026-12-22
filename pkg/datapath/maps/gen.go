@@ -3,4 +3,4 @@
 
 package maps
 
-//go:generate go tool dpgen maps ../../../bpf/bpf_*.o
+//go:generate go tool dpgen maps ../../../bpf/*.o
