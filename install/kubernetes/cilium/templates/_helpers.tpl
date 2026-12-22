@@ -216,7 +216,10 @@ Return user specified envoy.xdsMode or default value based on the upgradeCompati
   {{- if ne .Values.envoy.xdsMode nil }}
     {{- .Values.envoy.xdsMode }}
   {{- else }}
-    {{- if semverCompare ">=1.20" (default "1.20" .Values.upgradeCompatibility) }}
+    {{- $compatibility := default "1.21" .Values.upgradeCompatibility }}
+    {{- if semverCompare ">=1.21" $compatibility }}
+      {{- "delta-ads" }}
+    {{- else if semverCompare ">=1.20" $compatibility }}
       {{- "ads" }}
     {{- end }}
   {{- end }}
