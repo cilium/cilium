@@ -98,3 +98,10 @@ func (sm *ctStatsMockMap) LookupInto(key bpf.MapKey, value bpf.MapValue) error {
 	}
 	return ebpf.ErrKeyNotExist
 }
+
+func (sm *ctStatsMockMap) DeleteAll() error {
+	for i := range sm.m.Entries {
+		sm.m.Entries[i].Stats = nil
+	}
+	return nil
+}
