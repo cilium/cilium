@@ -13,7 +13,6 @@ import (
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/k8s"
@@ -166,7 +165,7 @@ func createSkipMasqPods(ctx context.Context, t *check.Test, pods []skipMasqPod) 
 			Spec: corev1.PodSpec{
 				// Let kubelet tear down the pod sandbox before the Pod is removed
 				// and Kubernetes garbage-collects its CiliumEndpoint.
-				TerminationGracePeriodSeconds: ptr.To[int64](10),
+				TerminationGracePeriodSeconds: new(int64(10)),
 				Containers: []corev1.Container{{
 					Name:    "curl",
 					Image:   ct.Params().CurlImage,

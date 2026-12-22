@@ -16,7 +16,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/k8s"
@@ -197,7 +196,7 @@ func restartReason(ctx context.Context, ct *check.ConnectivityTest, client *k8s.
 
 	var logs bytes.Buffer
 	err = client.GetLogs(ctx, pod.Namespace, podName, cs.Name,
-		corev1.PodLogOptions{Previous: true, TailLines: ptr.To[int64](20)}, &logs)
+		corev1.PodLogOptions{Previous: true, TailLines: new(int64(20))}, &logs)
 	if err == nil {
 		if trimmed := strings.TrimSpace(logs.String()); trimmed != "" {
 			fmt.Fprintf(&sb, "; previous container logs (tail):\n%s", trimmed)

@@ -14,7 +14,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/yaml"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/utils/features"
@@ -248,9 +247,9 @@ func (s *bgpAdvertisements) configureBGPv2Peering(ctx context.Context, t *check.
 		},
 		Spec: v2.CiliumBGPPeerConfigSpec{
 			Timers: &v2.CiliumBGPTimers{
-				ConnectRetryTimeSeconds: ptr.To[int32](bgpConnectRetryTimeSeconds),
-				KeepAliveTimeSeconds:    ptr.To[int32](bgpKeepAliveTimeSeconds),
-				HoldTimeSeconds:         ptr.To[int32](bgpHoldTimeSeconds),
+				ConnectRetryTimeSeconds: new(int32(bgpConnectRetryTimeSeconds)),
+				KeepAliveTimeSeconds:    new(int32(bgpKeepAliveTimeSeconds)),
+				HoldTimeSeconds:         new(int32(bgpHoldTimeSeconds)),
 			},
 			Families: []v2.CiliumBGPFamilyWithAdverts{
 				{
@@ -279,7 +278,7 @@ func (s *bgpAdvertisements) configureBGPv2Peering(ctx context.Context, t *check.
 			BGPInstances: []v2.CiliumBGPInstance{
 				{
 					Name:     "test-instance",
-					LocalASN: ptr.To[int64](bgpCiliumASN),
+					LocalASN: new(int64(bgpCiliumASN)),
 				},
 			},
 		},
@@ -288,8 +287,8 @@ func (s *bgpAdvertisements) configureBGPv2Peering(ctx context.Context, t *check.
 		clusterConfig.Spec.BGPInstances[0].Peers = append(clusterConfig.Spec.BGPInstances[0].Peers,
 			v2.CiliumBGPPeer{
 				Name:        "peer-" + frr.Address(ipFamily),
-				PeerAddress: ptr.To[string](frr.Address(ipFamily)),
-				PeerASN:     ptr.To[int64](bgpFRRASN),
+				PeerAddress: new(frr.Address(ipFamily)),
+				PeerASN:     new(int64(bgpFRRASN)),
 				PeerConfigRef: &v2.PeerConfigReference{
 					Name: peerConfig.Name,
 				},

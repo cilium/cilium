@@ -16,7 +16,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/defaults"
@@ -151,7 +150,7 @@ func (e *networkDriverEnv) createPodOnNode(ctx context.Context, node string, cla
 		})
 		podClaims = append(podClaims, corev1.PodResourceClaim{
 			Name:                      fmt.Sprintf("c%d", i),
-			ResourceClaimTemplateName: ptr.To(tmpl.Name),
+			ResourceClaimTemplateName: new(tmpl.Name),
 		})
 	}
 
@@ -164,7 +163,7 @@ func (e *networkDriverEnv) createPodOnNode(ctx context.Context, node string, cla
 		Spec: corev1.PodSpec{
 			// No node selection: the scheduler places the pod on a node
 			// whose published devices satisfy its claims.
-			TerminationGracePeriodSeconds: ptr.To[int64](0),
+			TerminationGracePeriodSeconds: new(int64(0)),
 			Containers: []corev1.Container{{
 				Name:    "c",
 				Image:   e.t.Context().Params().CurlImage,
@@ -195,7 +194,7 @@ func (e *networkDriverEnv) createPodOnNode(ctx context.Context, node string, cla
 		e.t.Fatalf("Creating pod: %s", err)
 	}
 	e.created = append(e.created, func(ctx context.Context) error {
-		return client.CoreV1().Pods(e.ns).Delete(ctx, pod.Name, metav1.DeleteOptions{GracePeriodSeconds: ptr.To[int64](0)})
+		return client.CoreV1().Pods(e.ns).Delete(ctx, pod.Name, metav1.DeleteOptions{GracePeriodSeconds: new(int64(0))})
 	})
 	return pod.Name
 }
@@ -313,7 +312,7 @@ func (e *networkDriverEnv) waitRunning(ctx context.Context, name string) {
 
 func (e *networkDriverEnv) deletePod(ctx context.Context, name string) {
 	err := e.k8sClient().Clientset.CoreV1().Pods(e.ns).Delete(ctx, name,
-		metav1.DeleteOptions{GracePeriodSeconds: ptr.To[int64](0)})
+		metav1.DeleteOptions{GracePeriodSeconds: new(int64(0))})
 	if err != nil && !k8serrors.IsNotFound(err) {
 		e.t.Fatalf("Deleting pod %s: %s", name, err)
 	}
@@ -447,7 +446,7 @@ func (e *networkDriverEnv) restartAgent(ctx context.Context, node string) {
 	oldName := old.Pod.Name
 
 	err := client.Clientset.CoreV1().Pods(ns).Delete(ctx, oldName,
-		metav1.DeleteOptions{GracePeriodSeconds: ptr.To[int64](0)})
+		metav1.DeleteOptions{GracePeriodSeconds: new(int64(0))})
 	if err != nil && !k8serrors.IsNotFound(err) {
 		e.t.Fatalf("Deleting Cilium agent %s on node %s: %s", oldName, node, err)
 	}

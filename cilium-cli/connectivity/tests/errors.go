@@ -18,7 +18,6 @@ import (
 	"github.com/blang/semver/v4"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/defaults"
@@ -257,7 +256,7 @@ func (n *noErrorsInLogs) Run(ctx context.Context, t *check.Test) {
 	flavor, _ := t.Context().Feature(features.Flavor)
 	isGKE := flavor.Enabled && flavor.Mode == "gke"
 
-	opts := corev1.PodLogOptions{LimitBytes: ptr.To[int64](sysdump.DefaultLogsLimitBytes)}
+	opts := corev1.PodLogOptions{LimitBytes: new(int64(sysdump.DefaultLogsLimitBytes))}
 	st := metav1.NewTime(n.startTime)
 	t.Infof("Start time for the check: %s", st.UTC().String())
 	opts.SinceTime = &st
