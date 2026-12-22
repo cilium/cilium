@@ -1104,6 +1104,40 @@ func TestInvalidIPProtocolRules(t *testing.T) {
 
 	err = nonZeroPortRule2.Validate()
 	require.Error(t, err)
+
+	prevExtended := option.Config.EnableExtendedIPProtocols
+	option.Config.EnableExtendedIPProtocols = true
+	t.Cleanup(func() {
+		option.Config.EnableExtendedIPProtocols = prevExtended
+	})
+
+	// Named ports must be rejected for portless extended IP protocols.
+	for _, proto := range []L4Proto{ProtoVRRP, ProtoIGMP, ProtoGRE, ProtoESP, L4Proto("vrrp")} {
+		pp := PortProtocol{Port: "http", Protocol: proto}
+		_, err := pp.Validate(false)
+		require.Error(t, err, "named port should be rejected for %s", proto)
+	}
+
+	// Non-zero endPort must be rejected for portless extended IP protocols (both port "0" and "").
+	for _, port := range []string{"0", ""} {
+		pp := PortProtocol{Port: port, EndPort: 80, Protocol: ProtoVRRP}
+		_, err := pp.Validate(false)
+		require.Error(t, err, "endPort should be rejected for VRRP with port %q", port)
+	}
+
+	// Valid portless extended IP protocol rules remain accepted.
+	for _, tc := range []struct {
+		port       string
+		wantIsZero bool
+	}{
+		{port: "0", wantIsZero: true},
+		{port: "", wantIsZero: false},
+	} {
+		pp := PortProtocol{Port: tc.port, Protocol: ProtoVRRP}
+		isZero, err := pp.Validate(false)
+		require.NoError(t, err, "valid VRRP rule with port %q should pass", tc.port)
+		require.Equal(t, tc.wantIsZero, isZero)
+	}
 }
 
 func TestTooManyICMPFields(t *testing.T) {
