@@ -21,7 +21,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/sets"
 
 	agentK8s "github.com/cilium/cilium/daemon/k8s"
-	"github.com/cilium/cilium/pkg/defaults"
 	iputil "github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/ipam/types"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -263,8 +262,8 @@ type NodeIPAMWatermarks struct {
 	PreAllocate int
 }
 
-// NodeIPAMWatermarksAccessor reads the watermarks relevant to an IPAM mode.
-type NodeIPAMWatermarksAccessor func(*ciliumv2.CiliumNode) NodeIPAMWatermarks
+// NodeIPAMWatermarksAccessor reads the watermarks per pool for an IPAM mode.
+type NodeIPAMWatermarksAccessor func(*ciliumv2.CiliumNode) map[Pool]NodeIPAMWatermarks
 
 // OperatorStatusAccessors reads and writes the OperatorStatus in the CiliumNode.
 //
@@ -533,11 +532,10 @@ func (m *MultiPoolManager) ciliumNodeUpdated(newNode *ciliumv2.CiliumNode) {
 		}
 	}
 
-	// If a node IPAM accessor is configured we set the watermarks
+	// Apply the watermarks for the pools returned by the accessor.
 	if m.nodeIPAMWatermarksAccessor != nil {
-		watermarks := m.nodeIPAMWatermarksAccessor(newNode)
-		if watermarks.PreAllocate > 0 {
-			m.preallocatedIPsPerPool[Pool(defaults.IPAMDefaultIPPool)] = watermarks.PreAllocate
+		for pool, watermarks := range m.nodeIPAMWatermarksAccessor(newNode) {
+			m.preallocatedIPsPerPool[pool] = watermarks.PreAllocate
 		}
 	}
 

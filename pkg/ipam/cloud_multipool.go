@@ -129,8 +129,13 @@ func newCloudMultiPoolAllocators(ctx context.Context, p cloudMultiPoolParams) (i
 		JobGroup:             p.JobGroup,
 		PoolSpecAccessors:    p.Provider.PoolSpecAccessors(),
 		LinearPreAlloc:       true,
-		NodeIPAMWatermarksAccessor: func(node *ciliumv2.CiliumNode) NodeIPAMWatermarks {
-			return NodeIPAMWatermarks{PreAllocate: node.Spec.IPAM.PreAllocate}
+		NodeIPAMWatermarksAccessor: func(node *ciliumv2.CiliumNode) map[Pool]NodeIPAMWatermarks {
+			if node.Spec.IPAM.PreAllocate <= 0 {
+				return nil
+			}
+			return map[Pool]NodeIPAMWatermarks{
+				Pool(defaults.IPAMDefaultIPPool): {PreAllocate: node.Spec.IPAM.PreAllocate},
+			}
 		},
 	})
 
