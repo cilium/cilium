@@ -1181,7 +1181,7 @@ func (a *agent) loadIPSecKeys(r io.Reader) (uint8, error) {
 				return 0, fmt.Errorf("invalid SPI: it should rollover from %d to 1", maxSPI)
 			}
 			if a.key.KeyLen != newKey.KeyLen {
-				return 0, fmt.Errorf("invalid key rotation: key length must not change")
+				return 0, fmt.Errorf("invalid key rotation: ICV or authentication key length must not change")
 			}
 			a.keysRemovalTime[a.key.Spi] = time.Now()
 		}
