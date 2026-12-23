@@ -23,7 +23,7 @@ import (
 	"github.com/cilium/cilium/pkg/shortener"
 )
 
-var _ translation.Translator = (*gatewayAPITranslator)(nil)
+var _ translation.GatewayTranslator = (*gatewayAPITranslator)(nil)
 
 const (
 	CiliumGatewayPrefix = "cilium-gateway-"
@@ -39,7 +39,9 @@ type gatewayAPITranslator struct {
 	cfg           translation.Config
 }
 
-func NewTranslator(cecTranslator translation.CECTranslator, cfg translation.Config) translation.Translator {
+func NewTranslator(
+	cecTranslator translation.CECTranslator, cfg translation.Config,
+) translation.GatewayTranslator {
 	return &gatewayAPITranslator{
 		cecTranslator: cecTranslator,
 		cfg:           cfg,
@@ -47,6 +49,12 @@ func NewTranslator(cecTranslator translation.CECTranslator, cfg translation.Conf
 }
 
 func (t *gatewayAPITranslator) Translate(m *model.Model) (*ciliumv2.CiliumEnvoyConfig, *corev1.Service, []*discoveryv1.EndpointSlice, error) {
+	return t.TranslateWithDefinitions(m, nil)
+}
+
+func (t *gatewayAPITranslator) TranslateWithDefinitions(m *model.Model, filters translation.HTTPFilterDefinitions) (
+	*ciliumv2.CiliumEnvoyConfig, *corev1.Service, []*discoveryv1.EndpointSlice, error,
+) {
 	listeners := m.GetListeners()
 	if len(listeners) == 0 || len(listeners[0].GetSources()) == 0 {
 		return nil, nil, nil, fmt.Errorf("model source can't be empty, %d listeners", len(listeners))
@@ -95,7 +103,9 @@ func (t *gatewayAPITranslator) Translate(m *model.Model) (*ciliumv2.CiliumEnvoyC
 	var cec *ciliumv2.CiliumEnvoyConfig
 	var err error
 	if m.IsHTTPListenerConfigured() || m.IsTLSListenerConfigured() {
-		cec, err = t.cecTranslator.Translate(source.Namespace, shortener.ShortenDNSLabelK8sName(generatedName), m)
+		cec, err = t.cecTranslator.TranslateWithDefinitions(
+			source.Namespace, shortener.ShortenDNSLabelK8sName(generatedName), m, filters,
+		)
 		if err != nil {
 			return nil, nil, nil, err
 		}

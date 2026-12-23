@@ -112,7 +112,13 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return controllerruntime.Fail(fmt.Errorf("failed to load translation inputs: %w", err))
 	}
 
+	filters, err := r.filterResolvers.Resolve(ctx, inputs.Extensions, inputs.HTTPRoutes, inputs.GRPCRoutes)
+	if err != nil {
+		return controllerruntime.Fail(err)
+	}
+
 	if err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
+		RouteFilters:    filters,
 		HTTPRoutes:      inputs.HTTPRoutes,
 		TLSRoutes:       inputs.TLSRoutes,
 		GRPCRoutes:      inputs.GRPCRoutes,
@@ -223,10 +229,10 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		BackendTLSPolicyMap: btlspStatusMap,
 		MergedListeners:     listenerStatusResult.MergedAndValidListeners,
 		InferencePools:      inputs.InferencePools,
+		RouteFilters:        filters,
 	})
 
-	// Step 4: Translate the listeners into Cilium model
-	cec, svc, eps, err := r.translator.Translate(m)
+	cec, svc, eps, err := r.translator.TranslateWithDefinitions(m, filters.HTTPFilterDefinitions)
 	if err != nil {
 		setGatewayAccepted(gw, false, "Unable to translate resources", gatewayv1.GatewayReasonNoResources)
 		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to translate resources", gatewayv1.GatewayReasonListenersNotValid)

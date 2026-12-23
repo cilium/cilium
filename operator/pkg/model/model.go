@@ -575,7 +575,8 @@ type HTTPCookieSessionPersistence struct {
 
 // HTTPRoute holds all the details needed to route HTTP traffic to a backend.
 type HTTPRoute struct {
-	Name string `json:"name,omitempty"`
+	HTTPFilterActivations []HTTPFilterActivation `json:"-"`
+	Name                  string                 `json:"name,omitempty"`
 	// SourceRule identifies the Gateway API HTTPRoute rule and match that
 	// produced this route when rule identity must be preserved internally.
 	SourceRule *HTTPRouteRule `json:"-"`

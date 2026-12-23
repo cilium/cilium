@@ -6,6 +6,7 @@ package translation
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -169,9 +170,17 @@ func (i *cecTranslator) getHTTPConnectionManagerHttpFilters(m *model.Model) []*h
 
 // desiredHTTPConnectionManager returns a new HTTP connection manager filter with the given name and route.
 func (i *cecTranslator) desiredHTTPConnectionManager(
-	name string, m *model.Model, portKey string,
+	name string, m *model.Model, portKey string, extensions []*httpConnectionManagerv3.HttpFilter,
 ) (*httpConnectionManagerv3.HttpConnectionManager, error) {
 	httpFilters := i.getHTTPConnectionManagerHttpFilters(m)
+	for _, filter := range extensions {
+		if slices.ContainsFunc(httpFilters, func(existing *httpConnectionManagerv3.HttpFilter) bool {
+			return existing.GetName() == filter.GetName()
+		}) {
+			return nil, fmt.Errorf("route filter %q conflicts with an existing HTTP filter", filter.GetName())
+		}
+	}
+	httpFilters = slices.Insert(httpFilters, len(httpFilters)-1, extensions...)
 	connectionManager := &httpConnectionManagerv3.HttpConnectionManager{
 		StatPrefix: name,
 		AccessLog:  getHTTPAccessLogs(m),

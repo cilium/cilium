@@ -9,7 +9,9 @@ import (
 	goslices "slices"
 	"strconv"
 
+	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_config_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
+	"google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/envoy"
@@ -23,13 +25,28 @@ type RouteConfigurationMutator func(*envoy_config_route_v3.RouteConfiguration) *
 type httpRouteResources struct {
 	routes   []ciliumv2.XDSResource
 	managers httpConnectionManagers
+	clusters map[string]*clusterv3.Cluster
 }
 
-func (i *cecTranslator) desiredHTTPRouteResources(m *model.Model) (httpRouteResources, error) {
-	res := httpRouteResources{managers: make(httpConnectionManagers)}
+func (i *cecTranslator) desiredHTTPRouteResources(
+	m *model.Model, definitions HTTPFilterDefinitions, scope HTTPFilterContext,
+) (httpRouteResources, error) {
+	routeFilters, err := prepareHTTPRouteFilters(m, definitions)
+	if err != nil {
+		return httpRouteResources{}, err
+	}
+	res := httpRouteResources{
+		managers: make(httpConnectionManagers),
+		clusters: make(map[string]*clusterv3.Cluster),
+	}
+	filterConfigs := make(map[string]*anypb.Any)
 	add := func(port string, virtualHosts []*envoy_config_route_v3.VirtualHost) error {
 		config := &envoy_config_route_v3.RouteConfiguration{VirtualHosts: virtualHosts}
-		manager, err := i.desiredHTTPConnectionManager("", m, port)
+		filters, err := buildRouteHTTPFilters(config, definitions, scope, filterConfigs, res.clusters)
+		if err != nil {
+			return err
+		}
+		manager, err := i.desiredHTTPConnectionManager("", m, port, filters)
 		if err != nil {
 			return err
 		}
@@ -201,6 +218,7 @@ func (i *cecTranslator) desiredHTTPRouteResources(m *model.Model) (httpRouteReso
 				AllAuthFilters:               allAuthFilters,
 				AllEndpointPickers:           allEPPs,
 				StatefulSessionFilterEnabled: statefulSessionFilterEnabled,
+				routeFilters:                 routeFilters,
 			})
 			virtualhosts = append(virtualhosts, vhs)
 		}

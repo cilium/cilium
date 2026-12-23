@@ -1523,7 +1523,7 @@ func downstreamTLSContextFromTransportSocket(t *testing.T, ts *envoy_config_core
 
 func testHTTPManagers(t *testing.T, translator *cecTranslator, m *model.Model) httpConnectionManagers {
 	t.Helper()
-	resources, err := translator.desiredHTTPRouteResources(m)
+	resources, err := translator.desiredHTTPRouteResources(m, nil, HTTPFilterContext{})
 	require.NoError(t, err)
 	return resources.managers
 }

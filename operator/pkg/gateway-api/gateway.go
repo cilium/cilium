@@ -21,6 +21,7 @@ import (
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 	"github.com/cilium/cilium/operator/pkg/model/translation"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -41,7 +42,7 @@ const (
 type gatewayReconciler struct {
 	client     client.Client
 	scheme     *runtime.Scheme
-	translator translation.Translator
+	translator translation.GatewayTranslator
 
 	inputLoader                         *resource.TranslationInputLoader
 	gatewayStatusManager                *GatewayStatusManager
@@ -53,12 +54,13 @@ type gatewayReconciler struct {
 	controllerName                      string
 	gatewayAPIInferenceExtensionEnabled bool
 	resourceRegistry                    resource.Registry
+	filterResolvers                     routefilters.ExtensionFilterResolvers
 	translationExtensions               []TranslationExtension
 }
 
 func newGatewayReconciler(
 	mgr ctrl.Manager,
-	translator translation.Translator,
+	translator translation.GatewayTranslator,
 	logger *slog.Logger,
 	controllerName string,
 	hostNetworkEnabled bool,
@@ -113,6 +115,15 @@ func newGatewayReconciler(
 // SetupWithManager sets up the controller with the Manager.
 // The reconciler will be triggered by Gateway, or any cilium-managed GatewayClass events
 func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := resource.ValidateHTTPFilterPriorities(r.resourceRegistry); err != nil {
+		return err
+	}
+	resolvers, err := resource.ExtensionFilterResolvers(r.resourceRegistry)
+	if err != nil {
+		return err
+	}
+	r.filterResolvers = resolvers
+
 	// Add Indexes for managed resources.
 	// Note that ordering is apparently important here, this must happen before the controller setup begins.
 	for _, resource := range r.resourceRegistry.GetResources() {

@@ -23,6 +23,7 @@ import (
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/annotation"
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
@@ -156,6 +157,7 @@ type Input struct {
 	BackendTLSPolicyMap helpers.BackendTLSPolicyServiceMap
 	MergedListeners     []ListenerWithContext
 	InferencePools      []gateway_inf_ext.InferencePool
+	RouteFilters        routefilters.ExtensionFilterResults
 }
 
 // GatewayAPI translates Gateway API resources into a model.
@@ -220,10 +222,15 @@ func GatewayAPI(log *slog.Logger, input Input) *model.Model {
 			filteredHTTPRoutes := l.FilterHTTPRoutes(input.HTTPRoutes)
 			filteredGRPCRoutes := l.FilterGRPCRoutes(input.GRPCRoutes)
 
-			var httpRoutes []model.HTTPRoute
-
-			httpRoutes = append(httpRoutes, toHTTPRoutes(log, l.Listener, listenerHostnames, filteredHTTPRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap, infPoolsByKey)...)
-			httpRoutes = append(httpRoutes, toGRPCRoutes(log, l.Listener, listenerHostnames, filteredGRPCRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap)...)
+			httpRoutes := toHTTPRoutes(
+				log, l.Listener, listenerHostnames, filteredHTTPRoutes, input.Services, input.ServiceImports,
+				input.ReferenceGrants, input.BackendTLSPolicyMap, infPoolsByKey, input.RouteFilters,
+			)
+			grpcRoutes := toGRPCRoutes(
+				log, l.Listener, listenerHostnames, filteredGRPCRoutes, input.Services, input.ServiceImports,
+				input.ReferenceGrants, input.BackendTLSPolicyMap, input.RouteFilters,
+			)
+			httpRoutes = append(httpRoutes, grpcRoutes...)
 			m.HTTP = append(m.HTTP, model.HTTPListener{
 				Name:                       string(l.Name),
 				Sources:                    []model.FullyQualifiedResource{l.Source},
@@ -335,6 +342,7 @@ func toHTTPRoutes(log *slog.Logger,
 	grants []gatewayv1.ReferenceGrant,
 	btlspMap helpers.BackendTLSPolicyServiceMap,
 	infPoolsByKey map[types.NamespacedName]*gateway_inf_ext.InferencePool,
+	filters routefilters.ExtensionFilterResults,
 ) []model.HTTPRoute {
 	input = slices.Clone(input)
 	// Sort by age, namespace and name. Rule identity keeps equal-priority
@@ -359,6 +367,8 @@ func toHTTPRoutes(log *slog.Logger,
 		}
 
 		routes := extractRoutes(log, int32(listener.Port), computedHost, r, services, serviceImports, grants, btlspMap, infPoolsByKey)
+		key := helpers.NewRouteKey("HTTPRoute", r.Namespace, r.Name)
+		applyHTTPRouteFilters(routes, listener.Protocol, filters.ForRoute(key))
 		for i := range routes {
 			routes[i].SourceHostnames = sourceHostnames
 		}
@@ -734,6 +744,7 @@ func toGRPCRoutes(log *slog.Logger,
 	serviceImports []mcsapiv1beta1.ServiceImport,
 	grants []gatewayv1.ReferenceGrant,
 	btlspMap helpers.BackendTLSPolicyServiceMap,
+	filters routefilters.ExtensionFilterResults,
 ) []model.HTTPRoute {
 	input = slices.Clone(input)
 	sortRoutesByCreationTimeThenNamespacedName(input, func(r gatewayv1.GRPCRoute) metav1.ObjectMeta { return r.ObjectMeta })
@@ -754,7 +765,10 @@ func toGRPCRoutes(log *slog.Logger,
 		if len(computedHost) == 1 && computedHost[0] == allHosts {
 			computedHost = nil
 		}
-		routes := extractGRPCRoutes(log, computedHost, r, services, serviceImports, grants, btlspMap)
+		key := helpers.NewRouteKey("GRPCRoute", r.Namespace, r.Name)
+		routes := extractGRPCRoutesWithFilters(
+			log, computedHost, r, services, serviceImports, grants, btlspMap, filters.ForRoute(key), listener.Protocol,
+		)
 		for i := range routes {
 			routes[i].SourceHostnames = sourceHostnames
 		}
@@ -764,8 +778,18 @@ func toGRPCRoutes(log *slog.Logger,
 }
 
 func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant, btlspMap helpers.BackendTLSPolicyServiceMap) []model.HTTPRoute {
+	return extractGRPCRoutesWithFilters(log, hostnames, grpcr, services, serviceImports, grants, btlspMap, nil, "")
+}
+
+func extractGRPCRoutesWithFilters(
+	log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service,
+	serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant,
+	btlspMap helpers.BackendTLSPolicyServiceMap, filters map[int][]routefilters.ReferenceResult,
+	protocol gatewayv1.ProtocolType,
+) []model.HTTPRoute {
 	var grpcRoutes []model.HTTPRoute
 	for ruleIndex, rule := range grpcr.Spec.Rules {
+		firstMatch := len(grpcRoutes)
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
 			backend, svc, ok := resolveBackendRef(grpcr.GetNamespace(), be.BackendRef, gatewayv1.SchemeGroupVersion.WithKind("GRPCRoute"), services, serviceImports, grants)
@@ -847,6 +871,20 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 				IsGRPC:                 true,
 				SessionPersistence:     toHTTPSessionPersistence(rule.SessionPersistence, helpers.GRPCRouteKind, grpcr.Namespace, grpcr.Name, ruleIndex, pathMatch),
 			})
+		}
+		ruleFilters := filters[ruleIndex]
+		if len(ruleFilters) == 0 {
+			continue
+		}
+		for index := firstMatch; index < len(grpcRoutes); index++ {
+			route := &grpcRoutes[index]
+			route.SourceRule = &model.HTTPRouteRule{
+				Source: model.FullyQualifiedResource{
+					Kind: "GRPCRoute", Namespace: grpcr.Namespace, Name: grpcr.Name, UID: string(grpcr.UID),
+				},
+				RuleIndex: ruleIndex, MatchIndex: index - firstMatch,
+			}
+			routefilters.Apply(ruleFilters, protocol, route)
 		}
 	}
 

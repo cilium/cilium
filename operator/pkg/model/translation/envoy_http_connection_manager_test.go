@@ -96,7 +96,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 	t.Run("no CORS filter enabled", func(t *testing.T) {
 		i := &cecTranslator{}
 		m := &model.Model{}
-		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 		require.NoError(t, err)
 
 		require.Equal(t, "dummy-name", httpConnectionManager.StatPrefix)
@@ -123,7 +123,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 				},
 			},
 		}}
-		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 		require.NoError(t, err)
 
 		require.Equal(t, "dummy-name", httpConnectionManager.StatPrefix)
@@ -154,7 +154,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 				},
 			},
 		}
-		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 		require.NoError(t, err)
 
 		require.Len(t, httpConnectionManager.GetAccessLog(), 1)
@@ -239,7 +239,7 @@ func Test_desiredHTTPConnectionManager_withExtAuthz(t *testing.T) {
 		}},
 	}
 	authFilters := i.getUniqueAuthFilters(m)
-	hcm, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+	hcm, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 	require.NoError(t, err)
 
 	// grpc_web, grpc_stats, ext_authz/grpc, ext_authz/http, router
@@ -547,7 +547,7 @@ func Test_desiredHTTPConnectionManagerWithoutGRPCWebTranslation(t *testing.T) {
 			},
 		},
 	}
-	httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+	httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 	require.NoError(t, err)
 
 	require.Len(t, httpConnectionManager.GetHttpFilters(), 2)
@@ -573,7 +573,9 @@ func Test_desiredHTTPConnectionManager_withExtProc(t *testing.T) {
 		}},
 	}
 
-	hcm, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+	const extensionName = "test-extension"
+	hcm, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost,
+		[]*httpConnectionManagerv3.HttpFilter{{Name: extensionName}})
 	require.NoError(t, err)
 	picker := m.HTTP[0].Routes[0].Backends[0].EndpointPicker
 	eppCluster := getEPPClusterName(picker)
@@ -589,8 +591,10 @@ func Test_desiredHTTPConnectionManager_withExtProc(t *testing.T) {
 	routerIdx, ok := idx["envoy.filters.http.router"]
 	require.True(t, ok)
 	require.Contains(t, idx, "envoy.filters.http.stateful_session")
-	require.Less(t, eppIdx, routerIdx, "ext_proc must run before the router")
-	require.Less(t, idx["envoy.filters.http.stateful_session"], routerIdx)
+	require.Contains(t, idx, extensionName)
+	require.Less(t, eppIdx, idx[extensionName], "ext_proc must run before extensions")
+	require.Less(t, idx["envoy.filters.http.stateful_session"], idx[extensionName])
+	require.Less(t, idx[extensionName], routerIdx)
 
 	// Verify the filter config points at the EPP cluster and honours FailureMode.
 	cfg := &extprocv3.ExternalProcessor{}

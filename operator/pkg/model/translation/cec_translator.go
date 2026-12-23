@@ -98,6 +98,12 @@ func NewCECTranslator(config Config) CECTranslator {
 }
 
 func (i *cecTranslator) Translate(namespace string, name string, model *model.Model) (*ciliumv2.CiliumEnvoyConfig, error) {
+	return i.TranslateWithDefinitions(namespace, name, model, nil)
+}
+
+func (i *cecTranslator) TranslateWithDefinitions(
+	namespace, name string, model *model.Model, definitions HTTPFilterDefinitions,
+) (*ciliumv2.CiliumEnvoyConfig, error) {
 	backendServices, err := i.desiredBackendServices(model)
 	if err != nil {
 		return nil, err
@@ -108,7 +114,8 @@ func (i *cecTranslator) Translate(namespace string, name string, model *model.Mo
 		return nil, err
 	}
 
-	resources, err := i.desiredResources(model)
+	scope := HTTPFilterContext{Namespace: namespace, Name: name, IPConfig: i.Config.IPConfig}
+	resources, err := i.desiredResources(model, definitions, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -252,8 +259,10 @@ func (i *cecTranslator) desiredServicesWithPortsSplit(namespace string, name str
 	return result, nil
 }
 
-func (i *cecTranslator) desiredResources(m *model.Model) ([]ciliumv2.XDSResource, error) {
-	httpResources, err := i.desiredHTTPRouteResources(m)
+func (i *cecTranslator) desiredResources(
+	m *model.Model, definitions HTTPFilterDefinitions, scope HTTPFilterContext,
+) ([]ciliumv2.XDSResource, error) {
+	httpResources, err := i.desiredHTTPRouteResources(m, definitions, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +278,7 @@ func (i *cecTranslator) desiredResources(m *model.Model) ([]ciliumv2.XDSResource
 	}
 	resources := append(listeners, httpResources.routes...)
 	resources = append(resources, clusters...)
-	return resources, nil
+	return appendHTTPFilterClusters(resources, httpResources.clusters, scope)
 }
 
 func (i *cecTranslator) shouldUseOriginalSourceAddress(m *model.Model) bool {

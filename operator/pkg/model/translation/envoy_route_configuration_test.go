@@ -18,7 +18,7 @@ func TestHTTPRouteConfigurationUsesConnectionManagerName(t *testing.T) {
 		Port:     80,
 		Hostname: "example.test",
 		Routes:   []model.HTTPRoute{{}},
-	}}})
+	}}}, nil, HTTPFilterContext{})
 	require.NoError(t, err)
 	require.Len(t, res.routes, 1)
 

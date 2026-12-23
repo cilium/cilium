@@ -582,8 +582,8 @@ func TestGetEnvoyHTTPRouteConfiguration_VirtualHostSorted(t *testing.T) {
 		},
 	}
 
-	res1, err1 := defT.desiredHTTPRouteResources(&model.Model{HTTP: l1})
-	res2, err2 := defT.desiredHTTPRouteResources(&model.Model{HTTP: l2})
+	res1, err1 := defT.desiredHTTPRouteResources(&model.Model{HTTP: l1}, nil, HTTPFilterContext{})
+	res2, err2 := defT.desiredHTTPRouteResources(&model.Model{HTTP: l2}, nil, HTTPFilterContext{})
 	require.NoError(t, err1)
 	require.NoError(t, err2)
 
@@ -674,7 +674,7 @@ func TestSharedIngressTranslator_getEnvoyHTTPRouteConfiguration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			http, err := defT.desiredHTTPRouteResources(tt.args.m)
+			http, err := defT.desiredHTTPRouteResources(tt.args.m, nil, HTTPFilterContext{})
 			res := http.routes
 			require.NoError(t, err)
 			require.Len(t, res, len(tt.expectedRouteConfigs), "Number of Listeners did not match")
@@ -860,7 +860,7 @@ func TestSharedIngressTranslator_getResources(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			i := &cecTranslator{}
-			got, err := i.desiredResources(tt.args.m)
+			got, err := i.desiredResources(tt.args.m, nil, HTTPFilterContext{})
 			require.NoError(t, err)
 			require.Lenf(t, got, tt.expected, "expected %d resources, got %d", tt.expected, len(got))
 
