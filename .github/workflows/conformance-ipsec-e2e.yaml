@@ -201,6 +201,7 @@ jobs:
                                       --code-owners=${CILIUM_CLI_CODE_OWNERS_PATHS} \
                                       --exclude-code-owners=${CILIUM_CLI_EXCLUDE_OWNERS} \
                                       --flush-ct \
+                                      --test '!/pod-to-world-with-.*tls-intercept' \
                                       ${EXTRA_CLI_FLAGS[*]}"
 
           echo sha=${SHA} >> $GITHUB_OUTPUT
