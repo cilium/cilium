@@ -1354,8 +1354,8 @@ certgen:
     # @schema
     override: ~
     repository: "quay.io/cilium/certgen"
-    tag: "v0.4.15"
-    digest: "sha256:2f3b4dc1b2e16e57622a600922bb21d04f17448b68bae494c0c427f6b38fabf4"
+    tag: "v0.4.16"
+    digest: "sha256:7fcc4bc95abe5554fbf0f35e1049af042f1bc2b1d94b0d193c3874b41868ebff"
     useDigest: true
     pullPolicy: "IfNotPresent"
   # @schema
@@ -2726,9 +2726,9 @@ envoy:
     # @schema
     override: ~
     repository: "quay.io/cilium/cilium-envoy"
-    tag: "v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8"
+    tag: "v1.39.6-1798030650-7e137f9073d22514d9eae45fde868fc9830f74e1"
     pullPolicy: "IfNotPresent"
-    digest: "sha256:1e8c95f83ea8b4837790e8277d0cacf585e8dfca29bcb0807967bc1a2c6e8411"
+    digest: "sha256:48e77b1c043c209b93b863db3191396adbfd21ca72d2569a8866d40d074aadb2"
     useDigest: true
   # -- Init containers added to the cilium Envoy DaemonSet.
   initContainers: []
@@ -3459,9 +3459,9 @@ preflight:
       # @schema
       override: ~
       repository: "quay.io/cilium/cilium-envoy"
-      tag: "v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8"
+      tag: "v1.39.6-1798030650-7e137f9073d22514d9eae45fde868fc9830f74e1"
       pullPolicy: "IfNotPresent"
-      digest: "sha256:1e8c95f83ea8b4837790e8277d0cacf585e8dfca29bcb0807967bc1a2c6e8411"
+      digest: "sha256:48e77b1c043c209b93b863db3191396adbfd21ca72d2569a8866d40d074aadb2"
       useDigest: true
   # -- The priority class to use for the preflight pod.
   priorityClassName: ""
