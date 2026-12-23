@@ -308,6 +308,7 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 
 	flags.Bool(option.BPFConntrackAccounting, defaults.BPFConntrackAccounting, "Enable CT accounting for packets and bytes (default false)")
 	option.BindEnv(vp, option.BPFConntrackAccounting)
+	flags.MarkDeprecated(option.BPFConntrackAccounting, "Use --bpf-conntrack-dir-accounting instead. Will be removed in v1.22.")
 
 	flags.Bool(option.BPFConntrackTelemetry, defaults.BPFConntrackTelemetry, "Enable CT telemetry (per-direction packets and bytes of each flow) in side maps, sized like the CT maps (default false). Connections established before enabling it are not covered")
 	flags.MarkHidden(option.BPFConntrackTelemetry)
