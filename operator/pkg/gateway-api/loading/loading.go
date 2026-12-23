@@ -14,6 +14,7 @@ import (
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading/extensioninputs"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	ciliumv2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
@@ -36,6 +37,7 @@ type TranslationInputs struct {
 	Services               []corev1.Service
 	ServiceImports         []mcsapiv1beta1.ServiceImport
 	InferencePools         []gateway_inf_ext.InferencePool
+	Extensions             extensioninputs.Inputs
 }
 
 // The Gateway-level filters only select Routes with an accepted parent belonging
@@ -136,6 +138,7 @@ func NewLoadState(gw *gatewayv1.Gateway, gatewayClass *gatewayv1.GatewayClass, l
 		Inputs: TranslationInputs{
 			GatewayClass:    *gatewayClass,
 			NamespaceLabels: helpers.NewNamespaceLabelIndex(nil),
+			Extensions:      extensioninputs.New(),
 		},
 	}
 }
