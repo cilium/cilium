@@ -28,6 +28,7 @@ import (
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy/api"
 	"github.com/cilium/cilium/pkg/policy/types"
+	testidentity "github.com/cilium/cilium/pkg/testutils/identity"
 	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 )
 
@@ -1967,6 +1968,12 @@ func Test_IncrementalFQDNDeletion(t *testing.T) {
 		t.Run(tt.test, func(t *testing.T) {
 			logBuffer := new(bytes.Buffer)
 			repo = repo.WithLogBuffer(logBuffer)
+			notifier := testidentity.NewDummyIdentityNotifier()
+			selectorCache.SetLocalIdentityNotifier(notifier)
+
+			// A resolve still in progress holds www.example.com and foo.com.
+			fooSel := api.FQDNSelector{MatchName: "foo.com"}
+			css, _ := selectorCache.AddSelectorsTxn(dummySelectorCacheUser, types.ToSelectors(fqdnSel, fooSel)...)
 
 			repo.idMgr.Add(fooIdentity)
 			defer repo.idMgr.Remove(fooIdentity)
@@ -1976,6 +1983,17 @@ func Test_IncrementalFQDNDeletion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// A second resolve holding the same selector does not register it again.
+			epp2, err := repo.distillEndpointPolicy(logger, DummyOwner{logger: logger}, fooIdentity)
+			require.NoError(t, err)
+			require.Equal(t, 1, notifier.Registered[fqdnSel])
+			require.NotContains(t, notifier.Registered, fooSel)
+			epp2.Ready()
+			epp2.Detach(logger)
+
+			// The resolve in progress fails. www.example.com stays registered for epp.
+			selectorCache.RemoveSelectors(css, dummySelectorCacheUser)
+			require.Empty(t, notifier.Unregistered)
 			mapstate := epp.policyMapState
 
 			if equal := assert.True(t, mapstate.Equal(&tt.expected), mapstate.diff(&tt.expected)); !equal {
@@ -2012,6 +2030,8 @@ func Test_IncrementalFQDNDeletion(t *testing.T) {
 
 			epp.Ready()
 			epp.Detach(logger)
+			require.Equal(t, 1, notifier.Unregistered[fqdnSel])
+			require.NotContains(t, notifier.Unregistered, fooSel)
 		})
 	}
 }
