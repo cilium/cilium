@@ -17,17 +17,19 @@ ASSIGN_CONFIG(bool, enable_bandwidth_manager, true)
 #define AGGREGATE_ID	42
 #define BPS		(1000000000ULL / 8)
 #define HORIZON		(2 * NSEC_PER_SEC)
+#define SHORT_HORIZON	(NSEC_PER_SEC / 100)
 
-static void throttle_reset(__u64 t_last)
+static void throttle_reset(__u64 t_last, __u32 pacing_horizon)
 {
-	struct edt_id key = {
-		.id = AGGREGATE_ID,
-		.direction = DIRECTION_EGRESS,
-	};
 	struct edt_info info = {
 		.bps = BPS,
 		.t_last = t_last,
 		.t_horizon_drop = HORIZON,
+		.pacing_horizon = pacing_horizon,
+	};
+	struct edt_id key = {
+		.id = AGGREGATE_ID,
+		.direction = DIRECTION_EGRESS,
 	};
 
 	map_update_elem(&cilium_throttle, &key, &info, BPF_ANY);
@@ -63,7 +65,7 @@ int test_edt_sched_departure(struct __ctx_buff *ctx)
 	delay = (__u64)ctx_wire_len(ctx) * NSEC_PER_SEC / BPS;
 
 	TEST("unstamped packet is paced at the aggregate rate", {
-		throttle_reset(__now);
+		throttle_reset(__now, 0);
 
 		ret = departure(ctx, 0);
 		assert(ret == CTX_ACT_OK);
@@ -72,7 +74,7 @@ int test_edt_sched_departure(struct __ctx_buff *ctx)
 	});
 
 	TEST("stamp within the horizon advances t_last", {
-		throttle_reset(__now);
+		throttle_reset(__now, 0);
 
 		ret = departure(ctx, __now + NSEC_PER_SEC);
 		assert(ret == CTX_ACT_OK);
@@ -84,14 +86,14 @@ int test_edt_sched_departure(struct __ctx_buff *ctx)
 	 * tens of seconds in the future.
 	 */
 	TEST("stamp beyond the horizon does not move t_last", {
-		throttle_reset(__now);
+		throttle_reset(__now, 0);
 
 		departure(ctx, __now + 40 * NSEC_PER_SEC);
 		assert(throttle_t_last() < __now + HORIZON);
 	});
 
 	TEST("stamp beyond the horizon does not starve other flows", {
-		throttle_reset(__now);
+		throttle_reset(__now, 0);
 
 		departure(ctx, __now + 40 * NSEC_PER_SEC);
 
@@ -103,11 +105,71 @@ int test_edt_sched_departure(struct __ctx_buff *ctx)
 	});
 
 	TEST("over-rate packet past the horizon is dropped", {
-		throttle_reset(__now + HORIZON - 1);
+		throttle_reset(__now + HORIZON - 1, 0);
 
 		ret = departure(ctx, 0);
 		assert(ret == DROP_EDT_HORIZON);
 		assert(throttle_t_last() == __now + HORIZON - 1);
+	});
+
+	test_finish();
+}
+
+CHECK("tc", "edt_pacing_horizon")
+int test_edt_pacing_horizon(struct __ctx_buff *ctx)
+{
+	__u64 delay, stamp, t_last;
+	int ret;
+
+	test_init();
+
+	__now = 1000 * NSEC_PER_SEC;
+	delay = (__u64)ctx_wire_len(ctx) * NSEC_PER_SEC / BPS;
+
+	TEST("reject excess pacing delay", {
+		t_last = __now + SHORT_HORIZON - delay;
+		throttle_reset(t_last, SHORT_HORIZON);
+
+		ret = departure(ctx, 0);
+		assert(ret == DROP_EDT_HORIZON);
+		assert(throttle_t_last() == t_last);
+	});
+
+	TEST("preserve an incoming timestamp", {
+		stamp = __now + 5 * SHORT_HORIZON;
+		throttle_reset(__now, SHORT_HORIZON);
+
+		ret = departure(ctx, stamp);
+		assert(ret == CTX_ACT_OK);
+		assert(ctx->tstamp == stamp);
+		assert(throttle_t_last() == stamp);
+	});
+
+	TEST("allow pacing delay after an incoming timestamp", {
+		stamp = __now + 5 * SHORT_HORIZON;
+		throttle_reset(stamp, SHORT_HORIZON);
+
+		ret = departure(ctx, stamp);
+		assert(ret == CTX_ACT_OK);
+		assert(ctx->tstamp == stamp + delay);
+		assert(throttle_t_last() == stamp + delay);
+	});
+
+	TEST("reject an incoming timestamp past the drop horizon", {
+		throttle_reset(__now, SHORT_HORIZON);
+
+		ret = departure(ctx, __now + HORIZON);
+		assert(ret == DROP_EDT_HORIZON);
+		assert(throttle_t_last() == __now);
+	});
+
+	TEST("retain the drop horizon for paced timestamps", {
+		stamp = __now + HORIZON - delay;
+		throttle_reset(stamp, SHORT_HORIZON);
+
+		ret = departure(ctx, stamp);
+		assert(ret == DROP_EDT_HORIZON);
+		assert(throttle_t_last() == stamp);
 	});
 
 	test_finish();
