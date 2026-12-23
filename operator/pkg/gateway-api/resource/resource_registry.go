@@ -105,9 +105,8 @@ func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resourc
 		gr.AddResource(NewEndpointSliceResource(gr.registryConfig))
 	}
 
-	for i := range additionalResources {
-		gr.AddResource(additionalResources[i])
-	}
+	gr.resources = append(gr.resources, additionalResources...)
+
 	return gr
 }
 
