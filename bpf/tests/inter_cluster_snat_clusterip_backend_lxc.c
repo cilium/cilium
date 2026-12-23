@@ -62,7 +62,6 @@ ASSIGN_CONFIG(__u32, cluster_id, 1)
 ASSIGN_CONFIG(union v4addr, endpoint_ipv4, { .be32 = BACKEND_IP})
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)
-ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
 ASSIGN_CONFIG(bool, enable_conntrack_telemetry, true)
 
@@ -264,7 +263,6 @@ int lxc_to_overlay_ack_check(struct __ctx_buff *ctx)
 	struct ethhdr *l2;
 	struct iphdr *l3;
 	struct ipv4_ct_tuple tuple;
-	struct ct_entry *entry;
 
 	test_init();
 
@@ -323,13 +321,6 @@ int lxc_to_overlay_ack_check(struct __ctx_buff *ctx)
 	tuple.nexthdr = IPPROTO_TCP;
 	tuple.flags   = TUPLE_F_IN;
 
-	entry = map_lookup_elem(&cilium_ct4_global, &tuple);
-	if (!entry)
-		test_fatal("couldn't find egress conntrack entry");
-
-	if (entry->packets != 2)
-		test_fatal("tx packet didn't hit conntrack entry");
-
 	assert_ct_stats_packets4(&tuple, 1, 1);
 
 	test_finish();
@@ -359,7 +350,6 @@ int overlay_to_lxc_ack_check(struct __ctx_buff *ctx)
 	struct ethhdr *l2;
 	struct iphdr *l3;
 	struct ipv4_ct_tuple tuple;
-	struct ct_entry *entry;
 
 	test_init();
 
@@ -417,13 +407,6 @@ int overlay_to_lxc_ack_check(struct __ctx_buff *ctx)
 	tuple.sport   = CLIENT_INTER_CLUSTER_SNAT_PORT;
 	tuple.nexthdr = IPPROTO_TCP;
 	tuple.flags   = TUPLE_F_IN;
-
-	entry = map_lookup_elem(&cilium_ct4_global, &tuple);
-	if (!entry)
-		test_fatal("couldn't find ingress conntrack entry");
-
-	if (entry->packets != 3)
-		test_fatal("rx packet didn't hit conntrack entry");
 
 	assert_ct_stats_packets4(&tuple, 2, 1);
 
