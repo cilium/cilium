@@ -75,4 +75,18 @@ func TestGRPCSectionPolicyWithoutFilterReference(t *testing.T) {
 	require.Equal(t, "protected", routes[0].SourceRule.SectionName)
 	require.Equal(t, &model.DirectResponse{StatusCode: http.StatusForbidden}, routes[0].DirectResponse)
 	require.Nil(t, routes[1].DirectResponse)
+	require.Equal(t, routes[0].GetMatchKey(), routes[1].GetMatchKey())
+	require.NotEqual(t, routes[0].GetBackendAggregationKey(), routes[1].GetBackendAggregationKey())
+
+	withoutPolicy := extractGRPCRoutes(hivetest.Logger(t), nil, route, []corev1.Service{backend}, nil, nil, nil)
+	require.Len(t, withoutPolicy, 2)
+	require.Equal(t, withoutPolicy[0].GetBackendAggregationKey(), withoutPolicy[1].GetBackendAggregationKey())
+
+	filters := map[int][]routefilters.ReferenceResult{
+		0: {{Effects: []routeeffects.HTTPRuleEffect{{Filter: &model.HTTPFilterActivation{Name: "filter"}}}}},
+	}
+	withFilter := extractGRPCRoutesWithFilters(hivetest.Logger(t), nil, route, []corev1.Service{backend},
+		nil, nil, nil, filters, listener.Protocol, routepolicies.ExtensionPolicyResults{})
+	require.Len(t, withFilter, 2)
+	require.NotEqual(t, withFilter[0].GetBackendAggregationKey(), withFilter[1].GetBackendAggregationKey())
 }

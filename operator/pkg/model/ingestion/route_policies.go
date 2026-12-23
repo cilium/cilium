@@ -20,13 +20,13 @@ func applyHTTPSectionPolicies(
 	for i := range routes {
 		route := &routes[i]
 		source := route.SourceRule
-		if source == nil || source.SectionName == "" || route.DirectResponse != nil {
+		if source == nil || route.DirectResponse != nil {
 			continue
 		}
-		section := routepolicies.SectionKey{
-			Route: helpers.NewRouteKey(gatewayv1.Kind(source.Source.Kind), source.Source.Namespace, source.Source.Name),
-			Name:  gatewayv1.SectionName(source.SectionName),
-		}
+		section := routepolicies.RuleSectionKey(
+			helpers.NewRouteKey(gatewayv1.Kind(source.Source.Kind), source.Source.Namespace, source.Source.Name),
+			gatewayv1.SectionName(source.SectionName), source.RuleIndex,
+		)
 		routeeffects.Apply(policies.ForSection(section), protocol, route)
 	}
 }

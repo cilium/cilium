@@ -39,6 +39,14 @@ type Input struct {
 type SectionKey struct {
 	Route helpers.RouteKey
 	Name  gatewayv1.SectionName
+	Index int
+}
+
+func RuleSectionKey(route helpers.RouteKey, name gatewayv1.SectionName, index int) SectionKey {
+	if name != "" {
+		index = 0
+	}
+	return SectionKey{Route: route, Name: name, Index: index}
 }
 
 type L4RouteEffect struct {

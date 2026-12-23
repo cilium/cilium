@@ -893,10 +893,9 @@ func extractGRPCRoutesWithFilters(
 			})
 		}
 		ruleFilters := filters[ruleIndex]
-		section := routepolicies.SectionKey{
-			Route: helpers.NewRouteKey("GRPCRoute", grpcr.Namespace, grpcr.Name),
-			Name:  ptr.Deref(rule.Name, ""),
-		}
+		section := routepolicies.RuleSectionKey(
+			helpers.NewRouteKey("GRPCRoute", grpcr.Namespace, grpcr.Name), ptr.Deref(rule.Name, ""), ruleIndex,
+		)
 		if len(ruleFilters) == 0 && len(policies.ForSection(section)) == 0 {
 			continue
 		}
