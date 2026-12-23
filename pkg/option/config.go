@@ -288,6 +288,9 @@ const (
 	// EnableSharedPolicy enables the shared policy map.
 	EnableSharedPolicy = "enable-shared-policy"
 
+	// DelegatedIPAMCNIBinPath sets the CNI bin directory used for delegated IPAM plugin invocations.
+	DelegatedIPAMCNIBinPath = "delegated-ipam-cni-bin-path"
+
 	// IPMasqAgentConfigPath is the configuration file path
 	IPMasqAgentConfigPath = "ip-masq-agent-config-path"
 
@@ -2889,12 +2892,6 @@ func (c *DaemonConfig) checkIPAMDelegatedPlugin() error {
 		// must be disabled.
 		if c.EnableEndpointHealthChecking {
 			return fmt.Errorf("--%s must be disabled with --%s=%s", EnableEndpointHealthChecking, IPAM, ipamOption.IPAMDelegatedPlugin)
-		}
-		// envoy config (Ingress, Gateway API, ...) require cilium-agent to create an IP address
-		// specifically for differentiating envoy traffic, which is not possible
-		// with delegated IPAM.
-		if c.EnableEnvoyConfig {
-			return fmt.Errorf("--%s must be disabled with --%s=%s", EnableEnvoyConfig, IPAM, ipamOption.IPAMDelegatedPlugin)
 		}
 	}
 	return nil

@@ -25,6 +25,7 @@ func TestConfig(t *testing.T) {
 				CNIChainingMode:          "none",
 				CNILogFile:               "/var/run/cilium/cilium-cni.log",
 				CNICheckHostPortConflict: true,
+				DelegatedIPAMCNIBinPath:  "/host/opt/cni/bin",
 			},
 		},
 		{
@@ -36,6 +37,7 @@ func TestConfig(t *testing.T) {
 				CNIExternalRouting:       true,
 				CNILogFile:               "/var/run/cilium/cilium-cni.log",
 				CNICheckHostPortConflict: true,
+				DelegatedIPAMCNIBinPath:  "/host/opt/cni/bin",
 			},
 		},
 		{
@@ -48,6 +50,7 @@ func TestConfig(t *testing.T) {
 				CNIChainingTarget:        "foo",
 				CNILogFile:               "/var/run/cilium/cilium-cni.log",
 				CNICheckHostPortConflict: true,
+				DelegatedIPAMCNIBinPath:  "/host/opt/cni/bin",
 			},
 		},
 		{
@@ -57,6 +60,7 @@ func TestConfig(t *testing.T) {
 				CNIChainingMode:          "none",
 				CNILogFile:               "/var/run/cilium/cilium-cni.log",
 				CNICheckHostPortConflict: true,
+				DelegatedIPAMCNIBinPath:  "/host/opt/cni/bin",
 			},
 		},
 		{
@@ -66,6 +70,7 @@ func TestConfig(t *testing.T) {
 				CNIChainingMode:          "none",
 				CNILogFile:               "/var/run/cilium/cilium-cni.log",
 				CNICheckHostPortConflict: false,
+				DelegatedIPAMCNIBinPath:  "/host/opt/cni/bin",
 			},
 		},
 	}

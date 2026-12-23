@@ -27,6 +27,7 @@ var (
 		CNIChainingTarget:        "",
 		CNIExternalRouting:       false,
 		CNICheckHostPortConflict: true,
+		DelegatedIPAMCNIBinPath:  "/host/opt/cni/bin",
 	}
 )
 
@@ -39,6 +40,7 @@ type Config struct {
 	CNIChainingTarget        string
 	CNIExternalRouting       bool
 	CNICheckHostPortConflict bool
+	DelegatedIPAMCNIBinPath  string
 }
 
 type config Config
@@ -52,6 +54,7 @@ func (def config) Flags(flags *pflag.FlagSet) {
 	flags.Bool(option.CNIExclusive, def.CNIExclusive, "Whether to remove other CNI configurations")
 	flags.Bool(option.CNIExternalRouting, def.CNIExternalRouting, "Whether the chained CNI plugin handles routing on the node")
 	flags.Bool(option.CNICheckHostPortConflict, def.CNICheckHostPortConflict, "Whether CNI ADD checks if requested host ports are already in use")
+	flags.String(option.DelegatedIPAMCNIBinPath, def.DelegatedIPAMCNIBinPath, "CNI bin directory used for delegated IPAM plugin invocations")
 }
 
 func (cfg config) Out() Config {

@@ -749,14 +749,6 @@ func TestCheckIPAMDelegatedPlugin(t *testing.T) {
 				EnableIPv6: true,
 			},
 		},
-		{
-			name: "IPAMDelegatedPlugin with envoy config enabled",
-			d: &DaemonConfig{
-				IPAM:              ipamOption.IPAMDelegatedPlugin,
-				EnableEnvoyConfig: true,
-			},
-			expectErr: fmt.Errorf("--enable-envoy-config must be disabled with --ipam=delegated-plugin"),
-		},
 	}
 
 	for _, tt := range tests {
