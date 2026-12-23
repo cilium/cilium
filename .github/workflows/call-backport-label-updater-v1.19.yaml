@@ -19,7 +19,7 @@
         github.event.pull_request.merged == true &&
         contains(github.event.pull_request.body, 'upstream-prs') &&
         contains(join(github.event.pull_request.labels.*.name, ', '), 'backport/')
-      uses: cilium/cilium/.github/workflows/update-label-backport-pr.yaml@150121410c147fad575ac5dcbce6de923be69042 # v1.20.5
+      uses: cilium/cilium/.github/workflows/update-label-backport-pr.yaml@377d3a6afa357478bf7cabc31ffd86cbc68dab3b # v1.20.6
       with:
         pr-body: ${{ github.event.pull_request.body }}
         branch: ${{ github.base_ref }}

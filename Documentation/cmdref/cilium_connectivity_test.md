@@ -76,7 +76,7 @@ cilium connectivity test [flags]
       --service-type string                                        Type of Kubernetes Services created for connectivity tests (default "NodePort")
       --single-node[=true|false]                                   Limit to tests able to run on a single node
       --skip-host-netns-daemonset[=true|false]                     Skip host-netns DaemonSet deployment on Cilium nodes and all tests relying on it
-      --socat-image string                                         Image path to use for multicast tests (default "docker.io/alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed")
+      --socat-image string                                         Image path to use for multicast tests (default "docker.io/alpine/socat:1.8.1.3@sha256:9377a8c05fe81402d2f68885eb417d485c02c1456b9ca6b8b60ce09064252908")
       --sysdump-cilium-bugtool-flags stringArray                   Optional set of flags to pass to cilium-bugtool command.
       --sysdump-cilium-daemon-set-label-selector string            The labels used to target Cilium daemon set (default "k8s-app=cilium")
       --sysdump-cilium-envoy-label-selector string                 The labels used to target Cilium Envoy pods (default "k8s-app=cilium-envoy")
