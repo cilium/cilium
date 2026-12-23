@@ -30,7 +30,7 @@ A Kubernetes secret should consist of one key-value pair where the key is the
 name of the file to be mounted as a volume in cilium-agent pods, and the
 value is an IPsec configuration in the following format::
 
-    key-id encryption-algorithms PSK-in-hex-format key-size
+    key-id encryption-algorithms PSK-in-hex-format icv-length
 
 .. note::
 
@@ -193,10 +193,12 @@ Key Rotation
 
 .. attention::
 
-   It is not recommended to change algorithms that involve different authentication
-   key lengths during key rotations. If this is attempted, Cilium will delay the
-   application of the new key until the agent restarts and will continue using the
-   previous key. This is designed to maintain uninterrupted IPv6 pod-to-pod connectivity.
+   It is not recommended to change algorithms that involve different ICV lengths
+   (AEAD algorithms) or authentication key lengths (other algorithms) during key
+   rotations as it impacts the length of encrypted packets on the wire. If a
+   different length is attempted, Cilium will delay the application of the new
+   key until the agent restarts and will continue using the previous key. This
+   is designed to maintain uninterrupted IPv6 pod-to-pod connectivity.
 
 To replace cilium-ipsec-keys secret with a new key:
 
@@ -225,7 +227,7 @@ which you can do with the agent flag ``ipsec-key-rotation-duration``.
 
 In large clusters, key rotation can cause a "thundering herd" effect where all
 agents detect the key change simultaneously and update their CiliumNode resources
-at once, potentially overwhelming the Kubernetes API server. To mitigate this, 
+at once, potentially overwhelming the Kubernetes API server. To mitigate this,
 Cilium applies a random jitter delay before loading new keys. The jitter is
 randomly selected from ``[0, keyRotationDuration/10]``, ensuring agents have
 sufficient time to load new keys before the old keys are removed while spreading
