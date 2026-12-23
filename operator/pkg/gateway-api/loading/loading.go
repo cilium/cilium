@@ -7,11 +7,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
 
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -24,7 +22,6 @@ import (
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	ciliumv2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
-	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
 type TranslationInputs struct {
@@ -302,11 +299,6 @@ func (l *TranslationInputLoader) Load(ctx context.Context, scopedLog *slog.Logge
 
 type serviceImportLookup map[types.NamespacedName]string
 
-type backendReferenceSet struct {
-	serviceKeys       map[types.NamespacedName]struct{}
-	serviceImportKeys map[types.NamespacedName]struct{}
-}
-
 func newBackendReferenceSet() backendReferenceSet {
 	return backendReferenceSet{
 		serviceKeys:       make(map[types.NamespacedName]struct{}),
@@ -324,27 +316,6 @@ func newServiceImportLookup(serviceImports []mcsapiv1beta1.ServiceImport) servic
 		lookup[client.ObjectKeyFromObject(&svcImport)] = serviceName
 	}
 	return lookup
-}
-
-func appendBackendRef(refs backendReferenceSet, routeNamespace string, backendRef gatewayv1.BackendObjectReference) {
-	backendKey := types.NamespacedName{
-		Namespace: helpers.NamespaceDerefOr(backendRef.Namespace, routeNamespace),
-		Name:      string(backendRef.Name),
-	}
-
-	switch {
-	case helpers.IsService(backendRef):
-		refs.serviceKeys[backendKey] = struct{}{}
-	case helpers.IsServiceImport(backendRef):
-		refs.serviceImportKeys[backendKey] = struct{}{}
-	case helpers.IsInferencePool(backendRef):
-		// A pool backendRef resolves to its shadow Service during ingestion,
-		// so load that Service (not the pool name) into the input set.
-		refs.serviceKeys[types.NamespacedName{
-			Namespace: backendKey.Namespace,
-			Name:      helpers.ShadowServiceName(string(backendRef.Name)),
-		}] = struct{}{}
-	}
 }
 
 func (l *TranslationInputLoader) collectBackendReferencesFromHTTPRoutes(refs backendReferenceSet, routes []gatewayv1.HTTPRoute) {
@@ -415,17 +386,6 @@ func (l *TranslationInputLoader) collectBackendReferencesFromUDPRoutes(refs back
 			}
 		}
 	}
-}
-
-func sortedBackendRefKeys(keys map[types.NamespacedName]struct{}) []types.NamespacedName {
-	names := make([]types.NamespacedName, 0, len(keys))
-	for key := range keys {
-		names = append(names, key)
-	}
-	sort.Slice(names, func(i, j int) bool {
-		return names[i].String() < names[j].String()
-	})
-	return names
 }
 
 func (l *TranslationInputLoader) loadReferencedBackendResources(
@@ -636,73 +596,15 @@ func (l *TranslationInputLoader) resolveAllowedListenersFromListenerSets(
 	return listeners, attachedSets, disallowedSets, nil
 }
 
-func isListenerSetAllowed(
-	ctx context.Context,
-	c helpers.ClientReader,
-	gw *gatewayv1.Gateway,
-	ls *gatewayv1.ListenerSet,
-	logger *slog.Logger,
-) bool {
-	if gw.Spec.AllowedListeners == nil {
-		return false
-	}
-	ns := gw.Spec.AllowedListeners.Namespaces
-	if ns == nil || ns.From == nil {
-		return false
-	}
-	switch *ns.From {
-	case gatewayv1.NamespacesFromNone:
-		return false
-	case gatewayv1.NamespacesFromAll:
-		return true
-	case gatewayv1.NamespacesFromSame:
-		return ls.GetNamespace() == gw.GetNamespace()
-	case gatewayv1.NamespacesFromSelector:
-		nsList := &corev1.NamespaceList{}
-		selector, err := metav1.LabelSelectorAsSelector(ns.Selector)
-		if err != nil {
-			logger.ErrorContext(ctx, "Unable to parse namespace selector", logfields.Error, err)
-			return false
-		}
-		if err := c.List(ctx, nsList, client.MatchingLabelsSelector{Selector: selector}); err != nil {
-			logger.ErrorContext(ctx, "Unable to list namespaces", logfields.Error, err)
-			return false
-		}
-		for _, n := range nsList.Items {
-			if n.Name == ls.GetNamespace() {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func gatewayFQR(gw *gatewayv1.Gateway) model.FullyQualifiedResource {
 	return model.FullyQualifiedResource{
 		Name:      gw.GetName(),
 		Namespace: gw.GetNamespace(),
-		Group:     gatewayv1.SchemeGroupVersion.Group,
-		Version:   gatewayv1.SchemeGroupVersion.Version,
+		Group:     gatewayv1.GroupVersion.Group,
+		Version:   gatewayv1.GroupVersion.Version,
 		Kind:      "Gateway",
 		UID:       string(gw.GetUID()),
 	}
-}
-
-func listenerSetFQR(ls *gatewayv1.ListenerSet) model.FullyQualifiedResource {
-	return model.FullyQualifiedResource{
-		Name:      ls.GetName(),
-		Namespace: ls.GetNamespace(),
-		Group:     gatewayv1.SchemeGroupVersion.Group,
-		Version:   gatewayv1.SchemeGroupVersion.Version,
-		Kind:      "ListenerSet",
-		UID:       string(ls.GetUID()),
-	}
-}
-
-func sortListenerSets(sets []gatewayv1.ListenerSet) {
-	sort.Slice(sets, func(i, j int) bool {
-		return helpers.CompareCreationTimeThenNamespacedName(sets[i].ObjectMeta, sets[j].ObjectMeta) < 0
-	})
 }
 
 func hasAllowedRoutesNamespaceSelector(gw *gatewayv1.Gateway, attachedListenerSets []gatewayv1.ListenerSet) bool {
