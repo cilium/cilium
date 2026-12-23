@@ -8,7 +8,7 @@ ARG CILIUM_RUNTIME_IMAGE=quay.io/cilium/cilium-runtime:c36fa16888ad7f51f729b59cd
 #
 # cilium-envoy from github.com/cilium/proxy
 #
-ARG CILIUM_ENVOY_IMAGE=quay.io/cilium/cilium-envoy:v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8@sha256:1e8c95f83ea8b4837790e8277d0cacf585e8dfca29bcb0807967bc1a2c6e8411
+ARG CILIUM_ENVOY_IMAGE=quay.io/cilium/cilium-envoy:v1.39.6-1798030650-7e137f9073d22514d9eae45fde868fc9830f74e1@sha256:48e77b1c043c209b93b863db3191396adbfd21ca72d2569a8866d40d074aadb2
 
 FROM ${CILIUM_ENVOY_IMAGE} AS cilium-envoy
 
