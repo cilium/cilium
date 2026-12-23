@@ -4,7 +4,7 @@
 ARG BASE_IMAGE=scratch
 ARG GOLANG_IMAGE=docker.io/library/golang:1.26.12@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3
 ARG ALPINE_IMAGE=docker.io/library/alpine:3.22.8@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-ARG CILIUM_BUILDER_IMAGE=quay.io/cilium/cilium-builder:fbe6c2e7a8c4e57d74beb12818ca573f03841c50@sha256:2eb81cf13a57c3c20249eeb95971da6a3bfec1286504b1f644a2e3d4168a94df
+ARG CILIUM_BUILDER_IMAGE=quay.io/cilium/cilium-builder:3850bd7954b6c130c70cca1cb13fb2e1bf52fd74@sha256:3b650505eb6f3a6b2756e882fb4e915cc834cfe094745990d8a8ecec2f191ed7
 
 # BUILDPLATFORM is an automatic platform ARG enabled by Docker BuildKit.
 # Represents the plataform where the build is happening, do not mix with
