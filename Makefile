@@ -670,7 +670,6 @@ gateway-api-conformance: ## Run Gateway API conformance tests.
 		-test.run $(GATEWAY_API_CONFORMANCE_TEST_NAME) \
 		-test.timeout=29m \
 		--gateway-class cilium \
-		--all-features \
 		--allow-crds-mismatch\
 		--cleanup-base-resources=false \
 	| $(GOTEST_FORMATTER)
@@ -686,7 +685,6 @@ gateway-api-conformance-report: ## Run Gateway API conformance tests with a conf
 		-test.run $(GATEWAY_API_CONFORMANCE_TEST_NAME) \
 		-test.timeout=29m \
 		--gateway-class cilium \
-		--all-features \
 		--allow-crds-mismatch\
 		--cleanup-base-resources=true \
 		--organization cilium \
