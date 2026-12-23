@@ -100,23 +100,37 @@ ct_stats_lookup6(const struct ipv6_ct_tuple *tuple)
 }
 
 /**
- * Add byte and one packet to the stats for the given direction.
+ * Length to account for a packet, including the headers GSO/GRO segmentation
+ * adds on the wire. Falls back to the skb length if wire_len is not set.
+ * @ctx: Packet context.
+ */
+static __always_inline __u64
+ct_stats_len(const struct __ctx_buff *ctx)
+{
+	__u32 wire_len = ctx_wire_len(ctx);
+
+	return wire_len > ctx_full_len(ctx) ? wire_len : ctx_full_len(ctx);
+}
+
+/**
+ * Add bytes and packets to the stats for the given direction.
  * @value: Pointer to the ct_stats structure to update.
+ * @packets: Number of packets to add.
  * @bytes: Number of bytes to add.
  * @dir: Direction of the traffic (CT_INGRESS, CT_EGRESS, or CT_SERVICE).
  */
 static __always_inline void
-__ct_stats_add(struct ct_stats *value, __u64 bytes, enum ct_dir dir)
+__ct_stats_add(struct ct_stats *value, __u64 packets, __u64 bytes, enum ct_dir dir)
 {
 	switch (dir) {
 	case CT_INGRESS:
-		__sync_fetch_and_add(&value->rx_packets, 1);
+		__sync_fetch_and_add(&value->rx_packets, packets);
 		__sync_fetch_and_add(&value->rx_bytes, bytes);
 		break;
 	case CT_EGRESS:
 		fallthrough;
 	case CT_SERVICE:
-		__sync_fetch_and_add(&value->tx_packets, 1);
+		__sync_fetch_and_add(&value->tx_packets, packets);
 		__sync_fetch_and_add(&value->tx_bytes, bytes);
 		break;
 	default:
@@ -129,11 +143,13 @@ __ct_stats_add(struct ct_stats *value, __u64 bytes, enum ct_dir dir)
  * @tuple: Pointer to the connection tracking tuple.
  * @is_ipv6: Whether @tuple is an IPv6 CT tuple.
  * @is_tcp: Whether @tuple is a TCP one.
+ * @packets: Number of packets to add.
  * @bytes: Number of bytes to add.
  * @dir: Direction of the traffic (CT_INGRESS, CT_EGRESS, or CT_SERVICE).
  */
 static __always_inline void
-ct_stats_create(const void *tuple, bool is_ipv6, bool is_tcp, __u64 bytes,
+ct_stats_create(const void *tuple, bool is_ipv6, bool is_tcp, __u64 packets,
+		__u64 bytes,
 		enum ct_dir dir)
 {
 	struct ct_stats newval = {};
@@ -141,7 +157,7 @@ ct_stats_create(const void *tuple, bool is_ipv6, bool is_tcp, __u64 bytes,
 	if (!CONFIG(enable_conntrack_telemetry))
 		return;
 
-	__ct_stats_add(&newval, bytes, dir);
+	__ct_stats_add(&newval, packets, bytes, dir);
 	map_update_elem(__get_ct_stats_map(is_ipv6, is_tcp), tuple, &newval, BPF_ANY);
 }
 
@@ -151,11 +167,13 @@ ct_stats_create(const void *tuple, bool is_ipv6, bool is_tcp, __u64 bytes,
  * @tuple: Pointer to the connection tracking tuple.
  * @is_ipv6: Whether @tuple is an IPv6 CT tuple.
  * @is_tcp: Whether @tuple is a TCP one.
+ * @packets: Number of packets to add.
  * @bytes: Number of bytes to add.
  * @dir: Direction of the traffic (CT_INGRESS, CT_EGRESS, or CT_SERVICE).
  */
 static __always_inline void
-ct_stats_update(const void *tuple, bool is_ipv6, bool is_tcp, __u64 bytes,
+ct_stats_update(const void *tuple, bool is_ipv6, bool is_tcp, __u64 packets,
+		__u64 bytes,
 		enum ct_dir dir)
 {
 	struct ct_stats *value;
@@ -165,5 +183,5 @@ ct_stats_update(const void *tuple, bool is_ipv6, bool is_tcp, __u64 bytes,
 
 	value = map_lookup_elem(__get_ct_stats_map(is_ipv6, is_tcp), tuple);
 	if (value)
-		__ct_stats_add(value, bytes, dir);
+		__ct_stats_add(value, packets, bytes, dir);
 }

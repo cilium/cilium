@@ -378,7 +378,8 @@ __ct_lookup(const void *map, const struct __ctx_buff *ctx, const void *tuple,
 			__sync_fetch_and_add(&entry->bytes, ctx_full_len(ctx));
 		}
 
-		ct_stats_update(tuple, is_ipv6, is_tcp, ctx_full_len(ctx), dir);
+		ct_stats_update(tuple, is_ipv6, is_tcp, ctx_gso_segs(ctx),
+			       ct_stats_len(ctx), dir);
 
 		switch (action) {
 		case ACTION_CREATE:
@@ -1098,7 +1099,8 @@ static __always_inline int ct_create6(const void *map_main, const void *map_rela
 	if (unlikely(err < 0))
 		goto drop_err;
 
-	ct_stats_create(tuple, true, is_tcp, ctx_full_len(ctx), dir);
+	ct_stats_create(tuple, true, is_tcp, ctx_gso_segs(ctx),
+		       ct_stats_len(ctx), dir);
 
 	return 0;
 
@@ -1164,7 +1166,8 @@ static __always_inline int ct_create4(const void *map_main,
 	if (unlikely(err < 0))
 		goto drop_err;
 
-	ct_stats_create(tuple, false, is_tcp, ctx_full_len(ctx), dir);
+	ct_stats_create(tuple, false, is_tcp, ctx_gso_segs(ctx),
+		       ct_stats_len(ctx), dir);
 
 	return 0;
 

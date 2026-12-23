@@ -214,12 +214,12 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		tuple.saddr = 789;
 		tuple.nexthdr = IPPROTO_TCP;
 
-		ct_stats_create(&tuple, false, true, 100, CT_EGRESS);
+		ct_stats_create(&tuple, false, true, 1, 100, CT_EGRESS);
 		assert(!map_lookup_elem(&cilium_global_ct_stats_tcp4, &tuple));
 
 		/* A leftover entry is not updated either. */
 		map_update_elem(&cilium_global_ct_stats_tcp4, &tuple, &zero, BPF_ANY);
-		ct_stats_update(&tuple, false, true, 100, CT_EGRESS);
+		ct_stats_update(&tuple, false, true, 1, 100, CT_EGRESS);
 
 		assert_ct_stats4(&tuple, 0, 0, 0, 0);
 	});
