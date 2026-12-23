@@ -21,7 +21,7 @@ type ipsecKey struct {
 	spi        int
 	algo       string // Purposefully ambiguous here because of modes like GCM
 	key        string
-	size       int
+	icvLen     int
 	cipherMode string
 	cipherKey  string
 }
@@ -63,7 +63,7 @@ func (s *Encrypt) IPsecRotateKey(ctx context.Context) error {
 func (k ipsecKey) String() string {
 	spiSuffix := "+"
 	if k.cipherMode == "" {
-		return fmt.Sprintf("%d%s %s %s %d", k.spi, spiSuffix, k.algo, k.key, k.size)
+		return fmt.Sprintf("%d%s %s %s %d", k.spi, spiSuffix, k.algo, k.key, k.icvLen)
 	}
 	return fmt.Sprintf("%d%s %s %s %s %s", k.spi, spiSuffix, k.algo, k.key, k.cipherMode, k.cipherKey)
 }
@@ -95,15 +95,15 @@ func keyFromSlice(parts []string) (ipsecKey, error) {
 	if err != nil {
 		return ipsecKey{}, fmt.Errorf("invalid IPsec key SPI: %s", parts[1])
 	}
-	size, err := strconv.Atoi(parts[4])
+	icvLen, err := strconv.Atoi(parts[4])
 	if err != nil {
-		return ipsecKey{}, fmt.Errorf("invalid IPsec key size: %s", parts[4])
+		return ipsecKey{}, fmt.Errorf("invalid IPsec ICV length: %s", parts[4])
 	}
 	key := ipsecKey{
-		spi:  spi,
-		algo: parts[2],
-		key:  parts[3],
-		size: size,
+		spi:    spi,
+		algo:   parts[2],
+		key:    parts[3],
+		icvLen: icvLen,
 	}
 	return key, nil
 }
@@ -147,7 +147,7 @@ func (k ipsecKey) rotate() (ipsecKey, error) {
 		spi:        k.nextSPI(),
 		algo:       k.algo,
 		key:        key,
-		size:       k.size,
+		icvLen:     k.icvLen,
 		cipherMode: k.cipherMode,
 		cipherKey:  cipherKey,
 	}

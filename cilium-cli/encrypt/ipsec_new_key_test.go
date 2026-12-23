@@ -17,10 +17,10 @@ func Test_createIPsecKey(t *testing.T) {
 		{
 			algo: "rfc4106-gcm-aes",
 			expectedKey: ipsecKey{
-				spi:  1,
-				algo: "rfc4106(gcm(aes))",
-				key:  "1234567890123456789012345678901234567890",
-				size: 128,
+				spi:    1,
+				algo:   "rfc4106(gcm(aes))",
+				key:    "1234567890123456789012345678901234567890",
+				icvLen: 128,
 			},
 		},
 		{
@@ -54,7 +54,7 @@ func Test_createIPsecKey(t *testing.T) {
 		require.Len(t, tt.expectedKey.key, len(actualKey.key))
 		require.Len(t, tt.expectedKey.cipherKey, len(actualKey.cipherKey))
 		require.Equal(t, tt.expectedKey.cipherMode, actualKey.cipherMode)
-		require.Equal(t, tt.expectedKey.size, actualKey.size)
+		require.Equal(t, tt.expectedKey.icvLen, actualKey.icvLen)
 	}
 
 }
