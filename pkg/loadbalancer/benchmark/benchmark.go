@@ -167,7 +167,7 @@ func RunBenchmark(cfg Config) {
 		reconciled := false
 		expectedRedirects := max(cfg.ServiceMatcherLRPs, 0)
 		for waitStart := time.Now(); time.Since(waitStart) < reconciliationTimeout; time.Sleep(10 * time.Millisecond) {
-			reconciled, nextRevision = fastCheckTables(db, writer, cfg.Services, expectedRedirects, nextRevision)
+			reconciled, nextRevision = fastCheckTables(db, writer, cfg.Services, objects.backendCount, expectedRedirects, nextRevision)
 			if reconciled {
 				break
 			}
