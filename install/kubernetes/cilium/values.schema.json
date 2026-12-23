@@ -228,6 +228,9 @@
             "integer"
           ]
         },
+        "ctTelemetry": {
+          "type": "boolean"
+        },
         "ctTcpMax": {
           "required": [],
           "type": [
