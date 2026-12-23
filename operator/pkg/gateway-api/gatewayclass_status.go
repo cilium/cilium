@@ -28,7 +28,7 @@ func setGatewayClassAccepted(gwc *gatewayv1.GatewayClass, accepted bool) *gatewa
 
 // setGatewayClassSupportedFeatures adds the supported Gateway API features to the status.
 func setGatewayClassSupportedFeatures(gwc *gatewayv1.GatewayClass) *gatewayv1.GatewayClass {
-	featureNames := append(supportedfeatures.GatewayAPI(), supportedfeatures.Mesh()...)
+	featureNames := supportedfeatures.GatewayAPI()
 	slices.Sort(featureNames)
 	supported := make([]gatewayv1.SupportedFeature, 0, len(featureNames))
 	for _, name := range featureNames {
