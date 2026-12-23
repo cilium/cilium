@@ -14,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
@@ -369,7 +370,7 @@ func toGammaGRPCRoutes(
 				key := helpers.NewRouteKey("GRPCRoute", grpcr.Namespace, grpcr.Name)
 				res.Routes = extractGRPCRoutesWithFilters(
 					log, []string{res.Hostname}, grpcr, services, nil, grants, emptyBackendTLSPolicyMap,
-					filters.ForRoute(key), gatewayv1.HTTPProtocolType,
+					filters.ForRoute(key), gatewayv1.HTTPProtocolType, routepolicies.ExtensionPolicyResults{},
 				)
 				resGRPC = append(resGRPC, res)
 			}

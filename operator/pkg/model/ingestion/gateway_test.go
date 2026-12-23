@@ -20,6 +20,7 @@ import (
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 )
@@ -73,7 +74,10 @@ func TestTLSRouteBackendTLSPolicy(t *testing.T) {
 			}
 			policies := helpers.BackendTLSPolicyServiceMap{{Namespace: service.Namespace, Name: service.Name}: collection}
 			listener := gatewayv1.Listener{Protocol: gatewayv1.TLSProtocolType, TLS: &gatewayv1.ListenerTLSConfig{Mode: &tt.mode}}
-			routes := toTLSRoutes(hivetest.Logger(t), listener, nil, []gatewayv1.TLSRoute{route}, []corev1.Service{service}, nil, nil, policies)
+			routes := toTLSRoutes(
+				hivetest.Logger(t), listener, nil, []gatewayv1.TLSRoute{route},
+				[]corev1.Service{service}, nil, nil, policies, routepolicies.ExtensionPolicyResults{},
+			)
 			require.Len(t, routes, 1)
 			require.Equal(t, []string{"route.example.com"}, routes[0].Hostnames)
 			if tt.reject {

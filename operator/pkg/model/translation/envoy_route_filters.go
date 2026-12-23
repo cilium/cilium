@@ -28,6 +28,7 @@ type HTTPFilterDefinition struct {
 	Config           HTTPFilterConfig
 	RouteConfigs     map[string]HTTPFilterConfig
 	RequireConfigKey bool
+	LocalResponse    *HTTPFilterLocalResponse
 	Build            func(HTTPFilterContext, []*anypb.Any) (HTTPFilterResources, error)
 }
 
@@ -40,6 +41,11 @@ type HTTPFilterContext struct {
 type HTTPFilterResources struct {
 	Config   proto.Message
 	Clusters []*clusterv3.Cluster
+}
+
+type HTTPFilterLocalResponse struct {
+	Path     string
+	Response model.DirectResponse
 }
 
 type HTTPFilterDefinitions map[string]HTTPFilterDefinition
@@ -155,6 +161,7 @@ func configureRouteFilterDefaults(
 	priorities := make(map[int]string)
 	active := make(map[string]map[httpFilterWireConfig]*anypb.Any)
 	for _, host := range config.VirtualHosts {
+		hostFilters := make(map[string]struct{})
 		for _, route := range host.Routes {
 			for name, config := range route.TypedPerFilterConfig {
 				definition, found := definitions[name]
@@ -168,6 +175,7 @@ func configureRouteFilterDefaults(
 				}
 				priorities[priority.Order] = priority.Name
 				used[name] = struct{}{}
+				hostFilters[name] = struct{}{}
 				if definition.Build != nil {
 					if active[name] == nil {
 						active[name] = make(map[httpFilterWireConfig]*anypb.Any)
@@ -176,6 +184,9 @@ func configureRouteFilterDefaults(
 					active[name][key] = config
 				}
 			}
+		}
+		if err := addHTTPFilterLocalResponses(host, hostFilters, definitions); err != nil {
+			return nil, nil, err
 		}
 	}
 	if len(used) == 0 {

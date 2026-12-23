@@ -297,6 +297,13 @@ func (i *cecTranslator) desiredEnvoyListener(
 		return nil, nil
 	}
 
+	for _, listener := range m.TLS {
+		for _, route := range listener.Routes {
+			if err := ValidateTLSNetworkFilters(route.NetworkFilters); err != nil {
+				return nil, fmt.Errorf("TLS listener %q on port %d: %w", listener.Name, listener.Port, err)
+			}
+		}
+	}
 	if m.NeedsPerPortListeners() {
 		return i.desiredEnvoyListenerPerPort(m, managers)
 	}
@@ -824,16 +831,20 @@ func tlsFilterChainsForPort(port uint32, m *model.Model, secretsNamespace string
 
 			tcpProxy := tcpProxyForTLSRoute(listener.Mode, route, backends)
 			tcpProxy.AccessLog = getTCPAccessLogs(m)
+			filters := make([]*envoy_config_listener.Filter, 0, len(route.NetworkFilters)+1)
+			for _, filter := range route.NetworkFilters {
+				filters = append(filters, &envoy_config_listener.Filter{
+					Name:       filter.Name,
+					ConfigType: &envoy_config_listener.Filter_TypedConfig{TypedConfig: filter.Config},
+				})
+			}
+			filters = append(filters, &envoy_config_listener.Filter{
+				Name:       tcpProxyType,
+				ConfigType: &envoy_config_listener.Filter_TypedConfig{TypedConfig: toAny(tcpProxy)},
+			})
 			filterChain := &envoy_config_listener.FilterChain{
 				FilterChainMatch: match,
-				Filters: []*envoy_config_listener.Filter{
-					{
-						Name: tcpProxyType,
-						ConfigType: &envoy_config_listener.Filter_TypedConfig{
-							TypedConfig: toAny(tcpProxy),
-						},
-					},
-				},
+				Filters:          filters,
 			}
 			if listener.Mode == model.TLSModeTerminate {
 				filterChain.TransportSocket = toTransportSocket(secretsNamespace, listener.TLS, nil, normalizeTLSOptions(listener.TLSOptions))

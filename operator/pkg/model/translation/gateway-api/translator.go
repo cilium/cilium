@@ -133,6 +133,9 @@ func (t *gatewayAPITranslator) TranslateWithDefinitions(m *model.Model, filters 
 		})
 	}
 
+	policyAnnotations, _ := m.L4ServiceAnnotations()
+	allAnnotations = mergeMap(allAnnotations, policyAnnotations)
+
 	servicePorts := t.toServicePorts(listeners)
 	lbSvc := t.desiredService(listeners[0].GetService(), source, servicePorts, allLabels, allAnnotations)
 
@@ -510,7 +513,7 @@ func decorateCEC(cec *ciliumv2.CiliumEnvoyConfig, resource *model.FullyQualified
 
 func mergeMap(left, right map[string]string) map[string]string {
 	if left == nil {
-		return right
+		return maps.Clone(right)
 	}
 	maps.Copy(left, right)
 	return left

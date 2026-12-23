@@ -33,6 +33,7 @@ import (
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers/testhelpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	"github.com/cilium/cilium/operator/pkg/model/translation"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -2046,5 +2047,24 @@ func addStatusAndIndexersToClient(logger *slog.Logger, clientBuilder *fake.Clien
 				clientBuilder.WithIndex(resource.GetResource(), indexName, indexFunc)
 			}
 		}
+	}
+}
+
+func TestEnsureServiceIgnoresDesiredPolicyOwnershipMarker(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, corev1.AddToScheme(scheme))
+	c := fake.NewClientBuilder().WithScheme(scheme).Build()
+	r := &gatewayReconciler{client: c}
+	desired := &corev1.Service{ObjectMeta: metav1.ObjectMeta{
+		Name: "frontend", Namespace: "default",
+		Annotations: map[string]string{
+			"example.com/keep": "value", routepolicies.ServicePolicyAnnotationsKey: "example.com/keep",
+		},
+	}}
+	for range 2 {
+		require.NoError(t, r.ensureService(t.Context(), desired, routepolicies.ExtensionPolicyResults{}, nil))
+		var actual corev1.Service
+		require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(desired), &actual))
+		require.Equal(t, map[string]string{"example.com/keep": "value"}, actual.Annotations)
 	}
 }

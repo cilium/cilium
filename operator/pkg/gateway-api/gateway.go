@@ -22,6 +22,7 @@ import (
 	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 	"github.com/cilium/cilium/operator/pkg/model/translation"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -55,6 +56,7 @@ type gatewayReconciler struct {
 	gatewayAPIInferenceExtensionEnabled bool
 	resourceRegistry                    resource.Registry
 	filterResolvers                     routefilters.ExtensionFilterResolvers
+	policyResolvers                     routepolicies.ExtensionPolicyResolvers
 	translationExtensions               []TranslationExtension
 }
 
@@ -123,6 +125,10 @@ func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return err
 	}
 	r.filterResolvers = resolvers
+	r.policyResolvers, err = resource.ExtensionPolicyResolvers(r.resourceRegistry)
+	if err != nil {
+		return err
+	}
 
 	// Add Indexes for managed resources.
 	// Note that ordering is apparently important here, this must happen before the controller setup begins.

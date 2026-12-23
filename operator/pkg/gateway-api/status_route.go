@@ -46,13 +46,14 @@ type RouteStatusManager struct {
 }
 
 type RouteStatusInputs struct {
-	RouteFilters    routefilters.ExtensionFilterResults
-	HTTPRoutes      []gatewayv1.HTTPRoute
-	TLSRoutes       []gatewayv1.TLSRoute
-	GRPCRoutes      []gatewayv1.GRPCRoute
-	TCPRoutes       []gatewayv1.TCPRoute
-	UDPRoutes       []gatewayv1.UDPRoute
-	ReferenceGrants []gatewayv1.ReferenceGrant
+	ReservedHTTPPathPrefixes []string
+	RouteFilters             routefilters.ExtensionFilterResults
+	HTTPRoutes               []gatewayv1.HTTPRoute
+	TLSRoutes                []gatewayv1.TLSRoute
+	GRPCRoutes               []gatewayv1.GRPCRoute
+	TCPRoutes                []gatewayv1.TCPRoute
+	UDPRoutes                []gatewayv1.UDPRoute
+	ReferenceGrants          []gatewayv1.ReferenceGrant
 }
 
 func NewRouteStatusManager(client client.Client, logger *slog.Logger, controllerName string, cfg helpers.ResourceConfig, backendValidator routechecks.BackendValidator) *RouteStatusManager {
@@ -278,10 +279,14 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(
 		for _, validate := range []func() (metav1.Condition, bool){
 			i.ValidateHeaderModifier,
 			i.ValidateMatchRegexps,
+			func() (metav1.Condition, bool) {
+				return i.ValidateReservedPaths(inputs.ReservedHTTPPathPrefixes)
+			},
 		} {
 			if cond, invalid := validate(); invalid {
 				for _, parent := range hr.Status.Parents {
-					if string(parent.ControllerName) != m.controllerName {
+					if string(parent.ControllerName) != m.controllerName ||
+						(!helpers.IsGateway(parent.ParentRef) && !helpers.IsListenerSet(parent.ParentRef)) {
 						continue
 					}
 					i.SetParentCondition(parent.ParentRef, cond)
