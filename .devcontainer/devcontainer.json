@@ -1,6 +1,6 @@
 {
   "name": "Cilium",
-  "image": "quay.io/cilium/cilium-builder:8f012c2fd9d8c047b0bb4ccb7c37e41eef9e0b4b@sha256:a2fa4b7aec5ad7ab13dd417cb1a7081505b81a62b14edc0ea69c8f0a7c68f990",
+  "image": "quay.io/cilium/cilium-builder:65ae9dac19e7fdf5980bf5279c22efe0dad32303@sha256:f3639ed64f13eadf71a553d73c5485f80366c069c81998a2ae74545154e3f797",
   "workspaceFolder": "/go/src/github.com/cilium/cilium",
   "workspaceMount": "source=${localWorkspaceFolder},target=/go/src/github.com/cilium/cilium,type=bind",
   // This container is based on the cilium-builder image, so contrib/scripts/builder.sh can run commands
