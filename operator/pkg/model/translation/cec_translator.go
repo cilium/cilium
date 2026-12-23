@@ -253,14 +253,12 @@ func (i *cecTranslator) desiredServicesWithPortsSplit(namespace string, name str
 }
 
 func (i *cecTranslator) desiredResources(m *model.Model) ([]ciliumv2.XDSResource, error) {
-	var res []ciliumv2.XDSResource
-
-	listener, err := i.desiredEnvoyListener(m)
+	httpResources, err := i.desiredHTTPRouteResources(m)
 	if err != nil {
 		return nil, err
 	}
 
-	httpRoutes, err := i.desiredEnvoyHTTPRouteConfiguration(m)
+	listeners, err := i.desiredEnvoyListener(m, httpResources.managers)
 	if err != nil {
 		return nil, err
 	}
@@ -269,11 +267,9 @@ func (i *cecTranslator) desiredResources(m *model.Model) ([]ciliumv2.XDSResource
 	if err != nil {
 		return nil, err
 	}
-	res = append(res, listener...)
-	res = append(res, httpRoutes...)
-	res = append(res, clusters...)
-
-	return res, nil
+	resources := append(listeners, httpResources.routes...)
+	resources = append(resources, clusters...)
+	return resources, nil
 }
 
 func (i *cecTranslator) shouldUseOriginalSourceAddress(m *model.Model) bool {

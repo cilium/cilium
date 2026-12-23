@@ -559,7 +559,7 @@ func TestDesiredEnvoyListenerTLSAccessLogs(t *testing.T) {
 			}
 
 			i := &cecTranslator{}
-			resources, err := i.desiredEnvoyListener(&input)
+			resources, err := testDesiredEnvoyListener(t, i, &input)
 			require.NoError(t, err)
 			proxies := 0
 			for _, resource := range resources {
@@ -881,7 +881,7 @@ func Test_desiredEnvoyListener_UseRemoteAddressFalse(t *testing.T) {
 		},
 	}
 
-	resources, err := translator.desiredEnvoyListener(&model.Model{
+	resources, err := testDesiredEnvoyListener(t, translator, &model.Model{
 		HTTP: []model.HTTPListener{{
 			Name:     "listener",
 			Port:     80,
@@ -1046,7 +1046,7 @@ func TestDesiredEnvoyListenerPerPort(t *testing.T) {
 		},
 	}
 
-	res, err := i.desiredEnvoyListener(multiPortHTTPSModel)
+	res, err := testDesiredEnvoyListener(t, i, multiPortHTTPSModel)
 	require.NoError(t, err)
 	require.Len(t, res, 3, "expected 3 Envoy Listeners: insecure, listener-443, listener-50051")
 
@@ -1110,7 +1110,7 @@ func TestDesiredEnvoyListenerSharedHTTPSAndTerminatingTLSWithMultiplePorts(t *te
 		}},
 	}
 
-	res, err := i.desiredEnvoyListener(m)
+	res, err := testDesiredEnvoyListener(t, i, m)
 	require.NoError(t, err)
 	require.Len(t, res, 2)
 	listeners := map[string]*envoy_config_listener.Listener{}
@@ -1175,7 +1175,7 @@ func TestDesiredEnvoyListenerCatchAllHTTPSWithMultiPortTLS(t *testing.T) {
 		},
 	}
 
-	res, err := i.desiredEnvoyListener(m)
+	res, err := testDesiredEnvoyListener(t, i, m)
 	require.NoError(t, err)
 	require.Len(t, res, 3, "expected listener-443 plus one listener per TLS passthrough port")
 
@@ -1229,7 +1229,7 @@ func TestDesiredEnvoyListenerSingleHTTPS(t *testing.T) {
 		},
 	}
 
-	res, err := i.desiredEnvoyListener(hostRulesModel)
+	res, err := testDesiredEnvoyListener(t, i, hostRulesModel)
 	require.NoError(t, err)
 	require.Len(t, res, 1, "single HTTPS port: one combined listener")
 
@@ -1407,7 +1407,7 @@ func Test_httpsFilterChains_SharedSecretDifferentValidation(t *testing.T) {
 		},
 	}
 
-	chains, err := translator.httpsFilterChains("listener", m)
+	chains, err := translator.httpsFilterChains("listener", m, testHTTPManagers(t, translator, m))
 	assert.NoError(t, err)
 	assert.Len(t, chains, 2)
 
@@ -1495,10 +1495,12 @@ func Test_httpsFilterChains_DeterministicAcrossListenerOrder(t *testing.T) {
 		},
 	}
 
-	got1, err := translator.httpsFilterChains("listener", &model.Model{HTTP: listeners})
+	first := &model.Model{HTTP: listeners}
+	got1, err := translator.httpsFilterChains("listener", first, testHTTPManagers(t, translator, first))
 	assert.NoError(t, err)
 
-	got2, err := translator.httpsFilterChains("listener", &model.Model{HTTP: []model.HTTPListener{listeners[1], listeners[0]}})
+	second := &model.Model{HTTP: []model.HTTPListener{listeners[1], listeners[0]}}
+	got2, err := translator.httpsFilterChains("listener", second, testHTTPManagers(t, translator, second))
 	assert.NoError(t, err)
 
 	diffOutput := cmp.Diff(got1, got2, protocmp.Transform())
@@ -1517,4 +1519,18 @@ func downstreamTLSContextFromTransportSocket(t *testing.T, ts *envoy_config_core
 	assert.NoError(t, err)
 
 	return downstreamCtx
+}
+
+func testHTTPManagers(t *testing.T, translator *cecTranslator, m *model.Model) httpConnectionManagers {
+	t.Helper()
+	resources, err := translator.desiredHTTPRouteResources(m)
+	require.NoError(t, err)
+	return resources.managers
+}
+
+func testDesiredEnvoyListener(
+	t *testing.T, translator *cecTranslator, m *model.Model,
+) ([]ciliumv2.XDSResource, error) {
+	t.Helper()
+	return translator.desiredEnvoyListener(m, testHTTPManagers(t, translator, m))
 }

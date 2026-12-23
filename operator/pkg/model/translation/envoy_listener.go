@@ -290,20 +290,24 @@ func withSocketOption(tcpKeepAlive, tcpKeepIdleInSeconds, tcpKeepAliveProbeInter
 // desiredEnvoyListener returns the desired Envoy listeners for the given model.
 // Multiple plaintext HTTP ports require separate listeners and route configurations.
 // HTTPS and TLS passthrough may also require splitting to preserve port boundaries.
-func (i *cecTranslator) desiredEnvoyListener(m *model.Model) ([]ciliumv2.XDSResource, error) {
+func (i *cecTranslator) desiredEnvoyListener(
+	m *model.Model, managers httpConnectionManagers,
+) ([]ciliumv2.XDSResource, error) {
 	if m.IsEmpty() {
 		return nil, nil
 	}
 
 	if m.NeedsPerPortListeners() {
-		return i.desiredEnvoyListenerPerPort(m)
+		return i.desiredEnvoyListenerPerPort(m, managers)
 	}
-	return i.desiredEnvoyListenerCombined(m)
+	return i.desiredEnvoyListenerCombined(m, managers)
 }
 
 // desiredEnvoyListenerCombined returns a single Listener with all filter chains combined.
-func (i *cecTranslator) desiredEnvoyListenerCombined(m *model.Model) ([]ciliumv2.XDSResource, error) {
-	filterChains, err := i.filterChains(listenerName, m)
+func (i *cecTranslator) desiredEnvoyListenerCombined(
+	m *model.Model, managers httpConnectionManagers,
+) ([]ciliumv2.XDSResource, error) {
+	filterChains, err := i.filterChains(listenerName, m, managers)
 	if err != nil {
 		return nil, err
 	}
@@ -333,11 +337,13 @@ func (i *cecTranslator) desiredEnvoyListenerCombined(m *model.Model) ([]ciliumv2
 }
 
 // filterChains returns the filter chains for the given model.
-func (i *cecTranslator) filterChains(name string, m *model.Model) ([]*envoy_config_listener.FilterChain, error) {
+func (i *cecTranslator) filterChains(
+	name string, m *model.Model, managers httpConnectionManagers,
+) ([]*envoy_config_listener.FilterChain, error) {
 	var filterChains []*envoy_config_listener.FilterChain
 
 	if m.IsHTTPListenerConfigured() {
-		httpFilterChain, err := i.httpFilterChain(name, m)
+		httpFilterChain, err := i.httpFilterChain(name, m, managers)
 		if err != nil {
 			return nil, err
 		}
@@ -345,7 +351,7 @@ func (i *cecTranslator) filterChains(name string, m *model.Model) ([]*envoy_conf
 	}
 
 	if m.IsHTTPSListenerConfigured() {
-		httpsFC, err := i.httpsFilterChains(name, m)
+		httpsFC, err := i.httpsFilterChains(name, m, managers)
 		if err != nil {
 			return nil, err
 		}
@@ -434,7 +440,9 @@ func sortTLSFilterChainGroups(groups []tlsFilterChainGroup) {
 }
 
 // httpsFilterChains returns the HTTPS filter chains for the given model.
-func (i *cecTranslator) httpsFilterChains(name string, m *model.Model) ([]*envoy_config_listener.FilterChain, error) {
+func (i *cecTranslator) httpsFilterChains(
+	name string, m *model.Model, managers httpConnectionManagers,
+) ([]*envoy_config_listener.FilterChain, error) {
 	tlsData := m.TLSSecretsToHostnamesWithValidation()
 	if len(tlsData) == 0 {
 		return nil, nil
@@ -455,7 +463,7 @@ func (i *cecTranslator) httpsFilterChains(name string, m *model.Model) ([]*envoy
 		sortTLSFilterChainGroups(groups)
 		for _, group := range groups {
 			secureHCMName := fmt.Sprintf("%s-%s", name, secureHost)
-			secureHCM, err := i.desiredHTTPConnectionManager(secureHCMName, m, secureHost)
+			secureHCM, err := managers.config(secureHCMName, secureHost)
 			if err != nil {
 				return nil, err
 			}
@@ -465,7 +473,7 @@ func (i *cecTranslator) httpsFilterChains(name string, m *model.Model) ([]*envoy
 					{
 						Name: httpConnectionManagerType,
 						ConfigType: &envoy_config_listener.Filter_TypedConfig{
-							TypedConfig: secureHCM.Any,
+							TypedConfig: secureHCM,
 						},
 					},
 				},
@@ -481,9 +489,11 @@ func (i *cecTranslator) httpsFilterChains(name string, m *model.Model) ([]*envoy
 // listener cannot safely share configuration. It returns one Listener per
 // distinct secure port, combining HTTPS and TLS filter chains when they share
 // a port.
-func (i *cecTranslator) desiredEnvoyListenerPerPort(m *model.Model) ([]ciliumv2.XDSResource, error) {
+func (i *cecTranslator) desiredEnvoyListenerPerPort(
+	m *model.Model, managers httpConnectionManagers,
+) ([]ciliumv2.XDSResource, error) {
 	if m.NeedsPerPortHTTPListeners() {
-		return i.desiredEnvoyListenerHTTPPerPort(m)
+		return i.desiredEnvoyListenerHTTPPerPort(m, managers)
 	}
 	var allResources []ciliumv2.XDSResource
 
@@ -503,7 +513,7 @@ func (i *cecTranslator) desiredEnvoyListenerPerPort(m *model.Model) ([]ciliumv2.
 
 	if hasInsecure {
 		var filterChains []*envoy_config_listener.FilterChain
-		httpFC, err := i.httpFilterChain(listenerName, m)
+		httpFC, err := i.httpFilterChain(listenerName, m, managers)
 		if err != nil {
 			return nil, err
 		}
@@ -545,7 +555,7 @@ func (i *cecTranslator) desiredEnvoyListenerPerPort(m *model.Model) ([]ciliumv2.
 	for _, port := range securePorts {
 		lName := listenerNameForPort(port)
 
-		httpsFC, err := i.httpsFilterChainsForPort(lName, port, m)
+		httpsFC, err := i.httpsFilterChainsForPort(lName, port, m, managers)
 		if err != nil {
 			return nil, err
 		}
@@ -582,7 +592,9 @@ func (i *cecTranslator) desiredEnvoyListenerPerPort(m *model.Model) ([]ciliumv2.
 // Multiple plaintext HTTP ports need separate route configurations. Keep all
 // protocols sharing a port on one socket so HTTP, HTTPS and TLS passthrough can
 // still coexist without duplicate binds.
-func (i *cecTranslator) desiredEnvoyListenerHTTPPerPort(m *model.Model) ([]ciliumv2.XDSResource, error) {
+func (i *cecTranslator) desiredEnvoyListenerHTTPPerPort(
+	m *model.Model, managers httpConnectionManagers,
+) ([]ciliumv2.XDSResource, error) {
 	var resources []ciliumv2.XDSResource
 	for _, port := range slices.SortedUnique(append(m.HTTPPorts(), m.TLSPorts()...)) {
 		name := listenerNameForPort(port)
@@ -591,14 +603,14 @@ func (i *cecTranslator) desiredEnvoyListenerHTTPPerPort(m *model.Model) ([]ciliu
 			if l.Port != port || len(l.TLS) > 0 {
 				continue
 			}
-			fc, err := i.httpFilterChain(name, m)
+			fc, err := i.httpFilterChain(name, m, managers)
 			if err != nil {
 				return nil, err
 			}
 			chains = append(chains, fc)
 			break
 		}
-		https, err := i.httpsFilterChainsForPort(name, port, m)
+		https, err := i.httpsFilterChainsForPort(name, port, m, managers)
 		if err != nil {
 			return nil, err
 		}
@@ -668,17 +680,15 @@ func (i *cecTranslator) listenerMutatorsForPorts(m *model.Model, ports []uint32)
 	return res
 }
 
-func (i *cecTranslator) httpFilterChain(name string, m *model.Model) (*envoy_config_listener.FilterChain, error) {
+func (i *cecTranslator) httpFilterChain(
+	name string, m *model.Model, managers httpConnectionManagers,
+) (*envoy_config_listener.FilterChain, error) {
 	insecureHttpConnectionManagerName := fmt.Sprintf("%s-insecure", name)
 	portKey := insecureHost
 	if m.NeedsPerPortHTTPListeners() {
 		portKey = strings.TrimPrefix(insecureHttpConnectionManagerName, "listener-")
 	}
-	insecureHttpConnectionManager, err := i.desiredHTTPConnectionManager(
-		insecureHttpConnectionManagerName,
-		m,
-		portKey,
-	)
+	insecureHttpConnectionManager, err := managers.config(insecureHttpConnectionManagerName, portKey)
 	if err != nil {
 		return nil, err
 	}
@@ -689,7 +699,7 @@ func (i *cecTranslator) httpFilterChain(name string, m *model.Model) (*envoy_con
 			{
 				Name: httpConnectionManagerType,
 				ConfigType: &envoy_config_listener.Filter_TypedConfig{
-					TypedConfig: insecureHttpConnectionManager.Any,
+					TypedConfig: insecureHttpConnectionManager,
 				},
 			},
 		},
@@ -697,7 +707,9 @@ func (i *cecTranslator) httpFilterChain(name string, m *model.Model) (*envoy_con
 }
 
 // httpsFilterChainsForPort returns the HTTPS filter chains for the given port.
-func (i *cecTranslator) httpsFilterChainsForPort(name string, port uint32, m *model.Model) ([]*envoy_config_listener.FilterChain, error) {
+func (i *cecTranslator) httpsFilterChainsForPort(
+	name string, port uint32, m *model.Model, managers httpConnectionManagers,
+) ([]*envoy_config_listener.FilterChain, error) {
 	tlsData := m.TLSSecretsToListenerDataForPort(port)
 	if len(tlsData) == 0 {
 		return nil, nil
@@ -717,7 +729,7 @@ func (i *cecTranslator) httpsFilterChainsForPort(name string, port uint32, m *mo
 
 		sortTLSFilterChainGroups(groups)
 		for _, group := range groups {
-			hcm, err := i.desiredHTTPConnectionManager(name, m, strconv.FormatUint(uint64(port), 10))
+			hcm, err := managers.config(name, strconv.FormatUint(uint64(port), 10))
 			if err != nil {
 				return nil, err
 			}
@@ -727,7 +739,7 @@ func (i *cecTranslator) httpsFilterChainsForPort(name string, port uint32, m *mo
 					{
 						Name: httpConnectionManagerType,
 						ConfigType: &envoy_config_listener.Filter_TypedConfig{
-							TypedConfig: hcm.Any,
+							TypedConfig: hcm,
 						},
 					},
 				},

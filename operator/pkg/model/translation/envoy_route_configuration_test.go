@@ -8,22 +8,24 @@ import (
 
 	envoy_config_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/protobuf/proto"
+
+	"github.com/cilium/cilium/operator/pkg/model"
 )
 
-func Test_routeConfiguration(t *testing.T) {
-	res, err := routeConfiguration("dummy-name", []*envoy_config_route_v3.VirtualHost{
-		{
-			Name: "dummy-virtual-host",
-		},
-	})
+func TestHTTPRouteConfigurationUsesConnectionManagerName(t *testing.T) {
+	translator := &cecTranslator{}
+	res, err := translator.desiredHTTPRouteResources(&model.Model{HTTP: []model.HTTPListener{{
+		Port:     80,
+		Hostname: "example.test",
+		Routes:   []model.HTTPRoute{{}},
+	}}})
 	require.NoError(t, err)
+	require.Len(t, res.routes, 1)
 
-	routeConfiguration := &envoy_config_route_v3.RouteConfiguration{}
-	err = proto.Unmarshal(res.Value, routeConfiguration)
-
-	require.NoError(t, err)
-	require.Equal(t, "dummy-name", routeConfiguration.GetName())
-	require.Len(t, routeConfiguration.GetVirtualHosts(), 1)
-	require.Equal(t, "dummy-virtual-host", routeConfiguration.GetVirtualHosts()[0].GetName())
+	var routeConfig envoy_config_route_v3.RouteConfiguration
+	require.NoError(t, res.routes[0].UnmarshalTo(&routeConfig))
+	require.Equal(t, "routeconfig-insecure", routeConfig.GetName())
+	require.Equal(t, res.managers[insecureHost].GetRds().GetRouteConfigName(), routeConfig.GetName())
+	require.Len(t, routeConfig.GetVirtualHosts(), 1)
+	require.Equal(t, "example.test", routeConfig.GetVirtualHosts()[0].GetName())
 }
