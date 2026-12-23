@@ -46,6 +46,25 @@ type TranslationInputs struct {
 	InferencePools         []gateway_inf_ext.InferencePool
 }
 
+type LoadState struct {
+	Gateway *gatewayv1.Gateway
+	Logger  *slog.Logger
+	Inputs  TranslationInputs
+
+	backendRefs *backendReferenceSet
+}
+
+func NewLoadState(gw *gatewayv1.Gateway, gc *gatewayv1.GatewayClass, logger *slog.Logger) *LoadState {
+	return &LoadState{
+		Gateway: gw,
+		Logger:  logger,
+		Inputs: TranslationInputs{
+			GatewayClass:    *gc,
+			NamespaceLabels: helpers.NewNamespaceLabelIndex(nil),
+		},
+	}
+}
+
 // The Gateway-level filters only select Routes with an accepted parent belonging
 // to the Gateway or one of its attached ListenerSets. Listener-specific policy
 // and hostname checks happen during model ingestion, where the parent source is

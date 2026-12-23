@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -12,6 +13,7 @@ import (
 	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -52,4 +54,18 @@ func (ip *InferencePoolResource) GetWatchHandlers(c client.Client, logger *slog.
 
 func (ip *InferencePoolResource) HasStatusSubresource() bool {
 	return true
+}
+
+var _ Loadable = (*InferencePoolResource)(nil)
+
+func (ip *InferencePoolResource) Priority() int {
+	return priorityInferencePool
+}
+
+func (ip *InferencePoolResource) ShouldLoad(*loading.LoadState) bool {
+	return ip.registryConfig.IncludeInferencePools
+}
+
+func (ip *InferencePoolResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadInferencePools(ctx, reader, state)
 }
