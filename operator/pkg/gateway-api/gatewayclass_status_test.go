@@ -70,7 +70,8 @@ func Test_gatewayClassAcceptedCondition(t *testing.T) {
 }
 
 func Test_gatewayClassSupportsTLSRouteModeTerminate(t *testing.T) {
-	assert.Contains(t, gatewayClassSupportedFeatures, gatewayv1.SupportedFeature{
+	gwc := setGatewayClassSupportedFeatures(&gatewayv1.GatewayClass{})
+	assert.Contains(t, gwc.Status.SupportedFeatures, gatewayv1.SupportedFeature{
 		Name: gatewayv1.FeatureName(features.SupportTLSRouteModeTerminate),
 	})
 }

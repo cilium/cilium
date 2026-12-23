@@ -4,55 +4,20 @@
 package gateway_api
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/supportedfeatures"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
-	"sigs.k8s.io/gateway-api/pkg/features"
 )
 
 const (
 	gatewayClassAcceptedMessage    = "Valid GatewayClass"
 	gatewayClassNotAcceptedMessage = "Invalid GatewayClass"
 )
-
-var supportedFeatures = features.AllFeatures
-
-var gatewayClassSupportedFeatures = getSupportedFeatures()
-
-// This lists the features we do _not_ support, so that we can skip
-// them in the supportedFeatures list in the GatewayClass.
-var exemptFeatures = []features.Feature{
-	features.HTTPRouteParentRefPortFeature,
-	features.MeshConsumerRouteFeature,
-	features.BackendTLSPolicySanValidationFeature,
-	features.GatewayBackendClientCertificateFeature,
-	features.GatewayHTTPSListenerDetectMisdirectedRequestsFeature,
-	features.GatewayAddressRoutabilityFeature,
-	features.GatewayAddressRoutabilityClusterFeature,
-	features.GatewayListenerFiltersFeature,
-	features.ClusterTrustBundleFeature,
-}
-
-// List of Gateway API features supported by Cilium.
-// The same should stay in sync with GHA CI in .github/workflows/conformance-gateway-api.yaml
-func getSupportedFeatures() []gatewayv1.SupportedFeature {
-	for _, feature := range exemptFeatures {
-		supportedFeatures.Delete(feature)
-	}
-	ret := make([]gatewayv1.SupportedFeature, 0, len(supportedFeatures))
-	for _, feat := range supportedFeatures.UnsortedList() {
-		ret = append(ret, gatewayv1.SupportedFeature{Name: gatewayv1.FeatureName(feat.Name)})
-	}
-	slices.SortFunc(ret, func(a, b gatewayv1.SupportedFeature) int {
-		return cmp.Compare(a.Name, b.Name)
-	})
-	return ret
-}
 
 // setGatewayClassAccepted inserts or updates the Accepted condition
 // for the provided GatewayClass.
@@ -63,7 +28,13 @@ func setGatewayClassAccepted(gwc *gatewayv1.GatewayClass, accepted bool) *gatewa
 
 // setGatewayClassSupportedFeatures adds the supported Gateway API features to the status.
 func setGatewayClassSupportedFeatures(gwc *gatewayv1.GatewayClass) *gatewayv1.GatewayClass {
-	gwc.Status.SupportedFeatures = gatewayClassSupportedFeatures
+	featureNames := append(supportedfeatures.GatewayAPI(), supportedfeatures.Mesh()...)
+	slices.Sort(featureNames)
+	supported := make([]gatewayv1.SupportedFeature, 0, len(featureNames))
+	for _, name := range featureNames {
+		supported = append(supported, gatewayv1.SupportedFeature{Name: gatewayv1.FeatureName(name)})
+	}
+	gwc.Status.SupportedFeatures = supported
 	return gwc
 }
 
