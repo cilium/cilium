@@ -151,7 +151,7 @@ setup_syn_v4(struct __ctx_buff *ctx, bool closed, __be16 proxy_port)
 	policy_add_entry(false, CLIENT_IDENTITY, IPPROTO_TCP, SERVER_PORT, 0,
 			 false, proxy_port);
 
-	ct_create4(&cilium_ct4_global, NULL, &tuple, ctx, CT_INGRESS, &state, NULL);
+	ct_create4(&cilium_ct4_global, CT_STATS_SKIP, NULL, &tuple, ctx, CT_INGRESS, &state, NULL);
 	entry = map_lookup_elem(&cilium_ct4_global, &tuple);
 	if (!entry)
 		return TEST_ERROR;
@@ -186,7 +186,7 @@ setup_syn_v6(struct __ctx_buff *ctx, bool closed, __be16 proxy_port)
 	policy_add_entry(false, CLIENT_IDENTITY, IPPROTO_TCP, SERVER_PORT, 0,
 			 false, proxy_port);
 
-	ct_create6(&cilium_ct6_global, NULL, &tuple, ctx, CT_INGRESS, &state, NULL);
+	ct_create6(&cilium_ct6_global, CT_STATS_SKIP, NULL, &tuple, ctx, CT_INGRESS, &state, NULL);
 	entry = map_lookup_elem(&cilium_ct6_global, &tuple);
 	if (!entry)
 		return TEST_ERROR;

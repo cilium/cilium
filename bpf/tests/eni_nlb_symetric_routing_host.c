@@ -126,7 +126,7 @@ int eni_nlb_symetric_routing_egress_v4_setup_setup(struct __ctx_buff *ctx)
 
 	ipcache_v4_add_entry(v4_pod_one, 0, SECLABEL, 0, 0);
 
-	ct_create4(&cilium_ct4_global, NULL, &ct, ctx, CT_INGRESS, &state, NULL);
+	ct_create4(&cilium_ct4_global, CT_STATS_SKIP, NULL, &ct, ctx, CT_INGRESS, &state, NULL);
 
 	return netdev_send_packet(ctx);
 }
@@ -239,7 +239,7 @@ int eni_nlb_symetric_routing_egress_v4_setup_icmp_setup(struct __ctx_buff *ctx)
 
 	ipcache_v4_add_entry(v4_pod_one, 0, SECLABEL, 0, 0);
 
-	ct_create4(&cilium_ct_any4_global, NULL, &ct, ctx, CT_INGRESS, &state, NULL);
+	ct_create4(&cilium_ct_any4_global, CT_STATS_SKIP, NULL, &ct, ctx, CT_INGRESS, &state, NULL);
 
 	return netdev_send_packet(ctx);
 }
