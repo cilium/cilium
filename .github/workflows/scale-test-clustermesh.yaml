@@ -63,9 +63,9 @@ concurrency:
 
 env:
   # renovate: datasource=docker depName=google/cloud-sdk
-  gcloud_version: 595.0.0
+  gcloud_version: 596.0.1
   # renovate: datasource=git-refs depName=https://github.com/cilium/scaffolding branch=main
-  cmapisrv_mock_ref: cbd095a53f49c2dbe3e6cd7313058bdc6f6ea2db
+  cmapisrv_mock_ref: fd683ba7c72aa7f2515253104213b02f58025867
 
   test_name: scale-clustermesh
   cluster_name: ${{ github.run_id }}-${{ github.run_attempt }}
