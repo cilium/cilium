@@ -178,11 +178,9 @@ func RunBenchmark(cfg Config) {
 
 		if cfg.Validate {
 			if err := checkTables(db, writer, objects); err != nil {
-				fmt.Printf("checking tables failed with error: %v", err)
-				panic("")
-			} else {
-				fmt.Printf("table check succeeded ")
+				panic(fmt.Errorf("checking tables failed: %w", err))
 			}
+			fmt.Print("table check succeeded ")
 		}
 
 		insertDuration := time.Since(start)
