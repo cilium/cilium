@@ -49,6 +49,7 @@ import (
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/promise"
 	"github.com/cilium/cilium/pkg/proxy"
+	qosconfig "github.com/cilium/cilium/pkg/qos/config"
 	"github.com/cilium/cilium/pkg/rate"
 	"github.com/cilium/cilium/pkg/svcrouteconfig"
 	"github.com/cilium/cilium/pkg/time"
@@ -140,6 +141,7 @@ type orchestratorParams struct {
 	PluginRegistry      plugin.Registry
 	MulticastConfig     multicast.Config
 	ACTConfig           act.Config
+	QoSConfig           qosconfig.Config `optional:"true"`
 }
 
 func newOrchestrator(params orchestratorParams) *orchestrator {
@@ -398,6 +400,7 @@ func (o *orchestrator) reconcile(
 		o.params.PluginRegistry.Plugins(),
 		o.params.MulticastConfig.MulticastEnabled,
 		o.params.ACTConfig.EnableActiveConnectionTracking,
+		o.params.QoSConfig.EnableQoS,
 	)
 	watches = append(watches, localNodeConfigWatches...)
 	if err != nil {

@@ -196,7 +196,7 @@ ctx_set_encap_info(struct __sk_buff *ctx, struct bpf_tunnel_key *key,
 static __always_inline __maybe_unused int
 ctx_set_encap_info4(struct __sk_buff *ctx, __u32 src_ip,
 		    __be16 src_port __maybe_unused, __u32 tunnel_endpoint,
-		    __u32 seclabel, __u32 vni __maybe_unused,
+		    __u32 seclabel, __u32 vni __maybe_unused, __u8 tos,
 		    void *opt, __u32 opt_len)
 {
 	struct bpf_tunnel_key *key = AUX(encap_tunnel_key);
@@ -212,6 +212,7 @@ ctx_set_encap_info4(struct __sk_buff *ctx, __u32 src_ip,
 		key_size = sizeof(*key);
 	}
 	key->remote_ipv4 = bpf_ntohl(tunnel_endpoint);
+	key->tunnel_tos = tos;
 
 	return ctx_set_encap_info(ctx, key, key_size, opt, opt_len,
 				  BPF_F_ZERO_CSUM_TX);
@@ -219,7 +220,7 @@ ctx_set_encap_info4(struct __sk_buff *ctx, __u32 src_ip,
 
 static __always_inline __maybe_unused int
 ctx_set_encap_info6(struct __sk_buff *ctx, const union v6addr *tunnel_endpoint,
-		    __u32 seclabel, void *opt, __u32 opt_len)
+		    __u32 seclabel, __u8 tos, void *opt, __u32 opt_len)
 {
 	struct bpf_tunnel_key *key = AUX(encap_tunnel_key);
 	__u32 key_size = TUNNEL_KEY_WITHOUT_SRC_IP;
@@ -229,6 +230,7 @@ ctx_set_encap_info6(struct __sk_buff *ctx, const union v6addr *tunnel_endpoint,
 	key->remote_ipv6[1] = tunnel_endpoint->p2;
 	key->remote_ipv6[2] = tunnel_endpoint->p3;
 	key->remote_ipv6[3] = tunnel_endpoint->p4;
+	key->tunnel_tos = tos;
 
 	return ctx_set_encap_info(ctx, key, key_size, opt, opt_len,
 				  BPF_F_TUNINFO_IPV6);

@@ -876,6 +876,20 @@ type PolicyVerdictNotify struct {
 	Pad2        uint32
 }
 
+// QosEPInfo is generated from the BPF C type qos_ep_info.
+type QosEPInfo struct {
+	_     structs.HostLayout
+	Dscp  uint8
+	Flags uint8
+	Pad   [6]uint8
+}
+
+// QosEPKey is generated from the BPF C type qos_ep_key.
+type QosEPKey struct {
+	_    structs.HostLayout
+	EPID uint32
+}
+
 // RatelimitKey is generated from the BPF C type ratelimit_key.
 type RatelimitKey struct {
 	_     structs.HostLayout

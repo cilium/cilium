@@ -202,6 +202,7 @@ func TestNewLocalNodeConfigNoGoroutineLeak(t *testing.T) {
 			nil,
 			false,
 			false,
+			false,
 		)
 		return watches, err
 	}

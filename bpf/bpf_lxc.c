@@ -26,6 +26,7 @@
 #include "lib/config.h"
 #include "lib/arp.h"
 #include "lib/edt.h"
+#include "lib/qos.h"
 #include "lib/ipv6.h"
 #include "lib/ipv4.h"
 #include "lib/icmp6.h"
@@ -697,6 +698,11 @@ static __always_inline int __tail_handle_ipv6(struct __ctx_buff *ctx,
 	void *data, *data_end;
 	struct ipv6hdr *ip6;
 	bool from_l7lb = false;
+	int ret;
+
+	ret = qos_mark_egress(ctx, bpf_htons(ETH_P_IPV6), LXC_ID);
+	if (IS_ERR(ret))
+		return ret;
 
 	if (!revalidate_data(ctx, &data, &data_end, &ip6))
 		return DROP_INVALID;
@@ -1284,6 +1290,11 @@ static __always_inline int __tail_handle_ipv4(struct __ctx_buff *ctx,
 	void *data, *data_end;
 	struct iphdr *ip4;
 	bool from_l7lb = false;
+	int ret;
+
+	ret = qos_mark_egress(ctx, bpf_htons(ETH_P_IP), LXC_ID);
+	if (IS_ERR(ret))
+		return ret;
 
 	if (!revalidate_data(ctx, &data, &data_end, &ip4))
 		return DROP_INVALID;

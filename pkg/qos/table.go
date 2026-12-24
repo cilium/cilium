@@ -189,10 +189,28 @@ func parsePortRules(portRules []v2alpha1.QoSPortRule) ([]portMatch, error) {
 // Lookup returns the marking that applies to a flow: for every mechanism, the
 // class selected by the most specific matching rule.
 func (t *Table) Lookup(flow Flow) Marking {
+	return t.resolve(rule.match, flow)
+}
+
+// Default returns the marking that applies to all egress traffic of the
+// endpoint: for every mechanism, the class selected by the rules that do not
+// constrain the destination. Rules with ToCIDR or ToPorts are ignored.
+func (t *Table) Default() Marking {
+	return t.resolve(func(r rule, _ Flow) (specificity, bool) {
+		if len(r.toCIDR) > 0 || len(r.toPorts) > 0 {
+			return specificity{}, false
+		}
+		return specificity{cidr: -1}, true
+	}, Flow{})
+}
+
+// resolve picks, for every mechanism, the class of the best rule that match
+// accepts for the flow.
+func (t *Table) resolve(match func(rule, Flow) (specificity, bool), flow Flow) Marking {
 	best := make(map[v2alpha1.QoSMechanismType]candidate, 2)
 
 	for _, r := range t.rules {
-		spec, ok := r.match(flow)
+		spec, ok := match(r, flow)
 		if !ok {
 			continue
 		}

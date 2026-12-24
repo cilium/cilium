@@ -81,6 +81,8 @@ type Node struct {
 	EnableNodeportAcceleration bool `config:"enable_nodeport_acceleration"`
 	// Enable dynamic source IP resolution for SNAT via linux's routing table.
 	EnableNodeportSourceLookup bool `config:"enable_nodeport_source_lookup"`
+	// Enable Network QoS marking.
+	EnableQos bool `config:"enable_qos"`
 	// Enable SCTP support.
 	EnableSCTP bool `config:"enable_sctp"`
 	// Enable shared policy map.
@@ -179,8 +181,8 @@ func NewNode() *Node {
 		false, false, false, 0x0, false, false, false, false, false,
 		false, false, false, false, false, false, false, false, false,
 		false, false, false, false, false, false, false, false, false,
-		false, false, false, false, false, 0x0, 0x0, 0x0, false, 0x0,
-		0x0, 0x0, 0x0, cast[types.V4Addr]([]byte{0x0, 0x0, 0x0, 0x0}),
+		false, false, false, false, false, false, 0x0, 0x0, 0x0, false,
+		0x0, 0x0, 0x0, 0x0, cast[types.V4Addr]([]byte{0x0, 0x0, 0x0, 0x0}),
 		cast[types.V4Addr]([]byte{0x0, 0x0, 0x0, 0x0}),
 		cast[types.IPv4SNATExclusionPrefix]([]byte{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}),
 		cast[types.V6Addr]([]byte{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}),
