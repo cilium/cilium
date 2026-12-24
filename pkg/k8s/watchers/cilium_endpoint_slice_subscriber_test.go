@@ -9,10 +9,13 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/stretchr/testify/require"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8sTypes "k8s.io/apimachinery/pkg/types"
 
 	"github.com/cilium/cilium/pkg/endpoint"
+	"github.com/cilium/cilium/pkg/identity"
+	"github.com/cilium/cilium/pkg/ipcache"
 	v2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
@@ -89,8 +92,9 @@ func (w *fakeEPWatcher) reset() {
 	w.deleted = []*types.CiliumEndpoint(nil)
 }
 
-func (w *fakeEPWatcher) endpointUpdated(oldC, newC *types.CiliumEndpoint) {
+func (w *fakeEPWatcher) endpointUpdated(oldC, newC *types.CiliumEndpoint) bool {
 	w.updates = append(w.updates, endpointUpdate{oldC, newC})
+	return true
 }
 
 func (w *fakeEPWatcher) endpointDeleted(c *types.CiliumEndpoint) {
@@ -415,7 +419,7 @@ func TestCESSubscriber_deleteCEPfromCES(t *testing.T) {
 				cesSub.cepMap.currentCES = tc.initCurrentCES
 			}
 			cepName := tc.deletedCep.Namespace + "/" + tc.deletedCep.Name
-			cesSub.deleteCEPfromCES(cepName, tc.deletedCesName, tc.deletedCep)
+			cesSub.deleteCEPfromCES(cepName, tc.deletedCesName)
 			diff, ok := fakeEPWatcher.assertUpdate(tc.expectedUpdate)
 			if !ok {
 				t.Error(diff)
@@ -1005,4 +1009,125 @@ func TestCESSubscriber_OnDelete(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCESSubscriber_RejectedUpdate(t *testing.T) {
+	const (
+		ns     = "ns1"
+		cep    = "cep1"
+		nodeIP = "192.0.2.10"
+		oldIP  = "10.0.0.1"
+		newIP  = "10.0.0.2"
+	)
+
+	newSub := func(t *testing.T) (*cesSubscriber, *ipcache.IPCache) {
+		t.Helper()
+		watcher, ipc := newCEPWatcherTest(t)
+		return &cesSubscriber{
+			logger:    hivetest.Logger(t),
+			epWatcher: watcher,
+			epCache:   &fakeEndpointCache{},
+			cepMap:    newCEPToCESMap(),
+		}, ipc
+	}
+
+	newCoreCEP := func(id int64, nodeIP, podIP string) v2alpha1.CoreCiliumEndpoint {
+		ep := v2alpha1.CoreCiliumEndpoint{
+			Name:       cep,
+			IdentityID: id,
+		}
+		if nodeIP != "" || podIP != "" {
+			ep.Networking = &v2.EndpointNetworking{NodeIP: nodeIP}
+			if podIP != "" {
+				ep.Networking.Addressing = []*v2.AddressPair{{IPV4: podIP}}
+			}
+		}
+		return ep
+	}
+
+	t.Run("rejected update followed by delete removes old IP", func(t *testing.T) {
+		sub, ipc := newSub(t)
+		cesV1 := newCES("ces1", ns, newCoreCEP(12345, nodeIP, oldIP))
+		cesRejected := newCES("ces1", ns, newCoreCEP(12345, "", ""))
+
+		sub.OnAdd(cesV1)
+		id, exists := ipc.LookupByIP(oldIP)
+		require.True(t, exists)
+		require.Equal(t, identity.NumericIdentity(12345), id.ID)
+
+		sub.OnUpdate(cesV1, cesRejected)
+		id, exists = ipc.LookupByIP(oldIP)
+		require.True(t, exists, "ipcache entry must be preserved when the update is rejected")
+		require.Equal(t, identity.NumericIdentity(12345), id.ID)
+
+		sub.OnDelete(cesRejected)
+		_, exists = ipc.LookupByIP(oldIP)
+		require.False(t, exists, "ipcache entry from last applied CEP must be removed on delete")
+		require.Empty(t, sub.cepMap.cepMap)
+		require.Empty(t, sub.cepMap.currentCES)
+	})
+
+	t.Run("rejected update followed by valid IP change removes old IP", func(t *testing.T) {
+		sub, ipc := newSub(t)
+		cesV1 := newCES("ces1", ns, newCoreCEP(12345, nodeIP, oldIP))
+		cesRejected := newCES("ces1", ns, newCoreCEP(12345, "", ""))
+		cesV2 := newCES("ces1", ns, newCoreCEP(12346, nodeIP, newIP))
+
+		sub.OnAdd(cesV1)
+		sub.OnUpdate(cesV1, cesRejected)
+		_, exists := ipc.LookupByIP(oldIP)
+		require.True(t, exists)
+
+		sub.OnUpdate(cesRejected, cesV2)
+		_, exists = ipc.LookupByIP(oldIP)
+		require.False(t, exists, "stale IP from last applied CEP must be removed")
+		id, exists := ipc.LookupByIP(newIP)
+		require.True(t, exists)
+		require.Equal(t, identity.NumericIdentity(12346), id.ID)
+	})
+
+	t.Run("rejected update followed by delete falls back to other CES from last applied CEP", func(t *testing.T) {
+		sub, ipc := newSub(t)
+		ces1 := newCES("ces1", ns, newCoreCEP(12345, nodeIP, oldIP))
+		ces2Valid := newCES("ces2", ns, newCoreCEP(12346, nodeIP, newIP))
+		ces2Rejected := newCES("ces2", ns, newCoreCEP(12346, "", ""))
+
+		sub.OnAdd(ces1)
+		sub.OnAdd(ces2Valid)
+		_, exists := ipc.LookupByIP(oldIP)
+		require.False(t, exists)
+		id, exists := ipc.LookupByIP(newIP)
+		require.True(t, exists)
+		require.Equal(t, identity.NumericIdentity(12346), id.ID)
+
+		sub.OnUpdate(ces2Valid, ces2Rejected)
+		id, exists = ipc.LookupByIP(newIP)
+		require.True(t, exists, "ipcache entry must be preserved when the update is rejected")
+		require.Equal(t, identity.NumericIdentity(12346), id.ID)
+
+		sub.OnDelete(ces2Rejected)
+		_, exists = ipc.LookupByIP(newIP)
+		require.False(t, exists, "stale IP from last applied CEP on deleted CES must be removed")
+		id, exists = ipc.LookupByIP(oldIP)
+		require.True(t, exists, "IP from fallback CES must be restored")
+		require.Equal(t, identity.NumericIdentity(12345), id.ID)
+		require.Equal(t, map[string]string{ns + "/" + cep: "ces1"}, sub.cepMap.currentCES)
+	})
+
+	t.Run("rejected initial add followed by delete is a no-op", func(t *testing.T) {
+		sub, ipc := newSub(t)
+		cesRejected := newCES("ces1", ns, newCoreCEP(12345, "", oldIP))
+
+		sub.OnAdd(cesRejected)
+		_, exists := ipc.LookupByIP(oldIP)
+		require.False(t, exists)
+		require.Empty(t, sub.cepMap.cepMap)
+		require.Empty(t, sub.cepMap.currentCES)
+
+		sub.OnDelete(cesRejected)
+		_, exists = ipc.LookupByIP(oldIP)
+		require.False(t, exists)
+		require.Empty(t, sub.cepMap.cepMap)
+		require.Empty(t, sub.cepMap.currentCES)
+	})
 }
