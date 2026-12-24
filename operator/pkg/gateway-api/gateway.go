@@ -19,7 +19,6 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
-	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
@@ -44,7 +43,7 @@ type gatewayReconciler struct {
 	scheme     *runtime.Scheme
 	translator translation.Translator
 
-	inputLoader                         *loading.TranslationInputLoader
+	inputLoader                         *resource.TranslationInputLoader
 	gatewayStatusManager                *GatewayStatusManager
 	listenerStatusManager               *ListenerStatusManager
 	routeStatusManager                  *RouteStatusManager
@@ -69,7 +68,6 @@ func newGatewayReconciler(
 	additionalResources []resource.Resource,
 ) *gatewayReconciler {
 	scopedLog := logger.With(logfields.Controller, gateway)
-
 	resourceConfig := helpers.ResourceConfig{
 		IncludeTCPRoutes:        helpers.HasTCPRouteSupport(mgr.GetScheme()),
 		IncludeUDPRoutes:        helpers.HasUDPRouteSupport(mgr.GetScheme()),
@@ -80,12 +78,13 @@ func newGatewayReconciler(
 		TCPUDPUnsupportedReason: hostNetworkTCPUDPRouteUnsupportedReason,
 		OwningGatewayLabel:      owningGatewayLabel,
 	}
+	registry := resource.NewGatewayRegistry(resourceConfig, additionalResources...)
 
 	return &gatewayReconciler{
 		client:               mgr.GetClient(),
 		scheme:               mgr.GetScheme(),
 		translator:           translator,
-		inputLoader:          loading.NewTranslationInputLoader(mgr.GetClient(), scopedLog, controllerName, resourceConfig),
+		inputLoader:          resource.NewTranslationInputLoader(mgr.GetClient(), registry.GetLoaders()),
 		gatewayStatusManager: NewGatewayStatusManager(mgr.GetClient(), scopedLog, hostNetworkLabel),
 		listenerStatusManager: NewListenerStatusManager(
 			mgr.GetClient(),
@@ -105,7 +104,7 @@ func newGatewayReconciler(
 		logger:                              scopedLog,
 		controllerName:                      controllerName,
 		gatewayAPIInferenceExtensionEnabled: gatewayAPIInferenceExtensionEnabled,
-		resourceRegistry:                    resource.NewGatewayRegistry(resourceConfig, additionalResources...),
+		resourceRegistry:                    registry,
 		translationExtensions:               translationExtensions,
 	}
 }

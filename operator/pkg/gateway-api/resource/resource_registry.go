@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -11,6 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 )
 
 // IndexerFuncMap allows iterating over all the required indexers, and adding them
@@ -28,6 +30,15 @@ type Watchable interface {
 	GetWatchHandlers(client.Client, *slog.Logger, *runtime.Scheme, string) []handler.EventHandler
 }
 
+// Loadable interface defines whether a resource that implements it
+// should be loaded during reconiliation. Each resource get a priority
+// and the lowest one would load fisrt.
+type Loadable interface {
+	Priority() int
+	ShouldLoad(state *loading.LoadState) bool
+	Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error
+}
+
 type TrackStatus interface {
 	HasStatusSubresource() bool
 }
@@ -43,6 +54,7 @@ type Resource interface {
 type Registry interface {
 	AddResource(Resource)
 	GetResources() []Resource
+	GetLoaders() []Loadable
 }
 
 type GatewayRegistry struct {
@@ -93,9 +105,8 @@ func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resourc
 		gr.AddResource(NewEndpointSliceResource(gr.registryConfig))
 	}
 
-	for i := range additionalResources {
-		gr.AddResource(additionalResources[i])
-	}
+	gr.resources = append(gr.resources, additionalResources...)
+
 	return gr
 }
 
@@ -105,4 +116,14 @@ func (gr *GatewayRegistry) AddResource(r Resource) {
 
 func (gr *GatewayRegistry) GetResources() []Resource {
 	return gr.resources
+}
+
+func (gr *GatewayRegistry) GetLoaders() []Loadable {
+	loaders := []Loadable{&GatewayResource{}, &GatewayClassConfigResource{}}
+	for _, r := range gr.resources {
+		if loader, ok := r.(Loadable); ok {
+			loaders = append(loaders, loader)
+		}
+	}
+	return loaders
 }

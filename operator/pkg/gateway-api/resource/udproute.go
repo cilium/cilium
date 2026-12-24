@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -68,4 +70,18 @@ func (udpr *UDPRouteResource) GetWatchHandlers(c client.Client, logger *slog.Log
 
 func (udpr *UDPRouteResource) HasStatusSubresource() bool {
 	return true
+}
+
+var _ Loadable = (*UDPRouteResource)(nil)
+
+func (udpr *UDPRouteResource) Priority() int {
+	return priorityUDPRoute
+}
+
+func (udpr *UDPRouteResource) ShouldLoad(*loading.LoadState) bool {
+	return udpr.registryConfig.IncludeUDPRoutes
+}
+
+func (udpr *UDPRouteResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadUDPRoutes(ctx, reader, state)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -58,7 +59,7 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 							BackendRef: gatewayv1.BackendRef{
 								BackendObjectReference: gatewayv1.BackendObjectReference{
 									Name: gatewayv1.ObjectName("backend-service"),
-									Port: new(gatewayv1.PortNumber(80)),
+									Port: ptr.To[gatewayv1.PortNumber](80),
 								},
 							},
 						},
@@ -68,10 +69,10 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 							Type: gatewayv1.HTTPRouteFilterRequestMirror,
 							RequestMirror: &gatewayv1.HTTPRequestMirrorFilter{
 								BackendRef: gatewayv1.BackendObjectReference{
-									Group: new(gatewayv1.Group(mcsapiv1beta1.GroupName)),
-									Kind:  new(gatewayv1.Kind("ServiceImport")),
+									Group: ptr.To[gatewayv1.Group](mcsapiv1beta1.GroupName),
+									Kind:  ptr.To[gatewayv1.Kind]("ServiceImport"),
 									Name:  gatewayv1.ObjectName("mirror-serviceimport"),
-									Port:  new(gatewayv1.PortNumber(8080)),
+									Port:  ptr.To[gatewayv1.PortNumber](8080),
 								},
 							},
 						},
@@ -99,7 +100,7 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 							BackendRef: gatewayv1.BackendRef{
 								BackendObjectReference: gatewayv1.BackendObjectReference{
 									Name: gatewayv1.ObjectName("unrelated-route-service"),
-									Port: new(gatewayv1.PortNumber(80)),
+									Port: ptr.To[gatewayv1.PortNumber](80),
 								},
 							},
 						},
@@ -164,17 +165,17 @@ func TestLoadLoadsOnlyReferencedServices(t *testing.T) {
 			unrelatedServiceImport,
 		).
 		WithIndex(&gatewayv1.HTTPRoute{}, indexers.GatewayHTTPRouteIndex, indexers.IndexHTTPRouteByGateway).
-		WithIndex(&gatewayv1.GRPCRoute{}, indexers.GatewayGRPCRouteIndex, indexers.IndexGRPCRouteByGateway).
-		WithIndex(&gatewayv1.TLSRoute{}, indexers.GatewayTLSRouteIndex, indexers.IndexTLSRouteByGateway).
 		Build()
 
-	loader := NewTranslationInputLoader(c, logger, "io.cilium/gateway-controller", helpers.ResourceConfig{
-		IncludeServiceImports: true,
-	})
+	ctx := t.Context()
+	state := NewLoadState(gw, gwc, logger)
+	require.NoError(t, LoadHTTPRoutes(ctx, c, state))
+	require.NoError(t, LoadServiceImports(ctx, c, state))
+	require.NoError(t, LoadServices(ctx, c, state))
 
-	inputs, err := loader.Load(t.Context(), logger, gw, gwc)
-	require.NoError(t, err)
-
+	inputs := state.Inputs
+	require.Len(t, inputs.HTTPRoutes, 1)
+	require.Equal(t, client.ObjectKeyFromObject(httpRoute), client.ObjectKeyFromObject(&inputs.HTTPRoutes[0]))
 	require.Len(t, inputs.Services, 2)
 	require.Equal(t, []client.ObjectKey{
 		{Namespace: "default", Name: "backend-service"},
@@ -190,6 +191,7 @@ func serviceKeys(services []corev1.Service) []client.ObjectKey {
 	for _, svc := range services {
 		keys = append(keys, client.ObjectKeyFromObject(&svc))
 	}
+
 	return keys
 }
 
@@ -198,5 +200,6 @@ func serviceImportKeys(serviceImports []mcsapiv1beta1.ServiceImport) []client.Ob
 	for _, svcImport := range serviceImports {
 		keys = append(keys, client.ObjectKeyFromObject(&svcImport))
 	}
+
 	return keys
 }
