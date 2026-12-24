@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/stretchr/testify/assert"
@@ -69,20 +68,20 @@ func TestGetManagedPrefixListIpsFromFilter(t *testing.T) {
 				}, mock.Anything).Return(&ec2.DescribeManagedPrefixListsOutput{
 					PrefixLists: []ec2types.ManagedPrefixList{
 						{
-							PrefixListId: aws.String("pl-1234"),
+							PrefixListId: new("pl-1234"),
 						},
 					},
 				}, nil).Once()
 
 				client.On("GetManagedPrefixListEntries", mock.Anything, &ec2.GetManagedPrefixListEntriesInput{
-					PrefixListId: aws.String("pl-1234"),
+					PrefixListId: new("pl-1234"),
 				}, mock.Anything).Return(&ec2.GetManagedPrefixListEntriesOutput{
 					Entries: []ec2types.PrefixListEntry{
 						{
-							Cidr: aws.String("5.6.7.8/32"),
+							Cidr: new("5.6.7.8/32"),
 						},
 						{
-							Cidr: aws.String("1.2.3.4/32"),
+							Cidr: new("1.2.3.4/32"),
 						},
 					},
 				}, nil).Once()

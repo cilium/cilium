@@ -17,7 +17,6 @@ import (
 
 	cilium "github.com/cilium/proxy/go/cilium/api"
 	k8sTypes "k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/pkg/endpoint/regeneration"
@@ -1591,7 +1590,7 @@ func (l4 *L4Policy) releaseHold(selectorCache *SelectorCache) {
 func (l4 *L4Policy) shouldDetachLocked() bool {
 	if l4.holdCount == 0 && l4.users != nil && len(l4.users) == 0 && l4.superseded {
 		l4.users = nil
-		l4.detachedTime.Store(ptr.To(time.Now()))
+		l4.detachedTime.Store(new(time.Now()))
 		return true
 	}
 	return false
@@ -1842,7 +1841,7 @@ func (l4 *L4Policy) detach(selectorCache *SelectorCache) {
 	l4.mutex.Lock()
 	defer l4.mutex.Unlock()
 	l4.users = nil
-	l4.detachedTime.Store(ptr.To(time.Now()))
+	l4.detachedTime.Store(new(time.Now()))
 }
 
 // supersede marks the L4Policy as superseded by a newer one, detaching it once
