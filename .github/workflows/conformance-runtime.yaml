@@ -191,7 +191,7 @@ jobs:
 
           - focus: "privileged"
             # renovate: datasource=docker depName=quay.io/lvh-images/kind
-            lvhImage: "6.18-20261209.112315"
+            lvhImage: "6.18-20261215.093431"
 
     timeout-minutes: 50
     steps: &setup-and-test-steps
