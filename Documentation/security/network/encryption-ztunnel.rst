@@ -1,3 +1,5 @@
+.. This file was not reviewed by a human before submission
+
 .. only:: not (epub or latex or html)
 
     WARNING: You are looking at unreleased Cilium documentation.
@@ -215,6 +217,29 @@ the same node.
 * **local** / **remote**: The destination runs on the same node as the origin
   or on a different node, respectively.
 
+Network Policy
+==============
+
+When ztunnel encrypts traffic between two enrolled pods, the original
+connection is wrapped in an HBONE tunnel that uses TCP port 15008. Cilium
+network policy is evaluated on the HBONE connection, not on the original
+application connection.
+
+* **Layer 3 and Layer 4 policy:** Policy can select the enrolled pods, but the
+  only transport information Cilium sees is the HBONE connection to port 15008.
+  Rules that match the application port or protocol do not apply to traffic
+  between enrolled pods. When a default-deny policy applies, allow TCP port
+  15008 for enrolled pods that must communicate with each other.
+
+* **Layer 7 policy:** Cilium cannot inspect the original Layer 7 protocol for
+  traffic between enrolled pods because ztunnel encrypts and tunnels it.
+  Layer 7 rules (for example, HTTP or DNS rules) are not enforced on that
+  traffic, and Hubble does not report Layer 7 details for it.
+
+* **Unenrolled traffic:** Traffic between an enrolled pod and a pod that is not
+  enrolled is not encrypted or tunneled. Cilium network policy applies normally
+  to that traffic, and to traffic involving host-network pods and nodes.
+
 Limitations
 ===========
 
@@ -228,9 +253,8 @@ Limitations
   with environments that do not support iptables (such as some minimal container
   runtimes).
 
-* Ztunnel interferes with Cilium network policy as traffic is encrypted before
-  it leaves the pod, meaning L4 policies won't work except for directly
-  targeting the ztunnel HBONE port (15008).
+* Cilium network policy sees only the ztunnel HBONE connection for traffic
+  between enrolled pods. See `Network Policy`_ for details.
 
 Known Issues
 ============
@@ -246,4 +270,9 @@ Known Issues
 
 * Pods without a network namespace path (such as host-networked pods) cannot
   be enrolled in ztunnel and will be skipped during enrollment.
+
+* ztunnel performs mTLS authentication of enrolled workloads, but it does not
+  enforce authorization based on workload identity. Access control between
+  enrolled pods is limited to Cilium network policy on the HBONE connection
+  (see `Network Policy`_).
 
