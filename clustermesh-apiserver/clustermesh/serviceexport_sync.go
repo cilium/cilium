@@ -12,6 +12,7 @@ import (
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/tools/cache"
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
@@ -117,6 +118,12 @@ type serviceExportSync struct {
 
 	namespaceManager cmnamespace.Manager
 	namespaces       resource.Resource[*slim_corev1.Namespace]
+
+	// seenServices and seenServiceExports track the keys of the objects that
+	// have been emitted as upsert events by the respective subscribers, and not
+	// yet emitted as delete events.
+	seenServices       sets.Set[resource.Key]
+	seenServiceExports sets.Set[resource.Key]
 }
 
 func (s *serviceExportSync) loop(ctx context.Context) error {
@@ -154,6 +161,17 @@ func (s *serviceExportSync) loop(ctx context.Context) error {
 
 	namespaceEvents := s.namespaces.Events(ctx)
 
+	s.seenServices = sets.New[resource.Key]()
+	s.seenServiceExports = sets.New[resource.Key]()
+	track := func(seen sets.Set[resource.Key], kind resource.EventKind, key resource.Key) {
+		switch kind {
+		case resource.Upsert:
+			seen.Insert(key)
+		case resource.Delete:
+			seen.Delete(key)
+		}
+	}
+
 	servicesSynced, serviceExportsSynced := false, false
 	for serviceEvents != nil || serviceExportsEvents != nil || namespaceEvents != nil {
 		select {
@@ -172,6 +190,7 @@ func (s *serviceExportSync) loop(ctx context.Context) error {
 				continue
 			}
 
+			track(s.seenServices, ev.Kind, ev.Key)
 			ev.Done(s.syncMCSAPIServiceSpec(ctx, serviceStore, serviceExportStore, ev.Key))
 
 		case ev, ok := <-serviceExportsEvents:
@@ -189,6 +208,7 @@ func (s *serviceExportSync) loop(ctx context.Context) error {
 				continue
 			}
 
+			track(s.seenServiceExports, ev.Kind, ev.Key)
 			ev.Done(s.syncMCSAPIServiceSpec(ctx, serviceStore, serviceExportStore, ev.Key))
 
 		case ev, ok := <-namespaceEvents:
@@ -248,14 +268,16 @@ func (s *serviceExportSync) syncMCSAPIServiceSpec(
 	if err != nil {
 		return err
 	}
-	if !exist {
+	// Objects not yet emitted by the subscribers are treated as non-existing.
+	// The service spec will be propagated once both of them are emitted.
+	if !exist || !s.seenServices.Has(key) {
 		return s.store.DeleteKey(ctx, mcsapitypes.NewEmptyMCSAPIServiceSpec(s.clusterName, key.Namespace, key.Name))
 	}
 	svcExport, exist, err := serviceExportStore.GetByKey(key)
 	if err != nil {
 		return err
 	}
-	if !exist {
+	if !exist || !s.seenServiceExports.Has(key) {
 		return s.store.DeleteKey(ctx, mcsapitypes.NewEmptyMCSAPIServiceSpec(s.clusterName, key.Namespace, key.Name))
 	}
 	if !mcsapitypes.CheckLocalSlimSvcValidForExport(svc) {
