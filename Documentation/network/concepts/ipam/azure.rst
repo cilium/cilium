@@ -263,10 +263,8 @@ Following a full or targeted cache update, the operator reconciles the
 ``CiliumNode`` resources for affected nodes. It publishes each discovered Azure
 interface and the provisioning state of each listed address in
 ``status.azure.interfaces``. When subnet lookup succeeds, it also publishes the
-subnet CIDR and gateway. Agents using the multi-pool protocol derive the
-default-pool allocation from valid addresses in this status whose state is
-``succeeded``. The operator also updates the legacy ``spec.ipam.pool`` map for
-agents using the CRD allocator.
+subnet CIDR and gateway. The agent derives the default-pool allocation from
+valid addresses in this status whose state is ``succeeded``.
 
 The agent writes its address target to the default entry in
 ``spec.ipam.pools.requested`` and records the host prefixes it is retaining in
@@ -295,14 +293,13 @@ addresses. The check to recognize a deficit is performed on two occasions:
  * When a ``CiliumNode`` custom resource is updated
  * All nodes are scanned in a regular interval (once per minute)
 
-Agents using the multi-pool protocol report an address target in the default
-entry of ``spec.ipam.pools.requested``. The target consists of locally in-use
+The agent reports an address target in the default entry of
+``spec.ipam.pools.requested``. The target consists of locally in-use
 addresses, outstanding pending allocation requests, and the
-``spec.ipam.pre-allocate`` buffer. The operator subtracts that buffer to derive
-the effective in-use and pending demand, then applies the configured allocation
-watermarks against the successful addresses on the Azure interfaces. For an
-agent using the legacy CRD allocator, the operator instead obtains usage from
-``status.ipam.used``.
+``spec.ipam.pre-allocate`` buffer, raised to at least
+``spec.ipam.min-allocate``. The operator compares that target, and the
+configured allocation watermarks, against the successful addresses on the
+Azure interfaces.
 
 Upon detection of a deficit, the operator schedules pool maintenance for the
 node. During interval-based scans, nodes with the largest deficit are scheduled
@@ -511,12 +508,10 @@ Successful addresses appear, but the agent waits for an Azure subnet CIDR
    ``spec.azure.interface-name``. If ``--ipv4-native-routing-cidr`` is set,
    ensure that it overlaps that selected CIDR.
 
-``spec.ipam.pools.requested`` stays empty on a multi-pool agent
+``spec.ipam.pools.requested`` stays empty
    Verify that the agent uses ``--ipam=azure`` and inspect its startup logs.
-   An agent using the multi-pool protocol writes its address target to
-   ``spec.ipam.pools.requested`` and retained host prefixes to
-   ``spec.ipam.pools.allocated``. An agent using the legacy CRD allocator reads
-   ``spec.ipam.pool`` and reports usage through ``status.ipam.used``.
+   The agent writes its address target to ``spec.ipam.pools.requested`` and
+   retained host prefixes to ``spec.ipam.pools.allocated``.
 
 ``ManagedIdentityCredential authentication failed``
    ``--azure-user-assigned-identity-id`` was set to the full resource ID

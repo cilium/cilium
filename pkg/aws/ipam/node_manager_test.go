@@ -168,7 +168,6 @@ func TestNodeManagerDefaultAllocation(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 7 out of 8 IPs
 	mngr.Upsert(updateCiliumNode(cn, 7))
@@ -177,7 +176,6 @@ func TestNodeManagerDefaultAllocation(t *testing.T) {
 	node = mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 15, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 7, node.Stats().IPv4.UsedIPs)
 }
 
 // TestNodeManagerPrefixDelegation tests allocation with default parameters
@@ -216,7 +214,7 @@ func TestNodeManagerPrefixDelegation(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 16, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
+	require.Equal(t, 8, node.Stats().IPv4.RequestedIPs)
 
 	// Use 12 out of 16 IPs
 	mngr.Upsert(updateCiliumNode(cn, 12))
@@ -225,7 +223,7 @@ func TestNodeManagerPrefixDelegation(t *testing.T) {
 	node = mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 32, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 12, node.Stats().IPv4.UsedIPs)
+	require.Equal(t, 20, node.Stats().IPv4.RequestedIPs)
 
 	node.Ops().PopulateStatusFields(cn)
 
@@ -250,7 +248,7 @@ func TestNodeManagerPrefixDelegation(t *testing.T) {
 	require.NotNil(t, node)
 	// Should allocate only 1 additional IP after fallback, not an entire /28 prefix
 	require.Equal(t, 33, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 25, node.Stats().IPv4.UsedIPs)
+	require.Equal(t, 33, node.Stats().IPv4.RequestedIPs)
 }
 
 // TestNodeManagerENIWithSGTags tests ENI allocation + association with a SG based on tags
@@ -292,7 +290,6 @@ func TestNodeManagerENIWithSGTags(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 7 out of 8 IPs
 	mngr.Upsert(updateCiliumNode(cn, 7))
@@ -301,7 +298,6 @@ func TestNodeManagerENIWithSGTags(t *testing.T) {
 	node = mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 15, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 7, node.Stats().IPv4.UsedIPs)
 
 	// At this point we have 2 enis, make a local copy
 	// and remove eth0 from the map
@@ -351,7 +347,6 @@ func TestNodeManagerMinAllocate20(t *testing.T) {
 	node := mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	mngr.Upsert(updateCiliumNode(cn, 8))
 	require.NoError(t, testutils.WaitUntil(func() bool { return reachedAddressesNeeded(mngr, "node2", 0) }, 5*time.Second))
@@ -359,7 +354,6 @@ func TestNodeManagerMinAllocate20(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 8, node.Stats().IPv4.UsedIPs)
 
 	// Change MinAllocate to 20
 	withIPAMPreAllocate(0)(cn)
@@ -372,7 +366,6 @@ func TestNodeManagerMinAllocate20(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 20, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 8, node.Stats().IPv4.UsedIPs)
 }
 
 // TestNodeManagerMinAllocateAndPreallocate tests MinAllocate in combination with PreAllocate
@@ -411,7 +404,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node := mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 9 out of 10 IPs, no additional IPs should be allocated
 	mngr.Upsert(updateCiliumNode(cn, 9))
@@ -419,7 +411,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 10, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 9, node.Stats().IPv4.UsedIPs)
 
 	// Use 10 out of 10 IPs, PreAllocate 1 must kick in and allocate an additional IP
 	mngr.Upsert(updateCiliumNode(cn, 10))
@@ -430,7 +421,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 11, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 10, node.Stats().IPv4.UsedIPs)
 
 	// Release some IPs, no additional IPs should be allocated
 	mngr.Upsert(updateCiliumNode(cn, 8))
@@ -438,7 +428,6 @@ func TestNodeManagerMinAllocateAndPreallocate(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 11, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 8, node.Stats().IPv4.UsedIPs)
 }
 
 // TestNodeManagerENIExcludeInterfaceTags tests ENI allocation with interface exclusion
@@ -483,7 +472,6 @@ func TestNodeManagerENIExcludeInterfaceTags(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Checks that we have created a new interface, and not allocated any IPs
 	// to the existing one
@@ -505,7 +493,6 @@ func TestNodeManagerENIExcludeInterfaceTags(t *testing.T) {
 	node = mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 15, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 7, node.Stats().IPv4.UsedIPs)
 
 	// Unmanaged ENI remains unmanaged
 	eniNode.mutex.RLock()
@@ -551,7 +538,6 @@ func TestNodeManagerExceedENICapacity(t *testing.T) {
 	node := mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 20, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 40 out of 42 available IPs, we should reach 0 address needed once we
 	// assigned the remaining 3 that the t2.xlarge instance type supports
@@ -565,7 +551,7 @@ func TestNodeManagerExceedENICapacity(t *testing.T) {
 	node = mngr.Get("node2")
 	require.NotNil(t, node)
 	require.Equal(t, 42, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 40, node.Stats().IPv4.UsedIPs)
+	require.Equal(t, 48, node.Stats().IPv4.RequestedIPs)
 }
 
 // TestInterfaceCreatedInInitialSubnet tests that additional ENIs are allocated in the same subnet
@@ -613,7 +599,6 @@ func TestInterfaceCreatedInInitialSubnet(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 16, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Checks that we have created a new interface and that we did so in the same subnet.
 	eniNode, castOK := node.Ops().(*Node)
@@ -689,7 +674,6 @@ func TestNodeManagerManyNodes(t *testing.T) {
 			t.Errorf("Node %s allocation shortage. expected at least: %d, allocated: %d", s.name, minAllocate, node.Stats().IPv4.AvailableIPs)
 			t.Fail()
 		}
-		require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 	}
 
 	// The above check returns as soon as the address requirements are met.
@@ -755,7 +739,7 @@ func TestNodeManagerInstanceNotRunning(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 0, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
+	require.Equal(t, 8, node.Stats().IPv4.RequestedIPs)
 }
 
 // TestInstanceBeenDeleted verifies that instance deletion is correctly detected
@@ -794,7 +778,6 @@ func TestInstanceBeenDeleted(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Delete all enis attached to instance, this mocks the operation of
 	// deleting the instance. The deletion should be detected.
@@ -814,7 +797,7 @@ func TestInstanceBeenDeleted(t *testing.T) {
 
 	// Instance deletion detected, no allocation happened despite of the IP deficit.
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
+	require.Equal(t, 8, node.Stats().IPv4.RequestedIPs)
 	require.Equal(t, 0, node.Stats().IPv4.NeededIPs)
 	require.Equal(t, 0, node.Stats().IPv4.ExcessIPs)
 }
@@ -854,7 +837,6 @@ func TestNodeManagerStaticIP(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 
 	// Use 1 IP
 	mngr.Upsert(updateCiliumNode(cn, 1))
@@ -902,7 +884,6 @@ func TestNodeManagerStaticIPAlreadyAssociated(t *testing.T) {
 	node := mngr.Get("node1")
 	require.NotNil(t, node)
 	require.Equal(t, 8, node.Stats().IPv4.AvailableIPs)
-	require.Equal(t, 0, node.Stats().IPv4.UsedIPs)
 	// Verify that the static IP which has already been assigned to the ENI has been successfully detected
 	require.Equal(t, staticIP, node.Stats().IPv4.AssignedStaticIP)
 }

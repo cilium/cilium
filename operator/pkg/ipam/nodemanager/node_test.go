@@ -27,8 +27,7 @@ import (
 
 type testNeededDef struct {
 	available   int
-	used        int
-	preallocate int
+	requested   int
 	minallocate int
 	maxallocate int
 	result      int
@@ -36,45 +35,44 @@ type testNeededDef struct {
 
 type testExcessDef struct {
 	available   int
-	used        int
-	preallocate int
+	requested   int
 	minallocate int
 	result      int
 }
 
 var neededDef = []testNeededDef{
-	{0, 0, 0, 16, 0, 16},
-	{0, 0, 8, 16, 0, 16},
-	{0, 0, 16, 8, 0, 16},
-	{0, 0, 16, 0, 0, 16},
-	{8, 0, 0, 16, 0, 8},
-	{8, 4, 8, 0, 0, 4},
-	{8, 4, 8, 8, 0, 4},
-	{8, 4, 8, 8, 6, 0},
-	{8, 4, 8, 0, 8, 0},
-	{4, 4, 8, 0, 8, 4},
+	{0, 0, 16, 0, 16},
+	{0, 8, 16, 0, 16},
+	{0, 16, 8, 0, 16},
+	{0, 16, 0, 0, 16},
+	{8, 0, 16, 0, 8},
+	{8, 12, 0, 0, 4},
+	{8, 12, 8, 0, 4},
+	{8, 12, 8, 6, 0},
+	{8, 12, 0, 8, 0},
+	{4, 12, 0, 8, 4},
 }
 
 var excessDef = []testExcessDef{
-	{0, 0, 0, 16, 0},
-	{17, 0, 8, 16, 1}, // 17 available, 0 used, 8 pre-allocate, 16 min-allocate => 1 excess
-	{20, 0, 8, 20, 0},
-	{16, 1, 8, 16, 0},
-	{20, 4, 8, 17, 3},
-	{20, 4, 8, 0, 8},
-	{20, 10, 8, 16, 2}, // used + pre-allocate (18) exceeds min-allocate (16) => 2 excess
+	{0, 0, 16, 0},
+	{17, 8, 16, 1}, // 17 available, 8 requested, 16 min-allocate => 1 excess
+	{20, 8, 20, 0},
+	{16, 9, 16, 0},
+	{20, 12, 17, 3},
+	{20, 12, 0, 8},
+	{20, 18, 16, 2}, // requested (18) exceeds min-allocate (16) => 2 excess
 }
 
 func TestCalculateNeededIPs(t *testing.T) {
 	for _, d := range neededDef {
-		result := calculateNeededIPs(d.available, d.used, d.preallocate, d.minallocate, d.maxallocate)
+		result := calculateNeededIPs(d.available, d.requested, d.minallocate, d.maxallocate)
 		require.Equal(t, d.result, result)
 	}
 }
 
 func TestCalculateExcessIPs(t *testing.T) {
 	for _, d := range excessDef {
-		result := calculateExcessIPs(d.available, d.used, d.preallocate, d.minallocate)
+		result := calculateExcessIPs(d.available, d.requested, d.minallocate)
 		require.Equal(t, d.result, result)
 	}
 }
@@ -483,6 +481,41 @@ func TestRecalculateAvailableIPs(t *testing.T) {
 		n.recalculate(t.Context())
 
 		require.Equal(t, 2, n.Stats().IPv4.AvailableIPs)
+	})
+}
+
+func TestRecalculateEstimatedUsedIPs(t *testing.T) {
+	// newPoolDemandNode uses pre-allocate 8 and min-allocate 16.
+	t.Run("multi-pool usage is derived as requested minus pre-allocate", func(t *testing.T) {
+		n := newPoolDemandNode(t, 20, 0)
+		n.recalculate(t.Context())
+
+		require.Equal(t, 12, n.Stats().IPv4.EstimatedUsedIPs)
+	})
+
+	t.Run("multi-pool usage is underestimated below the min-allocate floor", func(t *testing.T) {
+		// Any usage below min-allocate - pre-allocate (8) results in a
+		// request of 16.
+		n := newPoolDemandNode(t, 16, 0)
+		n.recalculate(t.Context())
+
+		require.Equal(t, 8, n.Stats().IPv4.EstimatedUsedIPs)
+	})
+
+	t.Run("multi-pool usage is never negative", func(t *testing.T) {
+		n := newPoolDemandNode(t, 4, 0)
+		n.recalculate(t.Context())
+
+		require.Zero(t, n.Stats().IPv4.EstimatedUsedIPs)
+	})
+
+	t.Run("CRD allocator usage is exact", func(t *testing.T) {
+		n := newPoolDemandNode(t, 0, 0)
+		n.resource.Status.IPAM.Used[iputil.AddrFrom(netip.MustParseAddr("10.0.0.1"))] = ipamTypes.AllocationIP{Owner: "pod"}
+		n.resource.Status.IPAM.Used[iputil.AddrFrom(netip.MustParseAddr("10.0.0.2"))] = ipamTypes.AllocationIP{Owner: "pod"}
+		n.recalculate(t.Context())
+
+		require.Equal(t, 2, n.Stats().IPv4.EstimatedUsedIPs)
 	})
 }
 
@@ -972,12 +1005,11 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 	t.Run("does not release below min-allocate", func(t *testing.T) {
 		const (
 			available   = 28
-			used        = 4
-			preAllocate = 1
+			requested   = 5
 			minAllocate = 20
 		)
 		var marked []netip.Prefix
-		for i := used; i < available; i++ {
+		for i := requested; i < available; i++ {
 			marked = append(marked, netip.PrefixFrom(netip.AddrFrom4([4]byte{10, 0, 0, byte(10 + i)}), 32))
 		}
 		mock := &multiPoolOpsMock{
@@ -993,7 +1025,7 @@ func TestHandleMultiPoolCIDRRelease(t *testing.T) {
 			markedMap[cidr] = past()
 		}
 		n := setupNode(t, mock, markedMap, true)
-		n.stats.IPv4.ExcessIPs = calculateExcessIPs(available, used, preAllocate, minAllocate)
+		n.stats.IPv4.ExcessIPs = calculateExcessIPs(available, requested, minAllocate)
 
 		_, err := n.handleMultiPoolCIDRRelease(t.Context())
 		require.NoError(t, err)

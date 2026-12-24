@@ -106,18 +106,6 @@ groups them by secondary ENI, and releases them through the ECS API.
 Primary addresses of ENIs are never released, even when they are not in use
 by pods.
 
-Upgrades and rollbacks
-======================
-
-The operator continues to publish ``spec.ipam.pool`` and process
-``status.ipam.used`` for nodes running older agents that use the CRD allocator.
-It also retains the legacy IP release methods for those agents. This allows
-old and new agents to coexist during rolling upgrades and rollbacks.
-
-Agents using the multi-pool allocator report demand and retained prefixes in
-``spec.ipam.pools`` and clear legacy ``status.ipam.used`` entries. The operator
-uses these fields to distinguish the multi-pool protocol from the legacy one.
-
 Verification and troubleshooting
 ================================
 
@@ -132,10 +120,9 @@ Inspect ``kubectl get ciliumnodes -o yaml`` and the operator logs:
   agent. These include addresses kept as an allocation buffer, so the field
   is not a list of only the IPs currently assigned to pods.
 
-For nodes still running a CRD-based agent, inspect ``spec.ipam.pool`` and
-``status.ipam.used`` instead. When checking IP release, verify that the operator
-option is enabled and that the agent has relinquished the prefixes. Primary
-addresses and addresses needed to satisfy allocation watermarks are retained.
+When checking IP release, verify that the operator option is enabled and that
+the agent has relinquished the prefixes. Primary addresses and addresses needed
+to satisfy allocation watermarks are retained.
 
 If allocation fails, check RAM permissions, instance ENI limits, vSwitch
 capacity, and metadata and API connectivity. If pods have addresses but cannot

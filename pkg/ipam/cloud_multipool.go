@@ -113,7 +113,7 @@ func newCloudMultiPoolAllocators(ctx context.Context, p cloudMultiPoolParams) (i
 	// Cloud providers allocate out of a single pool, pre-allocated linearly.
 	// The operator publishes the provider-specific addresses or prefixes, so
 	// there is no per-pool configuration to parse.
-	preallocMap := preAllocatePerPool{
+	preallocMap := watermarkPerPool{
 		Pool(defaults.IPAMDefaultIPPool): defaults.IPAMPreAllocation,
 	}
 
