@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -46,31 +47,34 @@ var bpfSocknatListCmd = &cobra.Command{
 	},
 }
 
+// formatReverseSKEntry formats a socket reverse NAT map entry. Ports and the
+// reverse NAT index are stored in network byte order. ok is false if the key
+// and value types do not match.
+func formatReverseSKEntry(key bpf.MapKey, value bpf.MapValue) (cookie, entry string, ok bool) {
+	switch k := key.(type) {
+	case *lbmap.SockRevNat4Key:
+		if v, ok := value.(*lbmap.SockRevNat4Value); ok {
+			return strconv.FormatUint(k.Cookie, 10),
+				fmt.Sprintf("%s:%d -> %s:%d (revnat=%d)",
+					k.Address, byteorder.NetworkToHost16(k.Port),
+					v.Address, byteorder.NetworkToHost16(v.Port),
+					byteorder.NetworkToHost16(v.RevNatIndex)), true
+		}
+	case *lbmap.SockRevNat6Key:
+		if v, ok := value.(*lbmap.SockRevNat6Value); ok {
+			return strconv.FormatUint(k.Cookie, 10),
+				fmt.Sprintf("[%s]:%d -> [%s]:%d (revnat=%d)",
+					k.Address, byteorder.NetworkToHost16(k.Port),
+					v.Address, byteorder.NetworkToHost16(v.Port),
+					byteorder.NetworkToHost16(v.RevNatIndex)), true
+		}
+	}
+	return "", "", false
+}
+
 func dumpReverseSKEntries(entries map[string][]string, sockRevNat4Map, sockRevNat6Map *bpf.Map) {
 	parseEntry := func(key bpf.MapKey, value bpf.MapValue) {
-		var cookie string
-		var entry string
-
-		switch k := key.(type) {
-		case *lbmap.SockRevNat4Key:
-			if v, ok := value.(*lbmap.SockRevNat4Value); ok {
-				cookie = fmt.Sprintf("%d", k.Cookie)
-				entry = fmt.Sprintf("%s:%d -> %s:%d (revnat=%d)",
-					k.Address.String(), byteorder.NetworkToHost16(k.Port),
-					v.Address.String(), byteorder.NetworkToHost16(v.Port),
-					v.RevNatIndex)
-			}
-		case *lbmap.SockRevNat6Key:
-			if v, ok := value.(*lbmap.SockRevNat6Value); ok {
-				cookie = fmt.Sprintf("%d", k.Cookie)
-				entry = fmt.Sprintf("[%s]:%d -> [%s]:%d (revnat=%d)",
-					k.Address.String(), byteorder.NetworkToHost16(k.Port),
-					v.Address.String(), byteorder.NetworkToHost16(v.Port),
-					v.RevNatIndex)
-			}
-		}
-
-		if entry != "" {
+		if cookie, entry, ok := formatReverseSKEntry(key, value); ok {
 			entries[cookie] = append(entries[cookie], entry)
 		}
 	}
