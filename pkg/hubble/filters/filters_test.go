@@ -13,7 +13,7 @@ import (
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 )
 
-func TestApply(t *testing.T) {
+func TestBoundedFiltersMatch(t *testing.T) {
 	ffyes := FilterFuncs{func(_ *v1.Event) bool {
 		return true
 	}}
@@ -43,11 +43,19 @@ func TestApply(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Apply(tt.args.whitelist, tt.args.blacklist, tt.args.ev); got != tt.want {
-				t.Errorf("Apply() = %v, want %v", got, tt.want)
+			f := &BoundedFilters{allow: tt.args.whitelist, deny: tt.args.blacklist}
+			if got := f.Match(tt.args.ev); got != tt.want {
+				t.Errorf("Match() = %v, want %v", got, tt.want)
 			}
 		})
 	}
+
+	t.Run("nil BoundedFilters matches every flow", func(t *testing.T) {
+		var f *BoundedFilters
+		if got := f.Match(&v1.Event{}); !got {
+			t.Errorf("Match() on nil = %v, want true", got)
+		}
+	})
 }
 
 func TestMatch(t *testing.T) {
@@ -83,7 +91,7 @@ func (t *testFilterFalse) OnBuildFilter(_ context.Context, ff *flowpb.FlowFilter
 }
 
 func TestOnBuildFilter(t *testing.T) {
-	fl, err := BuildFilterList(t.Context(),
+	fl, err := buildFilterList(t.Context(),
 		[]*flowpb.FlowFilter{{SourceIdentity: []uint32{1, 2, 3}}}, // true
 		[]OnBuildFilter{&testFilterTrue{}})                        // true
 	assert.NoError(t, err)
@@ -91,7 +99,7 @@ func TestOnBuildFilter(t *testing.T) {
 		Source: &flowpb.Endpoint{Identity: 3},
 	}}))
 
-	fl, err = BuildFilterList(t.Context(),
+	fl, err = buildFilterList(t.Context(),
 		[]*flowpb.FlowFilter{{SourceIdentity: []uint32{1, 2, 3}}}, // true
 		[]OnBuildFilter{&testFilterFalse{}})                       // false
 	assert.NoError(t, err)
@@ -99,7 +107,7 @@ func TestOnBuildFilter(t *testing.T) {
 		Source: &flowpb.Endpoint{Identity: 3},
 	}}))
 
-	fl, err = BuildFilterList(t.Context(),
+	fl, err = buildFilterList(t.Context(),
 		[]*flowpb.FlowFilter{{SourceIdentity: []uint32{1, 2, 3}}}, // true
 		[]OnBuildFilter{
 			&testFilterFalse{}, // false

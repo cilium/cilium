@@ -18,12 +18,6 @@ type FilterFunc func(ev *v1.Event) bool
 // FilterFuncs is a combination of multiple filters, typically applied together.
 type FilterFuncs []FilterFunc
 
-// Apply filters the flow with the given white- and blacklist. Returns true
-// if the flow should be included in the result.
-func Apply(whitelist, blacklist FilterFuncs, ev *v1.Event) bool {
-	return whitelist.MatchOne(ev) && blacklist.MatchNone(ev)
-}
-
 // MatchAll returns true if all the filters match the provided data, i.e. AND.
 func (fs FilterFuncs) MatchAll(ev *v1.Event) bool {
 	for _, f := range fs {
@@ -77,12 +71,12 @@ func (f OnBuildFilterFunc) OnBuildFilter(ctx context.Context, flow *flowpb.FlowF
 	return f(ctx, flow)
 }
 
-// BuildFilter builds a filter based on a FlowFilter. It returns:
+// buildFilter builds a filter based on a FlowFilter. It returns:
 //   - the FilterFunc to be used to filter packets based on the requested
 //     FlowFilter;
 //   - an error in case something went wrong.
-func BuildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
-	var fs []FilterFunc
+func buildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
+	var fs FilterFuncs
 
 	for _, f := range auxFilters {
 		fl, err := f.OnBuildFilter(ctx, ff)
@@ -97,17 +91,17 @@ func BuildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuil
 	return fs, nil
 }
 
-// BuildFilterList constructs a list of filter functions representing the list
+// buildFilterList constructs a list of filter functions representing the list
 // of FlowFilter. It returns:
 //   - the FilterFunc to be used to filter packets based on the requested
 //     FlowFilter;
 //   - an error in case something went wrong.
-func BuildFilterList(ctx context.Context, ff []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
-	filterList := make([]FilterFunc, 0, len(ff))
+func buildFilterList(ctx context.Context, ff []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
+	filterList := make(FilterFuncs, 0, len(ff))
 
 	for _, flowFilter := range ff {
 		// Build filter matching on all requirements of the FlowFilter
-		tf, err := BuildFilter(ctx, flowFilter, auxFilters)
+		tf, err := buildFilter(ctx, flowFilter, auxFilters)
 		if err != nil {
 			return nil, err
 		}
@@ -152,4 +146,38 @@ func DefaultFilters(log *slog.Logger) []OnBuildFilter {
 		&NetworkInterfaceFilter{},
 		&IPTraceIDFilter{},
 	}
+}
+
+// BoundedFilters is a combination of allow and deny lists built from a flow
+// request or config.
+type BoundedFilters struct {
+	allow FilterFuncs
+	deny  FilterFuncs
+}
+
+// FromProto builds the allow and deny lists from the given FlowFilters, using
+// auxFilters to turn each FlowFilter into filter functions. It returns an
+// error if any FlowFilter fails to build.
+func FromProto(ctx context.Context, allow, deny []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (*BoundedFilters, error) {
+	allowList, err := buildFilterList(ctx, allow, auxFilters)
+	if err != nil {
+		return nil, err
+	}
+	denyList, err := buildFilterList(ctx, deny, auxFilters)
+	if err != nil {
+		return nil, err
+	}
+
+	filters := &BoundedFilters{
+		allow: allowList,
+		deny:  denyList,
+	}
+	return filters, nil
+}
+
+// Match returns true if the flow should be included in the result, false
+// otherwise.
+func (f *BoundedFilters) Match(ev *v1.Event) bool {
+	// A nil or zero-value BoundedFilters matches every flow.
+	return f == nil || (f.allow.MatchOne(ev) && f.deny.MatchNone(ev))
 }

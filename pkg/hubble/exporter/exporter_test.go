@@ -138,9 +138,10 @@ func TestExporterWithFilters(t *testing.T) {
 		return buf, nil
 	}
 
+	allowList := []*flowpb.FlowFilter{allowFilterPod}
+	denyList := []*flowpb.FlowFilter{denyFilterPod, denyFilterNamespace}
 	for _, opt := range []Option{
-		WithAllowList(log, []*flowpb.FlowFilter{allowFilterPod}),
-		WithDenyList(log, []*flowpb.FlowFilter{denyFilterPod, denyFilterNamespace}),
+		WithFilters(log, allowList, denyList),
 	} {
 		err := opt(&opts)
 		assert.NoError(t, err)
@@ -723,6 +724,15 @@ func BenchmarkExporter(b *testing.B) {
 		},
 	}
 
+	allowList := []*flowpb.FlowFilter{
+		{SourcePod: []string{"no-matches-for-this-one"}},
+		{SourcePod: []string{allowNS + "/"}},
+	}
+	denyList := []*flowpb.FlowFilter{
+		{DestinationPod: []string{"no-matches-for-this-one"}},
+		{DestinationPod: []string{denyNS + "/"}},
+	}
+
 	buf := &ioWriteCloser{io.Discard}
 	log := hivetest.Logger(b)
 
@@ -732,14 +742,7 @@ func BenchmarkExporter(b *testing.B) {
 	}
 	for _, opt := range []Option{
 		WithFieldMask([]string{"time", "node_name", "source"}),
-		WithAllowList(log, []*flowpb.FlowFilter{
-			{SourcePod: []string{"no-matches-for-this-one"}},
-			{SourcePod: []string{allowNS + "/"}},
-		}),
-		WithDenyList(log, []*flowpb.FlowFilter{
-			{DestinationPod: []string{"no-matches-for-this-one"}},
-			{DestinationPod: []string{denyNS + "/"}},
-		}),
+		WithFilters(log, allowList, denyList),
 	} {
 		err := opt(&opts)
 		assert.NoError(b, err)
