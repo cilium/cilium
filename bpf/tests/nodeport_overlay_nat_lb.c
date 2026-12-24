@@ -38,8 +38,6 @@ struct {
 /* Set port ranges to have deterministic source port selection */
 #include "nodeport_defaults.h"
 
-#include "node_config.h"
-
 #define ctx_redirect mock_ctx_redirect
 static __always_inline __maybe_unused int
 mock_ctx_redirect(const struct __ctx_buff *ctx __maybe_unused, int ifindex __maybe_unused,

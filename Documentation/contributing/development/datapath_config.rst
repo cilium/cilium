@@ -143,17 +143,6 @@ or in a branch:
 Node Configuration
 ~~~~~~~~~~~~~~~~~~
 
-.. warning::
-
-  Historically, most of the agent's configuration was presented to the datapath
-  as "node configuration" (in ``node_config.h``), but this pattern is
-  discouraged going forward and may go away at some point in the future. More on
-  this in :ref:`guidelines`.
-
-To make migration from ``#define``-style configuration more straightforward,
-we've kept the concept of node configuration, albeit with runtime-provided
-values instead of ``#ifdef``.
-
 Node configuration can be declared in ``bpf/include/bpf/config/node.h``:
 
 .. code-block:: c
@@ -203,12 +192,8 @@ Use the following procedure to determine where to declare your configuration:
    utilized.
 2. For new config in existing features, ``DECLARE_CONFIG()`` as close as
    possible to the code that consumes it.
-3. For porting over node configuration from ``node_config.h``
-   (``WriteNodeConfig``), try narrowing down where the config is used and see if
-   it can use ``DECLARE_CONFIG()`` in a header imported by a small number of BPF
-   objects instead. Refactoring is worth it here, since it avoids dead code in
-   objects that don't use the node config.
-4. If none of the above cases apply, use ``NODE_CONFIG()``.
+3. If none of the above cases apply and if your config is used by most or all
+   bpf objects in the agent, use ``NODE_CONFIG()``.
 
 .. _defaults:
 

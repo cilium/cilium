@@ -11,8 +11,7 @@
 
 #define IS_BPF_XDP 1
 
-/* WORLD_IPV{4,6}_ID varies based on dualstack being enabled. Real values are
- * written into node_config.h at runtime.
+/* world_ipv{4,6}_id varies based on dualstack being enabled.
  */
 #define SECLABEL WORLD_ID
 #define SECLABEL_IPV4 world_ipv4_id()
@@ -98,7 +97,7 @@ bpf_xdp_exit(struct __ctx_buff *ctx, const int verdict)
  * the ipcache here to reclassify a world-sourced orphan fragment drop. See
  * frag_not_found_world() in l4.h for the rationale.
  */
-static __always_inline __maybe_unused int
+static __always_inline int
 xdp_frag_not_found_world_v4(int ret, const struct iphdr *ip4)
 {
 	const struct remote_endpoint_info *info;
@@ -110,7 +109,7 @@ xdp_frag_not_found_world_v4(int ret, const struct iphdr *ip4)
 	return frag_not_found_world(ret, info ? info->sec_identity : world_ipv4_id());
 }
 
-static __always_inline __maybe_unused int
+static __always_inline int
 xdp_frag_not_found_world_v6(int ret, const struct ipv6hdr *ip6)
 {
 	const struct remote_endpoint_info *info;
@@ -122,7 +121,6 @@ xdp_frag_not_found_world_v6(int ret, const struct ipv6hdr *ip6)
 	return frag_not_found_world(ret, info ? info->sec_identity : world_ipv6_id());
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV4_FROM_NETDEV)
 int tail_lb_ipv4(struct __ctx_buff *ctx)
 {
@@ -153,7 +151,6 @@ out:
 
 	return bpf_xdp_exit(ctx, ret);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline int check_v4_lb(struct __ctx_buff *ctx)
 {
@@ -189,7 +186,6 @@ static __always_inline int prefilter_v4(struct __ctx_buff *ctx)
 	return 0;
 }
 
-#ifndef SKIP_NODEPORT_PROGS
 __declare_tail(CILIUM_CALL_IPV6_FROM_NETDEV)
 int tail_lb_ipv6(struct __ctx_buff *ctx)
 {
@@ -219,7 +215,6 @@ int tail_lb_ipv6(struct __ctx_buff *ctx)
 drop_err:
 	return send_drop_notify_error_ext(ctx, UNKNOWN_ID, ret, ext_err, METRIC_INGRESS);
 }
-#endif /* !SKIP_NODEPORT_PROGS */
 
 static __always_inline int check_v6_lb(struct __ctx_buff *ctx)
 {
@@ -283,7 +278,7 @@ static __always_inline int check_filters(struct __ctx_buff *ctx)
 				return ret;
 		}
 
-		if (NODEPORT_ENABLED)
+		if (CONFIG(enable_nodeport))
 			ret = check_v4_lb(ctx);
 		break;
 	case bpf_htons(ETH_P_IPV6):
@@ -296,7 +291,7 @@ static __always_inline int check_filters(struct __ctx_buff *ctx)
 				return ret;
 		}
 
-		if (NODEPORT_ENABLED)
+		if (CONFIG(enable_nodeport))
 			ret = check_v6_lb(ctx);
 		break;
 	default:

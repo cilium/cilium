@@ -14,7 +14,6 @@ import (
 	"github.com/cilium/cilium/pkg/bpf"
 	datapathconfig "github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/linux/bigtcp"
-	"github.com/cilium/cilium/pkg/datapath/linux/config"
 	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/datapath/loader/types"
@@ -45,7 +44,6 @@ type loader struct {
 	sysctl              sysctl.Sysctl
 	prefilter           prefilter.PreFilter
 	compilationLock     types.CompilationLock
-	configWriter        config.Writer
 	nodeConfigNotifier  *datapathconfig.NodeConfigNotifier
 	bpfCollectionLoader *bpfCollectionLoader
 
@@ -63,7 +61,6 @@ type Params struct {
 	Sysctl             sysctl.Sysctl
 	Prefilter          prefilter.PreFilter
 	CompilationLock    types.CompilationLock
-	ConfigWriter       config.Writer
 	NodeConfigNotifier *datapathconfig.NodeConfigNotifier
 	RouteManager       *routeReconciler.DesiredRouteManager
 	DB                 *statedb.DB
@@ -90,7 +87,6 @@ func newLoader(p Params) *loader {
 		hostDpInitialized:   make(chan struct{}),
 		prefilter:           p.Prefilter,
 		compilationLock:     p.CompilationLock,
-		configWriter:        p.ConfigWriter,
 		nodeConfigNotifier:  p.NodeConfigNotifier,
 		routeManager:        p.RouteManager,
 		bpfCollectionLoader: collLoader,

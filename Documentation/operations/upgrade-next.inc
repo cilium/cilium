@@ -285,6 +285,8 @@ from Cilium.
   to the multi-pool allocator in v1.20, nor in Azure mode with this release.
 * The deprecated ``cilium.io/v2alpha1`` API version of the BGP CRDs has been
   removed. Use ``cilium.io/v2`` instead, which has been available since Cilium 1.18.
+* The agent option ``--lib-dir`` has been removed. BPF programs are now compiled
+  ahead of time, so the agent no longer has BPF sources on the node.
 
 Changes to Metrics
 ~~~~~~~~~~~~~~~~~~

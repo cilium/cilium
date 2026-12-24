@@ -304,7 +304,7 @@
 /.github/workflows/conformance-network-driver.yaml @cilium/network-driver @cilium/github-sec @cilium/ci-structure
 /.github/workflows/scale-test-egw.yaml @cilium/egress-gateway @cilium/sig-scalability @cilium/github-sec @cilium/ci-structure
 /.github/workflows/tests-ces-migrate.yaml @cilium/sig-scalability @cilium/github-sec @cilium/ci-structure
-/.github/workflows/*reusable-greetings*.yml @cilium/github-sec @cilium/community 
+/.github/workflows/*reusable-greetings*.yml @cilium/github-sec @cilium/community
 /.gitignore @cilium/contributing
 /.golangci.yaml @cilium/ci-structure
 /.mailmap @cilium/release-managers
@@ -352,7 +352,6 @@ Makefile* @cilium/build
 /bpf/lib/trace* @cilium/datapath-monitor
 /bpf/lib/wireguard.h @cilium/wireguard @cilium/sig-datapath
 /bpf/Makefile* @cilium/loader
-/bpf/node_config.h @cilium/loader
 /bpf/tests/lib/egressgw* @cilium/sig-datapath @cilium/egress-gateway
 /bpf/tests/lib/endpoint.h @cilium/sig-datapath @cilium/endpoint
 /bpf/tests/lib/ipcache.h @cilium/sig-datapath @cilium/ipcache
@@ -641,7 +640,6 @@ Makefile* @cilium/build
 /pkg/crypto/tlsvalidate @cilium/envoy @cilium/sig-servicemesh
 /pkg/datapath/ @cilium/sig-datapath
 /pkg/datapath/ipcache/ @cilium/ipcache
-/pkg/datapath/linux/config/ @cilium/loader
 /pkg/datapath/linux/ipsec/ @cilium/ipsec
 /pkg/datapath/linux/ipsec/xfrm_collector* @cilium/ipsec @cilium/metrics
 /pkg/datapath/linux/ipsec.go @cilium/ipsec

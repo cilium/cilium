@@ -309,16 +309,11 @@ build-bugtool: ## Build bugtool binary
 	$(QUIET)$(MAKE) -C $(CILIUM_BUILD_DIR)/bugtool GOOS=linux
 
 .PHONY: kind-image-fast-agent
-kind-image-fast-agent: kind-ready build-cli build-cni build-agent build-hubble-cli build-bugtool ## Build agent and node CLI binaries. Copy them and bpf files to kind nodes.
+kind-image-fast-agent: kind-ready build-cli build-cni build-agent build-hubble-cli build-bugtool ## Build agent and node CLI binaries. Copy them to kind nodes.
 	$(eval dst:=/cilium-binaries)
 	for cluster_name in $${KIND_CLUSTERS:-$(shell kind get clusters)}; do \
 		for node_name in $$(kind get nodes -n "$$cluster_name"); do \
 			docker exec $${node_name} mkdir -p "${dst}"; \
-			\
-			docker exec $${node_name} rm -rf "${dst}/var/lib/cilium"; \
-			docker exec $${node_name} mkdir -p "${dst}/var/lib/cilium"; \
-			docker cp "./bpf/" $${node_name}:"${dst}/var/lib/cilium/bpf"; \
-			docker exec $${node_name} find "${dst}/var/lib/cilium/bpf" -type f -exec chmod 0644 {} + ;\
 			\
 			docker exec $${node_name} rm -f "${dst}/cilium-dbg"; \
 			docker cp "$(CILIUM_BUILD_DIR)/cilium-dbg/cilium-dbg" $${node_name}:"${dst}"; \

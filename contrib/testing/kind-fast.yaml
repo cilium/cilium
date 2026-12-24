@@ -7,10 +7,6 @@ extraVolumes:
   hostPath:
     path: /cilium-binaries/cilium-agent
     type: File
-- name: cilium-c-files
-  hostPath:
-    path: /cilium-binaries/var/lib/cilium/bpf
-    type: Directory
 - name: hubble-cli-binary
   hostPath:
     path: /cilium-binaries/hubble
@@ -29,8 +25,6 @@ extraVolumeMounts:
 - name: cilium-agent-binary
   mountPath: /usr/bin/cilium-agent
   readOnly: true
-- name: cilium-c-files
-  mountPath: /var/lib/cilium/bpf
 - name: hubble-cli-binary
   mountPath: /usr/bin/hubble
   readOnly: true

@@ -401,7 +401,7 @@ ipv6_forward_to_destination(struct __ctx_buff *ctx, struct ipv6hdr *ip6,
 	/* The packet goes to a peer not managed by this agent instance */
 	if (CONFIG(enable_tunnel_mode) && (ct_state->from_tunnel || !skip_tunnel)) {
 		/* See comment in handle_ipv4_from_lxc(). */
-		if (!NODEPORT_ENABLED && CONFIG(enable_host_firewall) &&
+		if (!CONFIG(enable_nodeport) && CONFIG(enable_host_firewall) &&
 		    (ct_status == CT_REPLY || ct_status == CT_RELATED) &&
 		    identity_is_remote_node(dst_sec_identity))
 			goto pass_to_stack;
@@ -519,7 +519,6 @@ static __always_inline int handle_ipv6_from_lxc(struct __ctx_buff *ctx, __u32 *d
 		/* Restore ct_state from per packet lb handling in the previous tail call. */
 		lb6_ctx_restore_state(ctx, &ct_state_new, &proxy_port, true);
 		hairpin_flow = ct_state_new.loopback;
-
 
 		ipv6_addr_copy(&ct_state_new.nat_addr, &nat_info->nat_addr);
 		ct_state_new.nat_port = nat_info->nat_port;
@@ -650,7 +649,7 @@ ct_recreate6:
 		 *
 		 * Needed for compatibility with pre-v1.19 CT entries.
 		 */
-		if (NODEPORT_ENABLED && ct_state->node_port &&
+		if (CONFIG(enable_nodeport) && ct_state->node_port &&
 		    lb_is_svc_proto(tuple->nexthdr)) {
 			send_trace_notify(ctx, TRACE_TO_NETWORK, SECLABEL_IPV6,
 					  *dst_sec_identity, TRACE_EP_ID_UNKNOWN,
@@ -929,7 +928,7 @@ skip_local_delivery:
 		 * to apply the correct reverse DNAT, and then be routed accordingly.
 		 * See #14674 for details.
 		 */
-		if (!NODEPORT_ENABLED && CONFIG(enable_host_firewall) &&
+		if (!CONFIG(enable_nodeport) && CONFIG(enable_host_firewall) &&
 		    (ct_status == CT_REPLY || ct_status == CT_RELATED) &&
 		    identity_is_remote_node(dst_sec_identity))
 			goto pass_to_stack;
@@ -1235,7 +1234,7 @@ ct_recreate4:
 		 * This codepath currently doesn't support revDNAT for ICMP,
 		 * so make sure that we only send TCP/UDP/SCTP down this way.
 		 */
-		if (NODEPORT_ENABLED && ct_state->node_port &&
+		if (CONFIG(enable_nodeport) && ct_state->node_port &&
 		    lb_is_svc_proto(tuple->nexthdr)) {
 			send_trace_notify(ctx, TRACE_TO_NETWORK, SECLABEL_IPV4,
 					  *dst_sec_identity, TRACE_EP_ID_UNKNOWN,
@@ -1654,7 +1653,7 @@ int tail_ipv6_policy(struct __ctx_buff *ctx)
 		break;
 	case CTX_ACT_OK:
 		/* See comment in IPv4 path. */
-		if (!CONFIG(enable_bpf_routing) && !NODEPORT_ENABLED && from_tunnel) {
+		if (!CONFIG(enable_bpf_routing) && !CONFIG(enable_nodeport) && from_tunnel) {
 			ctx_change_type(ctx, PACKET_HOST);
 			break;
 		}
@@ -1877,7 +1876,7 @@ ipv4_policy(struct __ctx_buff *ctx, struct iphdr *ip4, __u32 src_label,
 	}
 
 	if (ret == CT_NEW) {
-		if (NODEPORT_ENABLED && CONFIG(srv6_cfg).enable)
+		if (CONFIG(enable_nodeport) && CONFIG(srv6_cfg).enable)
 			ct_state_new.node_port =
 				ct_has_nodeport_egress_entry4(get_ct_map4(tuple),
 							      tuple, NULL, false);
@@ -1966,7 +1965,7 @@ int tail_ipv4_policy(struct __ctx_buff *ctx)
 		 * will drop them.
 		 * See #14646 for details.
 		 */
-		if (!CONFIG(enable_bpf_routing) && !NODEPORT_ENABLED && from_tunnel) {
+		if (!CONFIG(enable_bpf_routing) && !CONFIG(enable_nodeport) && from_tunnel) {
 			ctx_change_type(ctx, PACKET_HOST);
 			break;
 		}

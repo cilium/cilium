@@ -66,7 +66,7 @@ struct nat_entry {
 static __always_inline __u16
 nat_min_egress()
 {
-	if (NODEPORT_ENABLED)
+	if (CONFIG(enable_nodeport))
 		return NODEPORT_PORT_MIN_NAT;
 	return CONFIG(ephemeral_min);
 }
@@ -2314,7 +2314,7 @@ snat_v6_has_v4_match_rfc6052(const struct ipv4_ct_tuple *tuple4)
 static __always_inline bool
 snat_v6_has_v4_match(const struct ipv4_ct_tuple *tuple4)
 {
-	if (!CONFIG(enable_ipv6) || !NODEPORT_ENABLED)
+	if (!CONFIG(enable_ipv6) || !CONFIG(enable_nodeport))
 		return false;
 
 	struct ipv6_ct_tuple tuple6;

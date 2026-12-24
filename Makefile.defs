@@ -26,8 +26,6 @@ BINDIR?=$(PREFIX)/bin
 CNIBINDIR?=/opt/cni/bin
 CNICONFDIR?=/etc/cni/net.d
 LIBDIR?=$(PREFIX)/lib
-LOCALSTATEDIR?=/var
-RUNDIR?=/var/run
 CONFDIR?=/etc
 
 CILIUM_BUILD_DIR?=.
