@@ -164,6 +164,7 @@ type EndpointEnroller interface {
 	SeedInitialSnapshot(ep ...*endpoint.Endpoint)
 	EnrollEndpoint(ep *endpoint.Endpoint) error
 	DisenrollEndpoint(ep *endpoint.Endpoint) error
+	IsEndpointEnrolled(ep *endpoint.Endpoint) bool
 }
 
 var _ EndpointEnroller = &Server{}
@@ -341,6 +342,12 @@ func (s *Server) handleConn(ctx context.Context, zc *ztunnelConn) error {
 			return nil
 		}
 	}
+}
+
+func (s *Server) IsEndpointEnrolled(ep *endpoint.Endpoint) bool {
+	s.endpointCacheMutex.Lock()
+	defer s.endpointCacheMutex.Unlock()
+	return s.endpointCache[ep.GetID16()] == ep
 }
 
 func (s *Server) EnrollEndpoint(ep *endpoint.Endpoint) error {

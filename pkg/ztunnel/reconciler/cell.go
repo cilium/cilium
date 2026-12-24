@@ -4,12 +4,14 @@
 package reconciler
 
 import (
-	"github.com/cilium/cilium/pkg/ztunnel/config"
-	"github.com/cilium/cilium/pkg/ztunnel/table"
-
 	"github.com/cilium/hive/cell"
+	"github.com/cilium/hive/job"
 	"github.com/cilium/statedb"
 	"github.com/cilium/statedb/reconciler"
+
+	"github.com/cilium/cilium/pkg/k8s/client"
+	"github.com/cilium/cilium/pkg/ztunnel/config"
+	"github.com/cilium/cilium/pkg/ztunnel/table"
 )
 
 type registerParams struct {
@@ -26,10 +28,14 @@ var Cell = cell.Module(
 
 	cell.Provide(
 		table.NewEnrolledNamespacesTable,
+		func(jg job.Group, db *statedb.DB, cs client.Clientset, cfg config.Config) (statedb.Table[table.EnrolledPod], error) {
+			return table.NewEnrolledPodsTable(jg, db, cs, cfg.EnableZTunnel)
+		},
 		NewEnrollmentReconciler,
 	),
 
 	cell.Invoke(statedb.Derive("derive-desired-mtls-namespace-enrollments", table.K8sNamespaceToEnrolledNamespace)),
+	cell.Invoke(statedb.Derive("derive-desired-mtls-pod-enrollments", table.PodToEnrollment)),
 
 	cell.Invoke(registerEnrollmentReconciler),
 )

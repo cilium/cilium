@@ -1,3 +1,4 @@
+
 .. only:: not (epub or latex or html)
 
     WARNING: You are looking at unreleased Cilium documentation.
@@ -19,8 +20,7 @@ encryption and authentication for pod-to-pod communication.
 
 When ztunnel is enabled in Cilium, the agent running on each cluster node
 establishes a control plane connection with the local ztunnel proxy. Cilium
-enrolls pods into the mesh on a per-namespace basis, allowing fine-grained
-control over which workloads participate in mTLS encryption. Enrolled pods have
+enrolls pods into the mesh by namespace or by individual pod. Enrolled pods have
 their traffic transparently redirected to the ztunnel proxy using iptables rules
 configured in their network namespace, where the traffic is encrypted and
 authenticated using mutual TLS before being sent to the destination.
@@ -88,13 +88,24 @@ Before you install Cilium with ztunnel enabled, ensure that:
 Enrolling Namespaces
 ====================
 
-After enabling ztunnel in Cilium, you need to explicitly enroll namespaces to
-enable mTLS encryption for their workloads. This is done by applying a label
-to the namespace:
+After enabling ztunnel in Cilium, enroll workloads by labeling a namespace
+or individual pods. To enroll the entire namespace, label the namespace:
 
 .. code-block:: shell-session
 
     kubectl label namespace <namespace-name> io.cilium/mtls-enabled=true
+
+To enroll an individual pod in a namespace that is not enrolled, set
+``io.cilium/mtls-enabled: "true"`` on the pod or its workload template.
+Removing the pod label disables that opt-in. A namespace label still enrolls
+all eligible pods in that namespace.
+
+.. code-block:: shell-session
+
+    kubectl label pod -n <namespace-name> <pod-name> io.cilium/mtls-enabled=true
+
+With an external SPIRE CA, the operator registers the enrolled pod's service
+account. The registration is shared by enrolled pods using the same account.
 
 To verify that a namespace is enrolled:
 
@@ -104,7 +115,7 @@ To verify that a namespace is enrolled:
 
 When a namespace is enrolled:
 
-* All existing pods in the namespace (except ztunnel pods themselves) are enrolled
+* All eligible existing pods in the namespace are enrolled
 * Iptables rules are configured in each pod's network namespace for traffic redirection
 * Pod metadata is sent to the ztunnel proxy via the ZDS protocol
 * Future pods created in the namespace are automatically enrolled
@@ -115,11 +126,9 @@ To disenroll a namespace:
 
     kubectl label namespace <namespace-name> io.cilium/mtls-enabled-
 
-This will:
-
-#. Disenroll all pods in the namespace from ztunnel
-#. Remove the iptables rules from each pod's network namespace
-#. Notify ztunnel to stop processing traffic for those workloads
+Pods with their own enrollment label remain enrolled. For other pods, Cilium
+removes the redirection rules from their network namespaces and withdraws their
+workload information from ztunnel.
 
 Validate the Setup
 ==================
@@ -206,10 +215,9 @@ the same node.
 |                  | Enrolled Pod            |           |
 +------------------+-------------------------+-----------+
 
-* **Enrolled Pod**: Cilium-managed K8s Pod running in a namespace enrolled in
-  ztunnel.
-* **Non-enrolled Pod**: Cilium-managed K8s Pod running in a namespace that is
-  not enrolled in ztunnel.
+* **Enrolled Pod**: An eligible Cilium-managed Pod with the enrollment label
+  on the Pod or its namespace.
+* **Non-enrolled Pod**: A Cilium-managed Pod without active ztunnel enrollment.
 * **Node**: K8s host running Cilium, or Pod running in the host network
   namespace. Nodes cannot be enrolled in ztunnel.
 * **local** / **remote**: The destination runs on the same node as the origin
@@ -218,8 +226,7 @@ the same node.
 Limitations
 ===========
 
-* The ztunnel integration currently only supports enrollment via namespace
-  labels. Pod-level enrollment is not supported.
+* Host-network Pods and the ztunnel Pods themselves are excluded from enrollment.
 
 * Only TCP traffic is currently supported for mTLS encryption. UDP and other
   protocols are not redirected to ztunnel.
