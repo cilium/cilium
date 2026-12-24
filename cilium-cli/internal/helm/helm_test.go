@@ -191,7 +191,7 @@ func TestEnvoyLocalityClusterXDSMode(t *testing.T) {
 				"envoy": envoy, "upgradeCompatibility": tt.upgradeCompatibility,
 			}, common.ReleaseOptions{Name: "cilium", Namespace: "kube-system", IsInstall: true}, nil)
 			require.NoError(t, err)
-			rendered, err := engine.Render(chart, values)
+			rendered, err := new(engine.Engine).RenderWithContext(t.Context(), chart, values)
 			require.NoError(t, err)
 			var configMap struct {
 				Data map[string]string

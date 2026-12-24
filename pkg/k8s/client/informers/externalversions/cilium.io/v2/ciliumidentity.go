@@ -102,7 +102,7 @@ func NewCiliumIdentityInformerWithOptions(client versioned.Interface, options in
 // Always prefer using an informer factory to get a shared informer instead of getting an independent
 // one. This reduces memory footprint and number of connections to the server.
 func NewTypedCiliumIdentityInformerWithOptions(client versioned.Interface, options internalinterfaces.InformerOptions) CiliumIdentityIndexInformer {
-	gvr := schema.GroupVersionResource{Group: "cilium.io", Version: "v2", Resource: "ciliumidentitys"}
+	gvr := schema.GroupVersionResource{Group: "cilium.io", Version: "v2", Resource: "ciliumidentities"}
 	identifier := options.InformerName.WithResource(gvr)
 	tweakListOptions := options.TweakListOptions
 	return cache.NewTypedSharedIndexInformer[*apisciliumiov2.CiliumIdentity](cache.NewSharedIndexInformerWithOptions(
