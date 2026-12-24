@@ -216,10 +216,13 @@ jobs:
             SKIPPED_TESTS_REGEX="TestConformance/(${SKIPPED_TESTS//,/|})"
           fi
 
+          # The weighted UDP test can finish its retries within one default
+          # reflector batch window. Use shorter batches in conformance CI.
           CILIUM_INSTALL_DEFAULTS="${{ steps.default_vars.outputs.cilium_install_defaults }} \
             --helm-set=kubeProxyReplacement=true \
             --helm-set=gatewayAPI.enabled=true \
-            --helm-set=l2announcements.enabled=true"
+            --helm-set=l2announcements.enabled=true \
+            --helm-set=extraConfig.lb-reflector-wait-time=50ms"
 
           if [ "${{ matrix.split }}" == "true" ]; then
             CILIUM_INSTALL_DEFAULTS="${CILIUM_INSTALL_DEFAULTS} --helm-set=envoy.xdsMode=split"
