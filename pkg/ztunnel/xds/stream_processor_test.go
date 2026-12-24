@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
+// This file was not reviewed by a human before submission
 
 package xds
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net/netip"
 	"testing"
@@ -162,6 +164,35 @@ func TestStreamProcessorStart(t *testing.T) {
 			t.Fatal("Start() did not return in time despite canceled context")
 		}
 	})
+}
+
+func TestStreamProcessorUIDOnlyRemovalSendFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	const podUID = "removed-pod"
+	stream := &MockStream{_Recv: func() (*v3.DeltaDiscoveryRequest, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	stream.OnContext = func() context.Context { return ctx }
+	var response *v3.DeltaDiscoveryResponse
+	stream.OnSendMsg = func(msg any) error {
+		response = msg.(*v3.DeltaDiscoveryResponse)
+		cancel()
+		return io.ErrClosedPipe
+	}
+
+	events := make(chan *EndpointEvent, 1)
+	events <- RemovePod(podUID)
+	sp := NewStreamProcessor(&StreamProcessorParams{
+		Stream:            stream,
+		EndpointEventRecv: events,
+		Log:               slog.New(slog.DiscardHandler),
+	})
+	require.NotPanics(t, sp.Start)
+	require.NotNil(t, response)
+	require.Equal(t, []string{podUID}, response.RemovedResources)
 }
 
 func TestStreamProcessorEndpointEvents(t *testing.T) {
