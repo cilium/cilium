@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 
 	daemonk8s "github.com/cilium/cilium/daemon/k8s"
 	"github.com/cilium/cilium/pkg/bgp"
@@ -211,11 +212,16 @@ func TestPrivilegedScript(t *testing.T) {
 			ipAddr, err := netip.ParseAddr(ip)
 			require.NoError(t, err)
 			bits := 32
+			var flags int
 			if ipAddr.Is6() {
 				bits = 128
+				// GoBGP may bind before the kernel clears the tentative flag.
+				flags = unix.IFA_F_NODAD
 			}
 			prefix := netip.PrefixFrom(ipAddr, bits)
-			err = netlink.AddrAdd(l, toNetlinkAddr(prefix))
+			addr := toNetlinkAddr(prefix)
+			addr.Flags = flags
+			err = netlink.AddrAdd(l, addr)
 			if err != nil && os.IsExist(err) {
 				t.Fatalf("Peering address %s is probably already used by another test", ip)
 			}
