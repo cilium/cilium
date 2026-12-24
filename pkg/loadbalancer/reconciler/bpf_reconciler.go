@@ -4,6 +4,7 @@
 package reconciler
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,7 +12,6 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
-	"sort"
 	"strings"
 	"sync/atomic"
 
@@ -143,6 +143,18 @@ type BPFOps struct {
 	// nodePortAddrByPort are the last used NodePort addresses for a given NodePort
 	// (or HostPort) service (by port).
 	nodePortAddrByPort map[nodePortAddrKey][]netip.Addr
+
+	// sortedBackendsBuf is a reusable scratch buffer for sortedBackends.
+	sortedBackendsBuf []backendWithRevision
+
+	// Those are scratch fields in order to avoid allocations whenever we need
+	// a new backend key or value. Note that because of this the LBMap cannot
+	// retain references when called and for instance can't enable [WithCache]
+	// or [WithEvents] from [bpf.Map] while using those.
+	be4Key maps.Backend4KeyV3
+	be4Val maps.Backend4ValueV3
+	be6Key maps.Backend6KeyV3
+	be6Val maps.Backend6ValueV3
 }
 
 type nodePortAddrKey struct {
@@ -643,14 +655,18 @@ func (ops *BPFOps) deleteFrontend(fe *loadbalancer.Frontend) error {
 	}
 
 	// Delete all slots including master.
+	svcKeyNet := svcKey.ToNetwork()
+	debug := ops.log.DebugEnabled()
 	for i := 0; i <= feState.slotCount; i++ {
-		svcKey.SetBackendSlot(i)
-		ops.log.Debug("Delete service slot",
-			logfields.ID, feID,
-			logfields.Address, fe.Address,
-			logfields.Slot, i,
-		)
-		err := ops.LBMaps.DeleteService(svcKey.ToNetwork())
+		svcKeyNet.SetBackendSlot(i)
+		if debug {
+			ops.log.Debug("Delete service slot",
+				logfields.ID, feID,
+				logfields.Address, fe.Address,
+				logfields.Slot, i,
+			)
+		}
+		err := ops.LBMaps.DeleteService(svcKeyNet)
 		if err != nil {
 			return fmt.Errorf("delete from services map: %w", err)
 		}
@@ -1271,7 +1287,7 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 	orderedBackends := ops.sortedBackends(fe)
 
 	// Clean up any orphan backends to make room for new backends
-	backendAddrs := set.NewSet[loadbalancer.L3n4Addr]()
+	backendAddrs := set.NewSetWithCapacity[loadbalancer.L3n4Addr](len(orderedBackends))
 	for _, be := range orderedBackends {
 		backendAddrs.Insert(be.Address)
 	}
@@ -1302,9 +1318,15 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 	if err := ops.releaseBackends(feID, fe.Address, &feState.backendReferences, backendAddrs); err != nil {
 		return err
 	}
+	if feState.backendReferences.Empty() {
+		feState.backendReferences = set.NewSetWithCapacity[loadbalancer.L3n4Addr](len(orderedBackends))
+	}
 
 	activeCount, terminatingCount, inactiveCount := 0, 0, 0
 	affinityDesired := false
+	debug := ops.log.DebugEnabled()
+	svcKeyNet := svcKey.ToNetwork()
+	slotValNet := slotVal.ToNetwork()
 
 	// Update backends that are new or changed.
 	slotID := 1
@@ -1341,11 +1363,13 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		}
 
 		if be.Revision > backendState.revision {
-			ops.log.Debug("Update backend",
-				logfields.Backend, be.Backend,
-				logfields.ID, beID,
-				logfields.Address, be.Address,
-			)
+			if debug {
+				ops.log.Debug("Update backend",
+					logfields.Backend, be.Backend,
+					logfields.ID, beID,
+					logfields.Address, be.Address,
+				)
+			}
 			err := ops.upsertBackend(beID, be.Backend)
 			if err != nil {
 				ops.backendStates[be.Address] = backendState
@@ -1357,9 +1381,11 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 
 		if svc.SessionAffinity && be.State == loadbalancer.BackendStateActive {
 			affinityDesired = true
-			ops.log.Debug("Update affinity",
-				logfields.ID, feID,
-				logfields.BackendID, beID)
+			if debug {
+				ops.log.Debug("Update affinity",
+					logfields.ID, feID,
+					logfields.BackendID, beID)
+			}
 			if err := ops.upsertAffinityMatch(feID, beID); err != nil {
 				return fmt.Errorf("upsert affinity match: %w", err)
 			}
@@ -1383,9 +1409,9 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		}
 
 		if state == loadbalancer.BackendStateQuarantined {
-			slotVal.SetFlags(quarantinedSlotFlags.UInt16())
+			slotValNet.SetFlags(quarantinedSlotFlags.UInt16())
 		} else {
-			slotVal.SetFlags(healthySlotFlags.UInt16())
+			slotValNet.SetFlags(healthySlotFlags.UInt16())
 		}
 
 		// Update the service slot for the backend. We do this regardless
@@ -1393,14 +1419,16 @@ func (ops *BPFOps) updateFrontend(fe *loadbalancer.Frontend, isLocalAddr func(ne
 		// changed.
 		// Since backends are iterated in the order of their state with active first
 		// the slot ids here are sequential.
-		ops.log.Debug("Update service slot",
-			logfields.ID, beID,
-			logfields.Slot, slotID,
-			logfields.BackendID, beID)
+		if debug {
+			ops.log.Debug("Update service slot",
+				logfields.ID, beID,
+				logfields.Slot, slotID,
+				logfields.BackendID, beID)
+		}
 
-		slotVal.SetBackendID(beID)
-		svcKey.SetBackendSlot(slotID)
-		if err := ops.upsertService(svcKey, slotVal); err != nil {
+		slotValNet.SetBackendID(beID)
+		svcKeyNet.SetBackendSlot(slotID)
+		if err := ops.upsertServiceNet(svcKeyNet, slotValNet); err != nil {
 			return fmt.Errorf("upsert service: %w", err)
 		}
 		feState.slotCount = max(feState.slotCount, slotID)
@@ -1622,11 +1650,11 @@ func (ops *BPFOps) isDatapathCandidate(fe *loadbalancer.Frontend) bool {
 }
 
 func (ops *BPFOps) upsertService(svcKey maps.ServiceKey, svcVal maps.ServiceValue) error {
-	var err error
-	svcKey = svcKey.ToNetwork()
-	svcVal = svcVal.ToNetwork()
+	return ops.upsertServiceNet(svcKey.ToNetwork(), svcVal.ToNetwork())
+}
 
-	err = ops.LBMaps.UpdateService(svcKey, svcVal)
+func (ops *BPFOps) upsertServiceNet(svcKey maps.ServiceKey, svcVal maps.ServiceValue) error {
+	err := ops.LBMaps.UpdateService(svcKey, svcVal)
 	if errors.Is(err, unix.E2BIG) {
 		return fmt.Errorf("Unable to update service entry %+v => %+v: "+
 			"Unable to update element for LB bpf map: "+
@@ -1664,48 +1692,51 @@ func (ops *BPFOps) upsertMaster(svcKey maps.ServiceKey, svcVal maps.ServiceValue
 }
 
 func (ops *BPFOps) cleanupSlots(svcKey maps.ServiceKey, oldCount, newCount int) error {
+	svcKeyNet := svcKey.ToNetwork()
 	for i := newCount; i < oldCount; i++ {
-		svcKey.SetBackendSlot(i + 1)
-		err := ops.LBMaps.DeleteService(svcKey.ToNetwork())
+		svcKeyNet.SetBackendSlot(i + 1)
+		err := ops.LBMaps.DeleteService(svcKeyNet)
 		if err != nil {
-			return fmt.Errorf("cleanup service slot %q: %w", svcKey.String(), err)
+			return fmt.Errorf("cleanup service slot %q: %w", svcKeyNet.String(), err)
 		}
 	}
 	return nil
 }
 
 func (ops *BPFOps) upsertBackend(id loadbalancer.BackendID, be *loadbalancer.Backend) (err error) {
-	var lbbe maps.Backend
 	proto, err := u8proto.ParseProtocol(be.Address.Protocol())
 	if err != nil {
 		return fmt.Errorf("invalid L4 protocol %q: %w", be.Address.Protocol(), err)
 	}
+	addrCluster := be.Address.AddrCluster()
+	portNet := byteorder.HostToNetwork16(be.Address.Port())
+	zoneID := ops.extCfg.GetZoneID(be.GetZone())
 
-	if be.Address.AddrCluster().Is6() {
-		lbbe, err = maps.NewBackend6V3(id, be.Address.AddrCluster(), be.Address.Port(), proto,
-			be.State, ops.extCfg.GetZoneID(be.GetZone()))
-		if err != nil {
-			return err
-		}
+	var key maps.BackendKey
+	var val maps.BackendValue
+	if addrCluster.Is6() {
+		ops.be6Key.ID = id
+		err = ops.be6Val.Set(addrCluster, portNet, proto, be.State, zoneID)
+		key, val = &ops.be6Key, &ops.be6Val
 	} else {
-		lbbe, err = maps.NewBackend4V3(id, be.Address.AddrCluster(), be.Address.Port(), proto,
-			be.State, ops.extCfg.GetZoneID(be.GetZone()))
-		if err != nil {
-			return err
-		}
+		ops.be4Key.ID = id
+		err = ops.be4Val.Set(addrCluster, portNet, proto, be.State, zoneID)
+		key, val = &ops.be4Key, &ops.be4Val
 	}
-	return ops.LBMaps.UpdateBackend(
-		lbbe.GetKey(),
-		lbbe.GetValue().ToNetwork(),
-	)
+	if err != nil {
+		return err
+	}
+	return ops.LBMaps.UpdateBackend(key, val)
 }
 
 func (ops *BPFOps) deleteBackend(ipv6 bool, id loadbalancer.BackendID) error {
 	var key maps.BackendKey
 	if ipv6 {
-		key = maps.NewBackend6KeyV3(id)
+		ops.be6Key.ID = id
+		key = &ops.be6Key
 	} else {
-		key = maps.NewBackend4KeyV3(id)
+		ops.be4Key.ID = id
+		key = &ops.be4Key
 	}
 	err := ops.LBMaps.DeleteBackend(key)
 	if err != nil {
@@ -1911,7 +1942,8 @@ func (ops *BPFOps) sortedBackends(fe *loadbalancer.Frontend) []backendWithRevisi
 		quarantined = state.restoredQuarantinedBackends
 	}
 
-	bes := []backendWithRevision{}
+	clear(ops.sortedBackendsBuf)
+	bes := ops.sortedBackendsBuf[:0]
 	for be, rev := range fe.Backends {
 		if be.UnhealthyUpdatedAt == nil && quarantined.Has(be.Address) {
 			// Backend was previously quarantined and we have not health checked it
@@ -1920,28 +1952,22 @@ func (ops *BPFOps) sortedBackends(fe *loadbalancer.Frontend) []backendWithRevisi
 		}
 		bes = append(bes, backendWithRevision{be, rev})
 	}
-	sort.Slice(bes, func(i, j int) bool {
-		a, b := bes[i], bes[j]
+	slices.SortFunc(bes, func(a, b backendWithRevision) int {
 		switch {
 		case !a.Unhealthy && b.Unhealthy:
-			return true
+			return -1
 		case a.Unhealthy && !b.Unhealthy:
-			return false
-		case a.State < b.State:
-			return true
-		case a.State > b.State:
-			return false
+			return 1
+		case a.State != b.State:
+			return cmp.Compare(a.State, b.State)
 		default:
-			switch a.Address.AddrCluster().Compare(b.Address.AddrCluster()) {
-			case -1:
-				return true
-			case 0:
-				return a.Address.Port() < b.Address.Port()
-			default:
-				return false
+			if c := a.Address.AddrCluster().Compare(b.Address.AddrCluster()); c != 0 {
+				return c
 			}
+			return cmp.Compare(a.Address.Port(), b.Address.Port())
 		}
 	})
+	ops.sortedBackendsBuf = bes
 	return bes
 }
 
