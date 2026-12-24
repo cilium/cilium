@@ -56,7 +56,7 @@ func (p *policyWatcher) onUpsert(
 
 	// Do early validation for CNP object so we don't continue processing invalid objects.
 	if err := cnp.Validate(); err != nil {
-		scopedLog.Error("Invalid CiliumNetworkPolicy")
+		scopedLog.Error("Invalid CiliumNetworkPolicy", logfields.Error, err)
 		return err
 	}
 

@@ -461,6 +461,8 @@ func (fs Set) ExtractFromConfigMap(cm *v1.ConfigMap) {
 	fs[DefaultGlobalNamespace] = Status{
 		Enabled: cm.Data[string(DefaultGlobalNamespace)] == "true",
 	}
+
+	fs[L7Proxy] = Status{Enabled: cm.Data["enable-l7-proxy"] == "true"}
 }
 
 func (fs Set) ExtractFromNodes(nodesWithoutCilium map[string]struct{}) {

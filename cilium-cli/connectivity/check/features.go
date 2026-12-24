@@ -151,11 +151,6 @@ func (ct *ConnectivityTest) extractFeaturesFromCiliumStatus(ctx context.Context,
 		Mode:    mode,
 	}
 
-	// L7 Proxy
-	result[features.L7Proxy] = features.Status{
-		Enabled: st.Proxy != nil,
-	}
-
 	result[features.ExternalEnvoyProxy] = features.Status{
 		Enabled: st.Proxy != nil && strings.ToLower(st.Proxy.EnvoyDeploymentMode) == "external",
 	}
