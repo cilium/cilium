@@ -7,6 +7,7 @@ package parser
 
 import (
 	"log/slog"
+	"net/netip"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -22,6 +23,7 @@ import (
 	"github.com/cilium/cilium/pkg/hubble/parser/sock"
 	"github.com/cilium/cilium/pkg/hubble/parser/threefour"
 	resolverTypes "github.com/cilium/cilium/pkg/hubble/resolver/types"
+	"github.com/cilium/cilium/pkg/identity"
 	monitorAPI "github.com/cilium/cilium/pkg/monitor/api"
 	"github.com/cilium/cilium/pkg/proxy/accesslog"
 )
@@ -35,11 +37,12 @@ type Decoder interface {
 
 // Parser for all flows
 type Parser struct {
-	l34             *threefour.Parser
-	l7              *seven.Parser
-	dbg             *debug.Parser
-	sock            *sock.Parser
-	localNodeGetter resolverTypes.LocalNodeGetter
+	l34              *threefour.Parser
+	l7               *seven.Parser
+	dbg              *debug.Parser
+	sock             *sock.Parser
+	localNodeGetter  resolverTypes.LocalNodeGetter
+	nodeLabelsGetter resolverTypes.NodeLabelsGetter
 }
 
 // New creates a new parser
@@ -53,8 +56,19 @@ func New(
 	linkGetter resolverTypes.LinkGetter,
 	cgroupGetter resolverTypes.PodMetadataGetter,
 	localNodeGetter resolverTypes.LocalNodeGetter,
+	nodeLabelsGetter resolverTypes.NodeLabelsGetter,
 	opts ...options.Option,
 ) (*Parser, error) {
+
+	args := &options.Options{
+		EnableEndpointNodeLabels: true,
+	}
+	for _, opt := range opts {
+		opt(args)
+	}
+	if !args.EnableEndpointNodeLabels {
+		nodeLabelsGetter = nil
+	}
 
 	l34, err := threefour.New(log, endpointGetter, dnsGetter, serviceGetter, linkGetter, opts...)
 	if err != nil {
@@ -77,11 +91,12 @@ func New(
 	}
 
 	return &Parser{
-		l34:             l34,
-		l7:              l7,
-		dbg:             dbg,
-		sock:            sock,
-		localNodeGetter: localNodeGetter,
+		l34:              l34,
+		l7:               l7,
+		dbg:              dbg,
+		sock:             sock,
+		localNodeGetter:  localNodeGetter,
+		nodeLabelsGetter: nodeLabelsGetter,
 	}, nil
 }
 
@@ -151,6 +166,7 @@ func (p *Parser) Decode(monitorEvent *observerTypes.MonitorEvent) (*v1.Event, er
 		if p.localNodeGetter != nil {
 			flow.NodeName, flow.NodeLabels = p.localNodeGetter.NodeInfo()
 		}
+		p.enrichNodeLabels(flow)
 		ev.Event = flow
 		return ev, nil
 	case *observerTypes.AgentEvent:
@@ -177,6 +193,7 @@ func (p *Parser) Decode(monitorEvent *observerTypes.MonitorEvent) (*v1.Event, er
 			if p.localNodeGetter != nil {
 				flow.NodeName, flow.NodeLabels = p.localNodeGetter.NodeInfo()
 			}
+			p.enrichNodeLabels(flow)
 			ev.Event = flow
 			return ev, nil
 		case monitorAPI.MessageTypeAgent:
@@ -210,4 +227,29 @@ func (p *Parser) Decode(monitorEvent *observerTypes.MonitorEvent) (*v1.Event, er
 	default:
 		return nil, errors.ErrUnknownEventType
 	}
+}
+
+func (p *Parser) enrichNodeLabels(flow *pb.Flow) {
+	if flow == nil || p.nodeLabelsGetter == nil {
+		return
+	}
+	ip := flow.GetIP()
+	flow.SourceNodeLabels = p.resolveEndpointNodeLabels(ip.GetSource(), flow.GetSource(), flow.NodeLabels)
+	flow.DestinationNodeLabels = p.resolveEndpointNodeLabels(ip.GetDestination(), flow.GetDestination(), flow.NodeLabels)
+}
+
+func (p *Parser) resolveEndpointNodeLabels(rawIP string, ep *pb.Endpoint, localNodeLabels []string) []string {
+	if ep != nil && (ep.GetID() != 0 || identity.NumericIdentity(ep.GetIdentity()) == identity.ReservedIdentityHost) {
+		if p.localNodeGetter != nil || len(localNodeLabels) > 0 {
+			return localNodeLabels
+		}
+	}
+	if rawIP == "" {
+		return nil
+	}
+	addr, err := netip.ParseAddr(rawIP)
+	if err != nil {
+		return nil
+	}
+	return p.nodeLabelsGetter.GetNodeLabels(addr, ep.GetClusterName())
 }

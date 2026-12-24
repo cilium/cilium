@@ -51,6 +51,7 @@ Filters Flags:
       --from-ip filter                      Show all flows originating at the given IP address. Each of the source IPs can be specified as an exact match (e.g. '1.1.1.1') or as a CIDR range (e.g.'1.1.1.0/24').
       --from-label filter                   Show only flows originating in an endpoint with the given labels (e.g. "key1=value1", "reserved:world")
       --from-namespace filter               Show all flows originating in the given Kubernetes namespace.
+      --from-node-label filter              Show only flows originating from nodes matching the given label filter (e.g. "key1=value1", "topology.kubernetes.io/zone=zone-a")
       --from-pod filter                     Show all flows originating in the given pod name prefix([namespace/]<pod-name>). If namespace is not provided, 'default' is used
       --from-port filter                    Show only flows with the given source port (e.g. 8080)
       --from-service filter                 Shows flows where the source IP address matches the ClusterIP address of the given service name prefix([namespace/]<svc-name>). If namespace is not provided, 'default' is used
@@ -87,6 +88,7 @@ Filters Flags:
       --to-ip filter                        Show all flows terminating at the given IP address. Each of the destination IPs can be specified as an exact match (e.g. '1.1.1.1') or as a CIDR range (e.g.'1.1.1.0/24').
       --to-label filter                     Show only flows terminating in an endpoint with given labels (e.g. "key1=value1", "reserved:world")
       --to-namespace filter                 Show all flows terminating in the given Kubernetes namespace.
+      --to-node-label filter                Show only flows terminating at nodes matching the given label filter (e.g. "key1=value1", "topology.kubernetes.io/zone=zone-b")
       --to-pod filter                       Show all flows terminating in the given pod name prefix([namespace/]<pod-name>). If namespace is not provided, 'default' is used
       --to-port filter                      Show only flows with the given destination port (e.g. 8080)
       --to-service filter                   Shows flows where the destination IP address matches the ClusterIP address of the given service name prefix ([namespace/]<svc-name>). If namespace is not provided, 'default' is used

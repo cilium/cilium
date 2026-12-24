@@ -177,6 +177,11 @@ The following options have been introduced in this version of Cilium:
   the maximum total entries in the shared policy map (default ``2097152``), and
   ``--bpf-policy-shared-map-endpoint-max`` caps the entries a single endpoint
   may use (default ``16384``, ``0`` for no limit). See :ref:`shared-policy-map`.
+* The ``--hubble-flow-lookups`` agent flag (Helm value ``hubble.flowLookups``)
+  controls which optional flow enrichment lookups are enabled in Hubble
+  (``policy-correlation`` and ``endpoint-node-labels``). Both are enabled by
+  default. Pass an empty value (``--hubble-flow-lookups=""`` or
+  ``hubble.flowLookups=[]``) to disable all optional lookups.
 
 Changed Options
 ###############
@@ -253,6 +258,18 @@ you may need to take action to migrate to an alternative.
 
 * The ``bpf.monitorTraceIPOption`` Helm value is deprecated in favor of
   ``monitor.traceIPOption``.
+
+* The ``--hubble-network-policy-correlation-enabled`` agent flag and the
+  ``hubble.networkPolicyCorrelation.enabled`` Helm value are deprecated in favor
+  of ``--hubble-flow-lookups`` and ``hubble.flowLookups``, and will be removed
+  in v1.23. If you previously disabled policy correlation with
+  ``--hubble-network-policy-correlation-enabled=false`` (or
+  ``hubble.networkPolicyCorrelation.enabled=false``), migrate to
+  ``--hubble-flow-lookups=endpoint-node-labels`` (Helm value
+  ``hubble.flowLookups=[endpoint-node-labels]``) to keep node label lookups
+  enabled without policy correlation, or ``--hubble-flow-lookups=""``
+  (``hubble.flowLookups=[]``) to disable both. If you explicitly set it to
+  ``true``, you can remove it as ``policy-correlation`` is enabled by default.
 
 Removed Options
 ###############

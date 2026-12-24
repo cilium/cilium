@@ -1543,6 +1543,10 @@ type Flow struct {
 	NodeName string `protobuf:"bytes,11,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
 	// node labels in `foo=bar` format.
 	NodeLabels []string `protobuf:"bytes,37,rep,name=node_labels,json=nodeLabels,proto3" json:"node_labels,omitempty"`
+	// source_node_labels contains the node labels of the source node in `foo=bar` format.
+	SourceNodeLabels []string `protobuf:"bytes,44,rep,name=source_node_labels,json=sourceNodeLabels,proto3" json:"source_node_labels,omitempty"`
+	// destination_node_labels contains the node labels of the destination node in `foo=bar` format.
+	DestinationNodeLabels []string `protobuf:"bytes,45,rep,name=destination_node_labels,json=destinationNodeLabels,proto3" json:"destination_node_labels,omitempty"`
 	// all names the source IP can have.
 	SourceNames []string `protobuf:"bytes,13,rep,name=source_names,json=sourceNames,proto3" json:"source_names,omitempty"`
 	// all names the destination IP can have.
@@ -1773,6 +1777,20 @@ func (x *Flow) GetNodeName() string {
 func (x *Flow) GetNodeLabels() []string {
 	if x != nil {
 		return x.NodeLabels
+	}
+	return nil
+}
+
+func (x *Flow) GetSourceNodeLabels() []string {
+	if x != nil {
+		return x.SourceNodeLabels
+	}
+	return nil
+}
+
+func (x *Flow) GetDestinationNodeLabels() []string {
+	if x != nil {
+		return x.DestinationNodeLabels
 	}
 	return nil
 }
@@ -3639,6 +3657,12 @@ type FlowFilter struct {
 	// node_labels filters on a list of node label selectors. Selectors support
 	// the full Kubernetes label selector syntax.
 	NodeLabels []string `protobuf:"bytes,36,rep,name=node_labels,json=nodeLabels,proto3" json:"node_labels,omitempty"`
+	// source_node_labels filters on a list of source node label selectors.
+	// Selectors support the full Kubernetes label selector syntax.
+	SourceNodeLabels []string `protobuf:"bytes,41,rep,name=source_node_labels,json=sourceNodeLabels,proto3" json:"source_node_labels,omitempty"`
+	// destination_node_labels filters on a list of destination node label selectors.
+	// Selectors support the full Kubernetes label selector syntax.
+	DestinationNodeLabels []string `protobuf:"bytes,42,rep,name=destination_node_labels,json=destinationNodeLabels,proto3" json:"destination_node_labels,omitempty"`
 	// filter based on IP version (ipv4 or ipv6)
 	IpVersion []IPVersion `protobuf:"varint,25,rep,packed,name=ip_version,json=ipVersion,proto3,enum=flow.IPVersion" json:"ip_version,omitempty"`
 	// trace_id filters flows by trace ID
@@ -3934,6 +3958,20 @@ func (x *FlowFilter) GetNodeName() []string {
 func (x *FlowFilter) GetNodeLabels() []string {
 	if x != nil {
 		return x.NodeLabels
+	}
+	return nil
+}
+
+func (x *FlowFilter) GetSourceNodeLabels() []string {
+	if x != nil {
+		return x.SourceNodeLabels
+	}
+	return nil
+}
+
+func (x *FlowFilter) GetDestinationNodeLabels() []string {
+	if x != nil {
+		return x.DestinationNodeLabels
 	}
 	return nil
 }
@@ -5557,7 +5595,7 @@ var File_flow_flow_proto protoreflect.FileDescriptor
 
 const file_flow_flow_proto_rawDesc = "" +
 	"\n" +
-	"\x0fflow/flow.proto\x12\x04flow\x1a\x19google/protobuf/any.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x91\x11\n" +
+	"\x0fflow/flow.proto\x12\x04flow\x1a\x19google/protobuf/any.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf7\x11\n" +
 	"\x04Flow\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x12\n" +
 	"\x04uuid\x18\" \x01(\tR\x04uuid\x12'\n" +
@@ -5576,7 +5614,9 @@ const file_flow_flow_proto_rawDesc = "" +
 	" \x01(\x0e2\x0e.flow.FlowTypeR\x04Type\x12\x1b\n" +
 	"\tnode_name\x18\v \x01(\tR\bnodeName\x12\x1f\n" +
 	"\vnode_labels\x18% \x03(\tR\n" +
-	"nodeLabels\x12!\n" +
+	"nodeLabels\x12,\n" +
+	"\x12source_node_labels\x18, \x03(\tR\x10sourceNodeLabels\x126\n" +
+	"\x17destination_node_labels\x18- \x03(\tR\x15destinationNodeLabels\x12!\n" +
 	"\fsource_names\x18\r \x03(\tR\vsourceNames\x12+\n" +
 	"\x11destination_names\x18\x0e \x03(\tR\x10destinationNames\x12\x1c\n" +
 	"\x02l7\x18\x0f \x01(\v2\f.flow.Layer7R\x02l7\x12\x18\n" +
@@ -5727,7 +5767,7 @@ const file_flow_flow_proto_rawDesc = "" +
 	"\bsub_type\x18\x03 \x01(\x05R\asubType\"@\n" +
 	"\x0fCiliumEventType\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\x05R\x04type\x12\x19\n" +
-	"\bsub_type\x18\x02 \x01(\x05R\asubType\"\xe2\r\n" +
+	"\bsub_type\x18\x02 \x01(\x05R\asubType\"\xc8\x0e\n" +
 	"\n" +
 	"FlowFilter\x12\x12\n" +
 	"\x04uuid\x18\x1d \x03(\tR\x04uuid\x12\x1b\n" +
@@ -5773,7 +5813,9 @@ const file_flow_flow_proto_rawDesc = "" +
 	"\ttcp_flags\x18\x17 \x03(\v2\x0e.flow.TCPFlagsR\btcpFlags\x12\x1b\n" +
 	"\tnode_name\x18\x18 \x03(\tR\bnodeName\x12\x1f\n" +
 	"\vnode_labels\x18$ \x03(\tR\n" +
-	"nodeLabels\x12.\n" +
+	"nodeLabels\x12,\n" +
+	"\x12source_node_labels\x18) \x03(\tR\x10sourceNodeLabels\x126\n" +
+	"\x17destination_node_labels\x18* \x03(\tR\x15destinationNodeLabels\x12.\n" +
 	"\n" +
 	"ip_version\x18\x19 \x03(\x0e2\x0f.flow.IPVersionR\tipVersion\x12\x19\n" +
 	"\btrace_id\x18\x1c \x03(\tR\atraceId\x12\x1e\n" +
