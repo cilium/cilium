@@ -19,6 +19,7 @@ import (
 	"sigs.k8s.io/gateway-api/conformance/utils/tlog"
 	"sigs.k8s.io/gateway-api/pkg/features"
 
+	"github.com/cilium/cilium/operator/pkg/gateway-api/supportedfeatures"
 	"github.com/cilium/cilium/pkg/testutils"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -30,8 +31,7 @@ var (
 
 // TestConformance runs the conformance tests for Gateway API
 // Adapted from https://github.com/kubernetes-sigs/gateway-api/blob/main/conformance/conformance_test.go
-// Some features are not supported by Cilium, so we skip them.
-// This test should be adjusted as new features are added to the Gateway API.
+// By default, the suite uses Cilium's Gateway and Mesh feature allowlists.
 //
 // The below command can be used to run the conformance tests locally, you can also run directly from
 // IDEs (e.g. Goland, VSCode) with the same settings.
@@ -51,6 +51,10 @@ func TestConformance(t *testing.T) {
 	testutils.GatewayAPIConformanceTest(t)
 	var skipTests []string
 	options := conformance.DefaultOptions(t)
+	if !options.EnableAllSupportedFeatures && len(options.SupportedFeatures) == 0 {
+		// Cilium does not publish XMesh status, so use both allowlists for a combined run.
+		options.SupportedFeatures = append(supportedfeatures.GatewayAPI(), supportedfeatures.Mesh()...)
+	}
 	var usableNetworkAddresses []v1.GatewaySpecAddress
 	var unusableNetworkAddresses []v1.GatewaySpecAddress
 	usableAddresses := os.Getenv(usableNetworkAddressesEnv)
