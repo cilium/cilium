@@ -170,13 +170,14 @@ func TestEnvoyLocalityClusterXDSMode(t *testing.T) {
 		ads                  bool
 		apiType              string
 	}{
-		{name: "default", ads: true, apiType: "GRPC"},
+		{name: "default", ads: true, apiType: "DELTA_GRPC"},
 		{name: "ads", mode: "ads", ads: true, apiType: "GRPC"},
 		{name: "strict-ads", mode: "strict-ads", ads: true, apiType: "GRPC"},
 		{name: "delta-ads", mode: "delta-ads", ads: true, apiType: "DELTA_GRPC"},
 		{name: "split", mode: "split", apiType: "GRPC"},
 		{name: "delta-split", mode: "delta-split", apiType: "DELTA_GRPC"},
-		{name: "upgrade compatibility", upgradeCompatibility: "1.19", apiType: "GRPC"},
+		{name: "upgrade compatibility 1.20", upgradeCompatibility: "1.20", ads: true, apiType: "GRPC"},
+		{name: "upgrade compatibility 1.19", upgradeCompatibility: "1.19", apiType: "GRPC"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
