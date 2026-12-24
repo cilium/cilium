@@ -122,7 +122,7 @@ func TestNeedsCiliumNodeBeforeIPAM(t *testing.T) {
 		ipamOption.IPAMAzure:           true,
 		ipamOption.IPAMAlibabaCloud:    true,
 		ipamOption.IPAMCRD:             false,
-		ipamOption.IPAMDelegatedPlugin: false,
+		ipamOption.IPAMDelegatedPlugin: true,
 		ipamOption.IPAMKubernetes:      false,
 	} {
 		t.Run(mode, func(t *testing.T) {
