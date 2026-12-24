@@ -259,9 +259,11 @@ func isExpectedLRPBackend(be *loadbalancer.Backend, expectedIPs map[netip.Addr]s
 		be.Address.Protocol() == loadbalancer.TCP
 }
 
-func fastCheckTables(db *statedb.DB, writer *writer.Writer, expectedFrontends, expectedRedirects int, lastPendingRevision statedb.Revision) (reconciled bool, nextRevision statedb.Revision) {
+func fastCheckTables(db *statedb.DB, writer *writer.Writer, expectedFrontends, expectedBackends, expectedRedirects int, lastPendingRevision statedb.Revision) (reconciled bool, nextRevision statedb.Revision) {
 	txn := db.ReadTxn()
-	if writer.Frontends().NumObjects(txn) < expectedFrontends {
+	// Service and endpoint events can land in separate transactions, so a
+	// frontend can be Done before its backends have been added.
+	if writer.Frontends().NumObjects(txn) < expectedFrontends || writer.Backends().NumObjects(txn) < expectedBackends {
 		return false, 0
 	}
 	var rev uint64
