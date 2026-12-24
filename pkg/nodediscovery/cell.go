@@ -56,7 +56,8 @@ var defaultConfig = config{
 	ENIENAExpressUDP:           defaults.ENIENAExpressUDP,
 	ENIENAQueueCount:           defaults.ENIENAQueueCount,
 
-	AzureInterfaceName: "",
+	AzureInterfaceName:           "",
+	AzureDisablePrefixDelegation: false,
 
 	AlibabaCloudVSwitches:         []string{},
 	AlibabaCloudVSwitchTags:       map[string]string{},
@@ -83,7 +84,8 @@ type config struct {
 	ENIENAExpressUDP           bool
 	ENIENAQueueCount           string
 
-	AzureInterfaceName string
+	AzureInterfaceName           string
+	AzureDisablePrefixDelegation bool
 
 	AlibabaCloudVSwitches         []string
 	AlibabaCloudVSwitchTags       map[string]string
@@ -126,6 +128,7 @@ func (c config) Flags(flags *pflag.FlagSet) {
 	flags.String("eni-ena-queue-count", c.ENIENAQueueCount, "Number of ENA queues to request for each ENI attached to the node by Cilium: \"default\" to leave the number of queues to AWS, \"auto\" for as many as the interface can use, or a positive number of queues. ENA queues are a budget shared by all interfaces of an instance, so a high number of queues per ENI may reduce the number of ENIs, and therefore the number of pods, that fit on the node")
 
 	flags.String("azure-interface-name", c.AzureInterfaceName, "InterfaceName the cilium-operator will use to allocate all the IPs on at the node level")
+	flags.Bool("azure-disable-prefix-delegation", c.AzureDisablePrefixDelegation, "Whether Azure prefix delegation should be disabled on this node at the node level")
 
 	flags.StringSlice("alibabacloud-vswitches", c.AlibabaCloudVSwitches, "List of VSwitches to use for ENI and IP allocation at the node level")
 	flags.StringToString("alibabacloud-vswitch-tags", c.AlibabaCloudVSwitchTags, "List of tags to use when evaluating what VSwitches to use for ENI and IP allocation at the node level")

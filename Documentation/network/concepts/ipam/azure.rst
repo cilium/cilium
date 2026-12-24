@@ -65,6 +65,12 @@ prefixes it is retaining in ``spec.ipam.pools.allocated``. The operator
 allocates additional Azure private IP addresses as needed to maintain the
 pre-allocation watermark.
 
+The operator also publishes the ``/28`` prefixes assigned to each interface in
+``status.azure.interfaces[].prefixes``. The agent keeps each prefix whose state
+is ``succeeded`` as its native ``/28`` CIDR in the default pool, next to the
+``/32`` host prefixes of individual addresses. See
+:ref:`ipam_azure_prefix_delegation`.
+
 *************
 Configuration
 *************
@@ -239,6 +245,15 @@ The following parameters are available to control the IP allocation:
 ``spec.azure.interface-name``
   The name of the interface to use for IP allocation.
 
+``spec.azure.disable-prefix-delegation``
+  Whether Azure prefix delegation should be disabled on this node (IPv4 only).
+  It is set from the agent option ``--azure-disable-prefix-delegation`` (Helm
+  value ``azure.nodeSpec.disablePrefixDelegation``) or from
+  ``disable-prefix-delegation`` in the ``azure`` section of the CNI
+  configuration, which takes precedence.
+
+  If unspecified, this option is disabled.
+
 
 *******************
 Operational Details
@@ -337,6 +352,52 @@ interface:
 This means that the number of IPs allocated in a single allocation cycle can be
 less than what is required to fulfill ``spec.ipam.pre-allocate``.
 
+.. _ipam_azure_prefix_delegation:
+
+Prefix Delegation
+-----------------
+
+When the operator runs with ``--azure-enable-prefix-delegation`` (Helm value
+``azure.enablePrefixDelegation``), it assigns ``/28`` IPv4 prefixes instead of
+individual addresses. A prefix is an IP configuration created with
+``privateIPAddressPrefixLength: 28``, so it takes one IP configuration slot on
+the network interface, the same as an individual address, while providing 16
+addresses. In each allocation cycle, the operator assigns enough prefixes to
+cover the needed address count, rounded up to whole ``/28`` prefixes.
+
+Prefix delegation is used on a node only when all of the following are true:
+
+ * The operator option is enabled.
+ * ``spec.azure.disable-prefix-delegation`` is not set to ``true`` on the
+   node.
+ * No interface of the node has secondary individual addresses without also
+   having prefixes. Nodes that already use individual addresses keep using
+   them.
+
+Private IP address prefixes on network interfaces are in preview in Azure.
+Before enabling the operator option, register the subscription for the
+preview through the onboarding form linked in Azure's `prerequisites
+<https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/virtual-network-private-ip-address-blocks-portal#prerequisites>`__.
+Registration is not available through the Azure CLI. On a subscription that
+is not registered, prefix assignments fail and the operator falls back to
+individual addresses as described below.
+
+Enable the operator option only after the agents on all nodes have been
+upgraded to a version that reads ``status.azure.interfaces[].prefixes``.
+Earlier agents use only the individual addresses in
+``status.azure.interfaces[].addresses`` and cannot allocate pod IPs from
+assigned prefixes, while the operator still counts every prefix address as
+available.
+
+Disabling prefix delegation, globally or on a node, stops new prefix
+assignments only. Prefixes already attached to the node's interfaces stay
+published in ``status.azure.interfaces[].prefixes``, and the agent keeps
+allocating pod IPs from them.
+
+If a prefix assignment fails for any reason, the operator logs a warning and
+assigns individual ``/32`` addresses for the same request instead, limited to
+the free IP configuration slots on the interface.
+
 Static Public IP Allocation
 ----------------------------
 
@@ -384,6 +445,11 @@ An address is released by removing its IP configuration from the network
 interface of a standalone VM, or from the VM model of a VMSS instance. The
 primary IP configuration is never released, including with
 ``--azure-use-primary-address``.
+
+A delegated ``/28`` prefix is released as a whole by removing its IP
+configuration, once the agent has removed the entire ``/28`` from
+``spec.ipam.pools.allocated``. The release delay starts when the agent lists
+the ``/28`` in ``spec.ipam.pools.released``.
 
 When release is disabled, addresses that the agent removes from
 ``spec.ipam.pools.allocated`` stay on the network interface, and the agent
