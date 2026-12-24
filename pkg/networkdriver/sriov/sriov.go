@@ -25,8 +25,6 @@ import (
 )
 
 const (
-	defaultSysfsPath = "/host/sys"
-
 	defaultScanInterval = 30 * time.Second
 )
 
@@ -266,7 +264,7 @@ func NewManager(logger *slog.Logger, cfg *v2alpha1.SRIOVDeviceManagerConfig, opt
 	}
 
 	if mgr.sysPath == "" {
-		mgr.sysPath = defaultSysfsPath
+		mgr.sysPath = sriovcommon.DefaultSysfsPath
 	}
 
 	if mgr.scanInterval == 0 {

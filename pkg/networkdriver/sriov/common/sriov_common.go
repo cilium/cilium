@@ -26,7 +26,10 @@ const (
 	SRIOVModeSwitchDev
 )
 
-const PCIDevicesPath = "bus/pci/devices"
+const (
+	PCIDevicesPath   = "bus/pci/devices"
+	DefaultSysfsPath = "/host/sys"
+)
 
 var (
 	ErrInterfaceNotFound = fmt.Errorf("interface not found")
@@ -169,9 +172,11 @@ func EnsureVFs(nl LinkOps, pciDevicesPath, ifName string, vfCount int, log *slog
 	if err != nil {
 		return fmt.Errorf("failed retrieving vfs for interface %s: %w", ifName, err)
 	}
+
 	if vfCount > maxVFs {
 		return fmt.Errorf("%s: max %d, want %d: %w", ifName, maxVFs, vfCount, ErrTooManyVFs)
 	}
+
 	if numVFs > 0 {
 		if numVFs != vfCount {
 			log.Warn(
@@ -283,4 +288,24 @@ func GetVFs(devicePath string) (maxVFsInt, numVFsInt int, err error) {
 	}
 
 	return int(maxVFs), int(numVFs), nil
+}
+
+func HasVF(devicePath string) (bool, error) {
+	numVFsStr, err := os.ReadFile(filepath.Join(devicePath, "sriov_numvfs"))
+	if err != nil {
+		return false, fmt.Errorf(
+			"could not read sriov_numvfs file %s: %w",
+			devicePath, err,
+		)
+	}
+
+	numVFs, err := strconv.ParseUint(strings.TrimSpace(string(numVFsStr)), 0, 32)
+	if err != nil {
+		return false, fmt.Errorf(
+			"could not parse int for sriov_numvfs for %s: %w",
+			devicePath, err,
+		)
+	}
+
+	return numVFs != 0, nil
 }
