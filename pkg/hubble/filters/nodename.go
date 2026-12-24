@@ -5,7 +5,6 @@ package filters
 
 import (
 	"context"
-	"regexp"
 	"strings"
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
@@ -15,8 +14,8 @@ import (
 
 // filterByNodeNames returns a function that filters flow events based on the
 // node name. The filter function returns true if and only if the node name,
-// with a cluster name, matches nodeNameRegexp.
-func filterByNodeNames(nodeNameRegexp *regexp.Regexp) FilterFunc {
+// with a cluster name, matches one of patterns.
+func filterByNodeNames(patterns nodeNamePatterns) FilterFunc {
 	return func(ev *v1.Event) bool {
 		nodeName := ev.GetFlow().GetNodeName()
 		if nodeName == "" {
@@ -26,7 +25,7 @@ func filterByNodeNames(nodeNameRegexp *regexp.Regexp) FilterFunc {
 		if !strings.Contains(nodeName, "/") {
 			nodeName = ciliumDefaults.ClusterName + "/" + nodeName
 		}
-		return nodeNameRegexp.MatchString(nodeName)
+		return patterns.matches(nodeName)
 	}
 }
 
@@ -38,11 +37,11 @@ func (n *NodeNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilte
 	var fs []FilterFunc
 
 	if patterns := ff.GetNodeName(); patterns != nil {
-		nodeNameRegexp, err := compileNodeNamePattern(patterns)
+		compiled, err := parseNodeNamePatterns(patterns)
 		if err != nil {
 			return nil, err
 		}
-		fs = append(fs, filterByNodeNames(nodeNameRegexp))
+		fs = append(fs, filterByNodeNames(compiled))
 	}
 
 	return fs, nil

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
@@ -27,39 +28,57 @@ func httpMatchCompatibleEventFilter(types []*flowpb.EventTypeFilter) bool {
 	})
 }
 
-var (
-	httpStatusCodeFull   = regexp.MustCompile(`^[1-5][0-9]{2}$`)
-	httpStatusCodePrefix = regexp.MustCompile(`^[1-5][0-9]?\+$`)
-)
-
 func filterByHTTPStatusCode(statusCodePrefixes []string) (FilterFunc, error) {
-	var full, prefix []string
+	type codeRange struct{ min, max uint32 }
+	var windows []codeRange
+
+	// parse each prefix into a codeRange for later evaluation.
 	for _, s := range statusCodePrefixes {
+		var min, max uint32
 		switch {
-		case httpStatusCodeFull.MatchString(s):
-			full = append(full, s)
-		case httpStatusCodePrefix.MatchString(s):
-			prefix = append(prefix, strings.TrimSuffix(s, "+"))
+		case len(s) == 2 && s[1] == '+': // e.g. "2+"
+			n1, err := strconv.ParseUint(s[:1], 10, 32)
+			if err != nil || n1 < 1 || n1 >= 6 {
+				return nil, fmt.Errorf("invalid status code prefix: %q", s)
+			}
+			// "2+" means [200, 299]
+			min = uint32(n1) * 100
+			max = min + 99
+		case len(s) == 3 && s[2] == '+': // e.g. "30+"
+			n2, err := strconv.ParseUint(s[:2], 10, 32)
+			if err != nil || n2 < 10 || n2 >= 60 {
+				return nil, fmt.Errorf("invalid status code prefix: %q", s)
+			}
+			// "30+" means [300, 309]
+			min = uint32(n2) * 10
+			max = min + 9
+		case len(s) == 3: // e.g. "404"
+			n3, err := strconv.ParseUint(s, 10, 32)
+			if err != nil || n3 < 100 || n3 >= 600 {
+				return nil, fmt.Errorf("invalid status code prefix: %q", s)
+			}
+			// "404" means [404, 404]
+			min = uint32(n3)
+			max = min
 		default:
 			return nil, fmt.Errorf("invalid status code prefix: %q", s)
 		}
+		windows = append(windows, codeRange{min, max})
 	}
 
 	return func(ev *v1.Event) bool {
-		http := ev.GetFlow().GetL7().GetHttp()
-		// Not an HTTP response record
-		if http == nil || http.Code == 0 {
+		code := ev.GetFlow().GetL7().GetHttp().GetCode()
+		// shortcut path for non-http flows.
+		if code == 0 {
 			return false
 		}
 
-		// Check for both full matches or prefix matches
-		httpStatusCode := fmt.Sprintf("%03d", http.Code)
-		if slices.Contains(full, httpStatusCode) {
-			return true
+		for _, r := range windows {
+			if code >= r.min && code <= r.max {
+				return true
+			}
 		}
-		return slices.ContainsFunc(prefix, func(p string) bool {
-			return strings.HasPrefix(httpStatusCode, p)
-		})
+		return false
 	}, nil
 }
 
