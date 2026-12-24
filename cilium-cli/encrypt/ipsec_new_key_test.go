@@ -19,7 +19,7 @@ func Test_createIPsecKey(t *testing.T) {
 			expectedKey: ipsecKey{
 				spi:  1,
 				algo: "rfc4106(gcm(aes))",
-				key:  "1234567890123456789012345678901234567890",
+				key:  "123456789012345678901234567890123456789012345678901234567890123456789012",
 				size: 128,
 			},
 		},
