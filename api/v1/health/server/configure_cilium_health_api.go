@@ -6,7 +6,6 @@
 package server
 
 import (
-	"crypto/tls"
 	"log/slog"
 	"net/http"
 
@@ -19,10 +18,6 @@ import (
 )
 
 //go:generate swagger generate server --target ../../health --name CiliumHealthAPI --spec ../openapi.yaml --api-package restapi --server-package server --principal interface{} --default-scheme unix
-
-func configureFlags(api *restapi.CiliumHealthAPIAPI) {
-	// api.CommandLineOptionsGroups = []swag.CommandLineOptionsGroup{ ... }
-}
 
 func configureAPI(logger *slog.Logger, api *restapi.CiliumHealthAPIAPI) http.Handler {
 	// configure the api here
@@ -63,11 +58,6 @@ func configureAPI(logger *slog.Logger, api *restapi.CiliumHealthAPIAPI) http.Han
 	api.ServerShutdown = func() {}
 
 	return setupGlobalMiddleware(api.Serve(setupMiddlewares))
-}
-
-// The TLS configuration before HTTPS server starts.
-func configureTLS(tlsConfig *tls.Config) {
-	// Make all necessary changes to the TLS configuration here.
 }
 
 // As soon as server is initialized but not run yet, this function will be called.

@@ -307,7 +307,10 @@ func (o *CiliumHealthAPIAPI) Serve(builder middleware.Builder) http.Handler {
 	return o.context.APIHandler(builder)
 }
 
-// Init allows you to just initialize the handler cache, you can then recompose the middleware as you see fit
+// Init builds the handler cache, so you can recompose the middleware as you see fit.
+//
+// The cache holds the handlers assigned at that point, and Init builds it once: assign every handler before you call
+// Init. A handler assigned later is ignored.
 func (o *CiliumHealthAPIAPI) Init() {
 	if len(o.handlers) == 0 {
 		o.initHandlerCache()
@@ -324,7 +327,11 @@ func (o *CiliumHealthAPIAPI) RegisterProducer(mediaType string, producer runtime
 	o.customProducers[mediaType] = producer
 }
 
-// AddMiddlewareFor adds a http middleware to existing handler
+// AddMiddlewareFor wraps the handler of one operation, given by its method and path, with the middleware from builder.
+//
+// The path is the path of the spec, without basePath. AddMiddlewareFor calls Init, which builds the handler cache from
+// the handlers assigned at that point: assign every handler before you call AddMiddlewareFor. A handler assigned later
+// is ignored.
 func (o *CiliumHealthAPIAPI) AddMiddlewareFor(method, path string, builder middleware.Builder) {
 	um := strings.ToUpper(method)
 	if path == "/" {

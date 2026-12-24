@@ -100,7 +100,7 @@ func (s *server) Start(ctx cell.HookContext) error {
 	restAPI.ClusterGetClusterHandler = s.clusterHandler
 
 	api.DisableAPIs(s.logger, s.apiSpec.DeniedAPIs, restAPI.AddMiddlewareFor)
-	srv := operatorApi.NewServer(restAPI)
+	srv := operatorApi.NewServer(s.logger, restAPI)
 	srv.EnabledListeners = []string{"http"}
 	srv.ConfigureAPI()
 	s.Server = srv
