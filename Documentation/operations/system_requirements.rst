@@ -22,13 +22,6 @@ system must meet these requirements:
 - Hosts with either AMD64 or AArch64 architecture
 - `Linux kernel`_ >= 5.10 or equivalent (e.g., 4.18 on RHEL 8.10)
 
-When running Cilium as a native process on your host (i.e. **not** running the
-``cilium/cilium`` container image) these additional requirements must be met:
-
-- `clang+LLVM`_ >= 21.1
-
-.. _`clang+LLVM`: https://llvm.org
-
 When running Cilium without Kubernetes these additional requirements
 must be met:
 
@@ -39,7 +32,6 @@ Requirement              Minimum Version                 In cilium container
 ======================== =============================== ===================
 `Linux kernel`_          >= 5.10 or >= 4.18 on RHEL 8.10 no
 Key-Value store (etcd)   >= 3.1.0                        no
-clang+LLVM               >= 21.1                         yes
 ======================== =============================== ===================
 
 Architecture Support

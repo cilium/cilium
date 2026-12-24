@@ -235,20 +235,6 @@ jobs:
           [ "${delivered}" = true ] || find "${RUNNER_TEMP}/.cache/go" -maxdepth 3 | head -50
           echo "delivered=${delivered}" >> "$GITHUB_OUTPUT"
 
-      - name: Login to docker registry for CI image pull
-        if: ${{ vars.DOCKER_AUTH_REQUIRED == 'true' }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ vars.DOCKER_READ_HOST }}
-          username: ${{ vars.DOCKER_READ_USERNAME }}
-          password: ${{ secrets.DOCKER_READ_PASSWORD }}
-
-      - name: Export Cilium toolchain image for the VM
-        shell: bash
-        run: |
-          docker pull ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci:${{ steps.vars.outputs.sha }}
-          docker save ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci:${{ steps.vars.outputs.sha }} -o "${RUNNER_TEMP}/lvh-host/cilium-toolchain-image.tar"
-
       - name: Setup runtime
         timeout-minutes: 10
         uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
@@ -262,20 +248,6 @@ jobs:
             git config --global --add safe.directory /host
             echo '127.0.0.1 localhost' >> /etc/hosts
             echo '::1 localhost' >> /etc/hosts
-            # The privileged tests compile and load BPF programs and thus
-            # require the same clang/llc/tc toolchain shipped in the Cilium
-            # image. Extract the binaries instead of booting a full agent.
-            # These programs are not statically linked so they might break in
-            # the case of GHA runners being upgraded.
-            if ! command -v clang >/dev/null 2>&1; then
-              docker load -i /host/cilium-toolchain-image.tar
-              docker create --name cilium-toolchain ${{ env.REGISTRY_DEV }}/${{ env.ORGANIZATION_DEV }}/cilium-ci:${{ steps.vars.outputs.sha }}
-              docker cp cilium-toolchain:/usr/local/bin/clang /usr/bin/
-              docker cp cilium-toolchain:/usr/local/bin/llc /usr/bin/
-              docker cp cilium-toolchain:/usr/sbin/tc /usr/bin/
-              docker rm cilium-toolchain
-            fi
-            clang --version
 
       - name: Prepare privileged tests
         id: prepare-tests
@@ -302,6 +274,22 @@ jobs:
             else
               du -sh /go-caches/go-build /go-caches/pkg
             fi
+
+      - name: Build BPF datapath objects
+        timeout-minutes: 15
+        uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
+        with:
+          provision: 'false'
+          cmd: |
+            cd /host
+            # Run the untrusted build inside the VM, using the same builder
+            # image selected by the checked-out tree.
+            image=$(sed -n 's/^ARG CILIUM_BUILDER_IMAGE=//p' images/cilium/Dockerfile)
+            docker run --rm -v /host:/src -w /src "${image}" \
+              make --quiet -C bpf all -j "$(nproc)"
+            # The privileged test target runs make again; ensure it will not
+            # need a compiler in the VM.
+            make --quiet -q -C bpf all
 
       - name: Privileged unit tests
         id: run-tests
