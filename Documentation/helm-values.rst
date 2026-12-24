@@ -3988,6 +3988,10 @@
      - create all admission policies for the Cilium agent
      - bool
      - ``true``\
+   * - :spelling:ignore:`rbac.admissionPolicies.generic.create`
+     - create generic, cluster-wide admission policies
+     - bool
+     - ``true``\
    * - :spelling:ignore:`rbac.admissionPolicies.preflight.create`
      - create all admission policies for pre-flight
      - bool
