@@ -1010,8 +1010,9 @@ func initEnv(logger *slog.Logger, vp *viper.Viper) {
 	}
 
 	if option.Config.LocalRouterIPv4 != "" || option.Config.LocalRouterIPv6 != "" {
-		if !option.Config.RequiresNativeRouting() {
-			logging.Fatal(logger, fmt.Sprintf("%s and %s require native or hybrid routing mode.", option.LocalRouterIPv4, option.LocalRouterIPv6))
+		// Rejects both tunnel and hybrid routing modes.
+		if option.Config.TunnelingEnabled() {
+			logging.Fatal(logger, fmt.Sprintf("%s and %s require the agent to run in native routing mode.", option.LocalRouterIPv4, option.LocalRouterIPv6))
 		}
 	}
 
