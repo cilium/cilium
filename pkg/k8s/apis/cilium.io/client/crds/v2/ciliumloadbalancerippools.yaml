@@ -79,6 +79,15 @@ spec:
                   description: CiliumLoadBalancerIPPoolIPBlock describes a single
                     IP block.
                   properties:
+                    allocatorType:
+                      default: Hash
+                      description: |-
+                        AllocatorType selects how IPs are handed out from this block. `Hash` allocates
+                        sequentially, `Random` hands out pseudo-random IPs. Defaults to `Hash`.
+                      enum:
+                      - Hash
+                      - Random
+                      type: string
                     cidr:
                       format: cidr
                       type: string

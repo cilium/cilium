@@ -1479,6 +1479,9 @@ func (in *CiliumLoadBalancerIPPoolIPBlock) DeepEqual(other *CiliumLoadBalancerIP
 	if in.Stop != other.Stop {
 		return false
 	}
+	if in.AllocatorType != other.AllocatorType {
+		return false
+	}
 
 	return true
 }
