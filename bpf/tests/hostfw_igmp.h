@@ -30,6 +30,7 @@ ASSIGN_CONFIG(bool, enable_extended_ip_protocols, true);
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
 ASSIGN_CONFIG(bool, enable_host_firewall, true)
+ASSIGN_CONFIG(bool, enable_conntrack_telemetry, true)
 
 /* Send an IGMP packet from host to IGMP destination (allow all egress policy).
  *
@@ -106,6 +107,8 @@ int hostfw_igmp_egress_check(const struct __ctx_buff *ctx)
 		test_fatal("no CT entry found");
 
 	assert(ct_entry->packets == 1);
+
+	assert_ct_stats_packets4(&tuple, 0, 1);
 #else
 	if (ct_entry)
 		test_fatal("CT entry found");
@@ -192,6 +195,8 @@ int hostfw_igmp_ingress_check(const struct __ctx_buff *ctx)
 		test_fatal("no CT entry found");
 
 	assert(ct_entry->packets == 2);
+
+	assert_ct_stats_packets4(&tuple, 1, 1);
 #else
 	if (ct_entry)
 		test_fatal("CT entry found");
