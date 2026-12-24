@@ -13,6 +13,8 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+
+	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 )
 
 // SelectorIdentityMapping mapping of selector to identities which match it
@@ -23,10 +25,13 @@ type SelectorIdentityMapping struct {
 	// identities mapping to this selector
 	Identities []int64 `json:"identities"`
 
+	// label selector
+	LabelSelector *slim_metav1.LabelSelector `json:"labelSelector,omitempty"`
+
 	// Labels is a list of labels of the policy rules currently using this selector
 	Labels LabelArrayList `json:"labels,omitempty"`
 
-	// string form of selector
+	// String key identifying the selector in the selector cache.
 	Selector string `json:"selector,omitempty"`
 
 	// number of users of this selector in the cache

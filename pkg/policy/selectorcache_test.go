@@ -4,6 +4,7 @@
 package policy
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/netip"
 	"slices"
@@ -13,8 +14,10 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/pkg/identity"
 	k8sConst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
+	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/policy/api"
@@ -308,6 +311,31 @@ func (cs *testCachedSelector) IsNone() bool {
 
 func (cs *testCachedSelector) String() string {
 	return cs.name
+}
+
+func TestSelectorCacheModelLabelSelector(t *testing.T) {
+	sc := testNewSelectorCache(t, hivetest.Logger(t), nil)
+	user := newUser(t, "user", sc)
+	es := api.NewESFromMatchRequirements(map[string]string{"any.app": "frontend"}, []slim_metav1.LabelSelectorRequirement{
+		{Key: "any.env", Operator: slim_metav1.LabelSelectorOpIn, Values: []string{"prod", "dev"}},
+	})
+	label := user.AddIdentitySelector(es)
+	wildcard := user.AddIdentitySelector(api.WildcardEndpointSelector)
+	fqdn := user.AddFQDNSelector(api.FQDNSelector{MatchName: "example.com"})
+
+	data, err := json.Marshal(sc.GetModel())
+	require.NoError(t, err)
+	var result models.SelectorCache
+	require.NoError(t, json.Unmarshal(data, &result))
+	got := make(map[string]*slim_metav1.LabelSelector)
+	for _, mapping := range result {
+		got[mapping.Selector] = mapping.LabelSelector
+	}
+	require.Equal(t, map[string]*slim_metav1.LabelSelector{
+		label.String():    es.LabelSelector,
+		wildcard.String(): {},
+		fqdn.String():     nil,
+	}, got)
 }
 
 func TestAddRemoveSelector(t *testing.T) {
