@@ -26,6 +26,8 @@ jobs:
       matrix:
         include:
           # runModulo (range [0, 5]) should be different for every branch
+          - branch: 'main'
+            runModulo: 0
           - branch: 'v1.18'
             runModulo: 1
           - branch: 'v1.19'

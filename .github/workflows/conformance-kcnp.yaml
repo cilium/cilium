@@ -21,10 +21,6 @@ on:
         required: false
         default: "{}"
 
-  # Run nightly
-  schedule:
-    - cron: '0 6 * * *'
-
   push:
     branches:
       - main
@@ -53,7 +49,6 @@ concurrency:
     ${{ github.event_name }}
     ${{
       (github.event_name == 'push' && github.sha) ||
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
   cancel-in-progress: true
