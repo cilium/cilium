@@ -33,8 +33,9 @@ const (
 type PeerClient interface {
 	// Notify sends information about hubble peers in the cluster.
 	// When Notify is called, it sends information about all the peers that are
-	// already part of the cluster (with the type as PEER_ADDED). It
-	// subsequently notifies of any change.
+	// already part of the cluster (with the type as PEER_ADDED), followed by a
+	// single PEER_LIST_DONE once all of them have been sent. It subsequently
+	// notifies of any change. Changes may also be sent before PEER_LIST_DONE.
 	Notify(ctx context.Context, in *NotifyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ChangeNotification], error)
 }
 
@@ -73,8 +74,9 @@ type Peer_NotifyClient = grpc.ServerStreamingClient[ChangeNotification]
 type PeerServer interface {
 	// Notify sends information about hubble peers in the cluster.
 	// When Notify is called, it sends information about all the peers that are
-	// already part of the cluster (with the type as PEER_ADDED). It
-	// subsequently notifies of any change.
+	// already part of the cluster (with the type as PEER_ADDED), followed by a
+	// single PEER_LIST_DONE once all of them have been sent. It subsequently
+	// notifies of any change. Changes may also be sent before PEER_LIST_DONE.
 	Notify(*NotifyRequest, grpc.ServerStreamingServer[ChangeNotification]) error
 }
 

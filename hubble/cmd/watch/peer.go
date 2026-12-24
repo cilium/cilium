@@ -65,6 +65,10 @@ func runPeer(ctx context.Context, client peerpb.PeerClient) error {
 }
 
 func processResponse(w io.Writer, resp *peerpb.ChangeNotification) {
+	if resp.GetType() == peerpb.ChangeNotificationType_PEER_LIST_DONE {
+		// marks the end of the initial peer list; nothing to print
+		return
+	}
 	tlsServerName := ""
 	if tls := resp.GetTls(); tls != nil {
 		tlsServerName = fmt.Sprintf(" (TLS.ServerName: %s)", tls.GetServerName())

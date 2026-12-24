@@ -86,6 +86,7 @@ func (s *Service) Notify(_ *peerpb.NotifyRequest, stream peerpb.Peer_NotifyServe
 		defer limiter.Stop()
 
 		previous := map[string]*node.Node{}
+		initialized, initWatch := s.nodes.Initialized(s.db.ReadTxn())
 		for {
 			seq, watch := changes.Next(s.db.ReadTxn())
 			for change := range seq {
@@ -103,10 +104,20 @@ func (s *Service) Notify(_ *peerpb.NotifyRequest, stream peerpb.Peer_NotifyServe
 				}
 			}
 
+			// The table must have been seen as initialized before calling
+			// changes.Next() above. Checking it only now could miss nodes, as a
+			// commit becomes readable before it wakes up the change iterator.
+			if initialized && initWatch != nil {
+				h.peerListDone()
+				initWatch = nil
+			}
+
 			select {
 			case <-ctx.Done():
 				return nil
 			case <-watch:
+			case <-initWatch:
+				initialized = true
 			}
 			if limiter.Wait(ctx) != nil {
 				return nil

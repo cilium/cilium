@@ -81,6 +81,7 @@ ChangeNotificationType defines the peer change notification type.
 | PEER_ADDED | 1 |  |
 | PEER_DELETED | 2 |  |
 | PEER_UPDATED | 3 |  |
+| PEER_LIST_DONE | 4 | PEER_LIST_DONE is sent once per stream, when all the peers that are already part of the cluster have been sent. Peers known from a previous stream that were not sent by then no longer exist. Only the type is set. |
 
 
  
@@ -95,7 +96,7 @@ Peer lists  hubble peers and notifies of changes.
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| Notify | [NotifyRequest](#peer-NotifyRequest) | [ChangeNotification](#peer-ChangeNotification) stream | Notify sends information about hubble peers in the cluster. When Notify is called, it sends information about all the peers that are already part of the cluster (with the type as PEER_ADDED). It subsequently notifies of any change. |
+| Notify | [NotifyRequest](#peer-NotifyRequest) | [ChangeNotification](#peer-ChangeNotification) stream | Notify sends information about hubble peers in the cluster. When Notify is called, it sends information about all the peers that are already part of the cluster (with the type as PEER_ADDED), followed by a single PEER_LIST_DONE once all of them have been sent. It subsequently notifies of any change. Changes may also be sent before PEER_LIST_DONE. |
 
  
 
