@@ -21,6 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	controllerruntime "github.com/cilium/cilium/operator/pkg/controller-runtime"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 	gwModel "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
@@ -53,6 +54,9 @@ func newEndpointSliceReconciler(mgr ctrl.Manager, logger *slog.Logger) *endpoint
 
 // SetupWithManager wires the reconciler into the controller-runtime manager.
 func (r *endpointSliceReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &discoveryv1.EndpointSlice{}, indexers.FrontendEndpointSliceBackendIndex, indexers.IndexFrontendEndpointSliceByBackend); err != nil {
+		return fmt.Errorf("failed to index frontend EndpointSlices by backend: %w", err)
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named(endpointSlice).
 		For(&discoveryv1.EndpointSlice{},
