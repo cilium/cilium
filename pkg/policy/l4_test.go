@@ -273,6 +273,7 @@ func TestCreateL4FilterMissingSecret(t *testing.T) {
 		api.NewESFromLabels(labels.ParseSelectLabel("bar")),
 	}
 
+	before := td.selectorUsers()
 	for _, es := range selectors {
 		eps := types.ToSelectors(es)
 		entry := &types.PolicyEntry{
@@ -290,6 +291,7 @@ func TestCreateL4FilterMissingSecret(t *testing.T) {
 		_, err = createL4Filter(td.testPolicyContext, entry, portrule, tuple)
 		require.Error(t, err)
 	}
+	require.Equal(t, before, td.selectorUsers(), "failed createL4Filter leaked selector users")
 }
 
 type SortablePolicyRules []*models.PolicyRule
