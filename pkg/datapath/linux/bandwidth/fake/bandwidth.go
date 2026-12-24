@@ -12,7 +12,7 @@ type Manager struct{}
 func (fbm *Manager) DeleteBandwidthLimit(endpointID uint16) {
 }
 
-func (fbm *Manager) UpdateBandwidthLimit(endpointID uint16, bytesPerSecond uint64, prio uint32) {
+func (fbm *Manager) UpdateBandwidthLimit(endpointID uint16, bytesPerSecond uint64, prio, pacingHorizon uint32) {
 }
 
 func (fbm *Manager) UpdateIngressBandwidthLimit(endpointID uint16, bytesPerSecond uint64) {}
