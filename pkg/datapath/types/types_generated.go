@@ -25,6 +25,32 @@ type U64 uint64
 // U8 is generated from the BPF C type __u8.
 type U8 uint8
 
+// CrapKey is generated from the BPF C type crap_key.
+type CrapKey struct {
+	_     structs.HostLayout
+	DstIP uint32
+}
+
+// CrapRule is generated from the BPF C type crap_rule.
+type CrapRule struct {
+	_         structs.HostLayout
+	PodIP     uint32
+	PortBegin uint16
+	PortEnd   uint16
+}
+
+// CrapValue is generated from the BPF C type crap_value.
+type CrapValue struct {
+	_     structs.HostLayout
+	Rules [8]struct {
+		_         structs.HostLayout
+		PodIP     uint32
+		PortBegin uint16
+		PortEnd   uint16
+	}
+	Flags uint32
+}
+
 // CTEntry is generated from the BPF C type ct_entry.
 type CTEntry struct {
 	_       structs.HostLayout

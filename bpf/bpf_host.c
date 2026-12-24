@@ -56,6 +56,7 @@
 #include "lib/wireguard.h"
 #include "lib/l2_responder.h"
 #include "lib/vtep.h"
+#include "lib/crap.h"
 #include "lib/subnet.h"
 #include "lib/health_check.h"
 
@@ -589,6 +590,10 @@ handle_ipv4(struct __ctx_buff *ctx, __u32 secctx,
 	    bool *punt_to_stack,
 	    __s8 *ext_err __maybe_unused)
 {
+	struct trace_ctx __maybe_unused trace = {
+		.reason = TRACE_REASON_UNKNOWN,
+		.monitor = TRACE_PAYLOAD_LEN,
+	};
 	struct ct_buffer4 *ct_buffer;
 	bool need_hostfw = false;
 	bool is_host_id = false;
@@ -625,6 +630,52 @@ handle_ipv4(struct __ctx_buff *ctx, __u32 secctx,
 		if (ep && !(ep->flags & ENDPOINT_MASK_HOST_DELIVERY))
 			return DROP_UNENCRYPTED_TRAFFIC;
 	}
+
+#ifdef TUNNEL_MODE
+	struct crap_key key;
+	struct crap_value *tv;
+	const struct endpoint_info *ep;
+	const struct remote_endpoint_info *info;
+
+	key.dst_ip = ip4->daddr;
+
+	tv = map_lookup_elem(&cilium_crap_map, &key);
+	if (tv) {
+		__u16 dport;
+
+		if (!crap_check_proto_and_load_dport(ctx, ip4, &dport))
+			goto skip_crap;
+
+#pragma unroll
+		for (int i = 0; i < MAX_CRAP_RULES_PER_IP; i++) {
+			struct crap_rule *rule = &tv->rules[i];
+
+			if (!crap_rule_is_valid(rule))
+				break;
+
+			if (!crap_rule_port_match(dport, rule))
+				continue;
+
+			ep = __lookup_ip4_endpoint(rule->pod_ip);
+			if (ep) {
+				int l3_off = ETH_HLEN;
+
+				return ipv4_local_delivery(ctx, l3_off, secctx,
+							   MARK_MAGIC_IDENTITY, ip4, ep,
+							   METRIC_INGRESS, from_host, false, 0);
+			}
+
+			info = lookup_ip4_remote_endpoint(rule->pod_ip, 0);
+			if (info && info->flag_has_tunnel_ep && !info->flag_skip_tunnel) {
+				return encap_and_redirect_with_nodeid(ctx, info, secctx,
+								      info->sec_identity, &trace,
+								      bpf_htons(ETH_P_IP));
+			}
+		}
+	}
+
+skip_crap:
+#endif /* TUNNEL_MODE */
 
 	if (NODEPORT_ENABLED && !from_host) {
 		if (!ctx_skip_nodeport(ctx)) {
