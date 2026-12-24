@@ -6,6 +6,7 @@ package gateway_api
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 
 	controllerruntime "github.com/cilium/cilium/operator/pkg/controller-runtime"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -295,9 +297,8 @@ func (r *gatewayReconciler) ensureService(ctx context.Context, desired *corev1.S
 	return err
 }
 
-// ensureEndpointSlice creates or updates a managed frontend EndpointSlice.
-// Endpoints and the numeric Ports[0].Port are owned by endpointSliceReconciler
-// once it has populated Endpoints; this avoids a write-fight between the two.
+// ensureEndpointSlice populates new L4 frontend slices before Gateway status
+// is updated. The endpoint reconciler refreshes their backend data after creation.
 func (r *gatewayReconciler) ensureEndpointSlice(ctx context.Context, desired *discoveryv1.EndpointSlice) error {
 	eps := &discoveryv1.EndpointSlice{
 		ObjectMeta: metav1.ObjectMeta{
@@ -305,11 +306,30 @@ func (r *gatewayReconciler) ensureEndpointSlice(ctx context.Context, desired *di
 			Namespace: desired.Namespace,
 		},
 	}
+	managedL4 := predicates.IsManagedFrontendEndpointSlice(desired)
 	_, err := controllerutil.CreateOrPatch(ctx, r.client, eps, func() error {
 		if eps.ResourceVersion == "" {
 			eps.AddressType = desired.AddressType
 			eps.Endpoints = desired.Endpoints
 			eps.Ports = desired.Ports
+			if managedL4 {
+				backend, ok := endpointSliceBackend(desired)
+				if !ok {
+					return fmt.Errorf("invalid backend-service annotation on EndpointSlice %s", client.ObjectKeyFromObject(desired))
+				}
+				port, endpoints, err := resolveFrontendEndpointData(ctx, r.client, desired, backend)
+				if err != nil {
+					return fmt.Errorf("failed to populate EndpointSlice %s: %w", client.ObjectKeyFromObject(desired), err)
+				}
+				eps.Endpoints = append([]discoveryv1.Endpoint{}, endpoints...)
+				if port != nil {
+					eps.Ports = withEndpointTargetPort(eps.Ports, port)
+				}
+			}
+		} else if managedL4 && len(eps.Ports) > 0 {
+			// All listeners on the slice use the same target port, even when
+			// there are currently no backend endpoints or a listener is added.
+			eps.Ports = withEndpointTargetPort(desired.Ports, eps.Ports[0].Port)
 		} else {
 			resolved := len(eps.Endpoints) > 0
 			eps.Ports = mergeEndpointPorts(eps.Ports, desired.Ports, resolved)
@@ -319,6 +339,14 @@ func (r *gatewayReconciler) ensureEndpointSlice(ctx context.Context, desired *di
 		return nil
 	})
 	return err
+}
+
+func withEndpointTargetPort(ports []discoveryv1.EndpointPort, port *int32) []discoveryv1.EndpointPort {
+	out := slices.Clone(ports)
+	for i := range out {
+		out[i].Port = port
+	}
+	return out
 }
 
 // mergeEndpointPorts takes Name and Protocol from desired; the numeric Port
@@ -355,8 +383,7 @@ func (r *gatewayReconciler) ensureEnvoyConfig(ctx context.Context, gw *gatewayv1
 }
 
 // reconcileEndpointSlices applies the desired EndpointSlices and deletes
-// stale ones owned by the Gateway. Endpoints are populated later by
-// endpointSliceReconciler from the backend Service's own EndpointSlices.
+// stale ones owned by the Gateway.
 func (r *gatewayReconciler) reconcileEndpointSlices(ctx context.Context, gw *gatewayv1.Gateway, svc *corev1.Service, desired []*discoveryv1.EndpointSlice) error {
 	desired = r.filterEndpointSlicesByBackendFamilies(ctx, desired)
 
