@@ -182,7 +182,11 @@ spec:
       {{- end }}
       volumes:
       - name: tmp-volume
+        {{- with .Values.hubble.relay.tmpVolume }}
+        {{- toYaml . | nindent 8 }}
+        {{- else }}
         emptyDir: {}
+        {{- end }}
       - name: config
         configMap:
           name: hubble-relay-config
