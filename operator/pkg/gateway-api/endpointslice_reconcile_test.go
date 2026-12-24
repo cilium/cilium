@@ -4,17 +4,14 @@
 package gateway_api
 
 import (
-	"log/slog"
 	"testing"
 
-	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -96,9 +93,7 @@ func backendEPS(name string, portName string, proto corev1.Protocol, port int32,
 	}
 }
 
-func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
-	logger := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
-
+func Test_gatewayReconciler_ensureEndpointSlice(t *testing.T) {
 	tests := []struct {
 		name          string
 		objects       []client.Object
@@ -267,24 +262,18 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			frontend := tt.objects[0].(*discoveryv1.EndpointSlice)
 			c := fake.NewClientBuilder().
 				WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
-				WithObjects(tt.objects...).
+				WithObjects(tt.objects[1:]...).
 				Build()
 
-			r := &endpointSliceReconciler{
-				Client: c,
-				logger: logger,
-			}
-
-			result, err := r.Reconcile(t.Context(), ctrl.Request{
-				NamespacedName: types.NamespacedName{Namespace: testNS, Name: testFrontendEPS},
-			})
+			r := &gatewayReconciler{client: c}
+			err := r.ensureEndpointSlice(t.Context(), frontend)
 			require.Equal(t, tt.wantErr, err != nil, "error mismatch, error was %v", err)
 			if tt.wantErr {
 				return
 			}
-			require.Equal(t, ctrl.Result{}, result)
 
 			got := &discoveryv1.EndpointSlice{}
 			require.NoError(t, c.Get(t.Context(), types.NamespacedName{Namespace: testNS, Name: testFrontendEPS}, got))
@@ -305,8 +294,45 @@ func Test_endpointSliceReconciler_Reconcile(t *testing.T) {
 				gotAddrs = append(gotAddrs, ep.Addresses)
 			}
 			require.Equal(t, tt.wantAddresses, gotAddrs, "endpoint addresses mismatch")
+
+			resourceVersion := got.ResourceVersion
+			require.NoError(t, r.ensureEndpointSlice(t.Context(), frontend))
+			require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(frontend), got))
+			require.Equal(t, resourceVersion, got.ResourceVersion, "syncing an unchanged slice must not write to the API")
 		})
 	}
+}
+
+func Test_gatewayReconciler_ensureEndpointSlice_refreshesBackend(t *testing.T) {
+	ctx := t.Context()
+	frontend := frontend("udp", corev1.ProtocolUDP, "53")
+	backend := backendService(53, "dns", corev1.ProtocolUDP, intstr.FromInt(8080))
+	source := backendEPS("backend-eps", "dns", corev1.ProtocolUDP, 8080, "10.0.0.1")
+	c := fake.NewClientBuilder().
+		WithScheme(testhelpers.TestScheme(helpers.AllOptionalKinds, helpers.RegisterGatewayAPITypesToScheme)).
+		WithObjects(backend, source).
+		Build()
+	r := &gatewayReconciler{client: c}
+	require.NoError(t, r.ensureEndpointSlice(ctx, frontend))
+
+	var current discoveryv1.EndpointSlice
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(frontend), &current))
+	require.Equal(t, source.Endpoints, current.Endpoints)
+	require.Equal(t, new(int32(8080)), current.Ports[0].Port)
+
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(source), source))
+	source.Endpoints[0].Addresses = []string{"10.0.0.2"}
+	source.Ports[0].Port = new(int32(8081))
+	require.NoError(t, c.Update(ctx, source))
+	require.NoError(t, r.ensureEndpointSlice(ctx, frontend))
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(frontend), &current))
+	require.Equal(t, source.Endpoints, current.Endpoints)
+	require.Equal(t, new(int32(8081)), current.Ports[0].Port)
+
+	require.NoError(t, c.Delete(ctx, source))
+	require.NoError(t, r.ensureEndpointSlice(ctx, frontend))
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(frontend), &current))
+	require.Empty(t, current.Endpoints)
 }
 
 func Test_matchServicePort(t *testing.T) {

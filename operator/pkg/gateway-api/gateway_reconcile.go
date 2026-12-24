@@ -24,6 +24,7 @@ import (
 
 	controllerruntime "github.com/cilium/cilium/operator/pkg/controller-runtime"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -295,10 +296,15 @@ func (r *gatewayReconciler) ensureService(ctx context.Context, desired *corev1.S
 	return err
 }
 
-// ensureEndpointSlice creates or updates a managed frontend EndpointSlice.
-// Endpoints and the numeric Ports[0].Port are owned by endpointSliceReconciler
-// once it has populated Endpoints; this avoids a write-fight between the two.
+// ensureEndpointSlice writes the complete frontend slice before Gateway
+// status is updated. Preserve the translated data for the L7 dummy slice.
 func (r *gatewayReconciler) ensureEndpointSlice(ctx context.Context, desired *discoveryv1.EndpointSlice) error {
+	if predicates.IsManagedFrontendEndpointSlice(desired) {
+		desired = desired.DeepCopy()
+		if err := r.populateEndpointSlice(ctx, desired); err != nil {
+			return fmt.Errorf("populate EndpointSlice %s: %w", client.ObjectKeyFromObject(desired), err)
+		}
+	}
 	eps := &discoveryv1.EndpointSlice{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      desired.Name,
@@ -306,36 +312,14 @@ func (r *gatewayReconciler) ensureEndpointSlice(ctx context.Context, desired *di
 		},
 	}
 	_, err := controllerutil.CreateOrPatch(ctx, r.client, eps, func() error {
-		if eps.ResourceVersion == "" {
-			eps.AddressType = desired.AddressType
-			eps.Endpoints = desired.Endpoints
-			eps.Ports = desired.Ports
-		} else {
-			resolved := len(eps.Endpoints) > 0
-			eps.Ports = mergeEndpointPorts(eps.Ports, desired.Ports, resolved)
-		}
+		eps.AddressType = desired.AddressType
+		eps.Endpoints = desired.Endpoints
+		eps.Ports = desired.Ports
 		eps.OwnerReferences = desired.OwnerReferences
 		setMergedLabelsAndAnnotations(eps, desired)
 		return nil
 	})
 	return err
-}
-
-// mergeEndpointPorts takes Name and Protocol from desired; the numeric Port
-// is kept from existing when preservePort is true (owned by
-// endpointSliceReconciler), otherwise taken from desired.
-func mergeEndpointPorts(existing, desired []discoveryv1.EndpointPort, preservePort bool) []discoveryv1.EndpointPort {
-	if len(existing) != len(desired) {
-		return desired
-	}
-	out := make([]discoveryv1.EndpointPort, len(desired))
-	for i := range desired {
-		out[i] = desired[i]
-		if preservePort && existing[i].Port != nil {
-			out[i].Port = existing[i].Port
-		}
-	}
-	return out
 }
 
 func (r *gatewayReconciler) ensureEnvoyConfig(ctx context.Context, gw *gatewayv1.Gateway, desired *ciliumv2.CiliumEnvoyConfig) error {
@@ -354,9 +338,8 @@ func (r *gatewayReconciler) ensureEnvoyConfig(ctx context.Context, gw *gatewayv1
 	return err
 }
 
-// reconcileEndpointSlices applies the desired EndpointSlices and deletes
-// stale ones owned by the Gateway. Endpoints are populated later by
-// endpointSliceReconciler from the backend Service's own EndpointSlices.
+// reconcileEndpointSlices applies the populated frontend EndpointSlices and
+// deletes stale ones owned by the Gateway.
 func (r *gatewayReconciler) reconcileEndpointSlices(ctx context.Context, gw *gatewayv1.Gateway, svc *corev1.Service, desired []*discoveryv1.EndpointSlice) error {
 	desired = r.filterEndpointSlicesByBackendFamilies(ctx, desired)
 

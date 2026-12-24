@@ -21,12 +21,6 @@ func IsManagedFrontendEndpointSlice(obj client.Object) bool {
 	return obj.GetLabels()[gwModel.EndpointSliceManagedByLabel] == gwModel.EndpointSliceManagedByValue
 }
 
-// ManagedFrontendEndpointSlice is a predicate that only admits managed frontend
-// EndpointSlices.
-func ManagedFrontendEndpointSlice() predicate.Predicate {
-	return predicate.NewPredicateFuncs(IsManagedFrontendEndpointSlice)
-}
-
 // NonManagedEndpointSlice is a predicate that admits any EndpointSlice that is
 // not a managed frontend slice (i.e. a backend slice produced by upstream
 // kube-controller-manager or another controller).
