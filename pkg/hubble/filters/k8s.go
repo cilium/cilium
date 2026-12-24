@@ -61,19 +61,25 @@ func filterByNamespacedName(names []string, getName func(*v1.Event) (ns, name st
 type PodFilter struct{}
 
 // OnBuildFilter builds a Kubernetes pod name filter
-func (p *PodFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (p *PodFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetSourcePod() != nil {
-		pf, err := filterByNamespacedName(ff.GetSourcePod(), sourcePod)
+	if pods := ff.GetSourcePod(); pods != nil {
+		if err := b.Charge(CheapCost(len(pods))); err != nil {
+			return nil, err
+		}
+		pf, err := filterByNamespacedName(pods, sourcePod)
 		if err != nil {
 			return nil, err
 		}
 		fs = append(fs, pf)
 	}
 
-	if ff.GetDestinationPod() != nil {
-		pf, err := filterByNamespacedName(ff.GetDestinationPod(), destinationPod)
+	if pods := ff.GetDestinationPod(); pods != nil {
+		if err := b.Charge(CheapCost(len(pods))); err != nil {
+			return nil, err
+		}
+		pf, err := filterByNamespacedName(pods, destinationPod)
 		if err != nil {
 			return nil, err
 		}
@@ -87,19 +93,25 @@ func (p *PodFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([
 type ServiceFilter struct{}
 
 // OnBuildFilter builds a Kubernetes service name filter
-func (s *ServiceFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (s *ServiceFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetSourceService() != nil {
-		ssf, err := filterByNamespacedName(ff.GetSourceService(), sourceService)
+	if services := ff.GetSourceService(); services != nil {
+		if err := b.Charge(CheapCost(len(services))); err != nil {
+			return nil, err
+		}
+		ssf, err := filterByNamespacedName(services, sourceService)
 		if err != nil {
 			return nil, fmt.Errorf("invalid source service filter: %w", err)
 		}
 		fs = append(fs, ssf)
 	}
 
-	if ff.GetDestinationService() != nil {
-		dsf, err := filterByNamespacedName(ff.GetDestinationService(), destinationService)
+	if services := ff.GetDestinationService(); services != nil {
+		if err := b.Charge(CheapCost(len(services))); err != nil {
+			return nil, err
+		}
+		dsf, err := filterByNamespacedName(services, destinationService)
 		if err != nil {
 			return nil, fmt.Errorf("invalid destination service filter: %w", err)
 		}

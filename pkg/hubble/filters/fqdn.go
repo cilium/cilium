@@ -13,6 +13,17 @@ import (
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 )
 
+// dnsNameLength is the length of a DNS name the costs of the FQDN and DNS
+// query filters assume. A pattern's cost grows with the name it matches, and
+// the request cannot bound a flow's names: DNS limits them to 253 characters,
+// and a typical name has 20 to 60, so assume about twice that.
+const dnsNameLength = 128
+
+// fqdnCount is the number of DNS names the cost of the FQDN filter assumes a
+// flow's endpoint has. The filter matches each of them, and the request
+// cannot bound their number.
+const fqdnCount = 3
+
 func sourceFQDN(ev *v1.Event) []string {
 	return ev.GetFlow().GetSourceNames()
 }
@@ -49,12 +60,16 @@ func filterByDNSQueries(queries []*regexp.Regexp) FilterFunc {
 type FQDNFilter struct{}
 
 // OnBuildFilter builds a FQDN filter
-func (f *FQDNFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (f *FQDNFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if patterns := ff.GetSourceFqdn(); patterns != nil {
 		compiled, err := parseFQDNPatterns(patterns)
 		if err != nil {
+			return nil, err
+		}
+		// Each pattern is matched against each of the flow's names.
+		if err := b.Charge(compiled.cost(dnsNameLength) * fqdnCount); err != nil {
 			return nil, err
 		}
 		fs = append(fs, filterByFQDNs(compiled, sourceFQDN))
@@ -65,10 +80,17 @@ func (f *FQDNFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) (
 		if err != nil {
 			return nil, err
 		}
+		// Each pattern is matched against each of the flow's names.
+		if err := b.Charge(compiled.cost(dnsNameLength) * fqdnCount); err != nil {
+			return nil, err
+		}
 		fs = append(fs, filterByFQDNs(compiled, destinationFQDN))
 	}
 
 	if queryPatterns := ff.GetDnsQuery(); queryPatterns != nil {
+		if err := chargeRegexps(b, queryPatterns, dnsNameLength); err != nil {
+			return nil, err
+		}
 		queries, err := compileRegexps(queryPatterns)
 		if err != nil {
 			return nil, fmt.Errorf("invalid DNS query filter: %w", err)

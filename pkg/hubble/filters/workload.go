@@ -29,14 +29,20 @@ func filterByWorkload(wf []*flowpb.Workload, getEndpoint func(*v1.Event) *flowpb
 type WorkloadFilter struct{}
 
 // OnBuildFilter builds an endpoint workload filter
-func (*WorkloadFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (*WorkloadFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
 	if wf := ff.GetSourceWorkload(); len(wf) > 0 {
+		if err := b.Charge(CheapCost(len(wf))); err != nil {
+			return nil, err
+		}
 		fs = append(fs, filterByWorkload(wf, sourceEndpoint))
 	}
 
 	if wf := ff.GetDestinationWorkload(); len(wf) > 0 {
+		if err := b.Charge(CheapCost(len(wf))); err != nil {
+			return nil, err
+		}
 		fs = append(fs, filterByWorkload(wf, destinationEndpoint))
 	}
 

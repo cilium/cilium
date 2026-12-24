@@ -278,7 +278,7 @@ func TestPodFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&PodFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, unlimitedBudget(), []OnBuildFilter{&PodFilter{}})
 			if (err != nil) != tt.wantErr {
 				t.Errorf("buildFilterList(t.Context(), ) error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -368,7 +368,7 @@ func TestServiceFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&ServiceFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, unlimitedBudget(), []OnBuildFilter{&ServiceFilter{}})
 			if (err != nil) != tt.wantErr {
 				t.Errorf("buildFilterList(t.Context(), ) error = %v, wantErr %v", err, tt.wantErr)
 				return

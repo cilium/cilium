@@ -14,6 +14,7 @@ import (
 	grpc_prometheus "github.com/grpc-ecosystem/go-grpc-prometheus"
 	"github.com/spf13/pflag"
 
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/metrics"
 	"github.com/cilium/cilium/pkg/hubble/metrics/api"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -34,6 +35,7 @@ var Cell = cell.Module(
 	// hubble metrics
 	cell.ProvidePrivate(newValidatedConfig),
 	cell.Provide(newMetricsServer),
+	cell.Provide(filters.ProvideUse(filters.Metrics)),
 	cell.Provide(newFlowProcessor),
 	cell.Config(defaultConfig),
 )
@@ -86,7 +88,8 @@ type params struct {
 	GRPCServerMetrics *grpc_prometheus.ServerMetrics
 	TLSConfigPromise  tlsConfigPromise
 
-	Config ValidatedConfig
+	Config            ValidatedConfig
+	FiltersCostLimits filters.CostLimits
 }
 
 func newFlowProcessor(p params) (metrics.FlowProcessor, error) {
@@ -107,6 +110,7 @@ func newFlowProcessor(p params) (metrics.FlowProcessor, error) {
 		if err != nil {
 			return nil, err
 		}
+		metricConfigs.SetFiltersCostLimit(p.FiltersCostLimits.Limit(filters.Metrics))
 		err = metrics.InitMetrics(p.Logger, metrics.Registry, metricConfigs, p.GRPCServerMetrics)
 		if err != nil {
 			return nil, fmt.Errorf("failed to setup hubble metrics: %w", err)
@@ -118,7 +122,7 @@ func newFlowProcessor(p params) (metrics.FlowProcessor, error) {
 			logfields.MetricConfig, p.Config.DynamicMetricConfigFilePath,
 		)
 		metrics.InitHubbleInternalMetrics(metrics.Registry, p.GRPCServerMetrics)
-		fp = metrics.NewDynamicFlowProcessor(metrics.Registry, p.Logger, p.Config.DynamicMetricConfigFilePath)
+		fp = metrics.NewDynamicFlowProcessor(metrics.Registry, p.Logger, p.Config.DynamicMetricConfigFilePath, p.FiltersCostLimits.Limit(filters.Metrics))
 	}
 
 	return fp, nil

@@ -119,7 +119,7 @@ func TestTraceIDFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&TraceIDFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, unlimitedBudget(), []OnBuildFilter{&TraceIDFilter{}})
 			assert.NoError(t, err)
 			assert.Equal(t, tt.want, fl.MatchOne(tt.args.ev))
 		})

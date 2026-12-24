@@ -3768,6 +3768,14 @@
           "required": [],
           "type": "object"
         },
+        "filtersCostLimits": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "required": [],
+          "type": "object"
+        },
         "hostUsers": {
           "required": [],
           "type": [

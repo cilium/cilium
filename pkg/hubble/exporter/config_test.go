@@ -13,6 +13,7 @@ import (
 
 	"github.com/cilium/cilium/api/v1/flow"
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/testutils"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -455,7 +456,7 @@ func TestInvalidConfigFile(t *testing.T) {
 }
 
 func TestFlowLogConfigEnd(t *testing.T) {
-	exporterFactory := &exporterFactory{hivetest.Logger(t)}
+	exporterFactory := NewExporterFactory(hivetest.Logger(t), filters.NoLimit)
 
 	past = time.Now().Add(-1 * time.Hour)
 	future = time.Now().Add(1 * time.Hour)

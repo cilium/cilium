@@ -332,7 +332,7 @@ func (h *httpHandler) setPaths(paths *pathtemplate.Matcher, p *api.PathContext) 
 
 func (h *httpHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()), cfg.FiltersCostLimit())
 	if err != nil {
 		return err
 	}

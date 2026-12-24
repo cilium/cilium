@@ -77,7 +77,7 @@ func TestDropReasonDescFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&DropReasonDescFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, unlimitedBudget(), []OnBuildFilter{&DropReasonDescFilter{}})
 			if (err != nil) != tt.wantErr {
 				t.Errorf("buildFilterList() with DropReasonDescFilter: error = %v, wantErr %v", err, tt.wantErr)
 				return

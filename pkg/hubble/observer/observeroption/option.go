@@ -28,6 +28,7 @@ type Options struct {
 	MaxFlows              container.Capacity // max number of flows that can be stored in the ring buffer
 	MonitorBuffer         int                // buffer size for monitor payload
 	LostEventSendInterval time.Duration      // interval at which lost events are sent from the Observer server, if any
+	FiltersCostLimit      filters.Cost       // cost limit of the flow filters of a GetFlows request, filters.NoLimit for none
 
 	OnServerInit   []OnServerInit          // invoked when the hubble server is initialized
 	OnMonitorEvent []OnMonitorEvent        // invoked before an event is decoded
@@ -129,6 +130,15 @@ func (f OnGetFlowsFunc) OnGetFlows(ctx context.Context, req *observer.GetFlowsRe
 func WithMonitorBuffer(size int) Option {
 	return func(o *Options) error {
 		o.MonitorBuffer = size
+		return nil
+	}
+}
+
+// WithFiltersCostLimit sets the cost limit of the flow filters of a GetFlows
+// request, filters.NoLimit for none.
+func WithFiltersCostLimit(limit filters.Cost) Option {
+	return func(o *Options) error {
+		o.FiltersCostLimit = limit
 		return nil
 	}
 }
