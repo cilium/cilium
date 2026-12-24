@@ -320,8 +320,9 @@ active sends to stop before go-control-plane can close the stream's response cha
 Stream keys include the transport mode because go-control-plane numbers SotW and
 Delta streams independently. Both transports share ACK/NACK processing after
 their request and response metadata is normalized. Delta subscription changes
-retain acceptance for unchanged resources because those resources need not be
-delivered again.
+retain acceptance for resources that stay subscribed because those resources
+need not be delivered again. Unsubscribing drops a name's acceptance: Envoy
+discards the resource, so a later subscription must deliver and ACK it again.
 
 An ACK acknowledges only the names communicated by the response identified by
 the nonce. In SotW, for types supporting deletion by omission (LDS, CDS, NPDS,
@@ -337,7 +338,7 @@ response, including for wildcard subscriptions. The server's
 returned-version map includes unacknowledged deliveries. Acceptance is retained
 per resource; a later ACK provides no new evidence for unchanged names omitted
 from its response. Subscription changes retain existing acceptance evidence for
-unchanged resources, which Delta need not deliver again.
+resources that stay subscribed, which Delta need not deliver again.
 Initial Delta requests and later subscription-only requests omit the response
 nonce; they are not ACKs. Matching nonempty nonces identify Delta responses
 without relying on an echoed aggregate version.
@@ -488,8 +489,18 @@ A removal which leaves the resource absent from the snapshot therefore needs no
 response-owned rollback state. Caller rollback can still restore that removal.
 
 Delta instead communicates deletions through `removed_resources` for every
-resource type. An explicit removal therefore participates in ACK waits and
-response-owned rollback even for EDS/RDS/SDS.
+resource type, but only for names the stream subscribes to (or for every name
+with a wildcard subscription). An explicit removal therefore participates in
+ACK waits and response-owned rollback even for EDS/RDS/SDS. A removal of a name
+the stream no longer subscribes to is never sent, for example EDS after the
+referencing cluster is gone, and needs no response-owned rollback state.
+
+The cache decides this per node, not per cache: each Delta stream's latest
+subscription for a type is recorded when its watch is created and kept until
+the stream closes. A removal keeps response-owned rollback if any of the node's
+streams could observe it: a SotW stream for types where omission means removal,
+or a Delta stream subscribed to the name. With no streams, the SotW rule
+applies. The same cache can therefore serve SotW and Delta streams.
 
 Removing a CLA still referenced by a cached Cluster is different: the snapshot
 supplies a named, empty CLA, explicitly replacing its old endpoint list. That

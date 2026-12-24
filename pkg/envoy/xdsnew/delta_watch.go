@@ -137,9 +137,8 @@ func (c *cacheImpl) deltaRelayForLocked(responseChannel chan cache.DeltaResponse
 	return relay
 }
 
-func (c *cacheImpl) addTrackedDeltaWatchLocked(state *nodeState, request *cache.DeltaRequest, subscription cache.Subscription, typeURL typeurl.Index, responseChannel chan cache.DeltaResponse) *trackedDeltaWatch {
+func (c *cacheImpl) addTrackedDeltaWatchLocked(state *nodeState, streamID int64, request *cache.DeltaRequest, subscription cache.Subscription, typeURL typeurl.Index, responseChannel chan cache.DeltaResponse) *trackedDeltaWatch {
 	relay := c.deltaRelayForLocked(responseChannel)
-	streamID := c.completionCbs.StreamIDForDeltaRequest(request)
 	if streamID == 0 {
 		// Without a stream, Envoy's answer to this watch's response cannot be
 		// matched, and waits on it run until their context ends.
@@ -288,10 +287,19 @@ func (c *cacheImpl) CreateDeltaWatch(request *cache.DeltaRequest, subscription c
 		return c.snapshotCache.CreateDeltaWatch(request, subscription, responseChannel)
 	}
 	if !subscription.IsWildcard() && len(subscription.SubscribedResources()) == 0 {
+		// Envoy unsubscribed from every name. Record that, so removals it can no
+		// longer observe do not retain response rollback.
+		streamID := c.completionCbs.StreamIDForDeltaRequest(request)
+		c.mutex.Lock()
+		state.recordDeltaSubscriptionLocked(streamID, typeURL, subscription)
+		c.mutex.Unlock()
 		return func() {}, nil
 	}
 
 	c.mutex.Lock()
+	// Publication below decides which removals this stream can observe.
+	streamID := c.completionCbs.StreamIDForDeltaRequest(request)
+	state.recordDeltaSubscriptionLocked(streamID, typeURL, subscription)
 	if err := state.selectEpochLocked(typeURL, maps.Values(request.GetInitialResourceVersions())); err != nil {
 		c.mutex.Unlock()
 		return nil, err
@@ -307,7 +315,7 @@ func (c *cacheImpl) CreateDeltaWatch(request *cache.DeltaRequest, subscription c
 		return nil, err
 	}
 	state.commitEpochNegotiation(typeURL)
-	watch := c.addTrackedDeltaWatchLocked(state, request, subscription, typeURL, responseChannel)
+	watch := c.addTrackedDeltaWatchLocked(state, streamID, request, subscription, typeURL, responseChannel)
 	watch.cancel, err = c.snapshotCache.CreateDeltaWatch(request, subscription, watch.relay.inner)
 	if err != nil {
 		c.removeTrackedDeltaWatchLocked(watch)

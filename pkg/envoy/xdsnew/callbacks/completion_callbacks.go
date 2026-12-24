@@ -731,6 +731,7 @@ func (cb *CompletionCallbacks) onStreamRequest(key streamKey, req streamRequest)
 	typeIndex, supported := typeurl.FromURL(typeURL)
 	if supported && key.mode == StreamModeDelta {
 		cb.setDeltaRequestLocked(key.streamID, stream, req.deltaRequest)
+		cb.forgetUnsubscribedLocked(nodeID, typeIndex, req.deltaRequest.GetResourceNamesUnsubscribe())
 	}
 	if req.errorDetail != nil {
 		cb.mutex.Unlock()
@@ -756,14 +757,14 @@ func (cb *CompletionCallbacks) onStreamRequest(key streamKey, req streamRequest)
 	if req.version == "" && req.nonce == "" {
 		// Preserve in-flight identity until its actual ACK/NACK arrives. SotW
 		// replaces subscriptions, so acceptance is conservatively unknown.
-		// Delta subscriptions are additive and retain acceptance for unchanged
-		// names, which need not be delivered again.
+		// Delta subscriptions are additive and retain acceptance for names that
+		// stay subscribed, which need not be delivered again.
 		if key.mode == StreamModeSotW {
 			state.acceptedVersion = ""
 			state.acceptedGeneration = 0
 			typeState.acceptedResources = acceptedResourceGroup{}
-		} else if typeState.acceptedResources.empty() {
-			forceDeltaResend(req.deltaRequest)
+		} else {
+			resendUnacknowledged(req.deltaRequest, typeState.acceptedResources)
 		}
 		cb.mutex.Unlock()
 		return nil
@@ -875,17 +876,42 @@ func (cb *CompletionCallbacks) onStreamRequest(key streamKey, req streamRequest)
 	return nil
 }
 
-// forceDeltaResend makes go-control-plane resend every resource the client
-// reports in initial_resource_versions. Closing a node's last stream discards
-// its acceptance, but a client reconnecting to this cache reports versions from
-// the current epoch, which would suppress unchanged resources. Waits on those
-// resources, including any whose response was in flight, could then never
-// complete. Keep the names so resources removed while the client was
-// disconnected are still removed. go-control-plane reads these versions only
-// on a type's first request on a stream, after invoking callbacks.
-func forceDeltaResend(req *discovery.DeltaDiscoveryRequest) {
-	for name := range req.GetInitialResourceVersions() {
-		req.InitialResourceVersions[name] = ""
+// forgetUnsubscribedLocked drops acceptance for names Envoy unsubscribed from.
+// Envoy discards an unsubscribed resource, so an earlier ACK no longer shows
+// what it has: if it subscribes again, a wait must last until it ACKs the
+// resource again. Caller holds cb.mutex.
+func (cb *CompletionCallbacks) forgetUnsubscribedLocked(nodeID string, typeURL typeurl.Index, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	typeState := cb.typeURLState(nodeID, typeURL)
+	if typeState == nil {
+		return
+	}
+	accepted := &typeState.acceptedResources
+	for _, name := range names {
+		delete(accepted.partial, name)
+	}
+	if len(accepted.partial) == 0 {
+		accepted.partial = nil
+	}
+}
+
+// resendUnacknowledged makes go-control-plane resend every resource the client
+// reports in initial_resource_versions, unless this node ACKed exactly that
+// version of it. A client reconnecting to this cache reports versions from the
+// current epoch, which would suppress resources whose response was in flight
+// on its previous stream, even while that stream has not closed yet. Waits on
+// those resources could then never complete. Closing a node's last stream
+// discards its acceptance, so every version is blanked then. Keep the names so
+// resources removed while the client was disconnected are still removed.
+// go-control-plane reads these versions only on a type's first request on a
+// stream, after invoking callbacks.
+func resendUnacknowledged(req *discovery.DeltaDiscoveryRequest, accepted acceptedResourceGroup) {
+	for name, version := range req.GetInitialResourceVersions() {
+		if version == "" || accepted.acceptedDeltaVersion(name) != version {
+			req.InitialResourceVersions[name] = ""
+		}
 	}
 }
 

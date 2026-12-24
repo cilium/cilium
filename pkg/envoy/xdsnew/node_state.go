@@ -6,6 +6,7 @@ package xdsnew
 import (
 	"fmt"
 	"iter"
+	"maps"
 
 	cluster "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	cache_types "github.com/envoyproxy/go-control-plane/pkg/cache/types"
@@ -29,6 +30,10 @@ type nodeState struct {
 	streams          [callbacks.StreamModeCount]set.Set[int64]
 	openWatches      nodeWatchState
 	openDeltaWatches nodeDeltaWatchState
+	// deltaSubscriptions retains each Delta stream's latest subscription per
+	// type, including between watches, so publication can tell which removals
+	// some stream would be told about.
+	deltaSubscriptions map[deltaSubscriptionKey]deltaSubscription
 	// resourceGeneration identifies the latest desired state, while
 	// snapshotGeneration identifies the state most recently published to Envoy.
 	resourceGeneration callbacks.Generation
@@ -171,6 +176,92 @@ func (state *nodeState) reconcileChangedResourceNames(changes resourceChanges, p
 	for _, change := range changes.more {
 		reconcile(change)
 	}
+}
+
+type deltaSubscriptionKey struct {
+	streamID int64
+	typeURL  typeurl.Index
+}
+
+// deltaSubscription is a copy of a Delta stream's subscription for one type.
+// go-control-plane owns and mutates the original on the stream's goroutine.
+type deltaSubscription struct {
+	wildcard bool
+	names    map[string]struct{}
+}
+
+// recordDeltaSubscriptionLocked replaces the stream's subscription for typeURL.
+// Caller holds cacheImpl.mutex.
+func (state *nodeState) recordDeltaSubscriptionLocked(streamID int64, typeURL typeurl.Index, subscription cache.Subscription) {
+	if state.deltaSubscriptions == nil {
+		state.deltaSubscriptions = make(map[deltaSubscriptionKey]deltaSubscription)
+	}
+	state.deltaSubscriptions[deltaSubscriptionKey{streamID: streamID, typeURL: typeURL}] = deltaSubscription{
+		wildcard: subscription.IsWildcard(),
+		names:    maps.Clone(subscription.SubscribedResources()),
+	}
+}
+
+// removeDeltaSubscriptionsLocked forgets a closed stream's subscriptions.
+// Caller holds cacheImpl.mutex.
+func (state *nodeState) removeDeltaSubscriptionsLocked(streamID int64) {
+	for typeURL := range typeurl.Count {
+		delete(state.deltaSubscriptions, deltaSubscriptionKey{streamID: streamID, typeURL: typeURL})
+	}
+	if len(state.deltaSubscriptions) == 0 {
+		state.deltaSubscriptions = nil
+	}
+}
+
+// resourceStateIsObservable reports whether a response on one of the node's
+// streams could tell Envoy this resource's current state, so its outcome can
+// release response-owned rollback. A present resource can always still be
+// delivered. An absent one is observable on SotW only for types where omission
+// means removal, and on Delta only to a stream subscribed to the name, since
+// Delta sends removed_resources only for subscribed names. Without streams,
+// the SotW rule applies until a stream says otherwise.
+// Caller holds cacheImpl.mutex.
+func (state *nodeState) resourceStateIsObservable(snapshot cache.ResourceSnapshot, index typeurl.Index, name string) bool {
+	if state.resourcePresent(snapshot, index, name) {
+		return true
+	}
+	sotw := !state.streams[callbacks.StreamModeSotW].Empty() || state.streams[callbacks.StreamModeDelta].Empty()
+	if sotw && callbacks.TypeHasDeletionSemantics(index) {
+		return true
+	}
+	for key, subscription := range state.deltaSubscriptions {
+		if key.typeURL != index {
+			continue
+		}
+		if subscription.wildcard {
+			return true
+		}
+		if _, subscribed := subscription.names[name]; subscribed {
+			return true
+		}
+	}
+	return false
+}
+
+// resourcePresent uses the snapshot when published, or desired state before
+// publication. A removed CLA still referenced by a Cluster stays present
+// because its projection supplies a named empty CLA.
+func (state *nodeState) resourcePresent(snapshot cache.ResourceSnapshot, index typeurl.Index, name string) bool {
+	if snapshot != nil {
+		_, exists := snapshot.GetResourcesAndTTL(index.URL())[name]
+		return exists
+	}
+	if state.resources[index][name].resource != nil {
+		return true
+	}
+	if index == typeurl.Endpoint {
+		for clusterName, entry := range state.resources[typeurl.Cluster] {
+			if clusterEndpointName(clusterName, typedResource[*cluster.Cluster](entry.resource)) == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hasOpenWatchLocked reports whether a watch can consume unpublished changes.
