@@ -5,6 +5,7 @@ package api
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1555,4 +1556,62 @@ func TestSanitizeServiceSelector(t *testing.T) {
 			require.Equal(t, tc.expected, tc.svc)
 		})
 	}
+}
+
+func TestRuleValidateMultipleErrors(t *testing.T) {
+	invalidPort := PortRule{
+		Ports: []PortProtocol{{Port: "99999", Protocol: ProtoTCP}},
+	}
+	invalidDenyPort := PortDenyRule{
+		Ports: []PortProtocol{{Port: "99999", Protocol: ProtoTCP}},
+	}
+
+	r := Rule{
+		Labels: []Label{
+			{Key: "", Value: "val"},
+		},
+		EndpointSelector: WildcardEndpointSelector,
+		Ingress: []IngressRule{
+			{ToPorts: []PortRule{invalidPort}},
+		},
+		IngressDeny: []IngressDenyRule{
+			{ToPorts: PortDenyRules{invalidDenyPort}},
+		},
+		Egress: []EgressRule{
+			{ToPorts: []PortRule{invalidPort}},
+		},
+		EgressDeny: []EgressDenyRule{
+			{ToPorts: PortDenyRules{invalidDenyPort}},
+		},
+	}
+
+	err := r.Validate()
+	require.Error(t, err)
+	require.ErrorContains(t, err, "label key is required")
+
+	// All four rule sections should be validated instead of short-circuiting on the first.
+	lines := strings.Split(strings.TrimSpace(err.Error()), "\n")
+	require.Len(t, lines, 5)
+}
+
+func TestRuleValidateErrorLimit(t *testing.T) {
+	var emptyLabels []Label
+	for range maxRuleValidationErrors + 3 {
+		emptyLabels = append(emptyLabels, Label{Key: "", Value: "val"})
+	}
+
+	r := Rule{
+		Labels:           emptyLabels,
+		EndpointSelector: WildcardEndpointSelector,
+		Ingress: []IngressRule{
+			{IngressCommonRule: IngressCommonRule{FromEndpoints: []EndpointSelector{WildcardEndpointSelector}}},
+		},
+	}
+
+	err := r.Validate()
+	require.Error(t, err)
+	require.ErrorContains(t, err, "... and 3 more validation error(s)")
+
+	lines := strings.Split(strings.TrimSpace(err.Error()), "\n")
+	require.Len(t, lines, maxRuleValidationErrors+1)
 }
