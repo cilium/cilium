@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,24 @@ type DeprovisionPublicIpv4PoolCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeprovisionPublicIpv4PoolCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeprovisionPublicIpv4PoolCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeprovisionPublicIpv4PoolCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.DeprovisionPublicIpv4PoolCidrRequest_Cidr, *v.Cidr)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeprovisionPublicIpv4PoolCidrRequest_DryRun, *v.DryRun)
+	}
+	if v.PoolId != nil {
+		s.WriteString(schemas.DeprovisionPublicIpv4PoolCidrRequest_PoolId, *v.PoolId)
+	}
+}
+
 type DeprovisionPublicIpv4PoolCidrOutput struct {
 
 	// The deprovisioned CIDRs.
@@ -58,13 +78,37 @@ type DeprovisionPublicIpv4PoolCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeprovisionPublicIpv4PoolCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeprovisionPublicIpv4PoolCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeprovisionPublicIpv4PoolCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DeprovisionedAddresses != nil {
+		serializeDeprovisionedAddressSet(s, schemas.DeprovisionPublicIpv4PoolCidrResult_DeprovisionedAddresses, v.DeprovisionedAddresses)
+	}
+	if v.PoolId != nil {
+		s.WriteString(schemas.DeprovisionPublicIpv4PoolCidrResult_PoolId, *v.PoolId)
+	}
+}
+func (v *DeprovisionPublicIpv4PoolCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeprovisionPublicIpv4PoolCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeprovisionPublicIpv4PoolCidrResult_DeprovisionedAddresses:
+			return deserializeDeprovisionedAddressSet(d, schemas.DeprovisionPublicIpv4PoolCidrResult_DeprovisionedAddresses, &v.DeprovisionedAddresses)
+		case schemas.DeprovisionPublicIpv4PoolCidrResult_PoolId:
+			v.PoolId = new(string)
+			return d.ReadString(schemas.DeprovisionPublicIpv4PoolCidrResult_PoolId, v.PoolId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeprovisionPublicIpv4PoolCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeprovisionPublicIpv4PoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeprovisionPublicIpv4PoolCidr, schemas.DeprovisionPublicIpv4PoolCidrRequest, schemas.DeprovisionPublicIpv4PoolCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeprovisionPublicIpv4PoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeprovisionPublicIpv4PoolCidr, schemas.DeprovisionPublicIpv4PoolCidrRequest, schemas.DeprovisionPublicIpv4PoolCidrResult), output: &DeprovisionPublicIpv4PoolCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

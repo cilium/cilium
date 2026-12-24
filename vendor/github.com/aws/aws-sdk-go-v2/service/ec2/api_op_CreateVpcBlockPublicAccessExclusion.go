@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -66,6 +68,30 @@ type CreateVpcBlockPublicAccessExclusionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcBlockPublicAccessExclusionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcBlockPublicAccessExclusionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcBlockPublicAccessExclusionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVpcBlockPublicAccessExclusionRequest_DryRun, *v.DryRun)
+	}
+	if v.InternetGatewayExclusionMode != "" {
+		s.WriteString(schemas.CreateVpcBlockPublicAccessExclusionRequest_InternetGatewayExclusionMode, string(v.InternetGatewayExclusionMode))
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.CreateVpcBlockPublicAccessExclusionRequest_SubnetId, *v.SubnetId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVpcBlockPublicAccessExclusionRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateVpcBlockPublicAccessExclusionRequest_VpcId, *v.VpcId)
+	}
+}
+
 type CreateVpcBlockPublicAccessExclusionOutput struct {
 
 	// Details about an exclusion.
@@ -77,13 +103,34 @@ type CreateVpcBlockPublicAccessExclusionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcBlockPublicAccessExclusionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcBlockPublicAccessExclusionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcBlockPublicAccessExclusionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpcBlockPublicAccessExclusion != nil {
+		s.WriteStruct(schemas.CreateVpcBlockPublicAccessExclusionResult_VpcBlockPublicAccessExclusion)
+		v.VpcBlockPublicAccessExclusion.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVpcBlockPublicAccessExclusionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVpcBlockPublicAccessExclusionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVpcBlockPublicAccessExclusionResult_VpcBlockPublicAccessExclusion:
+			v.VpcBlockPublicAccessExclusion = &types.VpcBlockPublicAccessExclusion{}
+			return v.VpcBlockPublicAccessExclusion.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVpcBlockPublicAccessExclusionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVpcBlockPublicAccessExclusion{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcBlockPublicAccessExclusion, schemas.CreateVpcBlockPublicAccessExclusionRequest, schemas.CreateVpcBlockPublicAccessExclusionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVpcBlockPublicAccessExclusion{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcBlockPublicAccessExclusion, schemas.CreateVpcBlockPublicAccessExclusionRequest, schemas.CreateVpcBlockPublicAccessExclusionResult), output: &CreateVpcBlockPublicAccessExclusionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

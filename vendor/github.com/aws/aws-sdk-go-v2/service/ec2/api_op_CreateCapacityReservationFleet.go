@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -113,6 +115,53 @@ type CreateCapacityReservationFleetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationFleetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationFleetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationFleetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationStrategy != nil {
+		s.WriteString(schemas.CreateCapacityReservationFleetRequest_AllocationStrategy, *v.AllocationStrategy)
+	}
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.CreateCapacityReservationFleetRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.CreateCapacityReservationFleetRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateCapacityReservationFleetRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCapacityReservationFleetRequest_DryRun, *v.DryRun)
+	}
+	if v.EndDate != nil {
+		s.WriteTime(schemas.CreateCapacityReservationFleetRequest_EndDate, *v.EndDate)
+	}
+	if v.InstanceMatchCriteria != "" {
+		s.WriteString(schemas.CreateCapacityReservationFleetRequest_InstanceMatchCriteria, string(v.InstanceMatchCriteria))
+	}
+	if v.InstanceRequirements != nil {
+		s.WriteStruct(schemas.CreateCapacityReservationFleetRequest_InstanceRequirements)
+		v.InstanceRequirements.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceTypeSpecifications != nil {
+		serializeReservationFleetInstanceSpecificationList(s, schemas.CreateCapacityReservationFleetRequest_InstanceTypeSpecifications, v.InstanceTypeSpecifications)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCapacityReservationFleetRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.Tenancy != "" {
+		s.WriteString(schemas.CreateCapacityReservationFleetRequest_Tenancy, string(v.Tenancy))
+	}
+	if v.TotalTargetCapacity != nil {
+		s.WriteInt32(schemas.CreateCapacityReservationFleetRequest_TotalTargetCapacity, *v.TotalTargetCapacity)
+	}
+}
+
 type CreateCapacityReservationFleetOutput struct {
 
 	// The allocation strategy used by the Capacity Reservation Fleet.
@@ -156,13 +205,102 @@ type CreateCapacityReservationFleetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationFleetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationFleetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationFleetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationStrategy != nil {
+		s.WriteString(schemas.CreateCapacityReservationFleetResult_AllocationStrategy, *v.AllocationStrategy)
+	}
+	if v.CapacityReservationFleetId != nil {
+		s.WriteString(schemas.CreateCapacityReservationFleetResult_CapacityReservationFleetId, *v.CapacityReservationFleetId)
+	}
+	if v.CreateTime != nil {
+		s.WriteTime(schemas.CreateCapacityReservationFleetResult_CreateTime, *v.CreateTime)
+	}
+	if v.EndDate != nil {
+		s.WriteTime(schemas.CreateCapacityReservationFleetResult_EndDate, *v.EndDate)
+	}
+	if v.FleetCapacityReservations != nil {
+		serializeFleetCapacityReservationSet(s, schemas.CreateCapacityReservationFleetResult_FleetCapacityReservations, v.FleetCapacityReservations)
+	}
+	if v.InstanceMatchCriteria != "" {
+		s.WriteString(schemas.CreateCapacityReservationFleetResult_InstanceMatchCriteria, string(v.InstanceMatchCriteria))
+	}
+	if v.State != "" {
+		s.WriteString(schemas.CreateCapacityReservationFleetResult_State, string(v.State))
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.CreateCapacityReservationFleetResult_Tags, v.Tags)
+	}
+	if v.Tenancy != "" {
+		s.WriteString(schemas.CreateCapacityReservationFleetResult_Tenancy, string(v.Tenancy))
+	}
+	if v.TotalFulfilledCapacity != nil {
+		s.WriteFloat64(schemas.CreateCapacityReservationFleetResult_TotalFulfilledCapacity, *v.TotalFulfilledCapacity)
+	}
+	if v.TotalTargetCapacity != nil {
+		s.WriteInt32(schemas.CreateCapacityReservationFleetResult_TotalTargetCapacity, *v.TotalTargetCapacity)
+	}
+}
+func (v *CreateCapacityReservationFleetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCapacityReservationFleetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCapacityReservationFleetResult_AllocationStrategy:
+			v.AllocationStrategy = new(string)
+			return d.ReadString(schemas.CreateCapacityReservationFleetResult_AllocationStrategy, v.AllocationStrategy)
+		case schemas.CreateCapacityReservationFleetResult_CapacityReservationFleetId:
+			v.CapacityReservationFleetId = new(string)
+			return d.ReadString(schemas.CreateCapacityReservationFleetResult_CapacityReservationFleetId, v.CapacityReservationFleetId)
+		case schemas.CreateCapacityReservationFleetResult_CreateTime:
+			v.CreateTime = new(time.Time)
+			return d.ReadTime(schemas.CreateCapacityReservationFleetResult_CreateTime, v.CreateTime)
+		case schemas.CreateCapacityReservationFleetResult_EndDate:
+			v.EndDate = new(time.Time)
+			return d.ReadTime(schemas.CreateCapacityReservationFleetResult_EndDate, v.EndDate)
+		case schemas.CreateCapacityReservationFleetResult_FleetCapacityReservations:
+			return deserializeFleetCapacityReservationSet(d, schemas.CreateCapacityReservationFleetResult_FleetCapacityReservations, &v.FleetCapacityReservations)
+		case schemas.CreateCapacityReservationFleetResult_InstanceMatchCriteria:
+			var ev string
+			if err := d.ReadString(schemas.CreateCapacityReservationFleetResult_InstanceMatchCriteria, &ev); err != nil {
+				return err
+			}
+			v.InstanceMatchCriteria = types.FleetInstanceMatchCriteria(ev)
+			return nil
+		case schemas.CreateCapacityReservationFleetResult_State:
+			var ev string
+			if err := d.ReadString(schemas.CreateCapacityReservationFleetResult_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.CapacityReservationFleetState(ev)
+			return nil
+		case schemas.CreateCapacityReservationFleetResult_Tags:
+			return deserializeTagList(d, schemas.CreateCapacityReservationFleetResult_Tags, &v.Tags)
+		case schemas.CreateCapacityReservationFleetResult_Tenancy:
+			var ev string
+			if err := d.ReadString(schemas.CreateCapacityReservationFleetResult_Tenancy, &ev); err != nil {
+				return err
+			}
+			v.Tenancy = types.FleetCapacityReservationTenancy(ev)
+			return nil
+		case schemas.CreateCapacityReservationFleetResult_TotalFulfilledCapacity:
+			v.TotalFulfilledCapacity = new(float64)
+			return d.ReadFloat64(schemas.CreateCapacityReservationFleetResult_TotalFulfilledCapacity, v.TotalFulfilledCapacity)
+		case schemas.CreateCapacityReservationFleetResult_TotalTargetCapacity:
+			v.TotalTargetCapacity = new(int32)
+			return d.ReadInt32(schemas.CreateCapacityReservationFleetResult_TotalTargetCapacity, v.TotalTargetCapacity)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCapacityReservationFleetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCapacityReservationFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservationFleet, schemas.CreateCapacityReservationFleetRequest, schemas.CreateCapacityReservationFleetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCapacityReservationFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservationFleet, schemas.CreateCapacityReservationFleetRequest, schemas.CreateCapacityReservationFleetResult), output: &CreateCapacityReservationFleetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

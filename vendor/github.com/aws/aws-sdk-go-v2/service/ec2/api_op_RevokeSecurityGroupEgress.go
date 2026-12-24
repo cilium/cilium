@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -87,6 +89,45 @@ type RevokeSecurityGroupEgressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RevokeSecurityGroupEgressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RevokeSecurityGroupEgressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RevokeSecurityGroupEgressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrIp != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_CidrIp, *v.CidrIp)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RevokeSecurityGroupEgressRequest_DryRun, *v.DryRun)
+	}
+	if v.FromPort != nil {
+		s.WriteInt32(schemas.RevokeSecurityGroupEgressRequest_FromPort, *v.FromPort)
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_GroupId, *v.GroupId)
+	}
+	if v.IpPermissions != nil {
+		serializeIpPermissionList(s, schemas.RevokeSecurityGroupEgressRequest_IpPermissions, v.IpPermissions)
+	}
+	if v.IpProtocol != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_IpProtocol, *v.IpProtocol)
+	}
+	if v.SecurityGroupRuleIds != nil {
+		serializeSecurityGroupRuleIdList(s, schemas.RevokeSecurityGroupEgressRequest_SecurityGroupRuleIds, v.SecurityGroupRuleIds)
+	}
+	if v.SourceSecurityGroupName != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_SourceSecurityGroupName, *v.SourceSecurityGroupName)
+	}
+	if v.SourceSecurityGroupOwnerId != nil {
+		s.WriteString(schemas.RevokeSecurityGroupEgressRequest_SourceSecurityGroupOwnerId, *v.SourceSecurityGroupOwnerId)
+	}
+	if v.ToPort != nil {
+		s.WriteInt32(schemas.RevokeSecurityGroupEgressRequest_ToPort, *v.ToPort)
+	}
+}
+
 type RevokeSecurityGroupEgressOutput struct {
 
 	// Returns true if the request succeeds; otherwise, returns an error.
@@ -106,13 +147,42 @@ type RevokeSecurityGroupEgressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RevokeSecurityGroupEgressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RevokeSecurityGroupEgressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RevokeSecurityGroupEgressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.RevokeSecurityGroupEgressResult_Return, *v.Return)
+	}
+	if v.RevokedSecurityGroupRules != nil {
+		serializeRevokedSecurityGroupRuleList(s, schemas.RevokeSecurityGroupEgressResult_RevokedSecurityGroupRules, v.RevokedSecurityGroupRules)
+	}
+	if v.UnknownIpPermissions != nil {
+		serializeIpPermissionList(s, schemas.RevokeSecurityGroupEgressResult_UnknownIpPermissions, v.UnknownIpPermissions)
+	}
+}
+func (v *RevokeSecurityGroupEgressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RevokeSecurityGroupEgressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RevokeSecurityGroupEgressResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.RevokeSecurityGroupEgressResult_Return, v.Return)
+		case schemas.RevokeSecurityGroupEgressResult_RevokedSecurityGroupRules:
+			return deserializeRevokedSecurityGroupRuleList(d, schemas.RevokeSecurityGroupEgressResult_RevokedSecurityGroupRules, &v.RevokedSecurityGroupRules)
+		case schemas.RevokeSecurityGroupEgressResult_UnknownIpPermissions:
+			return deserializeIpPermissionList(d, schemas.RevokeSecurityGroupEgressResult_UnknownIpPermissions, &v.UnknownIpPermissions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRevokeSecurityGroupEgressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRevokeSecurityGroupEgress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RevokeSecurityGroupEgress, schemas.RevokeSecurityGroupEgressRequest, schemas.RevokeSecurityGroupEgressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRevokeSecurityGroupEgress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RevokeSecurityGroupEgress, schemas.RevokeSecurityGroupEgressRequest, schemas.RevokeSecurityGroupEgressResult), output: &RevokeSecurityGroupEgressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

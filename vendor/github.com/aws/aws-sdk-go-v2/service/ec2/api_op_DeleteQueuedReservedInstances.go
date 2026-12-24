@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteQueuedReservedInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteQueuedReservedInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteQueuedReservedInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteQueuedReservedInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteQueuedReservedInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.ReservedInstancesIds != nil {
+		serializeDeleteQueuedReservedInstancesIdList(s, schemas.DeleteQueuedReservedInstancesRequest_ReservedInstancesIds, v.ReservedInstancesIds)
+	}
+}
+
 type DeleteQueuedReservedInstancesOutput struct {
 
 	// Information about the queued purchases that could not be deleted.
@@ -54,13 +71,36 @@ type DeleteQueuedReservedInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteQueuedReservedInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteQueuedReservedInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteQueuedReservedInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FailedQueuedPurchaseDeletions != nil {
+		serializeFailedQueuedPurchaseDeletionSet(s, schemas.DeleteQueuedReservedInstancesResult_FailedQueuedPurchaseDeletions, v.FailedQueuedPurchaseDeletions)
+	}
+	if v.SuccessfulQueuedPurchaseDeletions != nil {
+		serializeSuccessfulQueuedPurchaseDeletionSet(s, schemas.DeleteQueuedReservedInstancesResult_SuccessfulQueuedPurchaseDeletions, v.SuccessfulQueuedPurchaseDeletions)
+	}
+}
+func (v *DeleteQueuedReservedInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteQueuedReservedInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteQueuedReservedInstancesResult_FailedQueuedPurchaseDeletions:
+			return deserializeFailedQueuedPurchaseDeletionSet(d, schemas.DeleteQueuedReservedInstancesResult_FailedQueuedPurchaseDeletions, &v.FailedQueuedPurchaseDeletions)
+		case schemas.DeleteQueuedReservedInstancesResult_SuccessfulQueuedPurchaseDeletions:
+			return deserializeSuccessfulQueuedPurchaseDeletionSet(d, schemas.DeleteQueuedReservedInstancesResult_SuccessfulQueuedPurchaseDeletions, &v.SuccessfulQueuedPurchaseDeletions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteQueuedReservedInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteQueuedReservedInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteQueuedReservedInstances, schemas.DeleteQueuedReservedInstancesRequest, schemas.DeleteQueuedReservedInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteQueuedReservedInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteQueuedReservedInstances, schemas.DeleteQueuedReservedInstancesRequest, schemas.DeleteQueuedReservedInstancesResult), output: &DeleteQueuedReservedInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

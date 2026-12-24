@@ -5,6 +5,8 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
 	smithywaiter "github.com/aws/smithy-go/waiter"
@@ -63,6 +65,21 @@ type GetPasswordDataInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetPasswordDataInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetPasswordDataRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetPasswordDataInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetPasswordDataRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetPasswordDataRequest_InstanceId, *v.InstanceId)
+	}
+}
+
 type GetPasswordDataOutput struct {
 
 	// The ID of the Windows instance.
@@ -81,13 +98,44 @@ type GetPasswordDataOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetPasswordDataOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetPasswordDataResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetPasswordDataOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetPasswordDataResult_InstanceId, *v.InstanceId)
+	}
+	if v.PasswordData != nil {
+		s.WriteString(schemas.GetPasswordDataResult_PasswordData, *v.PasswordData)
+	}
+	if v.Timestamp != nil {
+		s.WriteTime(schemas.GetPasswordDataResult_Timestamp, *v.Timestamp)
+	}
+}
+func (v *GetPasswordDataOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetPasswordDataResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetPasswordDataResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.GetPasswordDataResult_InstanceId, v.InstanceId)
+		case schemas.GetPasswordDataResult_PasswordData:
+			v.PasswordData = new(string)
+			return d.ReadString(schemas.GetPasswordDataResult_PasswordData, v.PasswordData)
+		case schemas.GetPasswordDataResult_Timestamp:
+			v.Timestamp = new(time.Time)
+			return d.ReadTime(schemas.GetPasswordDataResult_Timestamp, v.Timestamp)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetPasswordDataMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetPasswordData{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetPasswordData, schemas.GetPasswordDataRequest, schemas.GetPasswordDataResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetPasswordData{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetPasswordData, schemas.GetPasswordDataRequest, schemas.GetPasswordDataResult), output: &GetPasswordDataOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

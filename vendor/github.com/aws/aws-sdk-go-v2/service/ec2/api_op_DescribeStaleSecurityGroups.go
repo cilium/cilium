@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,27 @@ type DescribeStaleSecurityGroupsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeStaleSecurityGroupsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeStaleSecurityGroupsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeStaleSecurityGroupsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeStaleSecurityGroupsRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeStaleSecurityGroupsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeStaleSecurityGroupsRequest_NextToken, *v.NextToken)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.DescribeStaleSecurityGroupsRequest_VpcId, *v.VpcId)
+	}
+}
+
 type DescribeStaleSecurityGroupsOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -75,13 +98,37 @@ type DescribeStaleSecurityGroupsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeStaleSecurityGroupsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeStaleSecurityGroupsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeStaleSecurityGroupsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeStaleSecurityGroupsResult_NextToken, *v.NextToken)
+	}
+	if v.StaleSecurityGroupSet != nil {
+		serializeStaleSecurityGroupSet(s, schemas.DescribeStaleSecurityGroupsResult_StaleSecurityGroupSet, v.StaleSecurityGroupSet)
+	}
+}
+func (v *DescribeStaleSecurityGroupsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeStaleSecurityGroupsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeStaleSecurityGroupsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeStaleSecurityGroupsResult_NextToken, v.NextToken)
+		case schemas.DescribeStaleSecurityGroupsResult_StaleSecurityGroupSet:
+			return deserializeStaleSecurityGroupSet(d, schemas.DescribeStaleSecurityGroupsResult_StaleSecurityGroupSet, &v.StaleSecurityGroupSet)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeStaleSecurityGroupsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeStaleSecurityGroups{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeStaleSecurityGroups, schemas.DescribeStaleSecurityGroupsRequest, schemas.DescribeStaleSecurityGroupsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeStaleSecurityGroups{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeStaleSecurityGroups, schemas.DescribeStaleSecurityGroupsRequest, schemas.DescribeStaleSecurityGroupsResult), output: &DescribeStaleSecurityGroupsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

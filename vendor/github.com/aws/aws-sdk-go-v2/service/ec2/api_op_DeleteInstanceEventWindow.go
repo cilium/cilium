@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,24 @@ type DeleteInstanceEventWindowInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteInstanceEventWindowInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteInstanceEventWindowRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteInstanceEventWindowInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteInstanceEventWindowRequest_DryRun, *v.DryRun)
+	}
+	if v.ForceDelete != nil {
+		s.WriteBool(schemas.DeleteInstanceEventWindowRequest_ForceDelete, *v.ForceDelete)
+	}
+	if v.InstanceEventWindowId != nil {
+		s.WriteString(schemas.DeleteInstanceEventWindowRequest_InstanceEventWindowId, *v.InstanceEventWindowId)
+	}
+}
+
 type DeleteInstanceEventWindowOutput struct {
 
 	// The state of the event window.
@@ -59,13 +79,34 @@ type DeleteInstanceEventWindowOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteInstanceEventWindowOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteInstanceEventWindowResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteInstanceEventWindowOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceEventWindowState != nil {
+		s.WriteStruct(schemas.DeleteInstanceEventWindowResult_InstanceEventWindowState)
+		v.InstanceEventWindowState.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteInstanceEventWindowOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteInstanceEventWindowResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteInstanceEventWindowResult_InstanceEventWindowState:
+			v.InstanceEventWindowState = &types.InstanceEventWindowStateChange{}
+			return v.InstanceEventWindowState.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteInstanceEventWindowMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteInstanceEventWindow{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteInstanceEventWindow, schemas.DeleteInstanceEventWindowRequest, schemas.DeleteInstanceEventWindowResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteInstanceEventWindow{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteInstanceEventWindow, schemas.DeleteInstanceEventWindowRequest, schemas.DeleteInstanceEventWindowResult), output: &DeleteInstanceEventWindowOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type DescribeIpamByoasnInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamByoasnInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamByoasnRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamByoasnInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeIpamByoasnRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeIpamByoasnRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamByoasnRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeIpamByoasnOutput struct {
 
 	// ASN and BYOIP CIDR associations.
@@ -61,13 +81,37 @@ type DescribeIpamByoasnOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamByoasnOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamByoasnResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamByoasnOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Byoasns != nil {
+		serializeByoasnSet(s, schemas.DescribeIpamByoasnResult_Byoasns, v.Byoasns)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamByoasnResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeIpamByoasnOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeIpamByoasnResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeIpamByoasnResult_Byoasns:
+			return deserializeByoasnSet(d, schemas.DescribeIpamByoasnResult_Byoasns, &v.Byoasns)
+		case schemas.DescribeIpamByoasnResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeIpamByoasnResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeIpamByoasnMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeIpamByoasn{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamByoasn, schemas.DescribeIpamByoasnRequest, schemas.DescribeIpamByoasnResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeIpamByoasn{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamByoasn, schemas.DescribeIpamByoasnRequest, schemas.DescribeIpamByoasnResult), output: &DescribeIpamByoasnOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

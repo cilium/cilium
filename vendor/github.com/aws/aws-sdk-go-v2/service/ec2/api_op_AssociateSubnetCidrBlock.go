@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,27 @@ type AssociateSubnetCidrBlockInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateSubnetCidrBlockInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateSubnetCidrBlockRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateSubnetCidrBlockInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipv6CidrBlock != nil {
+		s.WriteString(schemas.AssociateSubnetCidrBlockRequest_Ipv6CidrBlock, *v.Ipv6CidrBlock)
+	}
+	if v.Ipv6IpamPoolId != nil {
+		s.WriteString(schemas.AssociateSubnetCidrBlockRequest_Ipv6IpamPoolId, *v.Ipv6IpamPoolId)
+	}
+	if v.Ipv6NetmaskLength != nil {
+		s.WriteInt32(schemas.AssociateSubnetCidrBlockRequest_Ipv6NetmaskLength, *v.Ipv6NetmaskLength)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.AssociateSubnetCidrBlockRequest_SubnetId, *v.SubnetId)
+	}
+}
+
 type AssociateSubnetCidrBlockOutput struct {
 
 	// Information about the IPv6 association.
@@ -58,13 +81,40 @@ type AssociateSubnetCidrBlockOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateSubnetCidrBlockOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateSubnetCidrBlockResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateSubnetCidrBlockOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipv6CidrBlockAssociation != nil {
+		s.WriteStruct(schemas.AssociateSubnetCidrBlockResult_Ipv6CidrBlockAssociation)
+		v.Ipv6CidrBlockAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.AssociateSubnetCidrBlockResult_SubnetId, *v.SubnetId)
+	}
+}
+func (v *AssociateSubnetCidrBlockOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateSubnetCidrBlockResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateSubnetCidrBlockResult_Ipv6CidrBlockAssociation:
+			v.Ipv6CidrBlockAssociation = &types.SubnetIpv6CidrBlockAssociation{}
+			return v.Ipv6CidrBlockAssociation.Deserialize(d)
+		case schemas.AssociateSubnetCidrBlockResult_SubnetId:
+			v.SubnetId = new(string)
+			return d.ReadString(schemas.AssociateSubnetCidrBlockResult_SubnetId, v.SubnetId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateSubnetCidrBlockMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateSubnetCidrBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateSubnetCidrBlock, schemas.AssociateSubnetCidrBlockRequest, schemas.AssociateSubnetCidrBlockResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateSubnetCidrBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateSubnetCidrBlock, schemas.AssociateSubnetCidrBlockRequest, schemas.AssociateSubnetCidrBlockResult), output: &AssociateSubnetCidrBlockOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

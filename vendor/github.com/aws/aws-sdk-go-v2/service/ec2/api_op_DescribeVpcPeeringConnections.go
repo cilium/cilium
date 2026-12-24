@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -96,6 +97,30 @@ type DescribeVpcPeeringConnectionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcPeeringConnectionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcPeeringConnectionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcPeeringConnectionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcPeeringConnectionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVpcPeeringConnectionsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVpcPeeringConnectionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcPeeringConnectionsRequest_NextToken, *v.NextToken)
+	}
+	if v.VpcPeeringConnectionIds != nil {
+		serializeVpcPeeringConnectionIdList(s, schemas.DescribeVpcPeeringConnectionsRequest_VpcPeeringConnectionIds, v.VpcPeeringConnectionIds)
+	}
+}
+
 type DescribeVpcPeeringConnectionsOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -111,13 +136,37 @@ type DescribeVpcPeeringConnectionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcPeeringConnectionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcPeeringConnectionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcPeeringConnectionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcPeeringConnectionsResult_NextToken, *v.NextToken)
+	}
+	if v.VpcPeeringConnections != nil {
+		serializeVpcPeeringConnectionList(s, schemas.DescribeVpcPeeringConnectionsResult_VpcPeeringConnections, v.VpcPeeringConnections)
+	}
+}
+func (v *DescribeVpcPeeringConnectionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcPeeringConnectionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcPeeringConnectionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVpcPeeringConnectionsResult_NextToken, v.NextToken)
+		case schemas.DescribeVpcPeeringConnectionsResult_VpcPeeringConnections:
+			return deserializeVpcPeeringConnectionList(d, schemas.DescribeVpcPeeringConnectionsResult_VpcPeeringConnections, &v.VpcPeeringConnections)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcPeeringConnectionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcPeeringConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcPeeringConnections, schemas.DescribeVpcPeeringConnectionsRequest, schemas.DescribeVpcPeeringConnectionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcPeeringConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcPeeringConnections, schemas.DescribeVpcPeeringConnectionsRequest, schemas.DescribeVpcPeeringConnectionsResult), output: &DescribeVpcPeeringConnectionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type DisableImageDeprecationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableImageDeprecationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableImageDeprecationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableImageDeprecationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableImageDeprecationRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.DisableImageDeprecationRequest_ImageId, *v.ImageId)
+	}
+}
+
 type DisableImageDeprecationOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -54,13 +71,32 @@ type DisableImageDeprecationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableImageDeprecationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableImageDeprecationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableImageDeprecationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DisableImageDeprecationResult_Return, *v.Return)
+	}
+}
+func (v *DisableImageDeprecationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableImageDeprecationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableImageDeprecationResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DisableImageDeprecationResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableImageDeprecationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableImageDeprecation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableImageDeprecation, schemas.DisableImageDeprecationRequest, schemas.DisableImageDeprecationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableImageDeprecation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableImageDeprecation, schemas.DisableImageDeprecationRequest, schemas.DisableImageDeprecationResult), output: &DisableImageDeprecationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

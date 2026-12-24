@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -68,6 +70,30 @@ type DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsInput struct
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest_Filters, v.Filters)
+	}
+	if v.LocalGatewayRouteTableVirtualInterfaceGroupAssociationIds != nil {
+		serializeLocalGatewayRouteTableVirtualInterfaceGroupAssociationIdSet(s, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest_LocalGatewayRouteTableVirtualInterfaceGroupAssociationIds, v.LocalGatewayRouteTableVirtualInterfaceGroupAssociationIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsOutput struct {
 
 	// Information about the associations.
@@ -83,13 +109,37 @@ type DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsOutput struc
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayRouteTableVirtualInterfaceGroupAssociations != nil {
+		serializeLocalGatewayRouteTableVirtualInterfaceGroupAssociationSet(s, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult_LocalGatewayRouteTableVirtualInterfaceGroupAssociations, v.LocalGatewayRouteTableVirtualInterfaceGroupAssociations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult_LocalGatewayRouteTableVirtualInterfaceGroupAssociations:
+			return deserializeLocalGatewayRouteTableVirtualInterfaceGroupAssociationSet(d, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult_LocalGatewayRouteTableVirtualInterfaceGroupAssociations, &v.LocalGatewayRouteTableVirtualInterfaceGroupAssociations)
+		case schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociations, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociations, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsRequest, schemas.DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsResult), output: &DescribeLocalGatewayRouteTableVirtualInterfaceGroupAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteLocalGatewayVirtualInterfaceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayVirtualInterfaceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayVirtualInterfaceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayVirtualInterfaceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteLocalGatewayVirtualInterfaceRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayVirtualInterfaceId != nil {
+		s.WriteString(schemas.DeleteLocalGatewayVirtualInterfaceRequest_LocalGatewayVirtualInterfaceId, *v.LocalGatewayVirtualInterfaceId)
+	}
+}
+
 type DeleteLocalGatewayVirtualInterfaceOutput struct {
 
 	// Information about the deleted local gateway virtual interface.
@@ -51,13 +68,34 @@ type DeleteLocalGatewayVirtualInterfaceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayVirtualInterfaceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayVirtualInterfaceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayVirtualInterfaceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayVirtualInterface != nil {
+		s.WriteStruct(schemas.DeleteLocalGatewayVirtualInterfaceResult_LocalGatewayVirtualInterface)
+		v.LocalGatewayVirtualInterface.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteLocalGatewayVirtualInterfaceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteLocalGatewayVirtualInterfaceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteLocalGatewayVirtualInterfaceResult_LocalGatewayVirtualInterface:
+			v.LocalGatewayVirtualInterface = &types.LocalGatewayVirtualInterface{}
+			return v.LocalGatewayVirtualInterface.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteLocalGatewayVirtualInterfaceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteLocalGatewayVirtualInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayVirtualInterface, schemas.DeleteLocalGatewayVirtualInterfaceRequest, schemas.DeleteLocalGatewayVirtualInterfaceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteLocalGatewayVirtualInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayVirtualInterface, schemas.DeleteLocalGatewayVirtualInterfaceRequest, schemas.DeleteLocalGatewayVirtualInterfaceResult), output: &DeleteLocalGatewayVirtualInterfaceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

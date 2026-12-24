@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -77,6 +79,30 @@ type DescribeNetworkInsightsPathsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInsightsPathsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInsightsPathsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInsightsPathsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNetworkInsightsPathsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeNetworkInsightsPathsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNetworkInsightsPathsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NetworkInsightsPathIds != nil {
+		serializeNetworkInsightsPathIdList(s, schemas.DescribeNetworkInsightsPathsRequest_NetworkInsightsPathIds, v.NetworkInsightsPathIds)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInsightsPathsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNetworkInsightsPathsOutput struct {
 
 	// Information about the paths.
@@ -92,13 +118,37 @@ type DescribeNetworkInsightsPathsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInsightsPathsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInsightsPathsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInsightsPathsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInsightsPaths != nil {
+		serializeNetworkInsightsPathList(s, schemas.DescribeNetworkInsightsPathsResult_NetworkInsightsPaths, v.NetworkInsightsPaths)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInsightsPathsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNetworkInsightsPathsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkInsightsPathsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkInsightsPathsResult_NetworkInsightsPaths:
+			return deserializeNetworkInsightsPathList(d, schemas.DescribeNetworkInsightsPathsResult_NetworkInsightsPaths, &v.NetworkInsightsPaths)
+		case schemas.DescribeNetworkInsightsPathsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNetworkInsightsPathsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkInsightsPathsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkInsightsPaths{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInsightsPaths, schemas.DescribeNetworkInsightsPathsRequest, schemas.DescribeNetworkInsightsPathsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkInsightsPaths{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInsightsPaths, schemas.DescribeNetworkInsightsPathsRequest, schemas.DescribeNetworkInsightsPathsResult), output: &DescribeNetworkInsightsPathsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

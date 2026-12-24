@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,26 @@ type ModifyVolumeAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVolumeAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVolumeAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVolumeAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AutoEnableIO != nil {
+		s.WriteStruct(schemas.ModifyVolumeAttributeRequest_AutoEnableIO)
+		v.AutoEnableIO.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVolumeAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.ModifyVolumeAttributeRequest_VolumeId, *v.VolumeId)
+	}
+}
+
 type ModifyVolumeAttributeOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -60,13 +82,26 @@ type ModifyVolumeAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVolumeAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVolumeAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ModifyVolumeAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVolumeAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVolumeAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVolumeAttribute, schemas.ModifyVolumeAttributeRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVolumeAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVolumeAttribute, schemas.ModifyVolumeAttributeRequest, nil), output: &ModifyVolumeAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

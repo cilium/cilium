@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -81,6 +83,33 @@ type DescribeVpcEndpointServicesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcEndpointServicesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcEndpointServicesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcEndpointServicesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcEndpointServicesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVpcEndpointServicesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVpcEndpointServicesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcEndpointServicesRequest_NextToken, *v.NextToken)
+	}
+	if v.ServiceNames != nil {
+		serializeValueStringList(s, schemas.DescribeVpcEndpointServicesRequest_ServiceNames, v.ServiceNames)
+	}
+	if v.ServiceRegions != nil {
+		serializeValueStringList(s, schemas.DescribeVpcEndpointServicesRequest_ServiceRegions, v.ServiceRegions)
+	}
+}
+
 type DescribeVpcEndpointServicesOutput struct {
 
 	// The token to use when requesting the next set of items. If there are no
@@ -99,13 +128,42 @@ type DescribeVpcEndpointServicesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcEndpointServicesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcEndpointServicesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcEndpointServicesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcEndpointServicesResult_NextToken, *v.NextToken)
+	}
+	if v.ServiceDetails != nil {
+		serializeServiceDetailSet(s, schemas.DescribeVpcEndpointServicesResult_ServiceDetails, v.ServiceDetails)
+	}
+	if v.ServiceNames != nil {
+		serializeValueStringList(s, schemas.DescribeVpcEndpointServicesResult_ServiceNames, v.ServiceNames)
+	}
+}
+func (v *DescribeVpcEndpointServicesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcEndpointServicesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcEndpointServicesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVpcEndpointServicesResult_NextToken, v.NextToken)
+		case schemas.DescribeVpcEndpointServicesResult_ServiceDetails:
+			return deserializeServiceDetailSet(d, schemas.DescribeVpcEndpointServicesResult_ServiceDetails, &v.ServiceDetails)
+		case schemas.DescribeVpcEndpointServicesResult_ServiceNames:
+			return deserializeValueStringList(d, schemas.DescribeVpcEndpointServicesResult_ServiceNames, &v.ServiceNames)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcEndpointServicesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcEndpointServices{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcEndpointServices, schemas.DescribeVpcEndpointServicesRequest, schemas.DescribeVpcEndpointServicesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcEndpointServices{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcEndpointServices, schemas.DescribeVpcEndpointServicesRequest, schemas.DescribeVpcEndpointServicesResult), output: &DescribeVpcEndpointServicesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

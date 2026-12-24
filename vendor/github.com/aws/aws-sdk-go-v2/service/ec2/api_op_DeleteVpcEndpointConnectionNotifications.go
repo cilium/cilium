@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteVpcEndpointConnectionNotificationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcEndpointConnectionNotificationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcEndpointConnectionNotificationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcEndpointConnectionNotificationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConnectionNotificationIds != nil {
+		serializeConnectionNotificationIdsList(s, schemas.DeleteVpcEndpointConnectionNotificationsRequest_ConnectionNotificationIds, v.ConnectionNotificationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVpcEndpointConnectionNotificationsRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DeleteVpcEndpointConnectionNotificationsOutput struct {
 
 	// Information about the notifications that could not be deleted successfully.
@@ -51,13 +68,31 @@ type DeleteVpcEndpointConnectionNotificationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcEndpointConnectionNotificationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcEndpointConnectionNotificationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcEndpointConnectionNotificationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Unsuccessful != nil {
+		serializeUnsuccessfulItemSet(s, schemas.DeleteVpcEndpointConnectionNotificationsResult_Unsuccessful, v.Unsuccessful)
+	}
+}
+func (v *DeleteVpcEndpointConnectionNotificationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVpcEndpointConnectionNotificationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVpcEndpointConnectionNotificationsResult_Unsuccessful:
+			return deserializeUnsuccessfulItemSet(d, schemas.DeleteVpcEndpointConnectionNotificationsResult_Unsuccessful, &v.Unsuccessful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVpcEndpointConnectionNotificationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVpcEndpointConnectionNotifications{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcEndpointConnectionNotifications, schemas.DeleteVpcEndpointConnectionNotificationsRequest, schemas.DeleteVpcEndpointConnectionNotificationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVpcEndpointConnectionNotifications{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcEndpointConnectionNotifications, schemas.DeleteVpcEndpointConnectionNotificationsRequest, schemas.DeleteVpcEndpointConnectionNotificationsResult), output: &DeleteVpcEndpointConnectionNotificationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

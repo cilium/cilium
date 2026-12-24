@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,26 @@ type DisassociateInstanceEventWindowInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateInstanceEventWindowInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateInstanceEventWindowRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateInstanceEventWindowInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationTarget != nil {
+		s.WriteStruct(schemas.DisassociateInstanceEventWindowRequest_AssociationTarget)
+		v.AssociationTarget.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateInstanceEventWindowRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceEventWindowId != nil {
+		s.WriteString(schemas.DisassociateInstanceEventWindowRequest_InstanceEventWindowId, *v.InstanceEventWindowId)
+	}
+}
+
 type DisassociateInstanceEventWindowOutput struct {
 
 	// Information about the event window.
@@ -60,13 +82,34 @@ type DisassociateInstanceEventWindowOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateInstanceEventWindowOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateInstanceEventWindowResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateInstanceEventWindowOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceEventWindow != nil {
+		s.WriteStruct(schemas.DisassociateInstanceEventWindowResult_InstanceEventWindow)
+		v.InstanceEventWindow.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DisassociateInstanceEventWindowOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateInstanceEventWindowResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateInstanceEventWindowResult_InstanceEventWindow:
+			v.InstanceEventWindow = &types.InstanceEventWindow{}
+			return v.InstanceEventWindow.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateInstanceEventWindowMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateInstanceEventWindow{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateInstanceEventWindow, schemas.DisassociateInstanceEventWindowRequest, schemas.DisassociateInstanceEventWindowResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateInstanceEventWindow{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateInstanceEventWindow, schemas.DisassociateInstanceEventWindowRequest, schemas.DisassociateInstanceEventWindowResult), output: &DisassociateInstanceEventWindowOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteNetworkInsightsAccessScopeAnalysisInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsAccessScopeAnalysisInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsAccessScopeAnalysisRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsAccessScopeAnalysisInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteNetworkInsightsAccessScopeAnalysisRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInsightsAccessScopeAnalysisId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsAccessScopeAnalysisRequest_NetworkInsightsAccessScopeAnalysisId, *v.NetworkInsightsAccessScopeAnalysisId)
+	}
+}
+
 type DeleteNetworkInsightsAccessScopeAnalysisOutput struct {
 
 	// The ID of the Network Access Scope analysis.
@@ -50,13 +67,32 @@ type DeleteNetworkInsightsAccessScopeAnalysisOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkInsightsAccessScopeAnalysisOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkInsightsAccessScopeAnalysisResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkInsightsAccessScopeAnalysisOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInsightsAccessScopeAnalysisId != nil {
+		s.WriteString(schemas.DeleteNetworkInsightsAccessScopeAnalysisResult_NetworkInsightsAccessScopeAnalysisId, *v.NetworkInsightsAccessScopeAnalysisId)
+	}
+}
+func (v *DeleteNetworkInsightsAccessScopeAnalysisOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteNetworkInsightsAccessScopeAnalysisResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteNetworkInsightsAccessScopeAnalysisResult_NetworkInsightsAccessScopeAnalysisId:
+			v.NetworkInsightsAccessScopeAnalysisId = new(string)
+			return d.ReadString(schemas.DeleteNetworkInsightsAccessScopeAnalysisResult_NetworkInsightsAccessScopeAnalysisId, v.NetworkInsightsAccessScopeAnalysisId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteNetworkInsightsAccessScopeAnalysisMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteNetworkInsightsAccessScopeAnalysis{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsAccessScopeAnalysis, schemas.DeleteNetworkInsightsAccessScopeAnalysisRequest, schemas.DeleteNetworkInsightsAccessScopeAnalysisResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteNetworkInsightsAccessScopeAnalysis{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkInsightsAccessScopeAnalysis, schemas.DeleteNetworkInsightsAccessScopeAnalysisRequest, schemas.DeleteNetworkInsightsAccessScopeAnalysisResult), output: &DeleteNetworkInsightsAccessScopeAnalysisOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

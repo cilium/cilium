@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,27 @@ type DeleteClientVpnRouteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteClientVpnRouteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteClientVpnRouteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteClientVpnRouteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.DeleteClientVpnRouteRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DestinationCidrBlock != nil {
+		s.WriteString(schemas.DeleteClientVpnRouteRequest_DestinationCidrBlock, *v.DestinationCidrBlock)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteClientVpnRouteRequest_DryRun, *v.DryRun)
+	}
+	if v.TargetVpcSubnetId != nil {
+		s.WriteString(schemas.DeleteClientVpnRouteRequest_TargetVpcSubnetId, *v.TargetVpcSubnetId)
+	}
+}
+
 type DeleteClientVpnRouteOutput struct {
 
 	// The current state of the route.
@@ -63,13 +86,34 @@ type DeleteClientVpnRouteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteClientVpnRouteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteClientVpnRouteResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteClientVpnRouteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Status != nil {
+		s.WriteStruct(schemas.DeleteClientVpnRouteResult_Status)
+		v.Status.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteClientVpnRouteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteClientVpnRouteResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteClientVpnRouteResult_Status:
+			v.Status = &types.ClientVpnRouteStatus{}
+			return v.Status.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteClientVpnRouteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteClientVpnRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteClientVpnRoute, schemas.DeleteClientVpnRouteRequest, schemas.DeleteClientVpnRouteResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteClientVpnRoute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteClientVpnRoute, schemas.DeleteClientVpnRouteRequest, schemas.DeleteClientVpnRouteResult), output: &DeleteClientVpnRouteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

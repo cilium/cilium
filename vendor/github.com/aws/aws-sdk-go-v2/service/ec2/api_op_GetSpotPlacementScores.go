@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -99,6 +101,47 @@ type GetSpotPlacementScoresInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSpotPlacementScoresInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSpotPlacementScoresRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSpotPlacementScoresInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetSpotPlacementScoresRequest_DryRun, *v.DryRun)
+	}
+	if v.IncludeLocalZones != nil {
+		s.WriteBool(schemas.GetSpotPlacementScoresRequest_IncludeLocalZones, *v.IncludeLocalZones)
+	}
+	if v.InstanceRequirementsWithMetadata != nil {
+		s.WriteStruct(schemas.GetSpotPlacementScoresRequest_InstanceRequirementsWithMetadata)
+		v.InstanceRequirementsWithMetadata.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceTypes != nil {
+		serializeInstanceTypes(s, schemas.GetSpotPlacementScoresRequest_InstanceTypes, v.InstanceTypes)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetSpotPlacementScoresRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetSpotPlacementScoresRequest_NextToken, *v.NextToken)
+	}
+	if v.RegionNames != nil {
+		serializeRegionNames(s, schemas.GetSpotPlacementScoresRequest_RegionNames, v.RegionNames)
+	}
+	if v.SingleAvailabilityZone != nil {
+		s.WriteBool(schemas.GetSpotPlacementScoresRequest_SingleAvailabilityZone, *v.SingleAvailabilityZone)
+	}
+	if v.TargetCapacity != nil {
+		s.WriteInt32(schemas.GetSpotPlacementScoresRequest_TargetCapacity, *v.TargetCapacity)
+	}
+	if v.TargetCapacityUnitType != "" {
+		s.WriteString(schemas.GetSpotPlacementScoresRequest_TargetCapacityUnitType, string(v.TargetCapacityUnitType))
+	}
+}
+
 type GetSpotPlacementScoresOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -131,13 +174,37 @@ type GetSpotPlacementScoresOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSpotPlacementScoresOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSpotPlacementScoresResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSpotPlacementScoresOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetSpotPlacementScoresResult_NextToken, *v.NextToken)
+	}
+	if v.SpotPlacementScores != nil {
+		serializeSpotPlacementScores(s, schemas.GetSpotPlacementScoresResult_SpotPlacementScores, v.SpotPlacementScores)
+	}
+}
+func (v *GetSpotPlacementScoresOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetSpotPlacementScoresResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetSpotPlacementScoresResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetSpotPlacementScoresResult_NextToken, v.NextToken)
+		case schemas.GetSpotPlacementScoresResult_SpotPlacementScores:
+			return deserializeSpotPlacementScores(d, schemas.GetSpotPlacementScoresResult_SpotPlacementScores, &v.SpotPlacementScores)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetSpotPlacementScoresMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetSpotPlacementScores{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSpotPlacementScores, schemas.GetSpotPlacementScoresRequest, schemas.GetSpotPlacementScoresResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetSpotPlacementScores{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSpotPlacementScores, schemas.GetSpotPlacementScoresRequest, schemas.GetSpotPlacementScoresResult), output: &GetSpotPlacementScoresOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

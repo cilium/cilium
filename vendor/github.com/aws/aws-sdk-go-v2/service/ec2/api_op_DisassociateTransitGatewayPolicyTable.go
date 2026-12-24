@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type DisassociateTransitGatewayPolicyTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateTransitGatewayPolicyTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateTransitGatewayPolicyTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateTransitGatewayPolicyTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateTransitGatewayPolicyTableRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.DisassociateTransitGatewayPolicyTableRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+	if v.TransitGatewayPolicyTableId != nil {
+		s.WriteString(schemas.DisassociateTransitGatewayPolicyTableRequest_TransitGatewayPolicyTableId, *v.TransitGatewayPolicyTableId)
+	}
+}
+
 type DisassociateTransitGatewayPolicyTableOutput struct {
 
 	// Returns details about the transit gateway policy table disassociation.
@@ -56,13 +76,34 @@ type DisassociateTransitGatewayPolicyTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateTransitGatewayPolicyTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateTransitGatewayPolicyTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateTransitGatewayPolicyTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Association != nil {
+		s.WriteStruct(schemas.DisassociateTransitGatewayPolicyTableResult_Association)
+		v.Association.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DisassociateTransitGatewayPolicyTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateTransitGatewayPolicyTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateTransitGatewayPolicyTableResult_Association:
+			v.Association = &types.TransitGatewayPolicyTableAssociation{}
+			return v.Association.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateTransitGatewayPolicyTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateTransitGatewayPolicyTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateTransitGatewayPolicyTable, schemas.DisassociateTransitGatewayPolicyTableRequest, schemas.DisassociateTransitGatewayPolicyTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateTransitGatewayPolicyTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateTransitGatewayPolicyTable, schemas.DisassociateTransitGatewayPolicyTableRequest, schemas.DisassociateTransitGatewayPolicyTableResult), output: &DisassociateTransitGatewayPolicyTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

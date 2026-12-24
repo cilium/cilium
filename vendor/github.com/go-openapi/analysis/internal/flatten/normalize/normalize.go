@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2015-2025 go-swagger maintainers
 // SPDX-License-Identifier: Apache-2.0
 
+// Package normalize knows how to rebase a $ref.
 package normalize
 
 import (
@@ -67,7 +68,7 @@ func RebaseRef(baseRef string, ref string) string {
 	return relPath
 }
 
-// Path renders absolute path on remote file refs
+// Path renders the absolute path on remote file refs
 //
 // NOTE(windows):
 //

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -133,6 +135,56 @@ type CreateVpcInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AmazonProvidedIpv6CidrBlock != nil {
+		s.WriteBool(schemas.CreateVpcRequest_AmazonProvidedIpv6CidrBlock, *v.AmazonProvidedIpv6CidrBlock)
+	}
+	if v.CidrBlock != nil {
+		s.WriteString(schemas.CreateVpcRequest_CidrBlock, *v.CidrBlock)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVpcRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceTenancy != "" {
+		s.WriteString(schemas.CreateVpcRequest_InstanceTenancy, string(v.InstanceTenancy))
+	}
+	if v.Ipv4IpamPoolId != nil {
+		s.WriteString(schemas.CreateVpcRequest_Ipv4IpamPoolId, *v.Ipv4IpamPoolId)
+	}
+	if v.Ipv4NetmaskLength != nil {
+		s.WriteInt32(schemas.CreateVpcRequest_Ipv4NetmaskLength, *v.Ipv4NetmaskLength)
+	}
+	if v.Ipv6CidrBlock != nil {
+		s.WriteString(schemas.CreateVpcRequest_Ipv6CidrBlock, *v.Ipv6CidrBlock)
+	}
+	if v.Ipv6CidrBlockNetworkBorderGroup != nil {
+		s.WriteString(schemas.CreateVpcRequest_Ipv6CidrBlockNetworkBorderGroup, *v.Ipv6CidrBlockNetworkBorderGroup)
+	}
+	if v.Ipv6IpamPoolId != nil {
+		s.WriteString(schemas.CreateVpcRequest_Ipv6IpamPoolId, *v.Ipv6IpamPoolId)
+	}
+	if v.Ipv6NetmaskLength != nil {
+		s.WriteInt32(schemas.CreateVpcRequest_Ipv6NetmaskLength, *v.Ipv6NetmaskLength)
+	}
+	if v.Ipv6Pool != nil {
+		s.WriteString(schemas.CreateVpcRequest_Ipv6Pool, *v.Ipv6Pool)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVpcRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcEncryptionControl != nil {
+		s.WriteStruct(schemas.CreateVpcRequest_VpcEncryptionControl)
+		v.VpcEncryptionControl.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 type CreateVpcOutput struct {
 
 	// Information about the VPC.
@@ -144,13 +196,34 @@ type CreateVpcOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Vpc != nil {
+		s.WriteStruct(schemas.CreateVpcResult_Vpc)
+		v.Vpc.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVpcOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVpcResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVpcResult_Vpc:
+			v.Vpc = &types.Vpc{}
+			return v.Vpc.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVpcMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpc, schemas.CreateVpcRequest, schemas.CreateVpcResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpc, schemas.CreateVpcRequest, schemas.CreateVpcResult), output: &CreateVpcOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type ModifyVpcEndpointServicePayerResponsibilityInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEndpointServicePayerResponsibilityInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEndpointServicePayerResponsibilityRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEndpointServicePayerResponsibilityInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointServicePayerResponsibilityRequest_DryRun, *v.DryRun)
+	}
+	if v.PayerResponsibility != "" {
+		s.WriteString(schemas.ModifyVpcEndpointServicePayerResponsibilityRequest_PayerResponsibility, string(v.PayerResponsibility))
+	}
+	if v.ServiceId != nil {
+		s.WriteString(schemas.ModifyVpcEndpointServicePayerResponsibilityRequest_ServiceId, *v.ServiceId)
+	}
+}
+
 type ModifyVpcEndpointServicePayerResponsibilityOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -58,13 +78,32 @@ type ModifyVpcEndpointServicePayerResponsibilityOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEndpointServicePayerResponsibilityOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEndpointServicePayerResponsibilityResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEndpointServicePayerResponsibilityOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnValue != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointServicePayerResponsibilityResult_ReturnValue, *v.ReturnValue)
+	}
+}
+func (v *ModifyVpcEndpointServicePayerResponsibilityOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpcEndpointServicePayerResponsibilityResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpcEndpointServicePayerResponsibilityResult_ReturnValue:
+			v.ReturnValue = new(bool)
+			return d.ReadBool(schemas.ModifyVpcEndpointServicePayerResponsibilityResult_ReturnValue, v.ReturnValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpcEndpointServicePayerResponsibilityMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpcEndpointServicePayerResponsibility{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEndpointServicePayerResponsibility, schemas.ModifyVpcEndpointServicePayerResponsibilityRequest, schemas.ModifyVpcEndpointServicePayerResponsibilityResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpcEndpointServicePayerResponsibility{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEndpointServicePayerResponsibility, schemas.ModifyVpcEndpointServicePayerResponsibilityRequest, schemas.ModifyVpcEndpointServicePayerResponsibilityResult), output: &ModifyVpcEndpointServicePayerResponsibilityOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

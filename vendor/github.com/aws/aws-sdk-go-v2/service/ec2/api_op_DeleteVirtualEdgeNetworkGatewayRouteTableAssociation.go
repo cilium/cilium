@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,24 @@ type DeleteVirtualEdgeNetworkGatewayRouteTableAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableAssociationId != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequest_VirtualEdgeNetworkGatewayRouteTableAssociationId, *v.VirtualEdgeNetworkGatewayRouteTableAssociationId)
+	}
+}
+
 type DeleteVirtualEdgeNetworkGatewayRouteTableAssociationOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -63,13 +83,40 @@ type DeleteVirtualEdgeNetworkGatewayRouteTableAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableAssociation != nil {
+		s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult_VirtualEdgeNetworkGatewayRouteTableAssociation)
+		v.VirtualEdgeNetworkGatewayRouteTableAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult_ClientToken, v.ClientToken)
+		case schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult_VirtualEdgeNetworkGatewayRouteTableAssociation:
+			v.VirtualEdgeNetworkGatewayRouteTableAssociation = &types.VirtualEdgeNetworkGatewayRouteTableAssociation{}
+			return v.VirtualEdgeNetworkGatewayRouteTableAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVirtualEdgeNetworkGatewayRouteTableAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVirtualEdgeNetworkGatewayRouteTableAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociation, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequest, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVirtualEdgeNetworkGatewayRouteTableAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociation, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationRequest, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableAssociationResult), output: &DeleteVirtualEdgeNetworkGatewayRouteTableAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type DeleteVerifiedAccessGroupInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVerifiedAccessGroupInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVerifiedAccessGroupRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVerifiedAccessGroupInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVerifiedAccessGroupRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVerifiedAccessGroupRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessGroupId != nil {
+		s.WriteString(schemas.DeleteVerifiedAccessGroupRequest_VerifiedAccessGroupId, *v.VerifiedAccessGroupId)
+	}
+}
+
 type DeleteVerifiedAccessGroupOutput struct {
 
 	// Details about the Verified Access group.
@@ -58,13 +78,34 @@ type DeleteVerifiedAccessGroupOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVerifiedAccessGroupOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVerifiedAccessGroupResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVerifiedAccessGroupOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessGroup != nil {
+		s.WriteStruct(schemas.DeleteVerifiedAccessGroupResult_VerifiedAccessGroup)
+		v.VerifiedAccessGroup.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVerifiedAccessGroupOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVerifiedAccessGroupResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVerifiedAccessGroupResult_VerifiedAccessGroup:
+			v.VerifiedAccessGroup = &types.VerifiedAccessGroup{}
+			return v.VerifiedAccessGroup.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVerifiedAccessGroupMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVerifiedAccessGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVerifiedAccessGroup, schemas.DeleteVerifiedAccessGroupRequest, schemas.DeleteVerifiedAccessGroupResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVerifiedAccessGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVerifiedAccessGroup, schemas.DeleteVerifiedAccessGroupRequest, schemas.DeleteVerifiedAccessGroupResult), output: &DeleteVerifiedAccessGroupOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

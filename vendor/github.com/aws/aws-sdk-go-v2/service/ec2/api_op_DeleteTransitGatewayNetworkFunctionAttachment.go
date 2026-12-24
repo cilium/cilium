@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DeleteTransitGatewayNetworkFunctionAttachmentInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayNetworkFunctionAttachmentInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayNetworkFunctionAttachmentRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayNetworkFunctionAttachmentInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteTransitGatewayNetworkFunctionAttachmentRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.DeleteTransitGatewayNetworkFunctionAttachmentRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type DeleteTransitGatewayNetworkFunctionAttachmentOutput struct {
 
 	// Information about the deleted network function attachment.
@@ -52,13 +69,34 @@ type DeleteTransitGatewayNetworkFunctionAttachmentOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayNetworkFunctionAttachmentOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayNetworkFunctionAttachmentResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayNetworkFunctionAttachmentOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayNetworkFunctionAttachment != nil {
+		s.WriteStruct(schemas.DeleteTransitGatewayNetworkFunctionAttachmentResult_TransitGatewayNetworkFunctionAttachment)
+		v.TransitGatewayNetworkFunctionAttachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteTransitGatewayNetworkFunctionAttachmentOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteTransitGatewayNetworkFunctionAttachmentResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteTransitGatewayNetworkFunctionAttachmentResult_TransitGatewayNetworkFunctionAttachment:
+			v.TransitGatewayNetworkFunctionAttachment = &types.TransitGatewayNetworkFunctionAttachment{}
+			return v.TransitGatewayNetworkFunctionAttachment.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteTransitGatewayNetworkFunctionAttachmentMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteTransitGatewayNetworkFunctionAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayNetworkFunctionAttachment, schemas.DeleteTransitGatewayNetworkFunctionAttachmentRequest, schemas.DeleteTransitGatewayNetworkFunctionAttachmentResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteTransitGatewayNetworkFunctionAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayNetworkFunctionAttachment, schemas.DeleteTransitGatewayNetworkFunctionAttachmentRequest, schemas.DeleteTransitGatewayNetworkFunctionAttachmentResult), output: &DeleteTransitGatewayNetworkFunctionAttachmentOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

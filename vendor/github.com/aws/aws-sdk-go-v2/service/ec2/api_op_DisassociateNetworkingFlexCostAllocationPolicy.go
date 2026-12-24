@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DisassociateNetworkingFlexCostAllocationPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateNetworkingFlexCostAllocationPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateNetworkingFlexCostAllocationPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateNetworkingFlexCostAllocationPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateNetworkingFlexCostAllocationPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.FcaPolicyAssociationIds != nil {
+		serializeFlexCostAllocationPolicyDisassociateAssociationIdList(s, schemas.DisassociateNetworkingFlexCostAllocationPolicyRequest_FcaPolicyAssociationIds, v.FcaPolicyAssociationIds)
+	}
+}
+
 type DisassociateNetworkingFlexCostAllocationPolicyOutput struct {
 
 	// Information about the policy associations that could not be removed.
@@ -55,13 +72,36 @@ type DisassociateNetworkingFlexCostAllocationPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateNetworkingFlexCostAllocationPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateNetworkingFlexCostAllocationPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateNetworkingFlexCostAllocationPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FcaPolicyDisassociationFailures != nil {
+		serializeFlexCostAllocationOperationFailureList(s, schemas.DisassociateNetworkingFlexCostAllocationPolicyResult_FcaPolicyDisassociationFailures, v.FcaPolicyDisassociationFailures)
+	}
+	if v.FcaPolicyDisassociations != nil {
+		serializeFlexCostAllocationPolicyAssociationIdList(s, schemas.DisassociateNetworkingFlexCostAllocationPolicyResult_FcaPolicyDisassociations, v.FcaPolicyDisassociations)
+	}
+}
+func (v *DisassociateNetworkingFlexCostAllocationPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateNetworkingFlexCostAllocationPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateNetworkingFlexCostAllocationPolicyResult_FcaPolicyDisassociationFailures:
+			return deserializeFlexCostAllocationOperationFailureList(d, schemas.DisassociateNetworkingFlexCostAllocationPolicyResult_FcaPolicyDisassociationFailures, &v.FcaPolicyDisassociationFailures)
+		case schemas.DisassociateNetworkingFlexCostAllocationPolicyResult_FcaPolicyDisassociations:
+			return deserializeFlexCostAllocationPolicyAssociationIdList(d, schemas.DisassociateNetworkingFlexCostAllocationPolicyResult_FcaPolicyDisassociations, &v.FcaPolicyDisassociations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateNetworkingFlexCostAllocationPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateNetworkingFlexCostAllocationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateNetworkingFlexCostAllocationPolicy, schemas.DisassociateNetworkingFlexCostAllocationPolicyRequest, schemas.DisassociateNetworkingFlexCostAllocationPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateNetworkingFlexCostAllocationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateNetworkingFlexCostAllocationPolicy, schemas.DisassociateNetworkingFlexCostAllocationPolicyRequest, schemas.DisassociateNetworkingFlexCostAllocationPolicyResult), output: &DisassociateNetworkingFlexCostAllocationPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,30 @@ type DescribeTransitGatewayMulticastDomainsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayMulticastDomainsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayMulticastDomainsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayMulticastDomainsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeTransitGatewayMulticastDomainsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeTransitGatewayMulticastDomainsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeTransitGatewayMulticastDomainsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayMulticastDomainsRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayMulticastDomainIds != nil {
+		serializeTransitGatewayMulticastDomainIdStringList(s, schemas.DescribeTransitGatewayMulticastDomainsRequest_TransitGatewayMulticastDomainIds, v.TransitGatewayMulticastDomainIds)
+	}
+}
+
 type DescribeTransitGatewayMulticastDomainsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -72,13 +98,37 @@ type DescribeTransitGatewayMulticastDomainsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayMulticastDomainsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayMulticastDomainsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayMulticastDomainsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayMulticastDomainsResult_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayMulticastDomains != nil {
+		serializeTransitGatewayMulticastDomainList(s, schemas.DescribeTransitGatewayMulticastDomainsResult_TransitGatewayMulticastDomains, v.TransitGatewayMulticastDomains)
+	}
+}
+func (v *DescribeTransitGatewayMulticastDomainsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeTransitGatewayMulticastDomainsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeTransitGatewayMulticastDomainsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeTransitGatewayMulticastDomainsResult_NextToken, v.NextToken)
+		case schemas.DescribeTransitGatewayMulticastDomainsResult_TransitGatewayMulticastDomains:
+			return deserializeTransitGatewayMulticastDomainList(d, schemas.DescribeTransitGatewayMulticastDomainsResult_TransitGatewayMulticastDomains, &v.TransitGatewayMulticastDomains)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeTransitGatewayMulticastDomainsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeTransitGatewayMulticastDomains{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayMulticastDomains, schemas.DescribeTransitGatewayMulticastDomainsRequest, schemas.DescribeTransitGatewayMulticastDomainsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeTransitGatewayMulticastDomains{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayMulticastDomains, schemas.DescribeTransitGatewayMulticastDomainsRequest, schemas.DescribeTransitGatewayMulticastDomainsResult), output: &DescribeTransitGatewayMulticastDomainsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

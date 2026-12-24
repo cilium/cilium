@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,55 @@ type ModifyTrafficMirrorFilterRuleInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTrafficMirrorFilterRuleInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTrafficMirrorFilterRuleRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTrafficMirrorFilterRuleInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyTrafficMirrorFilterRuleRequest_Description, *v.Description)
+	}
+	if v.DestinationCidrBlock != nil {
+		s.WriteString(schemas.ModifyTrafficMirrorFilterRuleRequest_DestinationCidrBlock, *v.DestinationCidrBlock)
+	}
+	if v.DestinationPortRange != nil {
+		s.WriteStruct(schemas.ModifyTrafficMirrorFilterRuleRequest_DestinationPortRange)
+		v.DestinationPortRange.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyTrafficMirrorFilterRuleRequest_DryRun, *v.DryRun)
+	}
+	if v.Protocol != nil {
+		s.WriteInt32(schemas.ModifyTrafficMirrorFilterRuleRequest_Protocol, *v.Protocol)
+	}
+	if v.RemoveFields != nil {
+		serializeTrafficMirrorFilterRuleFieldList(s, schemas.ModifyTrafficMirrorFilterRuleRequest_RemoveFields, v.RemoveFields)
+	}
+	if v.RuleAction != "" {
+		s.WriteString(schemas.ModifyTrafficMirrorFilterRuleRequest_RuleAction, string(v.RuleAction))
+	}
+	if v.RuleNumber != nil {
+		s.WriteInt32(schemas.ModifyTrafficMirrorFilterRuleRequest_RuleNumber, *v.RuleNumber)
+	}
+	if v.SourceCidrBlock != nil {
+		s.WriteString(schemas.ModifyTrafficMirrorFilterRuleRequest_SourceCidrBlock, *v.SourceCidrBlock)
+	}
+	if v.SourcePortRange != nil {
+		s.WriteStruct(schemas.ModifyTrafficMirrorFilterRuleRequest_SourcePortRange)
+		v.SourcePortRange.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TrafficDirection != "" {
+		s.WriteString(schemas.ModifyTrafficMirrorFilterRuleRequest_TrafficDirection, string(v.TrafficDirection))
+	}
+	if v.TrafficMirrorFilterRuleId != nil {
+		s.WriteString(schemas.ModifyTrafficMirrorFilterRuleRequest_TrafficMirrorFilterRuleId, *v.TrafficMirrorFilterRuleId)
+	}
+}
+
 type ModifyTrafficMirrorFilterRuleOutput struct {
 
 	// Tags are not returned for ModifyTrafficMirrorFilterRule.
@@ -91,13 +142,34 @@ type ModifyTrafficMirrorFilterRuleOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTrafficMirrorFilterRuleOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTrafficMirrorFilterRuleResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTrafficMirrorFilterRuleOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TrafficMirrorFilterRule != nil {
+		s.WriteStruct(schemas.ModifyTrafficMirrorFilterRuleResult_TrafficMirrorFilterRule)
+		v.TrafficMirrorFilterRule.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyTrafficMirrorFilterRuleOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyTrafficMirrorFilterRuleResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyTrafficMirrorFilterRuleResult_TrafficMirrorFilterRule:
+			v.TrafficMirrorFilterRule = &types.TrafficMirrorFilterRule{}
+			return v.TrafficMirrorFilterRule.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyTrafficMirrorFilterRuleMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyTrafficMirrorFilterRule{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTrafficMirrorFilterRule, schemas.ModifyTrafficMirrorFilterRuleRequest, schemas.ModifyTrafficMirrorFilterRuleResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyTrafficMirrorFilterRule{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTrafficMirrorFilterRule, schemas.ModifyTrafficMirrorFilterRuleRequest, schemas.ModifyTrafficMirrorFilterRuleResult), output: &ModifyTrafficMirrorFilterRuleOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

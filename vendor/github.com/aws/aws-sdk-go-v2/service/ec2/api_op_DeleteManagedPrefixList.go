@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DeleteManagedPrefixListInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteManagedPrefixListInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteManagedPrefixListRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteManagedPrefixListInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteManagedPrefixListRequest_DryRun, *v.DryRun)
+	}
+	if v.PrefixListId != nil {
+		s.WriteString(schemas.DeleteManagedPrefixListRequest_PrefixListId, *v.PrefixListId)
+	}
+}
+
 type DeleteManagedPrefixListOutput struct {
 
 	// Information about the prefix list.
@@ -52,13 +69,34 @@ type DeleteManagedPrefixListOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteManagedPrefixListOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteManagedPrefixListResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteManagedPrefixListOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PrefixList != nil {
+		s.WriteStruct(schemas.DeleteManagedPrefixListResult_PrefixList)
+		v.PrefixList.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteManagedPrefixListOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteManagedPrefixListResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteManagedPrefixListResult_PrefixList:
+			v.PrefixList = &types.ManagedPrefixList{}
+			return v.PrefixList.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteManagedPrefixListMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteManagedPrefixList{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteManagedPrefixList, schemas.DeleteManagedPrefixListRequest, schemas.DeleteManagedPrefixListResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteManagedPrefixList{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteManagedPrefixList, schemas.DeleteManagedPrefixListRequest, schemas.DeleteManagedPrefixListResult), output: &DeleteManagedPrefixListOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

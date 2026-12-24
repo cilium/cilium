@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type CreateSecondaryNetworkAclAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondaryNetworkAclAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondaryNetworkAclAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondaryNetworkAclAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkAclAssociationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSecondaryNetworkAclAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.SecondaryNetworkAclId != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkAclAssociationRequest_SecondaryNetworkAclId, *v.SecondaryNetworkAclId)
+	}
+	if v.SecondarySubnetId != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkAclAssociationRequest_SecondarySubnetId, *v.SecondarySubnetId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateSecondaryNetworkAclAssociationRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateSecondaryNetworkAclAssociationOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -74,13 +100,40 @@ type CreateSecondaryNetworkAclAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondaryNetworkAclAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondaryNetworkAclAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondaryNetworkAclAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkAclAssociationResult_ClientToken, *v.ClientToken)
+	}
+	if v.SecondaryNetworkAclAssociation != nil {
+		s.WriteStruct(schemas.CreateSecondaryNetworkAclAssociationResult_SecondaryNetworkAclAssociation)
+		v.SecondaryNetworkAclAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateSecondaryNetworkAclAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateSecondaryNetworkAclAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateSecondaryNetworkAclAssociationResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateSecondaryNetworkAclAssociationResult_ClientToken, v.ClientToken)
+		case schemas.CreateSecondaryNetworkAclAssociationResult_SecondaryNetworkAclAssociation:
+			v.SecondaryNetworkAclAssociation = &types.SecondaryNetworkAclAssociation{}
+			return v.SecondaryNetworkAclAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSecondaryNetworkAclAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSecondaryNetworkAclAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondaryNetworkAclAssociation, schemas.CreateSecondaryNetworkAclAssociationRequest, schemas.CreateSecondaryNetworkAclAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSecondaryNetworkAclAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondaryNetworkAclAssociation, schemas.CreateSecondaryNetworkAclAssociationRequest, schemas.CreateSecondaryNetworkAclAssociationResult), output: &CreateSecondaryNetworkAclAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

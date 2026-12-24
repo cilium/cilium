@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type UnlockSnapshotInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UnlockSnapshotInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UnlockSnapshotRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UnlockSnapshotInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.UnlockSnapshotRequest_DryRun, *v.DryRun)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.UnlockSnapshotRequest_SnapshotId, *v.SnapshotId)
+	}
+}
+
 type UnlockSnapshotOutput struct {
 
 	// The ID of the snapshot.
@@ -52,13 +69,32 @@ type UnlockSnapshotOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UnlockSnapshotOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UnlockSnapshotResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UnlockSnapshotOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.UnlockSnapshotResult_SnapshotId, *v.SnapshotId)
+	}
+}
+func (v *UnlockSnapshotOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.UnlockSnapshotResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.UnlockSnapshotResult_SnapshotId:
+			v.SnapshotId = new(string)
+			return d.ReadString(schemas.UnlockSnapshotResult_SnapshotId, v.SnapshotId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationUnlockSnapshotMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpUnlockSnapshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UnlockSnapshot, schemas.UnlockSnapshotRequest, schemas.UnlockSnapshotResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpUnlockSnapshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UnlockSnapshot, schemas.UnlockSnapshotRequest, schemas.UnlockSnapshotResult), output: &UnlockSnapshotOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

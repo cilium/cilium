@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -95,6 +97,30 @@ type ModifyRouteServerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyRouteServerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyRouteServerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyRouteServerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyRouteServerRequest_DryRun, *v.DryRun)
+	}
+	if v.PersistRoutes != "" {
+		s.WriteString(schemas.ModifyRouteServerRequest_PersistRoutes, string(v.PersistRoutes))
+	}
+	if v.PersistRoutesDuration != nil {
+		s.WriteInt64(schemas.ModifyRouteServerRequest_PersistRoutesDuration, *v.PersistRoutesDuration)
+	}
+	if v.RouteServerId != nil {
+		s.WriteString(schemas.ModifyRouteServerRequest_RouteServerId, *v.RouteServerId)
+	}
+	if v.SnsNotificationsEnabled != nil {
+		s.WriteBool(schemas.ModifyRouteServerRequest_SnsNotificationsEnabled, *v.SnsNotificationsEnabled)
+	}
+}
+
 type ModifyRouteServerOutput struct {
 
 	// Information about the modified route server.
@@ -106,13 +132,34 @@ type ModifyRouteServerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyRouteServerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyRouteServerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyRouteServerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.RouteServer != nil {
+		s.WriteStruct(schemas.ModifyRouteServerResult_RouteServer)
+		v.RouteServer.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyRouteServerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyRouteServerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyRouteServerResult_RouteServer:
+			v.RouteServer = &types.RouteServer{}
+			return v.RouteServer.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyRouteServerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyRouteServer{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyRouteServer, schemas.ModifyRouteServerRequest, schemas.ModifyRouteServerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyRouteServer{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyRouteServer, schemas.ModifyRouteServerRequest, schemas.ModifyRouteServerResult), output: &ModifyRouteServerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

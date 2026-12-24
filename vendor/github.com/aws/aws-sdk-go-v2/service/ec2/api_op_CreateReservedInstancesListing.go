@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -80,6 +82,27 @@ type CreateReservedInstancesListingInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateReservedInstancesListingInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateReservedInstancesListingRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateReservedInstancesListingInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateReservedInstancesListingRequest_ClientToken, *v.ClientToken)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.CreateReservedInstancesListingRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.PriceSchedules != nil {
+		serializePriceScheduleSpecificationList(s, schemas.CreateReservedInstancesListingRequest_PriceSchedules, v.PriceSchedules)
+	}
+	if v.ReservedInstancesId != nil {
+		s.WriteString(schemas.CreateReservedInstancesListingRequest_ReservedInstancesId, *v.ReservedInstancesId)
+	}
+}
+
 // Contains the output of CreateReservedInstancesListing.
 type CreateReservedInstancesListingOutput struct {
 
@@ -92,13 +115,31 @@ type CreateReservedInstancesListingOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateReservedInstancesListingOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateReservedInstancesListingResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateReservedInstancesListingOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReservedInstancesListings != nil {
+		serializeReservedInstancesListingList(s, schemas.CreateReservedInstancesListingResult_ReservedInstancesListings, v.ReservedInstancesListings)
+	}
+}
+func (v *CreateReservedInstancesListingOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateReservedInstancesListingResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateReservedInstancesListingResult_ReservedInstancesListings:
+			return deserializeReservedInstancesListingList(d, schemas.CreateReservedInstancesListingResult_ReservedInstancesListings, &v.ReservedInstancesListings)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateReservedInstancesListingMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateReservedInstancesListing{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateReservedInstancesListing, schemas.CreateReservedInstancesListingRequest, schemas.CreateReservedInstancesListingResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateReservedInstancesListing{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateReservedInstancesListing, schemas.CreateReservedInstancesListingRequest, schemas.CreateReservedInstancesListingResult), output: &CreateReservedInstancesListingOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

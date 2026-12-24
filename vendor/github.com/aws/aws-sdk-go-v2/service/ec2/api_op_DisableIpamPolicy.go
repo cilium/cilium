@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,24 @@ type DisableIpamPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableIpamPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableIpamPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableIpamPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableIpamPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPolicyId != nil {
+		s.WriteString(schemas.DisableIpamPolicyRequest_IpamPolicyId, *v.IpamPolicyId)
+	}
+	if v.OrganizationTargetId != nil {
+		s.WriteString(schemas.DisableIpamPolicyRequest_OrganizationTargetId, *v.OrganizationTargetId)
+	}
+}
+
 type DisableIpamPolicyOutput struct {
 
 	// Returns true if the IPAM policy was successfully disabled.
@@ -69,13 +89,32 @@ type DisableIpamPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableIpamPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableIpamPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableIpamPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DisableIpamPolicyResult_Return, *v.Return)
+	}
+}
+func (v *DisableIpamPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableIpamPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableIpamPolicyResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DisableIpamPolicyResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableIpamPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableIpamPolicy, schemas.DisableIpamPolicyRequest, schemas.DisableIpamPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableIpamPolicy, schemas.DisableIpamPolicyRequest, schemas.DisableIpamPolicyResult), output: &DisableIpamPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

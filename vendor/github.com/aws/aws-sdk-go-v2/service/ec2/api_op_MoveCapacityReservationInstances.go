@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -73,6 +75,30 @@ type MoveCapacityReservationInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveCapacityReservationInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveCapacityReservationInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveCapacityReservationInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.MoveCapacityReservationInstancesRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DestinationCapacityReservationId != nil {
+		s.WriteString(schemas.MoveCapacityReservationInstancesRequest_DestinationCapacityReservationId, *v.DestinationCapacityReservationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.MoveCapacityReservationInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.MoveCapacityReservationInstancesRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.SourceCapacityReservationId != nil {
+		s.WriteString(schemas.MoveCapacityReservationInstancesRequest_SourceCapacityReservationId, *v.SourceCapacityReservationId)
+	}
+}
+
 type MoveCapacityReservationInstancesOutput struct {
 
 	//  Information about the destination Capacity Reservation.
@@ -91,13 +117,48 @@ type MoveCapacityReservationInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveCapacityReservationInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveCapacityReservationInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveCapacityReservationInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DestinationCapacityReservation != nil {
+		s.WriteStruct(schemas.MoveCapacityReservationInstancesResult_DestinationCapacityReservation)
+		v.DestinationCapacityReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.MoveCapacityReservationInstancesResult_InstanceCount, *v.InstanceCount)
+	}
+	if v.SourceCapacityReservation != nil {
+		s.WriteStruct(schemas.MoveCapacityReservationInstancesResult_SourceCapacityReservation)
+		v.SourceCapacityReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *MoveCapacityReservationInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.MoveCapacityReservationInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.MoveCapacityReservationInstancesResult_DestinationCapacityReservation:
+			v.DestinationCapacityReservation = &types.CapacityReservation{}
+			return v.DestinationCapacityReservation.Deserialize(d)
+		case schemas.MoveCapacityReservationInstancesResult_InstanceCount:
+			v.InstanceCount = new(int32)
+			return d.ReadInt32(schemas.MoveCapacityReservationInstancesResult_InstanceCount, v.InstanceCount)
+		case schemas.MoveCapacityReservationInstancesResult_SourceCapacityReservation:
+			v.SourceCapacityReservation = &types.CapacityReservation{}
+			return v.SourceCapacityReservation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationMoveCapacityReservationInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpMoveCapacityReservationInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveCapacityReservationInstances, schemas.MoveCapacityReservationInstancesRequest, schemas.MoveCapacityReservationInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpMoveCapacityReservationInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveCapacityReservationInstances, schemas.MoveCapacityReservationInstancesRequest, schemas.MoveCapacityReservationInstancesResult), output: &MoveCapacityReservationInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

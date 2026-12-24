@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,27 @@ type UpdateCapacityManagerMonitoredTagKeysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UpdateCapacityManagerMonitoredTagKeysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateCapacityManagerMonitoredTagKeysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateCapacityManagerMonitoredTagKeysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ActivateTagKeys != nil {
+		serializeValueStringList(s, schemas.UpdateCapacityManagerMonitoredTagKeysRequest_ActivateTagKeys, v.ActivateTagKeys)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.UpdateCapacityManagerMonitoredTagKeysRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DeactivateTagKeys != nil {
+		serializeValueStringList(s, schemas.UpdateCapacityManagerMonitoredTagKeysRequest_DeactivateTagKeys, v.DeactivateTagKeys)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.UpdateCapacityManagerMonitoredTagKeysRequest_DryRun, *v.DryRun)
+	}
+}
+
 type UpdateCapacityManagerMonitoredTagKeysOutput struct {
 
 	//  The list of tag keys affected by the update, including their current status
@@ -63,13 +86,31 @@ type UpdateCapacityManagerMonitoredTagKeysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UpdateCapacityManagerMonitoredTagKeysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateCapacityManagerMonitoredTagKeysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateCapacityManagerMonitoredTagKeysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityManagerTagKeys != nil {
+		serializeCapacityManagerMonitoredTagKeyList(s, schemas.UpdateCapacityManagerMonitoredTagKeysResult_CapacityManagerTagKeys, v.CapacityManagerTagKeys)
+	}
+}
+func (v *UpdateCapacityManagerMonitoredTagKeysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.UpdateCapacityManagerMonitoredTagKeysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.UpdateCapacityManagerMonitoredTagKeysResult_CapacityManagerTagKeys:
+			return deserializeCapacityManagerMonitoredTagKeyList(d, schemas.UpdateCapacityManagerMonitoredTagKeysResult_CapacityManagerTagKeys, &v.CapacityManagerTagKeys)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationUpdateCapacityManagerMonitoredTagKeysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpUpdateCapacityManagerMonitoredTagKeys{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateCapacityManagerMonitoredTagKeys, schemas.UpdateCapacityManagerMonitoredTagKeysRequest, schemas.UpdateCapacityManagerMonitoredTagKeysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpUpdateCapacityManagerMonitoredTagKeys{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateCapacityManagerMonitoredTagKeys, schemas.UpdateCapacityManagerMonitoredTagKeysRequest, schemas.UpdateCapacityManagerMonitoredTagKeysResult), output: &UpdateCapacityManagerMonitoredTagKeysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

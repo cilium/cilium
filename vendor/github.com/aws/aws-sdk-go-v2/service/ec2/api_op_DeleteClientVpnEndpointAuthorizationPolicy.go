@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteClientVpnEndpointAuthorizationPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteClientVpnEndpointAuthorizationPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteClientVpnEndpointAuthorizationPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteClientVpnEndpointAuthorizationPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.DeleteClientVpnEndpointAuthorizationPolicyRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteClientVpnEndpointAuthorizationPolicyRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DeleteClientVpnEndpointAuthorizationPolicyOutput struct {
 
 	// The current state of the authorization policy.
@@ -51,13 +68,36 @@ type DeleteClientVpnEndpointAuthorizationPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteClientVpnEndpointAuthorizationPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteClientVpnEndpointAuthorizationPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteClientVpnEndpointAuthorizationPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Status != "" {
+		s.WriteString(schemas.DeleteClientVpnEndpointAuthorizationPolicyResult_Status, string(v.Status))
+	}
+}
+func (v *DeleteClientVpnEndpointAuthorizationPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteClientVpnEndpointAuthorizationPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteClientVpnEndpointAuthorizationPolicyResult_Status:
+			var ev string
+			if err := d.ReadString(schemas.DeleteClientVpnEndpointAuthorizationPolicyResult_Status, &ev); err != nil {
+				return err
+			}
+			v.Status = types.ClientVpnAuthorizationPolicyStatus(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteClientVpnEndpointAuthorizationPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteClientVpnEndpointAuthorizationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteClientVpnEndpointAuthorizationPolicy, schemas.DeleteClientVpnEndpointAuthorizationPolicyRequest, schemas.DeleteClientVpnEndpointAuthorizationPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteClientVpnEndpointAuthorizationPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteClientVpnEndpointAuthorizationPolicy, schemas.DeleteClientVpnEndpointAuthorizationPolicyRequest, schemas.DeleteClientVpnEndpointAuthorizationPolicyResult), output: &DeleteClientVpnEndpointAuthorizationPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

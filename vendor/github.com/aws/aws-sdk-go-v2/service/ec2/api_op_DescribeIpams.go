@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,30 @@ type DescribeIpamsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeIpamsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeIpamsRequest_Filters, v.Filters)
+	}
+	if v.IpamIds != nil {
+		serializeValueStringList(s, schemas.DescribeIpamsRequest_IpamIds, v.IpamIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeIpamsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeIpamsOutput struct {
 
 	// Information about the IPAMs.
@@ -73,13 +99,37 @@ type DescribeIpamsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipams != nil {
+		serializeIpamSet(s, schemas.DescribeIpamsResult_Ipams, v.Ipams)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeIpamsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeIpamsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeIpamsResult_Ipams:
+			return deserializeIpamSet(d, schemas.DescribeIpamsResult_Ipams, &v.Ipams)
+		case schemas.DescribeIpamsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeIpamsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeIpamsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeIpams{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpams, schemas.DescribeIpamsRequest, schemas.DescribeIpamsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeIpams{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpams, schemas.DescribeIpamsRequest, schemas.DescribeIpamsResult), output: &DescribeIpamsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

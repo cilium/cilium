@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -73,6 +75,33 @@ type DescribeHostReservationOfferingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeHostReservationOfferingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeHostReservationOfferingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeHostReservationOfferingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Filter != nil {
+		serializeFilterList(s, schemas.DescribeHostReservationOfferingsRequest_Filter, v.Filter)
+	}
+	if v.MaxDuration != nil {
+		s.WriteInt32(schemas.DescribeHostReservationOfferingsRequest_MaxDuration, *v.MaxDuration)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeHostReservationOfferingsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.MinDuration != nil {
+		s.WriteInt32(schemas.DescribeHostReservationOfferingsRequest_MinDuration, *v.MinDuration)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeHostReservationOfferingsRequest_NextToken, *v.NextToken)
+	}
+	if v.OfferingId != nil {
+		s.WriteString(schemas.DescribeHostReservationOfferingsRequest_OfferingId, *v.OfferingId)
+	}
+}
+
 type DescribeHostReservationOfferingsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -88,13 +117,37 @@ type DescribeHostReservationOfferingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeHostReservationOfferingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeHostReservationOfferingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeHostReservationOfferingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeHostReservationOfferingsResult_NextToken, *v.NextToken)
+	}
+	if v.OfferingSet != nil {
+		serializeHostOfferingSet(s, schemas.DescribeHostReservationOfferingsResult_OfferingSet, v.OfferingSet)
+	}
+}
+func (v *DescribeHostReservationOfferingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeHostReservationOfferingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeHostReservationOfferingsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeHostReservationOfferingsResult_NextToken, v.NextToken)
+		case schemas.DescribeHostReservationOfferingsResult_OfferingSet:
+			return deserializeHostOfferingSet(d, schemas.DescribeHostReservationOfferingsResult_OfferingSet, &v.OfferingSet)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeHostReservationOfferingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeHostReservationOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeHostReservationOfferings, schemas.DescribeHostReservationOfferingsRequest, schemas.DescribeHostReservationOfferingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeHostReservationOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeHostReservationOfferings, schemas.DescribeHostReservationOfferingsRequest, schemas.DescribeHostReservationOfferingsResult), output: &DescribeHostReservationOfferingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

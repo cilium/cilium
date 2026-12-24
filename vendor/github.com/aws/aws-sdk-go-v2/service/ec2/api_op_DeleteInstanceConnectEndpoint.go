@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteInstanceConnectEndpointInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteInstanceConnectEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteInstanceConnectEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteInstanceConnectEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteInstanceConnectEndpointRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceConnectEndpointId != nil {
+		s.WriteString(schemas.DeleteInstanceConnectEndpointRequest_InstanceConnectEndpointId, *v.InstanceConnectEndpointId)
+	}
+}
+
 type DeleteInstanceConnectEndpointOutput struct {
 
 	// Information about the EC2 Instance Connect Endpoint.
@@ -51,13 +68,34 @@ type DeleteInstanceConnectEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteInstanceConnectEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteInstanceConnectEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteInstanceConnectEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceConnectEndpoint != nil {
+		s.WriteStruct(schemas.DeleteInstanceConnectEndpointResult_InstanceConnectEndpoint)
+		v.InstanceConnectEndpoint.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteInstanceConnectEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteInstanceConnectEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteInstanceConnectEndpointResult_InstanceConnectEndpoint:
+			v.InstanceConnectEndpoint = &types.Ec2InstanceConnectEndpoint{}
+			return v.InstanceConnectEndpoint.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteInstanceConnectEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteInstanceConnectEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteInstanceConnectEndpoint, schemas.DeleteInstanceConnectEndpointRequest, schemas.DeleteInstanceConnectEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteInstanceConnectEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteInstanceConnectEndpoint, schemas.DeleteInstanceConnectEndpointRequest, schemas.DeleteInstanceConnectEndpointResult), output: &DeleteInstanceConnectEndpointOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type DeleteVpcPeeringConnectionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcPeeringConnectionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcPeeringConnectionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcPeeringConnectionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVpcPeeringConnectionRequest_DryRun, *v.DryRun)
+	}
+	if v.VpcPeeringConnectionId != nil {
+		s.WriteString(schemas.DeleteVpcPeeringConnectionRequest_VpcPeeringConnectionId, *v.VpcPeeringConnectionId)
+	}
+}
+
 type DeleteVpcPeeringConnectionOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -54,13 +71,32 @@ type DeleteVpcPeeringConnectionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcPeeringConnectionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcPeeringConnectionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcPeeringConnectionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DeleteVpcPeeringConnectionResult_Return, *v.Return)
+	}
+}
+func (v *DeleteVpcPeeringConnectionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVpcPeeringConnectionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVpcPeeringConnectionResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DeleteVpcPeeringConnectionResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVpcPeeringConnectionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVpcPeeringConnection{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcPeeringConnection, schemas.DeleteVpcPeeringConnectionRequest, schemas.DeleteVpcPeeringConnectionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVpcPeeringConnection{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcPeeringConnection, schemas.DeleteVpcPeeringConnectionRequest, schemas.DeleteVpcPeeringConnectionResult), output: &DeleteVpcPeeringConnectionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

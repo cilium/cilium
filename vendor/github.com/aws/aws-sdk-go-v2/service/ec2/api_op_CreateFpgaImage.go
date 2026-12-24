@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -68,6 +70,40 @@ type CreateFpgaImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateFpgaImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateFpgaImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateFpgaImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateFpgaImageRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateFpgaImageRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateFpgaImageRequest_DryRun, *v.DryRun)
+	}
+	if v.InputStorageLocation != nil {
+		s.WriteStruct(schemas.CreateFpgaImageRequest_InputStorageLocation)
+		v.InputStorageLocation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.LogsStorageLocation != nil {
+		s.WriteStruct(schemas.CreateFpgaImageRequest_LogsStorageLocation)
+		v.LogsStorageLocation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.CreateFpgaImageRequest_Name, *v.Name)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateFpgaImageRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateFpgaImageOutput struct {
 
 	// The global FPGA image identifier (AGFI ID).
@@ -82,13 +118,38 @@ type CreateFpgaImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateFpgaImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateFpgaImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateFpgaImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FpgaImageGlobalId != nil {
+		s.WriteString(schemas.CreateFpgaImageResult_FpgaImageGlobalId, *v.FpgaImageGlobalId)
+	}
+	if v.FpgaImageId != nil {
+		s.WriteString(schemas.CreateFpgaImageResult_FpgaImageId, *v.FpgaImageId)
+	}
+}
+func (v *CreateFpgaImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateFpgaImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateFpgaImageResult_FpgaImageGlobalId:
+			v.FpgaImageGlobalId = new(string)
+			return d.ReadString(schemas.CreateFpgaImageResult_FpgaImageGlobalId, v.FpgaImageGlobalId)
+		case schemas.CreateFpgaImageResult_FpgaImageId:
+			v.FpgaImageId = new(string)
+			return d.ReadString(schemas.CreateFpgaImageResult_FpgaImageId, v.FpgaImageId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateFpgaImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateFpgaImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateFpgaImage, schemas.CreateFpgaImageRequest, schemas.CreateFpgaImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateFpgaImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateFpgaImage, schemas.CreateFpgaImageRequest, schemas.CreateFpgaImageResult), output: &CreateFpgaImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

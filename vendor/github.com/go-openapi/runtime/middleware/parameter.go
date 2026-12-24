@@ -297,6 +297,40 @@ func (p *untypedParamBinder) bindValue(data []string, hasKey bool, target reflec
 	return p.setFieldValue(target, p.parameter.Default, d, hasKey)
 }
 
+// isAllowedEmpty reports whether the request sends the parameter with an empty value that allowEmptyValue
+// accepts. Such a value binds as "" for a string, instead of the default.
+func (p *untypedParamBinder) isAllowedEmpty(hasKey bool, data string) bool {
+	return hasKey && data == "" && p.parameter.AllowEmptyValue
+}
+
+// sentEmpty reports whether the request sends a query or formData parameter with an empty value that
+// allowEmptyValue accepts. Such a value skips the other validations, as in generated servers.
+//
+// For formData, it must be called after the form is parsed (by [untypedParamBinder.Bind]).
+func (p *untypedParamBinder) sentEmpty(request *http.Request) bool {
+	if !p.parameter.AllowEmptyValue {
+		return false
+	}
+
+	var values runtime.Values
+	switch p.parameter.In {
+	case "query":
+		values = runtime.Values(request.URL.Query())
+	case "formData":
+		if request.MultipartForm != nil {
+			values = runtime.Values(request.MultipartForm.Value)
+		} else {
+			values = runtime.Values(request.PostForm)
+		}
+	default:
+		return false
+	}
+
+	v, hasKey, _ := values.GetOK(p.parameter.Name)
+
+	return hasKey && (len(v) == 0 || v[len(v)-1] == "")
+}
+
 func (p *untypedParamBinder) isMissingAndRequired(hasKey bool, data string) bool {
 	return p.parameter.Required &&
 		p.parameter.Default == nil &&
@@ -433,7 +467,7 @@ func (p *untypedParamBinder) setReflectFieldValue(target, defVal reflect.Value, 
 
 	case reflect.String:
 		value := data
-		if value == "" {
+		if value == "" && !p.isAllowedEmpty(hasKey, data) {
 			value = defVal.String()
 		}
 		// validate string
@@ -442,7 +476,8 @@ func (p *untypedParamBinder) setReflectFieldValue(target, defVal reflect.Value, 
 		}
 
 	case reflect.Pointer:
-		if data == "" && defVal.Kind() == reflect.Pointer {
+		allowedEmptyString := p.isAllowedEmpty(hasKey, data) && target.Type().Elem().Kind() == reflect.String
+		if data == "" && defVal.Kind() == reflect.Pointer && !allowedEmptyString {
 			if target.CanSet() {
 				target.Set(defVal)
 			}

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,24 @@ type EnableCapacityManagerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableCapacityManagerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableCapacityManagerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableCapacityManagerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.EnableCapacityManagerRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableCapacityManagerRequest_DryRun, *v.DryRun)
+	}
+	if v.OrganizationsAccess != nil {
+		s.WriteBool(schemas.EnableCapacityManagerRequest_OrganizationsAccess, *v.OrganizationsAccess)
+	}
+}
+
 type EnableCapacityManagerOutput struct {
 
 	//  The current status of Capacity Manager after the enable operation.
@@ -63,13 +83,42 @@ type EnableCapacityManagerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableCapacityManagerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableCapacityManagerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableCapacityManagerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityManagerStatus != "" {
+		s.WriteString(schemas.EnableCapacityManagerResult_CapacityManagerStatus, string(v.CapacityManagerStatus))
+	}
+	if v.OrganizationsAccess != nil {
+		s.WriteBool(schemas.EnableCapacityManagerResult_OrganizationsAccess, *v.OrganizationsAccess)
+	}
+}
+func (v *EnableCapacityManagerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableCapacityManagerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableCapacityManagerResult_CapacityManagerStatus:
+			var ev string
+			if err := d.ReadString(schemas.EnableCapacityManagerResult_CapacityManagerStatus, &ev); err != nil {
+				return err
+			}
+			v.CapacityManagerStatus = types.CapacityManagerStatus(ev)
+			return nil
+		case schemas.EnableCapacityManagerResult_OrganizationsAccess:
+			v.OrganizationsAccess = new(bool)
+			return d.ReadBool(schemas.EnableCapacityManagerResult_OrganizationsAccess, v.OrganizationsAccess)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableCapacityManagerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableCapacityManager{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableCapacityManager, schemas.EnableCapacityManagerRequest, schemas.EnableCapacityManagerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableCapacityManager{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableCapacityManager, schemas.EnableCapacityManagerRequest, schemas.EnableCapacityManagerResult), output: &EnableCapacityManagerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

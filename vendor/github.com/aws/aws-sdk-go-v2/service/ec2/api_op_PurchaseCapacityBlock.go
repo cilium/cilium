@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,27 @@ type PurchaseCapacityBlockInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PurchaseCapacityBlockInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PurchaseCapacityBlockRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PurchaseCapacityBlockInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityBlockOfferingId != nil {
+		s.WriteString(schemas.PurchaseCapacityBlockRequest_CapacityBlockOfferingId, *v.CapacityBlockOfferingId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.PurchaseCapacityBlockRequest_DryRun, *v.DryRun)
+	}
+	if v.InstancePlatform != "" {
+		s.WriteString(schemas.PurchaseCapacityBlockRequest_InstancePlatform, string(v.InstancePlatform))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.PurchaseCapacityBlockRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type PurchaseCapacityBlockOutput struct {
 
 	// The Capacity Block.
@@ -69,13 +92,44 @@ type PurchaseCapacityBlockOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PurchaseCapacityBlockOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PurchaseCapacityBlockResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PurchaseCapacityBlockOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityBlocks != nil {
+		serializeCapacityBlockSet(s, schemas.PurchaseCapacityBlockResult_CapacityBlocks, v.CapacityBlocks)
+	}
+	if v.CapacityReservation != nil {
+		s.WriteStruct(schemas.PurchaseCapacityBlockResult_CapacityReservation)
+		v.CapacityReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.CapacityReservations != nil {
+		serializeCapacityReservationSet(s, schemas.PurchaseCapacityBlockResult_CapacityReservations, v.CapacityReservations)
+	}
+}
+func (v *PurchaseCapacityBlockOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.PurchaseCapacityBlockResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.PurchaseCapacityBlockResult_CapacityBlocks:
+			return deserializeCapacityBlockSet(d, schemas.PurchaseCapacityBlockResult_CapacityBlocks, &v.CapacityBlocks)
+		case schemas.PurchaseCapacityBlockResult_CapacityReservation:
+			v.CapacityReservation = &types.CapacityReservation{}
+			return v.CapacityReservation.Deserialize(d)
+		case schemas.PurchaseCapacityBlockResult_CapacityReservations:
+			return deserializeCapacityReservationSet(d, schemas.PurchaseCapacityBlockResult_CapacityReservations, &v.CapacityReservations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationPurchaseCapacityBlockMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpPurchaseCapacityBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PurchaseCapacityBlock, schemas.PurchaseCapacityBlockRequest, schemas.PurchaseCapacityBlockResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpPurchaseCapacityBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PurchaseCapacityBlock, schemas.PurchaseCapacityBlockRequest, schemas.PurchaseCapacityBlockResult), output: &PurchaseCapacityBlockOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

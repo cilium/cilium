@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -86,6 +88,33 @@ type AssociateNatGatewayAddressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateNatGatewayAddressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateNatGatewayAddressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateNatGatewayAddressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationIds != nil {
+		serializeAllocationIdList(s, schemas.AssociateNatGatewayAddressRequest_AllocationIds, v.AllocationIds)
+	}
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.AssociateNatGatewayAddressRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.AssociateNatGatewayAddressRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateNatGatewayAddressRequest_DryRun, *v.DryRun)
+	}
+	if v.NatGatewayId != nil {
+		s.WriteString(schemas.AssociateNatGatewayAddressRequest_NatGatewayId, *v.NatGatewayId)
+	}
+	if v.PrivateIpAddresses != nil {
+		serializeIpList(s, schemas.AssociateNatGatewayAddressRequest_PrivateIpAddresses, v.PrivateIpAddresses)
+	}
+}
+
 type AssociateNatGatewayAddressOutput struct {
 
 	// The IP addresses.
@@ -100,13 +129,37 @@ type AssociateNatGatewayAddressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateNatGatewayAddressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateNatGatewayAddressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateNatGatewayAddressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NatGatewayAddresses != nil {
+		serializeNatGatewayAddressList(s, schemas.AssociateNatGatewayAddressResult_NatGatewayAddresses, v.NatGatewayAddresses)
+	}
+	if v.NatGatewayId != nil {
+		s.WriteString(schemas.AssociateNatGatewayAddressResult_NatGatewayId, *v.NatGatewayId)
+	}
+}
+func (v *AssociateNatGatewayAddressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateNatGatewayAddressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateNatGatewayAddressResult_NatGatewayAddresses:
+			return deserializeNatGatewayAddressList(d, schemas.AssociateNatGatewayAddressResult_NatGatewayAddresses, &v.NatGatewayAddresses)
+		case schemas.AssociateNatGatewayAddressResult_NatGatewayId:
+			v.NatGatewayId = new(string)
+			return d.ReadString(schemas.AssociateNatGatewayAddressResult_NatGatewayId, v.NatGatewayId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateNatGatewayAddressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateNatGatewayAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateNatGatewayAddress, schemas.AssociateNatGatewayAddressRequest, schemas.AssociateNatGatewayAddressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateNatGatewayAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateNatGatewayAddress, schemas.AssociateNatGatewayAddressRequest, schemas.AssociateNatGatewayAddressResult), output: &AssociateNatGatewayAddressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

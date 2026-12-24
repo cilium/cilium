@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type DescribeByoipCidrsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeByoipCidrsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeByoipCidrsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeByoipCidrsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeByoipCidrsRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeByoipCidrsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeByoipCidrsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeByoipCidrsOutput struct {
 
 	// Information about your address ranges.
@@ -61,13 +81,37 @@ type DescribeByoipCidrsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeByoipCidrsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeByoipCidrsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeByoipCidrsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ByoipCidrs != nil {
+		serializeByoipCidrSet(s, schemas.DescribeByoipCidrsResult_ByoipCidrs, v.ByoipCidrs)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeByoipCidrsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeByoipCidrsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeByoipCidrsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeByoipCidrsResult_ByoipCidrs:
+			return deserializeByoipCidrSet(d, schemas.DescribeByoipCidrsResult_ByoipCidrs, &v.ByoipCidrs)
+		case schemas.DescribeByoipCidrsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeByoipCidrsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeByoipCidrsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeByoipCidrs{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeByoipCidrs, schemas.DescribeByoipCidrsRequest, schemas.DescribeByoipCidrsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeByoipCidrs{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeByoipCidrs, schemas.DescribeByoipCidrsRequest, schemas.DescribeByoipCidrsResult), output: &DescribeByoipCidrsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

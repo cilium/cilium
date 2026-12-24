@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,27 @@ type RestoreManagedPrefixListVersionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreManagedPrefixListVersionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreManagedPrefixListVersionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreManagedPrefixListVersionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CurrentVersion != nil {
+		s.WriteInt64(schemas.RestoreManagedPrefixListVersionRequest_CurrentVersion, *v.CurrentVersion)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RestoreManagedPrefixListVersionRequest_DryRun, *v.DryRun)
+	}
+	if v.PrefixListId != nil {
+		s.WriteString(schemas.RestoreManagedPrefixListVersionRequest_PrefixListId, *v.PrefixListId)
+	}
+	if v.PreviousVersion != nil {
+		s.WriteInt64(schemas.RestoreManagedPrefixListVersionRequest_PreviousVersion, *v.PreviousVersion)
+	}
+}
+
 type RestoreManagedPrefixListVersionOutput struct {
 
 	// Information about the prefix list.
@@ -62,13 +85,34 @@ type RestoreManagedPrefixListVersionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreManagedPrefixListVersionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreManagedPrefixListVersionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreManagedPrefixListVersionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PrefixList != nil {
+		s.WriteStruct(schemas.RestoreManagedPrefixListVersionResult_PrefixList)
+		v.PrefixList.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *RestoreManagedPrefixListVersionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RestoreManagedPrefixListVersionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RestoreManagedPrefixListVersionResult_PrefixList:
+			v.PrefixList = &types.ManagedPrefixList{}
+			return v.PrefixList.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRestoreManagedPrefixListVersionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRestoreManagedPrefixListVersion{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreManagedPrefixListVersion, schemas.RestoreManagedPrefixListVersionRequest, schemas.RestoreManagedPrefixListVersionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRestoreManagedPrefixListVersion{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreManagedPrefixListVersion, schemas.RestoreManagedPrefixListVersionRequest, schemas.RestoreManagedPrefixListVersionResult), output: &RestoreManagedPrefixListVersionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

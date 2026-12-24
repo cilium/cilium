@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -66,6 +68,27 @@ type DescribeRegionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeRegionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeRegionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeRegionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllRegions != nil {
+		s.WriteBool(schemas.DescribeRegionsRequest_AllRegions, *v.AllRegions)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeRegionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeRegionsRequest_Filters, v.Filters)
+	}
+	if v.RegionNames != nil {
+		serializeRegionNameStringList(s, schemas.DescribeRegionsRequest_RegionNames, v.RegionNames)
+	}
+}
+
 type DescribeRegionsOutput struct {
 
 	// Information about the Regions.
@@ -77,13 +100,31 @@ type DescribeRegionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeRegionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeRegionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeRegionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Regions != nil {
+		serializeRegionList(s, schemas.DescribeRegionsResult_Regions, v.Regions)
+	}
+}
+func (v *DescribeRegionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeRegionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeRegionsResult_Regions:
+			return deserializeRegionList(d, schemas.DescribeRegionsResult_Regions, &v.Regions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeRegionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeRegions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeRegions, schemas.DescribeRegionsRequest, schemas.DescribeRegionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeRegions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeRegions, schemas.DescribeRegionsRequest, schemas.DescribeRegionsResult), output: &DescribeRegionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

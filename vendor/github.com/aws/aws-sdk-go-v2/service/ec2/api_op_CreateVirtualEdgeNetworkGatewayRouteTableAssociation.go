@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,35 @@ type CreateVirtualEdgeNetworkGatewayRouteTableAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BgpOptions != nil {
+		s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest_BgpOptions)
+		v.BgpOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.SecondarySubnetId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest_SecondarySubnetId, *v.SecondarySubnetId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest_VirtualEdgeNetworkGatewayRouteTableId, *v.VirtualEdgeNetworkGatewayRouteTableId)
+	}
+}
+
 type CreateVirtualEdgeNetworkGatewayRouteTableAssociationOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -78,13 +109,40 @@ type CreateVirtualEdgeNetworkGatewayRouteTableAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableAssociation != nil {
+		s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult_VirtualEdgeNetworkGatewayRouteTableAssociation)
+		v.VirtualEdgeNetworkGatewayRouteTableAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVirtualEdgeNetworkGatewayRouteTableAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult_ClientToken, v.ClientToken)
+		case schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult_VirtualEdgeNetworkGatewayRouteTableAssociation:
+			v.VirtualEdgeNetworkGatewayRouteTableAssociation = &types.VirtualEdgeNetworkGatewayRouteTableAssociation{}
+			return v.VirtualEdgeNetworkGatewayRouteTableAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVirtualEdgeNetworkGatewayRouteTableAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVirtualEdgeNetworkGatewayRouteTableAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociation, schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest, schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVirtualEdgeNetworkGatewayRouteTableAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociation, schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationRequest, schemas.CreateVirtualEdgeNetworkGatewayRouteTableAssociationResult), output: &CreateVirtualEdgeNetworkGatewayRouteTableAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

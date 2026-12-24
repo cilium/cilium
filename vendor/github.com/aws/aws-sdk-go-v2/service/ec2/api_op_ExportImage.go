@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -69,6 +71,41 @@ type ExportImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ExportImageRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ExportImageRequest_Description, *v.Description)
+	}
+	if v.DiskImageFormat != "" {
+		s.WriteString(schemas.ExportImageRequest_DiskImageFormat, string(v.DiskImageFormat))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ExportImageRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.ExportImageRequest_ImageId, *v.ImageId)
+	}
+	if v.RoleName != nil {
+		s.WriteString(schemas.ExportImageRequest_RoleName, *v.RoleName)
+	}
+	if v.S3ExportLocation != nil {
+		s.WriteStruct(schemas.ExportImageRequest_S3ExportLocation)
+		v.S3ExportLocation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.ExportImageRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type ExportImageOutput struct {
 
 	// A description of the image being exported.
@@ -109,13 +146,91 @@ type ExportImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.ExportImageResult_Description, *v.Description)
+	}
+	if v.DiskImageFormat != "" {
+		s.WriteString(schemas.ExportImageResult_DiskImageFormat, string(v.DiskImageFormat))
+	}
+	if v.ExportImageTaskId != nil {
+		s.WriteString(schemas.ExportImageResult_ExportImageTaskId, *v.ExportImageTaskId)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.ExportImageResult_ImageId, *v.ImageId)
+	}
+	if v.Progress != nil {
+		s.WriteString(schemas.ExportImageResult_Progress, *v.Progress)
+	}
+	if v.RoleName != nil {
+		s.WriteString(schemas.ExportImageResult_RoleName, *v.RoleName)
+	}
+	if v.S3ExportLocation != nil {
+		s.WriteStruct(schemas.ExportImageResult_S3ExportLocation)
+		v.S3ExportLocation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Status != nil {
+		s.WriteString(schemas.ExportImageResult_Status, *v.Status)
+	}
+	if v.StatusMessage != nil {
+		s.WriteString(schemas.ExportImageResult_StatusMessage, *v.StatusMessage)
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.ExportImageResult_Tags, v.Tags)
+	}
+}
+func (v *ExportImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ExportImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ExportImageResult_Description:
+			v.Description = new(string)
+			return d.ReadString(schemas.ExportImageResult_Description, v.Description)
+		case schemas.ExportImageResult_DiskImageFormat:
+			var ev string
+			if err := d.ReadString(schemas.ExportImageResult_DiskImageFormat, &ev); err != nil {
+				return err
+			}
+			v.DiskImageFormat = types.DiskImageFormat(ev)
+			return nil
+		case schemas.ExportImageResult_ExportImageTaskId:
+			v.ExportImageTaskId = new(string)
+			return d.ReadString(schemas.ExportImageResult_ExportImageTaskId, v.ExportImageTaskId)
+		case schemas.ExportImageResult_ImageId:
+			v.ImageId = new(string)
+			return d.ReadString(schemas.ExportImageResult_ImageId, v.ImageId)
+		case schemas.ExportImageResult_Progress:
+			v.Progress = new(string)
+			return d.ReadString(schemas.ExportImageResult_Progress, v.Progress)
+		case schemas.ExportImageResult_RoleName:
+			v.RoleName = new(string)
+			return d.ReadString(schemas.ExportImageResult_RoleName, v.RoleName)
+		case schemas.ExportImageResult_S3ExportLocation:
+			v.S3ExportLocation = &types.ExportTaskS3Location{}
+			return v.S3ExportLocation.Deserialize(d)
+		case schemas.ExportImageResult_Status:
+			v.Status = new(string)
+			return d.ReadString(schemas.ExportImageResult_Status, v.Status)
+		case schemas.ExportImageResult_StatusMessage:
+			v.StatusMessage = new(string)
+			return d.ReadString(schemas.ExportImageResult_StatusMessage, v.StatusMessage)
+		case schemas.ExportImageResult_Tags:
+			return deserializeTagList(d, schemas.ExportImageResult_Tags, &v.Tags)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationExportImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpExportImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportImage, schemas.ExportImageRequest, schemas.ExportImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpExportImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportImage, schemas.ExportImageRequest, schemas.ExportImageResult), output: &ExportImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

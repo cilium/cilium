@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -157,6 +159,63 @@ type DescribeReservedInstancesOfferingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeReservedInstancesOfferingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeReservedInstancesOfferingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeReservedInstancesOfferingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeReservedInstancesOfferingsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeReservedInstancesOfferingsRequest_Filters, v.Filters)
+	}
+	if v.IncludeMarketplace != nil {
+		s.WriteBool(schemas.DescribeReservedInstancesOfferingsRequest_IncludeMarketplace, *v.IncludeMarketplace)
+	}
+	if v.InstanceTenancy != "" {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_InstanceTenancy, string(v.InstanceTenancy))
+	}
+	if v.InstanceType != "" {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_InstanceType, string(v.InstanceType))
+	}
+	if v.MaxDuration != nil {
+		s.WriteInt64(schemas.DescribeReservedInstancesOfferingsRequest_MaxDuration, *v.MaxDuration)
+	}
+	if v.MaxInstanceCount != nil {
+		s.WriteInt32(schemas.DescribeReservedInstancesOfferingsRequest_MaxInstanceCount, *v.MaxInstanceCount)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeReservedInstancesOfferingsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.MinDuration != nil {
+		s.WriteInt64(schemas.DescribeReservedInstancesOfferingsRequest_MinDuration, *v.MinDuration)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_NextToken, *v.NextToken)
+	}
+	if v.OfferingClass != "" {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_OfferingClass, string(v.OfferingClass))
+	}
+	if v.OfferingType != "" {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_OfferingType, string(v.OfferingType))
+	}
+	if v.ProductDescription != "" {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsRequest_ProductDescription, string(v.ProductDescription))
+	}
+	if v.ReservedInstancesOfferingIds != nil {
+		serializeReservedInstancesOfferingIdStringList(s, schemas.DescribeReservedInstancesOfferingsRequest_ReservedInstancesOfferingIds, v.ReservedInstancesOfferingIds)
+	}
+}
+
 // Contains the output of DescribeReservedInstancesOfferings.
 type DescribeReservedInstancesOfferingsOutput struct {
 
@@ -173,13 +232,37 @@ type DescribeReservedInstancesOfferingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeReservedInstancesOfferingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeReservedInstancesOfferingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeReservedInstancesOfferingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeReservedInstancesOfferingsResult_NextToken, *v.NextToken)
+	}
+	if v.ReservedInstancesOfferings != nil {
+		serializeReservedInstancesOfferingList(s, schemas.DescribeReservedInstancesOfferingsResult_ReservedInstancesOfferings, v.ReservedInstancesOfferings)
+	}
+}
+func (v *DescribeReservedInstancesOfferingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeReservedInstancesOfferingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeReservedInstancesOfferingsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeReservedInstancesOfferingsResult_NextToken, v.NextToken)
+		case schemas.DescribeReservedInstancesOfferingsResult_ReservedInstancesOfferings:
+			return deserializeReservedInstancesOfferingList(d, schemas.DescribeReservedInstancesOfferingsResult_ReservedInstancesOfferings, &v.ReservedInstancesOfferings)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeReservedInstancesOfferingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeReservedInstancesOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeReservedInstancesOfferings, schemas.DescribeReservedInstancesOfferingsRequest, schemas.DescribeReservedInstancesOfferingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeReservedInstancesOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeReservedInstancesOfferings, schemas.DescribeReservedInstancesOfferingsRequest, schemas.DescribeReservedInstancesOfferingsResult), output: &DescribeReservedInstancesOfferingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

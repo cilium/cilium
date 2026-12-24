@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -55,6 +57,33 @@ type GetAwsNetworkPerformanceDataInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAwsNetworkPerformanceDataInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAwsNetworkPerformanceDataRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAwsNetworkPerformanceDataInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DataQueries != nil {
+		serializeDataQueries(s, schemas.GetAwsNetworkPerformanceDataRequest_DataQueries, v.DataQueries)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetAwsNetworkPerformanceDataRequest_DryRun, *v.DryRun)
+	}
+	if v.EndTime != nil {
+		s.WriteTime(schemas.GetAwsNetworkPerformanceDataRequest_EndTime, *v.EndTime)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetAwsNetworkPerformanceDataRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetAwsNetworkPerformanceDataRequest_NextToken, *v.NextToken)
+	}
+	if v.StartTime != nil {
+		s.WriteTime(schemas.GetAwsNetworkPerformanceDataRequest_StartTime, *v.StartTime)
+	}
+}
+
 type GetAwsNetworkPerformanceDataOutput struct {
 
 	// The list of data responses.
@@ -70,13 +99,37 @@ type GetAwsNetworkPerformanceDataOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAwsNetworkPerformanceDataOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAwsNetworkPerformanceDataResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAwsNetworkPerformanceDataOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DataResponses != nil {
+		serializeDataResponses(s, schemas.GetAwsNetworkPerformanceDataResult_DataResponses, v.DataResponses)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetAwsNetworkPerformanceDataResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetAwsNetworkPerformanceDataOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetAwsNetworkPerformanceDataResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetAwsNetworkPerformanceDataResult_DataResponses:
+			return deserializeDataResponses(d, schemas.GetAwsNetworkPerformanceDataResult_DataResponses, &v.DataResponses)
+		case schemas.GetAwsNetworkPerformanceDataResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetAwsNetworkPerformanceDataResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetAwsNetworkPerformanceDataMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetAwsNetworkPerformanceData{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAwsNetworkPerformanceData, schemas.GetAwsNetworkPerformanceDataRequest, schemas.GetAwsNetworkPerformanceDataResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetAwsNetworkPerformanceData{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAwsNetworkPerformanceData, schemas.GetAwsNetworkPerformanceDataRequest, schemas.GetAwsNetworkPerformanceDataResult), output: &GetAwsNetworkPerformanceDataOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

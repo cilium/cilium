@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,24 @@ type AcceptAddressTransferInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptAddressTransferInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptAddressTransferRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptAddressTransferInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Address != nil {
+		s.WriteString(schemas.AcceptAddressTransferRequest_Address, *v.Address)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AcceptAddressTransferRequest_DryRun, *v.DryRun)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.AcceptAddressTransferRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type AcceptAddressTransferOutput struct {
 
 	// An Elastic IP address transfer.
@@ -60,13 +80,34 @@ type AcceptAddressTransferOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptAddressTransferOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptAddressTransferResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptAddressTransferOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddressTransfer != nil {
+		s.WriteStruct(schemas.AcceptAddressTransferResult_AddressTransfer)
+		v.AddressTransfer.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AcceptAddressTransferOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AcceptAddressTransferResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AcceptAddressTransferResult_AddressTransfer:
+			v.AddressTransfer = &types.AddressTransfer{}
+			return v.AddressTransfer.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAcceptAddressTransferMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAcceptAddressTransfer{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptAddressTransfer, schemas.AcceptAddressTransferRequest, schemas.AcceptAddressTransferResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAcceptAddressTransfer{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptAddressTransfer, schemas.AcceptAddressTransferRequest, schemas.AcceptAddressTransferResult), output: &AcceptAddressTransferOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,27 @@ type ModifyVpcEndpointConnectionNotificationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEndpointConnectionNotificationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEndpointConnectionNotificationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEndpointConnectionNotificationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConnectionEvents != nil {
+		serializeValueStringList(s, schemas.ModifyVpcEndpointConnectionNotificationRequest_ConnectionEvents, v.ConnectionEvents)
+	}
+	if v.ConnectionNotificationArn != nil {
+		s.WriteString(schemas.ModifyVpcEndpointConnectionNotificationRequest_ConnectionNotificationArn, *v.ConnectionNotificationArn)
+	}
+	if v.ConnectionNotificationId != nil {
+		s.WriteString(schemas.ModifyVpcEndpointConnectionNotificationRequest_ConnectionNotificationId, *v.ConnectionNotificationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointConnectionNotificationRequest_DryRun, *v.DryRun)
+	}
+}
+
 type ModifyVpcEndpointConnectionNotificationOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -59,13 +82,32 @@ type ModifyVpcEndpointConnectionNotificationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcEndpointConnectionNotificationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcEndpointConnectionNotificationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcEndpointConnectionNotificationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnValue != nil {
+		s.WriteBool(schemas.ModifyVpcEndpointConnectionNotificationResult_ReturnValue, *v.ReturnValue)
+	}
+}
+func (v *ModifyVpcEndpointConnectionNotificationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpcEndpointConnectionNotificationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpcEndpointConnectionNotificationResult_ReturnValue:
+			v.ReturnValue = new(bool)
+			return d.ReadBool(schemas.ModifyVpcEndpointConnectionNotificationResult_ReturnValue, v.ReturnValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpcEndpointConnectionNotificationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpcEndpointConnectionNotification{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEndpointConnectionNotification, schemas.ModifyVpcEndpointConnectionNotificationRequest, schemas.ModifyVpcEndpointConnectionNotificationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpcEndpointConnectionNotification{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcEndpointConnectionNotification, schemas.ModifyVpcEndpointConnectionNotificationRequest, schemas.ModifyVpcEndpointConnectionNotificationResult), output: &ModifyVpcEndpointConnectionNotificationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

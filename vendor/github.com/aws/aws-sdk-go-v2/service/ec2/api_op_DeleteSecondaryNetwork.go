@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,24 @@ type DeleteSecondaryNetworkInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSecondaryNetworkInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSecondaryNetworkRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSecondaryNetworkInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteSecondaryNetworkRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteSecondaryNetworkRequest_DryRun, *v.DryRun)
+	}
+	if v.SecondaryNetworkId != nil {
+		s.WriteString(schemas.DeleteSecondaryNetworkRequest_SecondaryNetworkId, *v.SecondaryNetworkId)
+	}
+}
+
 type DeleteSecondaryNetworkOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -64,13 +84,40 @@ type DeleteSecondaryNetworkOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSecondaryNetworkOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSecondaryNetworkResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSecondaryNetworkOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteSecondaryNetworkResult_ClientToken, *v.ClientToken)
+	}
+	if v.SecondaryNetwork != nil {
+		s.WriteStruct(schemas.DeleteSecondaryNetworkResult_SecondaryNetwork)
+		v.SecondaryNetwork.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteSecondaryNetworkOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteSecondaryNetworkResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteSecondaryNetworkResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.DeleteSecondaryNetworkResult_ClientToken, v.ClientToken)
+		case schemas.DeleteSecondaryNetworkResult_SecondaryNetwork:
+			v.SecondaryNetwork = &types.SecondaryNetwork{}
+			return v.SecondaryNetwork.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteSecondaryNetworkMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteSecondaryNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSecondaryNetwork, schemas.DeleteSecondaryNetworkRequest, schemas.DeleteSecondaryNetworkResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteSecondaryNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSecondaryNetwork, schemas.DeleteSecondaryNetworkRequest, schemas.DeleteSecondaryNetworkResult), output: &DeleteSecondaryNetworkOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

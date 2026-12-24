@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -61,6 +63,27 @@ type DescribeDeclarativePoliciesReportsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeDeclarativePoliciesReportsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeDeclarativePoliciesReportsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeDeclarativePoliciesReportsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeDeclarativePoliciesReportsRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeDeclarativePoliciesReportsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeDeclarativePoliciesReportsRequest_NextToken, *v.NextToken)
+	}
+	if v.ReportIds != nil {
+		serializeValueStringList(s, schemas.DescribeDeclarativePoliciesReportsRequest_ReportIds, v.ReportIds)
+	}
+}
+
 type DescribeDeclarativePoliciesReportsOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -76,13 +99,37 @@ type DescribeDeclarativePoliciesReportsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeDeclarativePoliciesReportsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeDeclarativePoliciesReportsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeDeclarativePoliciesReportsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeDeclarativePoliciesReportsResult_NextToken, *v.NextToken)
+	}
+	if v.Reports != nil {
+		serializeDeclarativePoliciesReportList(s, schemas.DescribeDeclarativePoliciesReportsResult_Reports, v.Reports)
+	}
+}
+func (v *DescribeDeclarativePoliciesReportsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeDeclarativePoliciesReportsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeDeclarativePoliciesReportsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeDeclarativePoliciesReportsResult_NextToken, v.NextToken)
+		case schemas.DescribeDeclarativePoliciesReportsResult_Reports:
+			return deserializeDeclarativePoliciesReportList(d, schemas.DescribeDeclarativePoliciesReportsResult_Reports, &v.Reports)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeDeclarativePoliciesReportsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeDeclarativePoliciesReports{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeDeclarativePoliciesReports, schemas.DescribeDeclarativePoliciesReportsRequest, schemas.DescribeDeclarativePoliciesReportsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeDeclarativePoliciesReports{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeDeclarativePoliciesReports, schemas.DescribeDeclarativePoliciesReportsRequest, schemas.DescribeDeclarativePoliciesReportsResult), output: &DescribeDeclarativePoliciesReportsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

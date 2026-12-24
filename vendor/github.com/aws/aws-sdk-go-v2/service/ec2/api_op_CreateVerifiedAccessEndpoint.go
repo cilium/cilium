@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -100,6 +102,76 @@ type CreateVerifiedAccessEndpointInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationDomain != nil {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_ApplicationDomain, *v.ApplicationDomain)
+	}
+	if v.AttachmentType != "" {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_AttachmentType, string(v.AttachmentType))
+	}
+	if v.CidrOptions != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessEndpointRequest_CidrOptions)
+		v.CidrOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_Description, *v.Description)
+	}
+	if v.DomainCertificateArn != nil {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_DomainCertificateArn, *v.DomainCertificateArn)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVerifiedAccessEndpointRequest_DryRun, *v.DryRun)
+	}
+	if v.EndpointDomainPrefix != nil {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_EndpointDomainPrefix, *v.EndpointDomainPrefix)
+	}
+	if v.EndpointType != "" {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_EndpointType, string(v.EndpointType))
+	}
+	if v.LoadBalancerOptions != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessEndpointRequest_LoadBalancerOptions)
+		v.LoadBalancerOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NetworkInterfaceOptions != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessEndpointRequest_NetworkInterfaceOptions)
+		v.NetworkInterfaceOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.RdsOptions != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessEndpointRequest_RdsOptions)
+		v.RdsOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SecurityGroupIds != nil {
+		serializeSecurityGroupIdList(s, schemas.CreateVerifiedAccessEndpointRequest_SecurityGroupIds, v.SecurityGroupIds)
+	}
+	if v.SseSpecification != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessEndpointRequest_SseSpecification)
+		v.SseSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVerifiedAccessEndpointRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VerifiedAccessGroupId != nil {
+		s.WriteString(schemas.CreateVerifiedAccessEndpointRequest_VerifiedAccessGroupId, *v.VerifiedAccessGroupId)
+	}
+}
+
 type CreateVerifiedAccessEndpointOutput struct {
 
 	// Details about the Verified Access endpoint.
@@ -111,13 +183,34 @@ type CreateVerifiedAccessEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessEndpoint != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessEndpointResult_VerifiedAccessEndpoint)
+		v.VerifiedAccessEndpoint.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVerifiedAccessEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVerifiedAccessEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVerifiedAccessEndpointResult_VerifiedAccessEndpoint:
+			v.VerifiedAccessEndpoint = &types.VerifiedAccessEndpoint{}
+			return v.VerifiedAccessEndpoint.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVerifiedAccessEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVerifiedAccessEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessEndpoint, schemas.CreateVerifiedAccessEndpointRequest, schemas.CreateVerifiedAccessEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVerifiedAccessEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessEndpoint, schemas.CreateVerifiedAccessEndpointRequest, schemas.CreateVerifiedAccessEndpointResult), output: &CreateVerifiedAccessEndpointOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

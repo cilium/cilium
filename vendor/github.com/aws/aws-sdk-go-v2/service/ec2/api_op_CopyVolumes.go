@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -134,6 +136,48 @@ type CopyVolumesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyVolumesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyVolumesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyVolumesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CopyVolumesRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CopyVolumesRequest_DryRun, *v.DryRun)
+	}
+	if v.Encrypted != nil {
+		s.WriteBool(schemas.CopyVolumesRequest_Encrypted, *v.Encrypted)
+	}
+	if v.Iops != nil {
+		s.WriteInt32(schemas.CopyVolumesRequest_Iops, *v.Iops)
+	}
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.CopyVolumesRequest_KmsKeyId, *v.KmsKeyId)
+	}
+	if v.MultiAttachEnabled != nil {
+		s.WriteBool(schemas.CopyVolumesRequest_MultiAttachEnabled, *v.MultiAttachEnabled)
+	}
+	if v.Size != nil {
+		s.WriteInt32(schemas.CopyVolumesRequest_Size, *v.Size)
+	}
+	if v.SourceVolumeId != nil {
+		s.WriteString(schemas.CopyVolumesRequest_SourceVolumeId, *v.SourceVolumeId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CopyVolumesRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.Throughput != nil {
+		s.WriteInt32(schemas.CopyVolumesRequest_Throughput, *v.Throughput)
+	}
+	if v.VolumeType != "" {
+		s.WriteString(schemas.CopyVolumesRequest_VolumeType, string(v.VolumeType))
+	}
+}
+
 type CopyVolumesOutput struct {
 
 	// Information about the volume copy.
@@ -145,13 +189,31 @@ type CopyVolumesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyVolumesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyVolumesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyVolumesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Volumes != nil {
+		serializeVolumeList(s, schemas.CopyVolumesResult_Volumes, v.Volumes)
+	}
+}
+func (v *CopyVolumesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CopyVolumesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CopyVolumesResult_Volumes:
+			return deserializeVolumeList(d, schemas.CopyVolumesResult_Volumes, &v.Volumes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCopyVolumesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCopyVolumes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyVolumes, schemas.CopyVolumesRequest, schemas.CopyVolumesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCopyVolumes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyVolumes, schemas.CopyVolumesRequest, schemas.CopyVolumesResult), output: &CopyVolumesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,27 @@ type ImportKeyPairInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportKeyPairInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportKeyPairRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportKeyPairInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ImportKeyPairRequest_DryRun, *v.DryRun)
+	}
+	if v.KeyName != nil {
+		s.WriteString(schemas.ImportKeyPairRequest_KeyName, *v.KeyName)
+	}
+	if v.PublicKeyMaterial != nil {
+		s.WriteBlob(schemas.ImportKeyPairRequest_PublicKeyMaterial, v.PublicKeyMaterial)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.ImportKeyPairRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type ImportKeyPairOutput struct {
 
 	//   - For RSA key pairs, the key fingerprint is the MD5 public key fingerprint as
@@ -81,13 +104,49 @@ type ImportKeyPairOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportKeyPairOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportKeyPairResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportKeyPairOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.KeyFingerprint != nil {
+		s.WriteString(schemas.ImportKeyPairResult_KeyFingerprint, *v.KeyFingerprint)
+	}
+	if v.KeyName != nil {
+		s.WriteString(schemas.ImportKeyPairResult_KeyName, *v.KeyName)
+	}
+	if v.KeyPairId != nil {
+		s.WriteString(schemas.ImportKeyPairResult_KeyPairId, *v.KeyPairId)
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.ImportKeyPairResult_Tags, v.Tags)
+	}
+}
+func (v *ImportKeyPairOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ImportKeyPairResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ImportKeyPairResult_KeyFingerprint:
+			v.KeyFingerprint = new(string)
+			return d.ReadString(schemas.ImportKeyPairResult_KeyFingerprint, v.KeyFingerprint)
+		case schemas.ImportKeyPairResult_KeyName:
+			v.KeyName = new(string)
+			return d.ReadString(schemas.ImportKeyPairResult_KeyName, v.KeyName)
+		case schemas.ImportKeyPairResult_KeyPairId:
+			v.KeyPairId = new(string)
+			return d.ReadString(schemas.ImportKeyPairResult_KeyPairId, v.KeyPairId)
+		case schemas.ImportKeyPairResult_Tags:
+			return deserializeTagList(d, schemas.ImportKeyPairResult_Tags, &v.Tags)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationImportKeyPairMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpImportKeyPair{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportKeyPair, schemas.ImportKeyPairRequest, schemas.ImportKeyPairResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpImportKeyPair{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportKeyPair, schemas.ImportKeyPairRequest, schemas.ImportKeyPairResult), output: &ImportKeyPairOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

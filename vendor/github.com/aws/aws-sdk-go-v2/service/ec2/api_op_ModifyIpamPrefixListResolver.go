@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,27 @@ type ModifyIpamPrefixListResolverInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamPrefixListResolverInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamPrefixListResolverRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamPrefixListResolverInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyIpamPrefixListResolverRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamPrefixListResolverRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPrefixListResolverId != nil {
+		s.WriteString(schemas.ModifyIpamPrefixListResolverRequest_IpamPrefixListResolverId, *v.IpamPrefixListResolverId)
+	}
+	if v.Rules != nil {
+		serializeIpamPrefixListResolverRuleRequestSet(s, schemas.ModifyIpamPrefixListResolverRequest_Rules, v.Rules)
+	}
+}
+
 type ModifyIpamPrefixListResolverOutput struct {
 
 	// Information about the modified IPAM prefix list resolver.
@@ -60,13 +83,34 @@ type ModifyIpamPrefixListResolverOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamPrefixListResolverOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamPrefixListResolverResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamPrefixListResolverOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPrefixListResolver != nil {
+		s.WriteStruct(schemas.ModifyIpamPrefixListResolverResult_IpamPrefixListResolver)
+		v.IpamPrefixListResolver.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamPrefixListResolverOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamPrefixListResolverResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamPrefixListResolverResult_IpamPrefixListResolver:
+			v.IpamPrefixListResolver = &types.IpamPrefixListResolver{}
+			return v.IpamPrefixListResolver.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamPrefixListResolverMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpamPrefixListResolver{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamPrefixListResolver, schemas.ModifyIpamPrefixListResolverRequest, schemas.ModifyIpamPrefixListResolverResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpamPrefixListResolver{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamPrefixListResolver, schemas.ModifyIpamPrefixListResolverRequest, schemas.ModifyIpamPrefixListResolverResult), output: &ModifyIpamPrefixListResolverOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,27 @@ type GetCapacityReservationUsageInput struct {
 	NextToken *string
 
 	noSmithyDocumentSerde
+}
+
+func (v *GetCapacityReservationUsageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetCapacityReservationUsageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetCapacityReservationUsageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationId != nil {
+		s.WriteString(schemas.GetCapacityReservationUsageRequest_CapacityReservationId, *v.CapacityReservationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetCapacityReservationUsageRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetCapacityReservationUsageRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetCapacityReservationUsageRequest_NextToken, *v.NextToken)
+	}
 }
 
 type GetCapacityReservationUsageOutput struct {
@@ -142,13 +165,93 @@ type GetCapacityReservationUsageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetCapacityReservationUsageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetCapacityReservationUsageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetCapacityReservationUsageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailableInstanceCount != nil {
+		s.WriteInt32(schemas.GetCapacityReservationUsageResult_AvailableInstanceCount, *v.AvailableInstanceCount)
+	}
+	if v.CapacityReservationId != nil {
+		s.WriteString(schemas.GetCapacityReservationUsageResult_CapacityReservationId, *v.CapacityReservationId)
+	}
+	if v.InstanceType != nil {
+		s.WriteString(schemas.GetCapacityReservationUsageResult_InstanceType, *v.InstanceType)
+	}
+	if v.InstanceUsages != nil {
+		serializeInstanceUsageSet(s, schemas.GetCapacityReservationUsageResult_InstanceUsages, v.InstanceUsages)
+	}
+	if v.Interruptible != nil {
+		s.WriteBool(schemas.GetCapacityReservationUsageResult_Interruptible, *v.Interruptible)
+	}
+	if v.InterruptibleCapacityAllocation != nil {
+		s.WriteStruct(schemas.GetCapacityReservationUsageResult_InterruptibleCapacityAllocation)
+		v.InterruptibleCapacityAllocation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InterruptionInfo != nil {
+		s.WriteStruct(schemas.GetCapacityReservationUsageResult_InterruptionInfo)
+		v.InterruptionInfo.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetCapacityReservationUsageResult_NextToken, *v.NextToken)
+	}
+	if v.State != "" {
+		s.WriteString(schemas.GetCapacityReservationUsageResult_State, string(v.State))
+	}
+	if v.TotalInstanceCount != nil {
+		s.WriteInt32(schemas.GetCapacityReservationUsageResult_TotalInstanceCount, *v.TotalInstanceCount)
+	}
+}
+func (v *GetCapacityReservationUsageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetCapacityReservationUsageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetCapacityReservationUsageResult_AvailableInstanceCount:
+			v.AvailableInstanceCount = new(int32)
+			return d.ReadInt32(schemas.GetCapacityReservationUsageResult_AvailableInstanceCount, v.AvailableInstanceCount)
+		case schemas.GetCapacityReservationUsageResult_CapacityReservationId:
+			v.CapacityReservationId = new(string)
+			return d.ReadString(schemas.GetCapacityReservationUsageResult_CapacityReservationId, v.CapacityReservationId)
+		case schemas.GetCapacityReservationUsageResult_InstanceType:
+			v.InstanceType = new(string)
+			return d.ReadString(schemas.GetCapacityReservationUsageResult_InstanceType, v.InstanceType)
+		case schemas.GetCapacityReservationUsageResult_InstanceUsages:
+			return deserializeInstanceUsageSet(d, schemas.GetCapacityReservationUsageResult_InstanceUsages, &v.InstanceUsages)
+		case schemas.GetCapacityReservationUsageResult_Interruptible:
+			v.Interruptible = new(bool)
+			return d.ReadBool(schemas.GetCapacityReservationUsageResult_Interruptible, v.Interruptible)
+		case schemas.GetCapacityReservationUsageResult_InterruptibleCapacityAllocation:
+			v.InterruptibleCapacityAllocation = &types.InterruptibleCapacityAllocation{}
+			return v.InterruptibleCapacityAllocation.Deserialize(d)
+		case schemas.GetCapacityReservationUsageResult_InterruptionInfo:
+			v.InterruptionInfo = &types.InterruptionInfo{}
+			return v.InterruptionInfo.Deserialize(d)
+		case schemas.GetCapacityReservationUsageResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetCapacityReservationUsageResult_NextToken, v.NextToken)
+		case schemas.GetCapacityReservationUsageResult_State:
+			var ev string
+			if err := d.ReadString(schemas.GetCapacityReservationUsageResult_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.CapacityReservationState(ev)
+			return nil
+		case schemas.GetCapacityReservationUsageResult_TotalInstanceCount:
+			v.TotalInstanceCount = new(int32)
+			return d.ReadInt32(schemas.GetCapacityReservationUsageResult_TotalInstanceCount, v.TotalInstanceCount)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetCapacityReservationUsageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetCapacityReservationUsage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetCapacityReservationUsage, schemas.GetCapacityReservationUsageRequest, schemas.GetCapacityReservationUsageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetCapacityReservationUsage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetCapacityReservationUsage, schemas.GetCapacityReservationUsageRequest, schemas.GetCapacityReservationUsageResult), output: &GetCapacityReservationUsageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

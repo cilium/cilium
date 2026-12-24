@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,24 @@ type GetConsoleScreenshotInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetConsoleScreenshotInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetConsoleScreenshotRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetConsoleScreenshotInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetConsoleScreenshotRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetConsoleScreenshotRequest_InstanceId, *v.InstanceId)
+	}
+	if v.WakeUp != nil {
+		s.WriteBool(schemas.GetConsoleScreenshotRequest_WakeUp, *v.WakeUp)
+	}
+}
+
 type GetConsoleScreenshotOutput struct {
 
 	// The data that comprises the image.
@@ -64,13 +84,38 @@ type GetConsoleScreenshotOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetConsoleScreenshotOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetConsoleScreenshotResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetConsoleScreenshotOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageData != nil {
+		s.WriteString(schemas.GetConsoleScreenshotResult_ImageData, *v.ImageData)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetConsoleScreenshotResult_InstanceId, *v.InstanceId)
+	}
+}
+func (v *GetConsoleScreenshotOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetConsoleScreenshotResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetConsoleScreenshotResult_ImageData:
+			v.ImageData = new(string)
+			return d.ReadString(schemas.GetConsoleScreenshotResult_ImageData, v.ImageData)
+		case schemas.GetConsoleScreenshotResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.GetConsoleScreenshotResult_InstanceId, v.InstanceId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetConsoleScreenshotMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetConsoleScreenshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetConsoleScreenshot, schemas.GetConsoleScreenshotRequest, schemas.GetConsoleScreenshotResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetConsoleScreenshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetConsoleScreenshot, schemas.GetConsoleScreenshotRequest, schemas.GetConsoleScreenshotResult), output: &GetConsoleScreenshotOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -79,6 +81,38 @@ type GetInstanceTypesFromInstanceRequirementsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceTypesFromInstanceRequirementsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceTypesFromInstanceRequirementsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceTypesFromInstanceRequirementsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ArchitectureTypes != nil {
+		serializeArchitectureTypeSet(s, schemas.GetInstanceTypesFromInstanceRequirementsRequest_ArchitectureTypes, v.ArchitectureTypes)
+	}
+	if v.Context != nil {
+		s.WriteString(schemas.GetInstanceTypesFromInstanceRequirementsRequest_Context, *v.Context)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetInstanceTypesFromInstanceRequirementsRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceRequirements != nil {
+		s.WriteStruct(schemas.GetInstanceTypesFromInstanceRequirementsRequest_InstanceRequirements)
+		v.InstanceRequirements.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetInstanceTypesFromInstanceRequirementsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetInstanceTypesFromInstanceRequirementsRequest_NextToken, *v.NextToken)
+	}
+	if v.VirtualizationTypes != nil {
+		serializeVirtualizationTypeSet(s, schemas.GetInstanceTypesFromInstanceRequirementsRequest_VirtualizationTypes, v.VirtualizationTypes)
+	}
+}
+
 type GetInstanceTypesFromInstanceRequirementsOutput struct {
 
 	// The instance types with the specified instance attributes.
@@ -94,13 +128,37 @@ type GetInstanceTypesFromInstanceRequirementsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceTypesFromInstanceRequirementsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceTypesFromInstanceRequirementsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceTypesFromInstanceRequirementsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceTypes != nil {
+		serializeInstanceTypeInfoFromInstanceRequirementsSet(s, schemas.GetInstanceTypesFromInstanceRequirementsResult_InstanceTypes, v.InstanceTypes)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetInstanceTypesFromInstanceRequirementsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetInstanceTypesFromInstanceRequirementsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetInstanceTypesFromInstanceRequirementsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetInstanceTypesFromInstanceRequirementsResult_InstanceTypes:
+			return deserializeInstanceTypeInfoFromInstanceRequirementsSet(d, schemas.GetInstanceTypesFromInstanceRequirementsResult_InstanceTypes, &v.InstanceTypes)
+		case schemas.GetInstanceTypesFromInstanceRequirementsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetInstanceTypesFromInstanceRequirementsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetInstanceTypesFromInstanceRequirementsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetInstanceTypesFromInstanceRequirements{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceTypesFromInstanceRequirements, schemas.GetInstanceTypesFromInstanceRequirementsRequest, schemas.GetInstanceTypesFromInstanceRequirementsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetInstanceTypesFromInstanceRequirements{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceTypesFromInstanceRequirements, schemas.GetInstanceTypesFromInstanceRequirementsRequest, schemas.GetInstanceTypesFromInstanceRequirementsResult), output: &GetInstanceTypesFromInstanceRequirementsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

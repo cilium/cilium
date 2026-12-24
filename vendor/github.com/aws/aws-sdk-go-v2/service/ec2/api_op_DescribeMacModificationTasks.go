@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -68,6 +70,30 @@ type DescribeMacModificationTasksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeMacModificationTasksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeMacModificationTasksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeMacModificationTasksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeMacModificationTasksRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeMacModificationTasksRequest_Filters, v.Filters)
+	}
+	if v.MacModificationTaskIds != nil {
+		serializeMacModificationTaskIdList(s, schemas.DescribeMacModificationTasksRequest_MacModificationTaskIds, v.MacModificationTaskIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeMacModificationTasksRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeMacModificationTasksRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeMacModificationTasksOutput struct {
 
 	// Information about the tasks.
@@ -83,13 +109,37 @@ type DescribeMacModificationTasksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeMacModificationTasksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeMacModificationTasksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeMacModificationTasksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MacModificationTasks != nil {
+		serializeMacModificationTaskList(s, schemas.DescribeMacModificationTasksResult_MacModificationTasks, v.MacModificationTasks)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeMacModificationTasksResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeMacModificationTasksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeMacModificationTasksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeMacModificationTasksResult_MacModificationTasks:
+			return deserializeMacModificationTaskList(d, schemas.DescribeMacModificationTasksResult_MacModificationTasks, &v.MacModificationTasks)
+		case schemas.DescribeMacModificationTasksResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeMacModificationTasksResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeMacModificationTasksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeMacModificationTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeMacModificationTasks, schemas.DescribeMacModificationTasksRequest, schemas.DescribeMacModificationTasksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeMacModificationTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeMacModificationTasks, schemas.DescribeMacModificationTasksRequest, schemas.DescribeMacModificationTasksResult), output: &DescribeMacModificationTasksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

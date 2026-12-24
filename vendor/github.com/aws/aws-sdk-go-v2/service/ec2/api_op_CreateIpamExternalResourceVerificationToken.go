@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,27 @@ type CreateIpamExternalResourceVerificationTokenInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamExternalResourceVerificationTokenInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamExternalResourceVerificationTokenRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamExternalResourceVerificationTokenInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateIpamExternalResourceVerificationTokenRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateIpamExternalResourceVerificationTokenRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamId != nil {
+		s.WriteString(schemas.CreateIpamExternalResourceVerificationTokenRequest_IpamId, *v.IpamId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateIpamExternalResourceVerificationTokenRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateIpamExternalResourceVerificationTokenOutput struct {
 
 	// The verification token.
@@ -66,13 +89,34 @@ type CreateIpamExternalResourceVerificationTokenOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamExternalResourceVerificationTokenOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamExternalResourceVerificationTokenResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamExternalResourceVerificationTokenOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamExternalResourceVerificationToken != nil {
+		s.WriteStruct(schemas.CreateIpamExternalResourceVerificationTokenResult_IpamExternalResourceVerificationToken)
+		v.IpamExternalResourceVerificationToken.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateIpamExternalResourceVerificationTokenOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateIpamExternalResourceVerificationTokenResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateIpamExternalResourceVerificationTokenResult_IpamExternalResourceVerificationToken:
+			v.IpamExternalResourceVerificationToken = &types.IpamExternalResourceVerificationToken{}
+			return v.IpamExternalResourceVerificationToken.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateIpamExternalResourceVerificationTokenMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateIpamExternalResourceVerificationToken{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamExternalResourceVerificationToken, schemas.CreateIpamExternalResourceVerificationTokenRequest, schemas.CreateIpamExternalResourceVerificationTokenResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateIpamExternalResourceVerificationToken{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamExternalResourceVerificationToken, schemas.CreateIpamExternalResourceVerificationTokenRequest, schemas.CreateIpamExternalResourceVerificationTokenResult), output: &CreateIpamExternalResourceVerificationTokenOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

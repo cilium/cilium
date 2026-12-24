@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,18 @@ type CancelReservedInstancesListingInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelReservedInstancesListingInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelReservedInstancesListingRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelReservedInstancesListingInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReservedInstancesListingId != nil {
+		s.WriteString(schemas.CancelReservedInstancesListingRequest_ReservedInstancesListingId, *v.ReservedInstancesListingId)
+	}
+}
+
 // Contains the output of CancelReservedInstancesListing.
 type CancelReservedInstancesListingOutput struct {
 
@@ -52,13 +66,31 @@ type CancelReservedInstancesListingOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelReservedInstancesListingOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelReservedInstancesListingResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelReservedInstancesListingOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReservedInstancesListings != nil {
+		serializeReservedInstancesListingList(s, schemas.CancelReservedInstancesListingResult_ReservedInstancesListings, v.ReservedInstancesListings)
+	}
+}
+func (v *CancelReservedInstancesListingOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelReservedInstancesListingResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelReservedInstancesListingResult_ReservedInstancesListings:
+			return deserializeReservedInstancesListingList(d, schemas.CancelReservedInstancesListingResult_ReservedInstancesListings, &v.ReservedInstancesListings)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelReservedInstancesListingMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelReservedInstancesListing{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelReservedInstancesListing, schemas.CancelReservedInstancesListingRequest, schemas.CancelReservedInstancesListingResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelReservedInstancesListing{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelReservedInstancesListing, schemas.CancelReservedInstancesListingRequest, schemas.CancelReservedInstancesListingResult), output: &CancelReservedInstancesListingOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

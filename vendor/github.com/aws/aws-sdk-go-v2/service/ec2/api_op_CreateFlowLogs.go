@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -158,6 +160,62 @@ type CreateFlowLogsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateFlowLogsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateFlowLogsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateFlowLogsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateFlowLogsRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DeliverCrossAccountRole != nil {
+		s.WriteString(schemas.CreateFlowLogsRequest_DeliverCrossAccountRole, *v.DeliverCrossAccountRole)
+	}
+	if v.DeliverLogsPermissionArn != nil {
+		s.WriteString(schemas.CreateFlowLogsRequest_DeliverLogsPermissionArn, *v.DeliverLogsPermissionArn)
+	}
+	if v.DestinationOptions != nil {
+		s.WriteStruct(schemas.CreateFlowLogsRequest_DestinationOptions)
+		v.DestinationOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateFlowLogsRequest_DryRun, *v.DryRun)
+	}
+	if v.LogDestination != nil {
+		s.WriteString(schemas.CreateFlowLogsRequest_LogDestination, *v.LogDestination)
+	}
+	if v.LogDestinationType != "" {
+		s.WriteString(schemas.CreateFlowLogsRequest_LogDestinationType, string(v.LogDestinationType))
+	}
+	if v.LogFormat != nil {
+		s.WriteString(schemas.CreateFlowLogsRequest_LogFormat, *v.LogFormat)
+	}
+	if v.LogGroupName != nil {
+		s.WriteString(schemas.CreateFlowLogsRequest_LogGroupName, *v.LogGroupName)
+	}
+	if v.MaxAggregationInterval != nil {
+		s.WriteInt32(schemas.CreateFlowLogsRequest_MaxAggregationInterval, *v.MaxAggregationInterval)
+	}
+	if v.ResourceIds != nil {
+		serializeFlowLogResourceIds(s, schemas.CreateFlowLogsRequest_ResourceIds, v.ResourceIds)
+	}
+	if v.ResourceType != "" {
+		s.WriteString(schemas.CreateFlowLogsRequest_ResourceType, string(v.ResourceType))
+	}
+	if v.TagFieldSpecifications != nil {
+		serializeTagFieldSpecificationListRequest(s, schemas.CreateFlowLogsRequest_TagFieldSpecifications, v.TagFieldSpecifications)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateFlowLogsRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TrafficType != "" {
+		s.WriteString(schemas.CreateFlowLogsRequest_TrafficType, string(v.TrafficType))
+	}
+}
+
 type CreateFlowLogsOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -176,13 +234,42 @@ type CreateFlowLogsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateFlowLogsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateFlowLogsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateFlowLogsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateFlowLogsResult_ClientToken, *v.ClientToken)
+	}
+	if v.FlowLogIds != nil {
+		serializeValueStringList(s, schemas.CreateFlowLogsResult_FlowLogIds, v.FlowLogIds)
+	}
+	if v.Unsuccessful != nil {
+		serializeUnsuccessfulItemSet(s, schemas.CreateFlowLogsResult_Unsuccessful, v.Unsuccessful)
+	}
+}
+func (v *CreateFlowLogsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateFlowLogsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateFlowLogsResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateFlowLogsResult_ClientToken, v.ClientToken)
+		case schemas.CreateFlowLogsResult_FlowLogIds:
+			return deserializeValueStringList(d, schemas.CreateFlowLogsResult_FlowLogIds, &v.FlowLogIds)
+		case schemas.CreateFlowLogsResult_Unsuccessful:
+			return deserializeUnsuccessfulItemSet(d, schemas.CreateFlowLogsResult_Unsuccessful, &v.Unsuccessful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateFlowLogsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateFlowLogs{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateFlowLogs, schemas.CreateFlowLogsRequest, schemas.CreateFlowLogsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateFlowLogs{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateFlowLogs, schemas.CreateFlowLogsRequest, schemas.CreateFlowLogsResult), output: &CreateFlowLogsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

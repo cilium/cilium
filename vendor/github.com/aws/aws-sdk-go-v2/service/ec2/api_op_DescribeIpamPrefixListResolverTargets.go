@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,33 @@ type DescribeIpamPrefixListResolverTargetsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamPrefixListResolverTargetsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamPrefixListResolverTargetsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamPrefixListResolverTargetsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeIpamPrefixListResolverTargetsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeIpamPrefixListResolverTargetsRequest_Filters, v.Filters)
+	}
+	if v.IpamPrefixListResolverId != nil {
+		s.WriteString(schemas.DescribeIpamPrefixListResolverTargetsRequest_IpamPrefixListResolverId, *v.IpamPrefixListResolverId)
+	}
+	if v.IpamPrefixListResolverTargetIds != nil {
+		serializeValueStringList(s, schemas.DescribeIpamPrefixListResolverTargetsRequest_IpamPrefixListResolverTargetIds, v.IpamPrefixListResolverTargetIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeIpamPrefixListResolverTargetsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamPrefixListResolverTargetsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeIpamPrefixListResolverTargetsOutput struct {
 
 	// Information about the IPAM prefix list resolver Targets.
@@ -73,13 +102,37 @@ type DescribeIpamPrefixListResolverTargetsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamPrefixListResolverTargetsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamPrefixListResolverTargetsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamPrefixListResolverTargetsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPrefixListResolverTargets != nil {
+		serializeIpamPrefixListResolverTargetSet(s, schemas.DescribeIpamPrefixListResolverTargetsResult_IpamPrefixListResolverTargets, v.IpamPrefixListResolverTargets)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamPrefixListResolverTargetsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeIpamPrefixListResolverTargetsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeIpamPrefixListResolverTargetsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeIpamPrefixListResolverTargetsResult_IpamPrefixListResolverTargets:
+			return deserializeIpamPrefixListResolverTargetSet(d, schemas.DescribeIpamPrefixListResolverTargetsResult_IpamPrefixListResolverTargets, &v.IpamPrefixListResolverTargets)
+		case schemas.DescribeIpamPrefixListResolverTargetsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeIpamPrefixListResolverTargetsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeIpamPrefixListResolverTargetsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeIpamPrefixListResolverTargets{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamPrefixListResolverTargets, schemas.DescribeIpamPrefixListResolverTargetsRequest, schemas.DescribeIpamPrefixListResolverTargetsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeIpamPrefixListResolverTargets{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamPrefixListResolverTargets, schemas.DescribeIpamPrefixListResolverTargetsRequest, schemas.DescribeIpamPrefixListResolverTargetsResult), output: &DescribeIpamPrefixListResolverTargetsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

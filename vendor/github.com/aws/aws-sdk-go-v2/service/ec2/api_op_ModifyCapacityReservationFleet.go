@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -74,6 +76,30 @@ type ModifyCapacityReservationFleetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyCapacityReservationFleetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyCapacityReservationFleetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyCapacityReservationFleetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationFleetId != nil {
+		s.WriteString(schemas.ModifyCapacityReservationFleetRequest_CapacityReservationFleetId, *v.CapacityReservationFleetId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyCapacityReservationFleetRequest_DryRun, *v.DryRun)
+	}
+	if v.EndDate != nil {
+		s.WriteTime(schemas.ModifyCapacityReservationFleetRequest_EndDate, *v.EndDate)
+	}
+	if v.RemoveEndDate != nil {
+		s.WriteBool(schemas.ModifyCapacityReservationFleetRequest_RemoveEndDate, *v.RemoveEndDate)
+	}
+	if v.TotalTargetCapacity != nil {
+		s.WriteInt32(schemas.ModifyCapacityReservationFleetRequest_TotalTargetCapacity, *v.TotalTargetCapacity)
+	}
+}
+
 type ModifyCapacityReservationFleetOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -85,13 +111,32 @@ type ModifyCapacityReservationFleetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyCapacityReservationFleetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyCapacityReservationFleetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyCapacityReservationFleetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifyCapacityReservationFleetResult_Return, *v.Return)
+	}
+}
+func (v *ModifyCapacityReservationFleetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyCapacityReservationFleetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyCapacityReservationFleetResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifyCapacityReservationFleetResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyCapacityReservationFleetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyCapacityReservationFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyCapacityReservationFleet, schemas.ModifyCapacityReservationFleetRequest, schemas.ModifyCapacityReservationFleetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyCapacityReservationFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyCapacityReservationFleet, schemas.ModifyCapacityReservationFleetRequest, schemas.ModifyCapacityReservationFleetResult), output: &ModifyCapacityReservationFleetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

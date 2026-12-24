@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -90,6 +92,30 @@ type DescribeCapacityReservationTopologyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationTopologyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationTopologyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationTopologyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationIds != nil {
+		serializeCapacityReservationIdSet(s, schemas.DescribeCapacityReservationTopologyRequest_CapacityReservationIds, v.CapacityReservationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCapacityReservationTopologyRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCapacityReservationTopologyRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCapacityReservationTopologyRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationTopologyRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeCapacityReservationTopologyOutput struct {
 
 	// Information about the topology of each Capacity Reservation.
@@ -105,13 +131,37 @@ type DescribeCapacityReservationTopologyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationTopologyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationTopologyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationTopologyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservations != nil {
+		serializeCapacityReservationTopologySet(s, schemas.DescribeCapacityReservationTopologyResult_CapacityReservations, v.CapacityReservations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationTopologyResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCapacityReservationTopologyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCapacityReservationTopologyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCapacityReservationTopologyResult_CapacityReservations:
+			return deserializeCapacityReservationTopologySet(d, schemas.DescribeCapacityReservationTopologyResult_CapacityReservations, &v.CapacityReservations)
+		case schemas.DescribeCapacityReservationTopologyResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCapacityReservationTopologyResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCapacityReservationTopologyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCapacityReservationTopology{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservationTopology, schemas.DescribeCapacityReservationTopologyRequest, schemas.DescribeCapacityReservationTopologyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCapacityReservationTopology{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservationTopology, schemas.DescribeCapacityReservationTopologyRequest, schemas.DescribeCapacityReservationTopologyResult), output: &DescribeCapacityReservationTopologyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

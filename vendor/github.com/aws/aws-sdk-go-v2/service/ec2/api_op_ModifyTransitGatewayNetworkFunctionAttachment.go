@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,33 @@ type ModifyTransitGatewayNetworkFunctionAttachmentInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTransitGatewayNetworkFunctionAttachmentInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTransitGatewayNetworkFunctionAttachmentInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddAvailabilityZoneIds != nil {
+		serializeNetworkFunctionAttachmentAZIdList(s, schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest_AddAvailabilityZoneIds, v.AddAvailabilityZoneIds)
+	}
+	if v.AddAvailabilityZones != nil {
+		serializeNetworkFunctionAttachmentAZNameList(s, schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest_AddAvailabilityZones, v.AddAvailabilityZones)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest_DryRun, *v.DryRun)
+	}
+	if v.RemoveAvailabilityZoneIds != nil {
+		serializeNetworkFunctionAttachmentAZIdList(s, schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest_RemoveAvailabilityZoneIds, v.RemoveAvailabilityZoneIds)
+	}
+	if v.RemoveAvailabilityZones != nil {
+		serializeNetworkFunctionAttachmentAZNameList(s, schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest_RemoveAvailabilityZones, v.RemoveAvailabilityZones)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type ModifyTransitGatewayNetworkFunctionAttachmentOutput struct {
 
 	// Information about the network function attachment.
@@ -75,13 +104,34 @@ type ModifyTransitGatewayNetworkFunctionAttachmentOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTransitGatewayNetworkFunctionAttachmentOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTransitGatewayNetworkFunctionAttachmentResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTransitGatewayNetworkFunctionAttachmentOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayNetworkFunctionAttachment != nil {
+		s.WriteStruct(schemas.ModifyTransitGatewayNetworkFunctionAttachmentResult_TransitGatewayNetworkFunctionAttachment)
+		v.TransitGatewayNetworkFunctionAttachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyTransitGatewayNetworkFunctionAttachmentOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyTransitGatewayNetworkFunctionAttachmentResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyTransitGatewayNetworkFunctionAttachmentResult_TransitGatewayNetworkFunctionAttachment:
+			v.TransitGatewayNetworkFunctionAttachment = &types.TransitGatewayNetworkFunctionAttachment{}
+			return v.TransitGatewayNetworkFunctionAttachment.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyTransitGatewayNetworkFunctionAttachmentMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyTransitGatewayNetworkFunctionAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTransitGatewayNetworkFunctionAttachment, schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest, schemas.ModifyTransitGatewayNetworkFunctionAttachmentResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyTransitGatewayNetworkFunctionAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTransitGatewayNetworkFunctionAttachment, schemas.ModifyTransitGatewayNetworkFunctionAttachmentRequest, schemas.ModifyTransitGatewayNetworkFunctionAttachmentResult), output: &ModifyTransitGatewayNetworkFunctionAttachmentOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

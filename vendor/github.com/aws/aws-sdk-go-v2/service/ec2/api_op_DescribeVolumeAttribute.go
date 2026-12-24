@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,24 @@ type DescribeVolumeAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumeAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumeAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumeAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeVolumeAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVolumeAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.DescribeVolumeAttributeRequest_VolumeId, *v.VolumeId)
+	}
+}
+
 type DescribeVolumeAttributeOutput struct {
 
 	// The state of autoEnableIO attribute.
@@ -67,13 +87,45 @@ type DescribeVolumeAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumeAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumeAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumeAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AutoEnableIO != nil {
+		s.WriteStruct(schemas.DescribeVolumeAttributeResult_AutoEnableIO)
+		v.AutoEnableIO.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ProductCodes != nil {
+		serializeProductCodeList(s, schemas.DescribeVolumeAttributeResult_ProductCodes, v.ProductCodes)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.DescribeVolumeAttributeResult_VolumeId, *v.VolumeId)
+	}
+}
+func (v *DescribeVolumeAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVolumeAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVolumeAttributeResult_AutoEnableIO:
+			v.AutoEnableIO = &types.AttributeBooleanValue{}
+			return v.AutoEnableIO.Deserialize(d)
+		case schemas.DescribeVolumeAttributeResult_ProductCodes:
+			return deserializeProductCodeList(d, schemas.DescribeVolumeAttributeResult_ProductCodes, &v.ProductCodes)
+		case schemas.DescribeVolumeAttributeResult_VolumeId:
+			v.VolumeId = new(string)
+			return d.ReadString(schemas.DescribeVolumeAttributeResult_VolumeId, v.VolumeId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVolumeAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVolumeAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumeAttribute, schemas.DescribeVolumeAttributeRequest, schemas.DescribeVolumeAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVolumeAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumeAttribute, schemas.DescribeVolumeAttributeRequest, schemas.DescribeVolumeAttributeResult), output: &DescribeVolumeAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

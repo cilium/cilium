@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,30 @@ type DescribeFleetInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFleetInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFleetInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFleetInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeFleetInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeFleetInstancesRequest_Filters, v.Filters)
+	}
+	if v.FleetId != nil {
+		s.WriteString(schemas.DescribeFleetInstancesRequest_FleetId, *v.FleetId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeFleetInstancesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFleetInstancesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeFleetInstancesOutput struct {
 
 	// The running instances. This list is refreshed periodically and might be out of
@@ -82,13 +108,43 @@ type DescribeFleetInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFleetInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFleetInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFleetInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ActiveInstances != nil {
+		serializeActiveInstanceSet(s, schemas.DescribeFleetInstancesResult_ActiveInstances, v.ActiveInstances)
+	}
+	if v.FleetId != nil {
+		s.WriteString(schemas.DescribeFleetInstancesResult_FleetId, *v.FleetId)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFleetInstancesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeFleetInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeFleetInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeFleetInstancesResult_ActiveInstances:
+			return deserializeActiveInstanceSet(d, schemas.DescribeFleetInstancesResult_ActiveInstances, &v.ActiveInstances)
+		case schemas.DescribeFleetInstancesResult_FleetId:
+			v.FleetId = new(string)
+			return d.ReadString(schemas.DescribeFleetInstancesResult_FleetId, v.FleetId)
+		case schemas.DescribeFleetInstancesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeFleetInstancesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeFleetInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeFleetInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFleetInstances, schemas.DescribeFleetInstancesRequest, schemas.DescribeFleetInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeFleetInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFleetInstances, schemas.DescribeFleetInstancesRequest, schemas.DescribeFleetInstancesResult), output: &DescribeFleetInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

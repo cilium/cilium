@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,30 @@ type UpdateSecurityGroupRuleDescriptionsIngressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UpdateSecurityGroupRuleDescriptionsIngressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateSecurityGroupRuleDescriptionsIngressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest_GroupId, *v.GroupId)
+	}
+	if v.GroupName != nil {
+		s.WriteString(schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest_GroupName, *v.GroupName)
+	}
+	if v.IpPermissions != nil {
+		serializeIpPermissionList(s, schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest_IpPermissions, v.IpPermissions)
+	}
+	if v.SecurityGroupRuleDescriptions != nil {
+		serializeSecurityGroupRuleDescriptionList(s, schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest_SecurityGroupRuleDescriptions, v.SecurityGroupRuleDescriptions)
+	}
+}
+
 type UpdateSecurityGroupRuleDescriptionsIngressOutput struct {
 
 	// Returns true if the request succeeds; otherwise, returns an error.
@@ -67,13 +93,32 @@ type UpdateSecurityGroupRuleDescriptionsIngressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *UpdateSecurityGroupRuleDescriptionsIngressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.UpdateSecurityGroupRuleDescriptionsIngressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *UpdateSecurityGroupRuleDescriptionsIngressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.UpdateSecurityGroupRuleDescriptionsIngressResult_Return, *v.Return)
+	}
+}
+func (v *UpdateSecurityGroupRuleDescriptionsIngressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.UpdateSecurityGroupRuleDescriptionsIngressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.UpdateSecurityGroupRuleDescriptionsIngressResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.UpdateSecurityGroupRuleDescriptionsIngressResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationUpdateSecurityGroupRuleDescriptionsIngressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpUpdateSecurityGroupRuleDescriptionsIngress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateSecurityGroupRuleDescriptionsIngress, schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest, schemas.UpdateSecurityGroupRuleDescriptionsIngressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpUpdateSecurityGroupRuleDescriptionsIngress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.UpdateSecurityGroupRuleDescriptionsIngress, schemas.UpdateSecurityGroupRuleDescriptionsIngressRequest, schemas.UpdateSecurityGroupRuleDescriptionsIngressResult), output: &UpdateSecurityGroupRuleDescriptionsIngressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

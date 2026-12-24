@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type AssociateRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.GatewayId != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_GatewayId, *v.GatewayId)
+	}
+	if v.PublicIpv4Pool != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_PublicIpv4Pool, *v.PublicIpv4Pool)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_RouteTableId, *v.RouteTableId)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.AssociateRouteTableRequest_SubnetId, *v.SubnetId)
+	}
+}
+
 type AssociateRouteTableOutput struct {
 
 	// The route table association ID. This ID is required for disassociating the
@@ -74,13 +100,40 @@ type AssociateRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.AssociateRouteTableResult_AssociationId, *v.AssociationId)
+	}
+	if v.AssociationState != nil {
+		s.WriteStruct(schemas.AssociateRouteTableResult_AssociationState)
+		v.AssociationState.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AssociateRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateRouteTableResult_AssociationId:
+			v.AssociationId = new(string)
+			return d.ReadString(schemas.AssociateRouteTableResult_AssociationId, v.AssociationId)
+		case schemas.AssociateRouteTableResult_AssociationState:
+			v.AssociationState = &types.RouteTableAssociationState{}
+			return v.AssociationState.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateRouteTable, schemas.AssociateRouteTableRequest, schemas.AssociateRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateRouteTable, schemas.AssociateRouteTableRequest, schemas.AssociateRouteTableResult), output: &AssociateRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type DeleteFlowLogsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteFlowLogsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteFlowLogsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteFlowLogsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteFlowLogsRequest_DryRun, *v.DryRun)
+	}
+	if v.FlowLogIds != nil {
+		serializeFlowLogIdList(s, schemas.DeleteFlowLogsRequest_FlowLogIds, v.FlowLogIds)
+	}
+}
+
 type DeleteFlowLogsOutput struct {
 
 	// Information about the flow logs that could not be deleted successfully.
@@ -53,13 +70,31 @@ type DeleteFlowLogsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteFlowLogsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteFlowLogsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteFlowLogsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Unsuccessful != nil {
+		serializeUnsuccessfulItemSet(s, schemas.DeleteFlowLogsResult_Unsuccessful, v.Unsuccessful)
+	}
+}
+func (v *DeleteFlowLogsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteFlowLogsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteFlowLogsResult_Unsuccessful:
+			return deserializeUnsuccessfulItemSet(d, schemas.DeleteFlowLogsResult_Unsuccessful, &v.Unsuccessful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteFlowLogsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteFlowLogs{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteFlowLogs, schemas.DeleteFlowLogsRequest, schemas.DeleteFlowLogsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteFlowLogs{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteFlowLogs, schemas.DeleteFlowLogsRequest, schemas.DeleteFlowLogsResult), output: &DeleteFlowLogsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

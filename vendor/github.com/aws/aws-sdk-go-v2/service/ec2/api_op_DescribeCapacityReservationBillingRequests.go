@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,33 @@ type DescribeCapacityReservationBillingRequestsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationBillingRequestsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationBillingRequestsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationBillingRequestsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationIds != nil {
+		serializeCapacityReservationIdSet(s, schemas.DescribeCapacityReservationBillingRequestsRequest_CapacityReservationIds, v.CapacityReservationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCapacityReservationBillingRequestsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCapacityReservationBillingRequestsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCapacityReservationBillingRequestsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationBillingRequestsRequest_NextToken, *v.NextToken)
+	}
+	if v.Role != "" {
+		s.WriteString(schemas.DescribeCapacityReservationBillingRequestsRequest_Role, string(v.Role))
+	}
+}
+
 type DescribeCapacityReservationBillingRequestsOutput struct {
 
 	// Information about the request.
@@ -93,13 +122,37 @@ type DescribeCapacityReservationBillingRequestsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationBillingRequestsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationBillingRequestsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationBillingRequestsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationBillingRequests != nil {
+		serializeCapacityReservationBillingRequestSet(s, schemas.DescribeCapacityReservationBillingRequestsResult_CapacityReservationBillingRequests, v.CapacityReservationBillingRequests)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationBillingRequestsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCapacityReservationBillingRequestsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCapacityReservationBillingRequestsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCapacityReservationBillingRequestsResult_CapacityReservationBillingRequests:
+			return deserializeCapacityReservationBillingRequestSet(d, schemas.DescribeCapacityReservationBillingRequestsResult_CapacityReservationBillingRequests, &v.CapacityReservationBillingRequests)
+		case schemas.DescribeCapacityReservationBillingRequestsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCapacityReservationBillingRequestsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCapacityReservationBillingRequestsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCapacityReservationBillingRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservationBillingRequests, schemas.DescribeCapacityReservationBillingRequestsRequest, schemas.DescribeCapacityReservationBillingRequestsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCapacityReservationBillingRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservationBillingRequests, schemas.DescribeCapacityReservationBillingRequestsRequest, schemas.DescribeCapacityReservationBillingRequestsResult), output: &DescribeCapacityReservationBillingRequestsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

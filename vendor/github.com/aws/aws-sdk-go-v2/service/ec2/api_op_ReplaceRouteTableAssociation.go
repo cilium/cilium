@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,24 @@ type ReplaceRouteTableAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceRouteTableAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceRouteTableAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceRouteTableAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.ReplaceRouteTableAssociationRequest_AssociationId, *v.AssociationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReplaceRouteTableAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.ReplaceRouteTableAssociationRequest_RouteTableId, *v.RouteTableId)
+	}
+}
+
 type ReplaceRouteTableAssociationOutput struct {
 
 	// The state of the association.
@@ -68,13 +88,40 @@ type ReplaceRouteTableAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceRouteTableAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceRouteTableAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceRouteTableAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationState != nil {
+		s.WriteStruct(schemas.ReplaceRouteTableAssociationResult_AssociationState)
+		v.AssociationState.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NewAssociationId != nil {
+		s.WriteString(schemas.ReplaceRouteTableAssociationResult_NewAssociationId, *v.NewAssociationId)
+	}
+}
+func (v *ReplaceRouteTableAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ReplaceRouteTableAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ReplaceRouteTableAssociationResult_AssociationState:
+			v.AssociationState = &types.RouteTableAssociationState{}
+			return v.AssociationState.Deserialize(d)
+		case schemas.ReplaceRouteTableAssociationResult_NewAssociationId:
+			v.NewAssociationId = new(string)
+			return d.ReadString(schemas.ReplaceRouteTableAssociationResult_NewAssociationId, v.NewAssociationId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReplaceRouteTableAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReplaceRouteTableAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceRouteTableAssociation, schemas.ReplaceRouteTableAssociationRequest, schemas.ReplaceRouteTableAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReplaceRouteTableAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceRouteTableAssociation, schemas.ReplaceRouteTableAssociationRequest, schemas.ReplaceRouteTableAssociationResult), output: &ReplaceRouteTableAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type GetImageAncestryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageAncestryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageAncestryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageAncestryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetImageAncestryRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.GetImageAncestryRequest_ImageId, *v.ImageId)
+	}
+}
+
 type GetImageAncestryOutput struct {
 
 	// A list of entries in the AMI ancestry chain, from the specified AMI to the root
@@ -55,13 +72,31 @@ type GetImageAncestryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageAncestryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageAncestryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageAncestryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageAncestryEntries != nil {
+		serializeImageAncestryEntryList(s, schemas.GetImageAncestryResult_ImageAncestryEntries, v.ImageAncestryEntries)
+	}
+}
+func (v *GetImageAncestryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetImageAncestryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetImageAncestryResult_ImageAncestryEntries:
+			return deserializeImageAncestryEntryList(d, schemas.GetImageAncestryResult_ImageAncestryEntries, &v.ImageAncestryEntries)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetImageAncestryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetImageAncestry{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageAncestry, schemas.GetImageAncestryRequest, schemas.GetImageAncestryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetImageAncestry{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageAncestry, schemas.GetImageAncestryRequest, schemas.GetImageAncestryResult), output: &GetImageAncestryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

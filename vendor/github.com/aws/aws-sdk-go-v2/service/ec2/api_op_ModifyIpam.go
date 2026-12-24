@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -83,6 +85,39 @@ type ModifyIpamInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddOperatingRegions != nil {
+		serializeAddIpamOperatingRegionSet(s, schemas.ModifyIpamRequest_AddOperatingRegions, v.AddOperatingRegions)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyIpamRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamRequest_DryRun, *v.DryRun)
+	}
+	if v.EnablePrivateGua != nil {
+		s.WriteBool(schemas.ModifyIpamRequest_EnablePrivateGua, *v.EnablePrivateGua)
+	}
+	if v.IpamId != nil {
+		s.WriteString(schemas.ModifyIpamRequest_IpamId, *v.IpamId)
+	}
+	if v.MeteredAccount != "" {
+		s.WriteString(schemas.ModifyIpamRequest_MeteredAccount, string(v.MeteredAccount))
+	}
+	if v.RemoveOperatingRegions != nil {
+		serializeRemoveIpamOperatingRegionSet(s, schemas.ModifyIpamRequest_RemoveOperatingRegions, v.RemoveOperatingRegions)
+	}
+	if v.Tier != "" {
+		s.WriteString(schemas.ModifyIpamRequest_Tier, string(v.Tier))
+	}
+}
+
 type ModifyIpamOutput struct {
 
 	// The results of the modification.
@@ -94,13 +129,34 @@ type ModifyIpamOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipam != nil {
+		s.WriteStruct(schemas.ModifyIpamResult_Ipam)
+		v.Ipam.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamResult_Ipam:
+			v.Ipam = &types.Ipam{}
+			return v.Ipam.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpam{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpam, schemas.ModifyIpamRequest, schemas.ModifyIpamResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpam{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpam, schemas.ModifyIpamRequest, schemas.ModifyIpamResult), output: &ModifyIpamOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

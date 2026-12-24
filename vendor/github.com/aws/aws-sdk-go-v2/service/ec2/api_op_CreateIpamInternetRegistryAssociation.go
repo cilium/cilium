@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -77,6 +79,36 @@ type CreateIpamInternetRegistryAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamInternetRegistryAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamInternetRegistryAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamInternetRegistryAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateIpamInternetRegistryAssociationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateIpamInternetRegistryAssociationRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateIpamInternetRegistryAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamId != nil {
+		s.WriteString(schemas.CreateIpamInternetRegistryAssociationRequest_IpamId, *v.IpamId)
+	}
+	if v.OrganizationHandle != nil {
+		s.WriteString(schemas.CreateIpamInternetRegistryAssociationRequest_OrganizationHandle, *v.OrganizationHandle)
+	}
+	if v.Rir != "" {
+		s.WriteString(schemas.CreateIpamInternetRegistryAssociationRequest_Rir, string(v.Rir))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateIpamInternetRegistryAssociationRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateIpamInternetRegistryAssociationOutput struct {
 
 	// Information about the internet registry association.
@@ -88,13 +120,34 @@ type CreateIpamInternetRegistryAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamInternetRegistryAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamInternetRegistryAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamInternetRegistryAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamInternetRegistryAssociation != nil {
+		s.WriteStruct(schemas.CreateIpamInternetRegistryAssociationResult_IpamInternetRegistryAssociation)
+		v.IpamInternetRegistryAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateIpamInternetRegistryAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateIpamInternetRegistryAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateIpamInternetRegistryAssociationResult_IpamInternetRegistryAssociation:
+			v.IpamInternetRegistryAssociation = &types.IpamInternetRegistryAssociation{}
+			return v.IpamInternetRegistryAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateIpamInternetRegistryAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateIpamInternetRegistryAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamInternetRegistryAssociation, schemas.CreateIpamInternetRegistryAssociationRequest, schemas.CreateIpamInternetRegistryAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateIpamInternetRegistryAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamInternetRegistryAssociation, schemas.CreateIpamInternetRegistryAssociationRequest, schemas.CreateIpamInternetRegistryAssociationResult), output: &CreateIpamInternetRegistryAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

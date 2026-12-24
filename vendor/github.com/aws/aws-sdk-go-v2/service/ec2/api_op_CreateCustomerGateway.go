@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -95,6 +97,42 @@ type CreateCustomerGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCustomerGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCustomerGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCustomerGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BgpAsn != nil {
+		s.WriteInt32(schemas.CreateCustomerGatewayRequest_BgpAsn, *v.BgpAsn)
+	}
+	if v.BgpAsnExtended != nil {
+		s.WriteInt64(schemas.CreateCustomerGatewayRequest_BgpAsnExtended, *v.BgpAsnExtended)
+	}
+	if v.CertificateArn != nil {
+		s.WriteString(schemas.CreateCustomerGatewayRequest_CertificateArn, *v.CertificateArn)
+	}
+	if v.DeviceName != nil {
+		s.WriteString(schemas.CreateCustomerGatewayRequest_DeviceName, *v.DeviceName)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCustomerGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.IpAddress != nil {
+		s.WriteString(schemas.CreateCustomerGatewayRequest_IpAddress, *v.IpAddress)
+	}
+	if v.PublicIp != nil {
+		s.WriteString(schemas.CreateCustomerGatewayRequest_PublicIp, *v.PublicIp)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCustomerGatewayRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.Type != "" {
+		s.WriteString(schemas.CreateCustomerGatewayRequest_Type, string(v.Type))
+	}
+}
+
 // Contains the output of CreateCustomerGateway.
 type CreateCustomerGatewayOutput struct {
 
@@ -107,13 +145,34 @@ type CreateCustomerGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCustomerGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCustomerGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCustomerGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CustomerGateway != nil {
+		s.WriteStruct(schemas.CreateCustomerGatewayResult_CustomerGateway)
+		v.CustomerGateway.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateCustomerGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCustomerGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCustomerGatewayResult_CustomerGateway:
+			v.CustomerGateway = &types.CustomerGateway{}
+			return v.CustomerGateway.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCustomerGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCustomerGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCustomerGateway, schemas.CreateCustomerGatewayRequest, schemas.CreateCustomerGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCustomerGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCustomerGateway, schemas.CreateCustomerGatewayRequest, schemas.CreateCustomerGatewayResult), output: &CreateCustomerGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

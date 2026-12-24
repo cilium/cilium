@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -97,6 +99,30 @@ type DescribeAvailabilityZonesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAvailabilityZonesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAvailabilityZonesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAvailabilityZonesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllAvailabilityZones != nil {
+		s.WriteBool(schemas.DescribeAvailabilityZonesRequest_AllAvailabilityZones, *v.AllAvailabilityZones)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAvailabilityZonesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeAvailabilityZonesRequest_Filters, v.Filters)
+	}
+	if v.ZoneIds != nil {
+		serializeZoneIdStringList(s, schemas.DescribeAvailabilityZonesRequest_ZoneIds, v.ZoneIds)
+	}
+	if v.ZoneNames != nil {
+		serializeZoneNameStringList(s, schemas.DescribeAvailabilityZonesRequest_ZoneNames, v.ZoneNames)
+	}
+}
+
 type DescribeAvailabilityZonesOutput struct {
 
 	// Information about the Availability Zones, Local Zones, and Wavelength Zones.
@@ -108,13 +134,31 @@ type DescribeAvailabilityZonesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAvailabilityZonesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAvailabilityZonesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAvailabilityZonesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZones != nil {
+		serializeAvailabilityZoneList(s, schemas.DescribeAvailabilityZonesResult_AvailabilityZones, v.AvailabilityZones)
+	}
+}
+func (v *DescribeAvailabilityZonesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAvailabilityZonesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAvailabilityZonesResult_AvailabilityZones:
+			return deserializeAvailabilityZoneList(d, schemas.DescribeAvailabilityZonesResult_AvailabilityZones, &v.AvailabilityZones)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAvailabilityZonesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAvailabilityZones{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAvailabilityZones, schemas.DescribeAvailabilityZonesRequest, schemas.DescribeAvailabilityZonesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAvailabilityZones{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAvailabilityZones, schemas.DescribeAvailabilityZonesRequest, schemas.DescribeAvailabilityZonesResult), output: &DescribeAvailabilityZonesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

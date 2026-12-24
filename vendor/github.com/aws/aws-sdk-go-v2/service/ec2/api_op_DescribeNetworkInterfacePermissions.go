@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,27 @@ type DescribeNetworkInterfacePermissionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfacePermissionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfacePermissionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfacePermissionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeNetworkInterfacePermissionsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNetworkInterfacePermissionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NetworkInterfacePermissionIds != nil {
+		serializeNetworkInterfacePermissionIdList(s, schemas.DescribeNetworkInterfacePermissionsRequest_NetworkInterfacePermissionIds, v.NetworkInterfacePermissionIds)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInterfacePermissionsRequest_NextToken, *v.NextToken)
+	}
+}
+
 // Contains the output for DescribeNetworkInterfacePermissions.
 type DescribeNetworkInterfacePermissionsOutput struct {
 
@@ -79,13 +102,37 @@ type DescribeNetworkInterfacePermissionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfacePermissionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfacePermissionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfacePermissionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInterfacePermissions != nil {
+		serializeNetworkInterfacePermissionList(s, schemas.DescribeNetworkInterfacePermissionsResult_NetworkInterfacePermissions, v.NetworkInterfacePermissions)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInterfacePermissionsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNetworkInterfacePermissionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkInterfacePermissionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkInterfacePermissionsResult_NetworkInterfacePermissions:
+			return deserializeNetworkInterfacePermissionList(d, schemas.DescribeNetworkInterfacePermissionsResult_NetworkInterfacePermissions, &v.NetworkInterfacePermissions)
+		case schemas.DescribeNetworkInterfacePermissionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNetworkInterfacePermissionsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkInterfacePermissionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkInterfacePermissions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfacePermissions, schemas.DescribeNetworkInterfacePermissionsRequest, schemas.DescribeNetworkInterfacePermissionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkInterfacePermissions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfacePermissions, schemas.DescribeNetworkInterfacePermissionsRequest, schemas.DescribeNetworkInterfacePermissionsResult), output: &DescribeNetworkInterfacePermissionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

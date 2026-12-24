@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type ConfirmProductInstanceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ConfirmProductInstanceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ConfirmProductInstanceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ConfirmProductInstanceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ConfirmProductInstanceRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ConfirmProductInstanceRequest_InstanceId, *v.InstanceId)
+	}
+	if v.ProductCode != nil {
+		s.WriteString(schemas.ConfirmProductInstanceRequest_ProductCode, *v.ProductCode)
+	}
+}
+
 type ConfirmProductInstanceOutput struct {
 
 	// The Amazon Web Services account ID of the instance owner. This is only present
@@ -62,13 +82,38 @@ type ConfirmProductInstanceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ConfirmProductInstanceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ConfirmProductInstanceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ConfirmProductInstanceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.OwnerId != nil {
+		s.WriteString(schemas.ConfirmProductInstanceResult_OwnerId, *v.OwnerId)
+	}
+	if v.Return != nil {
+		s.WriteBool(schemas.ConfirmProductInstanceResult_Return, *v.Return)
+	}
+}
+func (v *ConfirmProductInstanceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ConfirmProductInstanceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ConfirmProductInstanceResult_OwnerId:
+			v.OwnerId = new(string)
+			return d.ReadString(schemas.ConfirmProductInstanceResult_OwnerId, v.OwnerId)
+		case schemas.ConfirmProductInstanceResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ConfirmProductInstanceResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationConfirmProductInstanceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpConfirmProductInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ConfirmProductInstance, schemas.ConfirmProductInstanceRequest, schemas.ConfirmProductInstanceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpConfirmProductInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ConfirmProductInstance, schemas.ConfirmProductInstanceRequest, schemas.ConfirmProductInstanceResult), output: &ConfirmProductInstanceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -70,6 +72,39 @@ type GetIpamAddressHistoryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamAddressHistoryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamAddressHistoryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamAddressHistoryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.GetIpamAddressHistoryRequest_Cidr, *v.Cidr)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamAddressHistoryRequest_DryRun, *v.DryRun)
+	}
+	if v.EndTime != nil {
+		s.WriteTime(schemas.GetIpamAddressHistoryRequest_EndTime, *v.EndTime)
+	}
+	if v.IpamScopeId != nil {
+		s.WriteString(schemas.GetIpamAddressHistoryRequest_IpamScopeId, *v.IpamScopeId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamAddressHistoryRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamAddressHistoryRequest_NextToken, *v.NextToken)
+	}
+	if v.StartTime != nil {
+		s.WriteTime(schemas.GetIpamAddressHistoryRequest_StartTime, *v.StartTime)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.GetIpamAddressHistoryRequest_VpcId, *v.VpcId)
+	}
+}
+
 type GetIpamAddressHistoryOutput struct {
 
 	// A historical record for a CIDR within an IPAM scope. If the CIDR is associated
@@ -87,13 +122,37 @@ type GetIpamAddressHistoryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamAddressHistoryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamAddressHistoryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamAddressHistoryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.HistoryRecords != nil {
+		serializeIpamAddressHistoryRecordSet(s, schemas.GetIpamAddressHistoryResult_HistoryRecords, v.HistoryRecords)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamAddressHistoryResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamAddressHistoryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamAddressHistoryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamAddressHistoryResult_HistoryRecords:
+			return deserializeIpamAddressHistoryRecordSet(d, schemas.GetIpamAddressHistoryResult_HistoryRecords, &v.HistoryRecords)
+		case schemas.GetIpamAddressHistoryResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamAddressHistoryResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamAddressHistoryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamAddressHistory{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamAddressHistory, schemas.GetIpamAddressHistoryRequest, schemas.GetIpamAddressHistoryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamAddressHistory{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamAddressHistory, schemas.GetIpamAddressHistoryRequest, schemas.GetIpamAddressHistoryResult), output: &GetIpamAddressHistoryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

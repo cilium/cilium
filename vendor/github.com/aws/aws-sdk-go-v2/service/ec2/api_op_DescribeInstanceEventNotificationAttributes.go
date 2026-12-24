@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -36,6 +38,18 @@ type DescribeInstanceEventNotificationAttributesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceEventNotificationAttributesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceEventNotificationAttributesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceEventNotificationAttributesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceEventNotificationAttributesRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DescribeInstanceEventNotificationAttributesOutput struct {
 
 	// Information about the registered tag keys.
@@ -47,13 +61,34 @@ type DescribeInstanceEventNotificationAttributesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceEventNotificationAttributesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceEventNotificationAttributesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceEventNotificationAttributesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceTagAttribute != nil {
+		s.WriteStruct(schemas.DescribeInstanceEventNotificationAttributesResult_InstanceTagAttribute)
+		v.InstanceTagAttribute.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeInstanceEventNotificationAttributesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceEventNotificationAttributesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceEventNotificationAttributesResult_InstanceTagAttribute:
+			v.InstanceTagAttribute = &types.InstanceTagNotificationAttribute{}
+			return v.InstanceTagAttribute.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceEventNotificationAttributesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceEventNotificationAttributes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceEventNotificationAttributes, schemas.DescribeInstanceEventNotificationAttributesRequest, schemas.DescribeInstanceEventNotificationAttributesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceEventNotificationAttributes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceEventNotificationAttributes, schemas.DescribeInstanceEventNotificationAttributesRequest, schemas.DescribeInstanceEventNotificationAttributesResult), output: &DescribeInstanceEventNotificationAttributesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

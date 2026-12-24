@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,18 @@ type CreateDefaultVpcInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateDefaultVpcInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateDefaultVpcRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateDefaultVpcInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateDefaultVpcRequest_DryRun, *v.DryRun)
+	}
+}
+
 type CreateDefaultVpcOutput struct {
 
 	// Information about the VPC.
@@ -54,13 +68,34 @@ type CreateDefaultVpcOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateDefaultVpcOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateDefaultVpcResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateDefaultVpcOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Vpc != nil {
+		s.WriteStruct(schemas.CreateDefaultVpcResult_Vpc)
+		v.Vpc.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateDefaultVpcOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateDefaultVpcResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateDefaultVpcResult_Vpc:
+			v.Vpc = &types.Vpc{}
+			return v.Vpc.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateDefaultVpcMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateDefaultVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateDefaultVpc, schemas.CreateDefaultVpcRequest, schemas.CreateDefaultVpcResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateDefaultVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateDefaultVpc, schemas.CreateDefaultVpcRequest, schemas.CreateDefaultVpcResult), output: &CreateDefaultVpcOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

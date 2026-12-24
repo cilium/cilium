@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,21 @@ type DeleteIpamPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteIpamPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPolicyId != nil {
+		s.WriteString(schemas.DeleteIpamPolicyRequest_IpamPolicyId, *v.IpamPolicyId)
+	}
+}
+
 type DeleteIpamPolicyOutput struct {
 
 	// Information about the deleted IPAM policy.
@@ -69,13 +86,34 @@ type DeleteIpamPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPolicy != nil {
+		s.WriteStruct(schemas.DeleteIpamPolicyResult_IpamPolicy)
+		v.IpamPolicy.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteIpamPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteIpamPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteIpamPolicyResult_IpamPolicy:
+			v.IpamPolicy = &types.IpamPolicy{}
+			return v.IpamPolicy.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteIpamPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamPolicy, schemas.DeleteIpamPolicyRequest, schemas.DeleteIpamPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamPolicy, schemas.DeleteIpamPolicyRequest, schemas.DeleteIpamPolicyResult), output: &DeleteIpamPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

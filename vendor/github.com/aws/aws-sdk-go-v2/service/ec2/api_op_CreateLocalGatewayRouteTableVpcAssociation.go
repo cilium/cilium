@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,27 @@ type CreateLocalGatewayRouteTableVpcAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayRouteTableVpcAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayRouteTableVpcAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayRouteTableVpcAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateLocalGatewayRouteTableVpcAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayRouteTableId != nil {
+		s.WriteString(schemas.CreateLocalGatewayRouteTableVpcAssociationRequest_LocalGatewayRouteTableId, *v.LocalGatewayRouteTableId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateLocalGatewayRouteTableVpcAssociationRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateLocalGatewayRouteTableVpcAssociationRequest_VpcId, *v.VpcId)
+	}
+}
+
 type CreateLocalGatewayRouteTableVpcAssociationOutput struct {
 
 	// Information about the association.
@@ -59,13 +82,34 @@ type CreateLocalGatewayRouteTableVpcAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayRouteTableVpcAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayRouteTableVpcAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayRouteTableVpcAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayRouteTableVpcAssociation != nil {
+		s.WriteStruct(schemas.CreateLocalGatewayRouteTableVpcAssociationResult_LocalGatewayRouteTableVpcAssociation)
+		v.LocalGatewayRouteTableVpcAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateLocalGatewayRouteTableVpcAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateLocalGatewayRouteTableVpcAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateLocalGatewayRouteTableVpcAssociationResult_LocalGatewayRouteTableVpcAssociation:
+			v.LocalGatewayRouteTableVpcAssociation = &types.LocalGatewayRouteTableVpcAssociation{}
+			return v.LocalGatewayRouteTableVpcAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateLocalGatewayRouteTableVpcAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateLocalGatewayRouteTableVpcAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayRouteTableVpcAssociation, schemas.CreateLocalGatewayRouteTableVpcAssociationRequest, schemas.CreateLocalGatewayRouteTableVpcAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateLocalGatewayRouteTableVpcAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayRouteTableVpcAssociation, schemas.CreateLocalGatewayRouteTableVpcAssociationRequest, schemas.CreateLocalGatewayRouteTableVpcAssociationResult), output: &CreateLocalGatewayRouteTableVpcAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

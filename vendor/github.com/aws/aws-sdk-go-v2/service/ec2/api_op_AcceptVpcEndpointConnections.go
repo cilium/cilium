@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,27 @@ type AcceptVpcEndpointConnectionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptVpcEndpointConnectionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptVpcEndpointConnectionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptVpcEndpointConnectionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AcceptVpcEndpointConnectionsRequest_DryRun, *v.DryRun)
+	}
+	if v.ServiceId != nil {
+		s.WriteString(schemas.AcceptVpcEndpointConnectionsRequest_ServiceId, *v.ServiceId)
+	}
+	if v.TransitGatewayAttachmentIds != nil {
+		serializeTransitGatewayAttachmentIdList(s, schemas.AcceptVpcEndpointConnectionsRequest_TransitGatewayAttachmentIds, v.TransitGatewayAttachmentIds)
+	}
+	if v.VpcEndpointIds != nil {
+		serializeVpcEndpointIdList(s, schemas.AcceptVpcEndpointConnectionsRequest_VpcEndpointIds, v.VpcEndpointIds)
+	}
+}
+
 type AcceptVpcEndpointConnectionsOutput struct {
 
 	// Information about the interface endpoints that were not accepted, if applicable.
@@ -66,13 +89,31 @@ type AcceptVpcEndpointConnectionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptVpcEndpointConnectionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptVpcEndpointConnectionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptVpcEndpointConnectionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Unsuccessful != nil {
+		serializeUnsuccessfulItemSet(s, schemas.AcceptVpcEndpointConnectionsResult_Unsuccessful, v.Unsuccessful)
+	}
+}
+func (v *AcceptVpcEndpointConnectionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AcceptVpcEndpointConnectionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AcceptVpcEndpointConnectionsResult_Unsuccessful:
+			return deserializeUnsuccessfulItemSet(d, schemas.AcceptVpcEndpointConnectionsResult_Unsuccessful, &v.Unsuccessful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAcceptVpcEndpointConnectionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAcceptVpcEndpointConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptVpcEndpointConnections, schemas.AcceptVpcEndpointConnectionsRequest, schemas.AcceptVpcEndpointConnectionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAcceptVpcEndpointConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptVpcEndpointConnections, schemas.AcceptVpcEndpointConnectionsRequest, schemas.AcceptVpcEndpointConnectionsResult), output: &AcceptVpcEndpointConnectionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

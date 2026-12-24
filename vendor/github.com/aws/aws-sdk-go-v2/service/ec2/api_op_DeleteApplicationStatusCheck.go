@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,24 @@ type DeleteApplicationStatusCheckInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteApplicationStatusCheckInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteApplicationStatusCheckRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteApplicationStatusCheckInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatusCheckId != nil {
+		s.WriteString(schemas.DeleteApplicationStatusCheckRequest_ApplicationStatusCheckId, *v.ApplicationStatusCheckId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteApplicationStatusCheckRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteApplicationStatusCheckRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DeleteApplicationStatusCheckOutput struct {
 
 	// Information about the deleted application status check.
@@ -64,13 +84,34 @@ type DeleteApplicationStatusCheckOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteApplicationStatusCheckOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteApplicationStatusCheckResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteApplicationStatusCheckOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatusCheck != nil {
+		s.WriteStruct(schemas.DeleteApplicationStatusCheckResult_ApplicationStatusCheck)
+		v.ApplicationStatusCheck.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteApplicationStatusCheckOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteApplicationStatusCheckResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteApplicationStatusCheckResult_ApplicationStatusCheck:
+			v.ApplicationStatusCheck = &types.ApplicationStatusCheckResponseObject{}
+			return v.ApplicationStatusCheck.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteApplicationStatusCheckMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteApplicationStatusCheck{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteApplicationStatusCheck, schemas.DeleteApplicationStatusCheckRequest, schemas.DeleteApplicationStatusCheckResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteApplicationStatusCheck{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteApplicationStatusCheck, schemas.DeleteApplicationStatusCheckRequest, schemas.DeleteApplicationStatusCheckResult), output: &DeleteApplicationStatusCheckOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,27 @@ type TerminateClientVpnConnectionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *TerminateClientVpnConnectionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.TerminateClientVpnConnectionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *TerminateClientVpnConnectionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.TerminateClientVpnConnectionsRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.ConnectionId != nil {
+		s.WriteString(schemas.TerminateClientVpnConnectionsRequest_ConnectionId, *v.ConnectionId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.TerminateClientVpnConnectionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Username != nil {
+		s.WriteString(schemas.TerminateClientVpnConnectionsRequest_Username, *v.Username)
+	}
+}
+
 type TerminateClientVpnConnectionsOutput struct {
 
 	// The ID of the Client VPN endpoint.
@@ -67,13 +90,43 @@ type TerminateClientVpnConnectionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *TerminateClientVpnConnectionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.TerminateClientVpnConnectionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *TerminateClientVpnConnectionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.TerminateClientVpnConnectionsResult_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.ConnectionStatuses != nil {
+		serializeTerminateConnectionStatusSet(s, schemas.TerminateClientVpnConnectionsResult_ConnectionStatuses, v.ConnectionStatuses)
+	}
+	if v.Username != nil {
+		s.WriteString(schemas.TerminateClientVpnConnectionsResult_Username, *v.Username)
+	}
+}
+func (v *TerminateClientVpnConnectionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.TerminateClientVpnConnectionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.TerminateClientVpnConnectionsResult_ClientVpnEndpointId:
+			v.ClientVpnEndpointId = new(string)
+			return d.ReadString(schemas.TerminateClientVpnConnectionsResult_ClientVpnEndpointId, v.ClientVpnEndpointId)
+		case schemas.TerminateClientVpnConnectionsResult_ConnectionStatuses:
+			return deserializeTerminateConnectionStatusSet(d, schemas.TerminateClientVpnConnectionsResult_ConnectionStatuses, &v.ConnectionStatuses)
+		case schemas.TerminateClientVpnConnectionsResult_Username:
+			v.Username = new(string)
+			return d.ReadString(schemas.TerminateClientVpnConnectionsResult_Username, v.Username)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationTerminateClientVpnConnectionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpTerminateClientVpnConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.TerminateClientVpnConnections, schemas.TerminateClientVpnConnectionsRequest, schemas.TerminateClientVpnConnectionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpTerminateClientVpnConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.TerminateClientVpnConnections, schemas.TerminateClientVpnConnectionsRequest, schemas.TerminateClientVpnConnectionsResult), output: &TerminateClientVpnConnectionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

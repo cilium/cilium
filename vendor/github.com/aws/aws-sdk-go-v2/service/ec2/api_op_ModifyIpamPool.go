@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -89,6 +91,45 @@ type ModifyIpamPoolInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamPoolInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamPoolRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamPoolInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddAllocationResourceTags != nil {
+		serializeRequestIpamResourceTagList(s, schemas.ModifyIpamPoolRequest_AddAllocationResourceTags, v.AddAllocationResourceTags)
+	}
+	if v.AllocationDefaultNetmaskLength != nil {
+		s.WriteInt32(schemas.ModifyIpamPoolRequest_AllocationDefaultNetmaskLength, *v.AllocationDefaultNetmaskLength)
+	}
+	if v.AllocationMaxNetmaskLength != nil {
+		s.WriteInt32(schemas.ModifyIpamPoolRequest_AllocationMaxNetmaskLength, *v.AllocationMaxNetmaskLength)
+	}
+	if v.AllocationMinNetmaskLength != nil {
+		s.WriteInt32(schemas.ModifyIpamPoolRequest_AllocationMinNetmaskLength, *v.AllocationMinNetmaskLength)
+	}
+	if v.AutoImport != nil {
+		s.WriteBool(schemas.ModifyIpamPoolRequest_AutoImport, *v.AutoImport)
+	}
+	if v.ClearAllocationDefaultNetmaskLength != nil {
+		s.WriteBool(schemas.ModifyIpamPoolRequest_ClearAllocationDefaultNetmaskLength, *v.ClearAllocationDefaultNetmaskLength)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyIpamPoolRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamPoolRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.ModifyIpamPoolRequest_IpamPoolId, *v.IpamPoolId)
+	}
+	if v.RemoveAllocationResourceTags != nil {
+		serializeRequestIpamResourceTagList(s, schemas.ModifyIpamPoolRequest_RemoveAllocationResourceTags, v.RemoveAllocationResourceTags)
+	}
+}
+
 type ModifyIpamPoolOutput struct {
 
 	// The results of the modification.
@@ -100,13 +141,34 @@ type ModifyIpamPoolOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamPoolOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamPoolResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamPoolOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPool != nil {
+		s.WriteStruct(schemas.ModifyIpamPoolResult_IpamPool)
+		v.IpamPool.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamPoolOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamPoolResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamPoolResult_IpamPool:
+			v.IpamPool = &types.IpamPool{}
+			return v.IpamPool.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamPoolMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpamPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamPool, schemas.ModifyIpamPoolRequest, schemas.ModifyIpamPoolResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpamPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamPool, schemas.ModifyIpamPoolRequest, schemas.ModifyIpamPoolResult), output: &ModifyIpamPoolOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

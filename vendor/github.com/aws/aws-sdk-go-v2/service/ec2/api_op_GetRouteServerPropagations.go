@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -68,6 +70,24 @@ type GetRouteServerPropagationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetRouteServerPropagationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetRouteServerPropagationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetRouteServerPropagationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetRouteServerPropagationsRequest_DryRun, *v.DryRun)
+	}
+	if v.RouteServerId != nil {
+		s.WriteString(schemas.GetRouteServerPropagationsRequest_RouteServerId, *v.RouteServerId)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.GetRouteServerPropagationsRequest_RouteTableId, *v.RouteTableId)
+	}
+}
+
 type GetRouteServerPropagationsOutput struct {
 
 	// Information about the route propagations for the specified route server.
@@ -79,13 +99,31 @@ type GetRouteServerPropagationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetRouteServerPropagationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetRouteServerPropagationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetRouteServerPropagationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.RouteServerPropagations != nil {
+		serializeRouteServerPropagationsList(s, schemas.GetRouteServerPropagationsResult_RouteServerPropagations, v.RouteServerPropagations)
+	}
+}
+func (v *GetRouteServerPropagationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetRouteServerPropagationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetRouteServerPropagationsResult_RouteServerPropagations:
+			return deserializeRouteServerPropagationsList(d, schemas.GetRouteServerPropagationsResult_RouteServerPropagations, &v.RouteServerPropagations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetRouteServerPropagationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetRouteServerPropagations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetRouteServerPropagations, schemas.GetRouteServerPropagationsRequest, schemas.GetRouteServerPropagationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetRouteServerPropagations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetRouteServerPropagations, schemas.GetRouteServerPropagationsRequest, schemas.GetRouteServerPropagationsResult), output: &GetRouteServerPropagationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

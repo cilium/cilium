@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -70,6 +72,36 @@ type CreateCapacityManagerDataExportInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityManagerDataExportInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityManagerDataExportRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityManagerDataExportInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateCapacityManagerDataExportRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCapacityManagerDataExportRequest_DryRun, *v.DryRun)
+	}
+	if v.OutputFormat != "" {
+		s.WriteString(schemas.CreateCapacityManagerDataExportRequest_OutputFormat, string(v.OutputFormat))
+	}
+	if v.S3BucketName != nil {
+		s.WriteString(schemas.CreateCapacityManagerDataExportRequest_S3BucketName, *v.S3BucketName)
+	}
+	if v.S3BucketPrefix != nil {
+		s.WriteString(schemas.CreateCapacityManagerDataExportRequest_S3BucketPrefix, *v.S3BucketPrefix)
+	}
+	if v.Schedule != "" {
+		s.WriteString(schemas.CreateCapacityManagerDataExportRequest_Schedule, string(v.Schedule))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCapacityManagerDataExportRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateCapacityManagerDataExportOutput struct {
 
 	//  The unique identifier for the created data export configuration. Use this ID
@@ -82,13 +114,32 @@ type CreateCapacityManagerDataExportOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityManagerDataExportOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityManagerDataExportResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityManagerDataExportOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityManagerDataExportId != nil {
+		s.WriteString(schemas.CreateCapacityManagerDataExportResult_CapacityManagerDataExportId, *v.CapacityManagerDataExportId)
+	}
+}
+func (v *CreateCapacityManagerDataExportOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCapacityManagerDataExportResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCapacityManagerDataExportResult_CapacityManagerDataExportId:
+			v.CapacityManagerDataExportId = new(string)
+			return d.ReadString(schemas.CreateCapacityManagerDataExportResult_CapacityManagerDataExportId, v.CapacityManagerDataExportId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCapacityManagerDataExportMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCapacityManagerDataExport{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityManagerDataExport, schemas.CreateCapacityManagerDataExportRequest, schemas.CreateCapacityManagerDataExportResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCapacityManagerDataExport{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityManagerDataExport, schemas.CreateCapacityManagerDataExportRequest, schemas.CreateCapacityManagerDataExportResult), output: &CreateCapacityManagerDataExportOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

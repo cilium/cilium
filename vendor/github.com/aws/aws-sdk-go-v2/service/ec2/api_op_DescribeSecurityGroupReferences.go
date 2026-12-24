@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type DescribeSecurityGroupReferencesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecurityGroupReferencesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecurityGroupReferencesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecurityGroupReferencesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSecurityGroupReferencesRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupId != nil {
+		serializeGroupIds(s, schemas.DescribeSecurityGroupReferencesRequest_GroupId, v.GroupId)
+	}
+}
+
 type DescribeSecurityGroupReferencesOutput struct {
 
 	// Information about the VPCs with the referencing security groups.
@@ -53,13 +70,31 @@ type DescribeSecurityGroupReferencesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecurityGroupReferencesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecurityGroupReferencesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecurityGroupReferencesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SecurityGroupReferenceSet != nil {
+		serializeSecurityGroupReferences(s, schemas.DescribeSecurityGroupReferencesResult_SecurityGroupReferenceSet, v.SecurityGroupReferenceSet)
+	}
+}
+func (v *DescribeSecurityGroupReferencesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSecurityGroupReferencesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSecurityGroupReferencesResult_SecurityGroupReferenceSet:
+			return deserializeSecurityGroupReferences(d, schemas.DescribeSecurityGroupReferencesResult_SecurityGroupReferenceSet, &v.SecurityGroupReferenceSet)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSecurityGroupReferencesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSecurityGroupReferences{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecurityGroupReferences, schemas.DescribeSecurityGroupReferencesRequest, schemas.DescribeSecurityGroupReferencesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSecurityGroupReferences{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecurityGroupReferences, schemas.DescribeSecurityGroupReferencesRequest, schemas.DescribeSecurityGroupReferencesResult), output: &DescribeSecurityGroupReferencesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

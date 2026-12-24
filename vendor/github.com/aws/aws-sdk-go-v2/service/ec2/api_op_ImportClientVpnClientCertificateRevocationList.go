@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,24 @@ type ImportClientVpnClientCertificateRevocationListInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportClientVpnClientCertificateRevocationListInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportClientVpnClientCertificateRevocationListRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportClientVpnClientCertificateRevocationListInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CertificateRevocationList != nil {
+		s.WriteString(schemas.ImportClientVpnClientCertificateRevocationListRequest_CertificateRevocationList, *v.CertificateRevocationList)
+	}
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.ImportClientVpnClientCertificateRevocationListRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ImportClientVpnClientCertificateRevocationListRequest_DryRun, *v.DryRun)
+	}
+}
+
 type ImportClientVpnClientCertificateRevocationListOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -64,13 +84,32 @@ type ImportClientVpnClientCertificateRevocationListOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ImportClientVpnClientCertificateRevocationListOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImportClientVpnClientCertificateRevocationListResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ImportClientVpnClientCertificateRevocationListOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ImportClientVpnClientCertificateRevocationListResult_Return, *v.Return)
+	}
+}
+func (v *ImportClientVpnClientCertificateRevocationListOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ImportClientVpnClientCertificateRevocationListResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ImportClientVpnClientCertificateRevocationListResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ImportClientVpnClientCertificateRevocationListResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationImportClientVpnClientCertificateRevocationListMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpImportClientVpnClientCertificateRevocationList{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportClientVpnClientCertificateRevocationList, schemas.ImportClientVpnClientCertificateRevocationListRequest, schemas.ImportClientVpnClientCertificateRevocationListResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpImportClientVpnClientCertificateRevocationList{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ImportClientVpnClientCertificateRevocationList, schemas.ImportClientVpnClientCertificateRevocationListRequest, schemas.ImportClientVpnClientCertificateRevocationListResult), output: &ImportClientVpnClientCertificateRevocationListOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

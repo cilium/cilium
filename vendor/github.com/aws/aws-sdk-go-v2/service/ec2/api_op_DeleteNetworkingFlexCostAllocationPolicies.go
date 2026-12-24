@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DeleteNetworkingFlexCostAllocationPoliciesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkingFlexCostAllocationPoliciesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkingFlexCostAllocationPoliciesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkingFlexCostAllocationPoliciesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteNetworkingFlexCostAllocationPoliciesRequest_DryRun, *v.DryRun)
+	}
+	if v.FcaPolicyIds != nil {
+		serializeFlexCostAllocationPolicyIdList(s, schemas.DeleteNetworkingFlexCostAllocationPoliciesRequest_FcaPolicyIds, v.FcaPolicyIds)
+	}
+}
+
 type DeleteNetworkingFlexCostAllocationPoliciesOutput struct {
 
 	// Information about the policies that could not be deleted.
@@ -55,13 +72,36 @@ type DeleteNetworkingFlexCostAllocationPoliciesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNetworkingFlexCostAllocationPoliciesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNetworkingFlexCostAllocationPoliciesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNetworkingFlexCostAllocationPoliciesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Failed != nil {
+		serializeFlexCostAllocationOperationFailureList(s, schemas.DeleteNetworkingFlexCostAllocationPoliciesResult_Failed, v.Failed)
+	}
+	if v.Successful != nil {
+		serializeFlexCostAllocationPolicyIdList(s, schemas.DeleteNetworkingFlexCostAllocationPoliciesResult_Successful, v.Successful)
+	}
+}
+func (v *DeleteNetworkingFlexCostAllocationPoliciesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteNetworkingFlexCostAllocationPoliciesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteNetworkingFlexCostAllocationPoliciesResult_Failed:
+			return deserializeFlexCostAllocationOperationFailureList(d, schemas.DeleteNetworkingFlexCostAllocationPoliciesResult_Failed, &v.Failed)
+		case schemas.DeleteNetworkingFlexCostAllocationPoliciesResult_Successful:
+			return deserializeFlexCostAllocationPolicyIdList(d, schemas.DeleteNetworkingFlexCostAllocationPoliciesResult_Successful, &v.Successful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteNetworkingFlexCostAllocationPoliciesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteNetworkingFlexCostAllocationPolicies{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkingFlexCostAllocationPolicies, schemas.DeleteNetworkingFlexCostAllocationPoliciesRequest, schemas.DeleteNetworkingFlexCostAllocationPoliciesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteNetworkingFlexCostAllocationPolicies{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNetworkingFlexCostAllocationPolicies, schemas.DeleteNetworkingFlexCostAllocationPoliciesRequest, schemas.DeleteNetworkingFlexCostAllocationPoliciesResult), output: &DeleteNetworkingFlexCostAllocationPoliciesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

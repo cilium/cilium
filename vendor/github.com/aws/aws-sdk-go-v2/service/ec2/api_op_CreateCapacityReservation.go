@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -220,6 +222,72 @@ type CreateCapacityReservationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.CommitmentDuration != nil {
+		s.WriteInt64(schemas.CreateCapacityReservationRequest_CommitmentDuration, *v.CommitmentDuration)
+	}
+	if v.DeliveryPreference != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_DeliveryPreference, string(v.DeliveryPreference))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCapacityReservationRequest_DryRun, *v.DryRun)
+	}
+	if v.EbsOptimized != nil {
+		s.WriteBool(schemas.CreateCapacityReservationRequest_EbsOptimized, *v.EbsOptimized)
+	}
+	if v.EndDate != nil {
+		s.WriteTime(schemas.CreateCapacityReservationRequest_EndDate, *v.EndDate)
+	}
+	if v.EndDateType != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_EndDateType, string(v.EndDateType))
+	}
+	if v.EphemeralStorage != nil {
+		s.WriteBool(schemas.CreateCapacityReservationRequest_EphemeralStorage, *v.EphemeralStorage)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.CreateCapacityReservationRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.InstanceMatchCriteria != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_InstanceMatchCriteria, string(v.InstanceMatchCriteria))
+	}
+	if v.InstancePlatform != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_InstancePlatform, string(v.InstancePlatform))
+	}
+	if v.InstanceType != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_InstanceType, *v.InstanceType)
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.PlacementGroupArn != nil {
+		s.WriteString(schemas.CreateCapacityReservationRequest_PlacementGroupArn, *v.PlacementGroupArn)
+	}
+	if v.StartDate != nil {
+		s.WriteTime(schemas.CreateCapacityReservationRequest_StartDate, *v.StartDate)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCapacityReservationRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.Tenancy != "" {
+		s.WriteString(schemas.CreateCapacityReservationRequest_Tenancy, string(v.Tenancy))
+	}
+}
+
 type CreateCapacityReservationOutput struct {
 
 	// Information about the Capacity Reservation.
@@ -231,13 +299,34 @@ type CreateCapacityReservationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservation != nil {
+		s.WriteStruct(schemas.CreateCapacityReservationResult_CapacityReservation)
+		v.CapacityReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateCapacityReservationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCapacityReservationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCapacityReservationResult_CapacityReservation:
+			v.CapacityReservation = &types.CapacityReservation{}
+			return v.CapacityReservation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCapacityReservationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCapacityReservation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservation, schemas.CreateCapacityReservationRequest, schemas.CreateCapacityReservationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCapacityReservation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservation, schemas.CreateCapacityReservationRequest, schemas.CreateCapacityReservationResult), output: &CreateCapacityReservationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

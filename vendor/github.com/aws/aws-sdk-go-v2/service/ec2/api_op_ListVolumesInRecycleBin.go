@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,27 @@ type ListVolumesInRecycleBinInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListVolumesInRecycleBinInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListVolumesInRecycleBinRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListVolumesInRecycleBinInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ListVolumesInRecycleBinRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.ListVolumesInRecycleBinRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.ListVolumesInRecycleBinRequest_NextToken, *v.NextToken)
+	}
+	if v.VolumeIds != nil {
+		serializeVolumeIdStringList(s, schemas.ListVolumesInRecycleBinRequest_VolumeIds, v.VolumeIds)
+	}
+}
+
 type ListVolumesInRecycleBinOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -67,13 +90,37 @@ type ListVolumesInRecycleBinOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListVolumesInRecycleBinOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListVolumesInRecycleBinResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListVolumesInRecycleBinOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.ListVolumesInRecycleBinResult_NextToken, *v.NextToken)
+	}
+	if v.Volumes != nil {
+		serializeVolumeRecycleBinInfoList(s, schemas.ListVolumesInRecycleBinResult_Volumes, v.Volumes)
+	}
+}
+func (v *ListVolumesInRecycleBinOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ListVolumesInRecycleBinResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ListVolumesInRecycleBinResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.ListVolumesInRecycleBinResult_NextToken, v.NextToken)
+		case schemas.ListVolumesInRecycleBinResult_Volumes:
+			return deserializeVolumeRecycleBinInfoList(d, schemas.ListVolumesInRecycleBinResult_Volumes, &v.Volumes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationListVolumesInRecycleBinMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpListVolumesInRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListVolumesInRecycleBin, schemas.ListVolumesInRecycleBinRequest, schemas.ListVolumesInRecycleBinResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpListVolumesInRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListVolumesInRecycleBin, schemas.ListVolumesInRecycleBinRequest, schemas.ListVolumesInRecycleBinResult), output: &ListVolumesInRecycleBinOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

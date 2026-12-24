@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -73,6 +75,24 @@ type DisableRouteServerPropagationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableRouteServerPropagationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableRouteServerPropagationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableRouteServerPropagationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableRouteServerPropagationRequest_DryRun, *v.DryRun)
+	}
+	if v.RouteServerId != nil {
+		s.WriteString(schemas.DisableRouteServerPropagationRequest_RouteServerId, *v.RouteServerId)
+	}
+	if v.RouteTableId != nil {
+		s.WriteString(schemas.DisableRouteServerPropagationRequest_RouteTableId, *v.RouteTableId)
+	}
+}
+
 type DisableRouteServerPropagationOutput struct {
 
 	// Information about the disabled route server propagation.
@@ -84,13 +104,34 @@ type DisableRouteServerPropagationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableRouteServerPropagationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableRouteServerPropagationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableRouteServerPropagationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.RouteServerPropagation != nil {
+		s.WriteStruct(schemas.DisableRouteServerPropagationResult_RouteServerPropagation)
+		v.RouteServerPropagation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DisableRouteServerPropagationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableRouteServerPropagationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableRouteServerPropagationResult_RouteServerPropagation:
+			v.RouteServerPropagation = &types.RouteServerPropagation{}
+			return v.RouteServerPropagation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableRouteServerPropagationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableRouteServerPropagation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableRouteServerPropagation, schemas.DisableRouteServerPropagationRequest, schemas.DisableRouteServerPropagationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableRouteServerPropagation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableRouteServerPropagation, schemas.DisableRouteServerPropagationRequest, schemas.DisableRouteServerPropagationResult), output: &DisableRouteServerPropagationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

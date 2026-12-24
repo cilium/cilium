@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,27 @@ type DeleteVirtualEdgeNetworkGatewayRoutesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayRoutesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRoutesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayRoutesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVirtualEdgeNetworkGatewayRoutesRequest_DryRun, *v.DryRun)
+	}
+	if v.Ipv4DestinationCidrBlocks != nil {
+		serializeVirtualEdgeNetworkGatewayDestinationCidrBlockList(s, schemas.DeleteVirtualEdgeNetworkGatewayRoutesRequest_Ipv4DestinationCidrBlocks, v.Ipv4DestinationCidrBlocks)
+	}
+	if v.Ipv6DestinationCidrBlocks != nil {
+		serializeVirtualEdgeNetworkGatewayDestinationCidrBlockList(s, schemas.DeleteVirtualEdgeNetworkGatewayRoutesRequest_Ipv6DestinationCidrBlocks, v.Ipv6DestinationCidrBlocks)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableId != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRoutesRequest_VirtualEdgeNetworkGatewayRouteTableId, *v.VirtualEdgeNetworkGatewayRouteTableId)
+	}
+}
+
 type DeleteVirtualEdgeNetworkGatewayRoutesOutput struct {
 
 	// Information about the routes that were deleted.
@@ -63,13 +86,31 @@ type DeleteVirtualEdgeNetworkGatewayRoutesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayRoutesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRoutesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayRoutesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VirtualEdgeNetworkGatewayRoutes != nil {
+		serializeVirtualEdgeNetworkGatewayRouteList(s, schemas.DeleteVirtualEdgeNetworkGatewayRoutesResult_VirtualEdgeNetworkGatewayRoutes, v.VirtualEdgeNetworkGatewayRoutes)
+	}
+}
+func (v *DeleteVirtualEdgeNetworkGatewayRoutesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVirtualEdgeNetworkGatewayRoutesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVirtualEdgeNetworkGatewayRoutesResult_VirtualEdgeNetworkGatewayRoutes:
+			return deserializeVirtualEdgeNetworkGatewayRouteList(d, schemas.DeleteVirtualEdgeNetworkGatewayRoutesResult_VirtualEdgeNetworkGatewayRoutes, &v.VirtualEdgeNetworkGatewayRoutes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVirtualEdgeNetworkGatewayRoutesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVirtualEdgeNetworkGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGatewayRoutes, schemas.DeleteVirtualEdgeNetworkGatewayRoutesRequest, schemas.DeleteVirtualEdgeNetworkGatewayRoutesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVirtualEdgeNetworkGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGatewayRoutes, schemas.DeleteVirtualEdgeNetworkGatewayRoutesRequest, schemas.DeleteVirtualEdgeNetworkGatewayRoutesResult), output: &DeleteVirtualEdgeNetworkGatewayRoutesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

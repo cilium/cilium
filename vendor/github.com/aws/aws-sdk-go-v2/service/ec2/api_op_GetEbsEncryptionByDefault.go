@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,18 @@ type GetEbsEncryptionByDefaultInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetEbsEncryptionByDefaultInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetEbsEncryptionByDefaultRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetEbsEncryptionByDefaultInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetEbsEncryptionByDefaultRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetEbsEncryptionByDefaultOutput struct {
 
 	// Indicates whether encryption by default is enabled.
@@ -54,13 +68,42 @@ type GetEbsEncryptionByDefaultOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetEbsEncryptionByDefaultOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetEbsEncryptionByDefaultResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetEbsEncryptionByDefaultOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.EbsEncryptionByDefault != nil {
+		s.WriteBool(schemas.GetEbsEncryptionByDefaultResult_EbsEncryptionByDefault, *v.EbsEncryptionByDefault)
+	}
+	if v.SseType != "" {
+		s.WriteString(schemas.GetEbsEncryptionByDefaultResult_SseType, string(v.SseType))
+	}
+}
+func (v *GetEbsEncryptionByDefaultOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetEbsEncryptionByDefaultResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetEbsEncryptionByDefaultResult_EbsEncryptionByDefault:
+			v.EbsEncryptionByDefault = new(bool)
+			return d.ReadBool(schemas.GetEbsEncryptionByDefaultResult_EbsEncryptionByDefault, v.EbsEncryptionByDefault)
+		case schemas.GetEbsEncryptionByDefaultResult_SseType:
+			var ev string
+			if err := d.ReadString(schemas.GetEbsEncryptionByDefaultResult_SseType, &ev); err != nil {
+				return err
+			}
+			v.SseType = types.SSEType(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetEbsEncryptionByDefaultMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetEbsEncryptionByDefault{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetEbsEncryptionByDefault, schemas.GetEbsEncryptionByDefaultRequest, schemas.GetEbsEncryptionByDefaultResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetEbsEncryptionByDefault{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetEbsEncryptionByDefault, schemas.GetEbsEncryptionByDefaultRequest, schemas.GetEbsEncryptionByDefaultResult), output: &GetEbsEncryptionByDefaultOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

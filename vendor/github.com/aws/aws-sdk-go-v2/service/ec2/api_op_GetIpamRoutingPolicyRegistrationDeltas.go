@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -63,6 +65,39 @@ type GetIpamRoutingPolicyRegistrationDeltasInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRoutingPolicyRegistrationDeltasInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRoutingPolicyRegistrationDeltasInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ChronologicalOrder != "" {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_ChronologicalOrder, string(v.ChronologicalOrder))
+	}
+	if v.DeltaId != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_DeltaId, *v.DeltaId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_DryRun, *v.DryRun)
+	}
+	if v.EndTime != nil {
+		s.WriteTime(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_EndTime, *v.EndTime)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_NextToken, *v.NextToken)
+	}
+	if v.StartTime != nil {
+		s.WriteTime(schemas.GetIpamRoutingPolicyRegistrationDeltasRequest_StartTime, *v.StartTime)
+	}
+}
+
 type GetIpamRoutingPolicyRegistrationDeltasOutput struct {
 
 	// The routing policy registration deltas.
@@ -77,13 +112,37 @@ type GetIpamRoutingPolicyRegistrationDeltasOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRoutingPolicyRegistrationDeltasOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRoutingPolicyRegistrationDeltasResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRoutingPolicyRegistrationDeltasOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamRoutingPolicyRegistrationDeltas != nil {
+		serializeIpamRoutingPolicyRegistrationDeltaSet(s, schemas.GetIpamRoutingPolicyRegistrationDeltasResult_IpamRoutingPolicyRegistrationDeltas, v.IpamRoutingPolicyRegistrationDeltas)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationDeltasResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamRoutingPolicyRegistrationDeltasOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamRoutingPolicyRegistrationDeltasResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamRoutingPolicyRegistrationDeltasResult_IpamRoutingPolicyRegistrationDeltas:
+			return deserializeIpamRoutingPolicyRegistrationDeltaSet(d, schemas.GetIpamRoutingPolicyRegistrationDeltasResult_IpamRoutingPolicyRegistrationDeltas, &v.IpamRoutingPolicyRegistrationDeltas)
+		case schemas.GetIpamRoutingPolicyRegistrationDeltasResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamRoutingPolicyRegistrationDeltasResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamRoutingPolicyRegistrationDeltasMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamRoutingPolicyRegistrationDeltas{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRoutingPolicyRegistrationDeltas, schemas.GetIpamRoutingPolicyRegistrationDeltasRequest, schemas.GetIpamRoutingPolicyRegistrationDeltasResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamRoutingPolicyRegistrationDeltas{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRoutingPolicyRegistrationDeltas, schemas.GetIpamRoutingPolicyRegistrationDeltasRequest, schemas.GetIpamRoutingPolicyRegistrationDeltasResult), output: &GetIpamRoutingPolicyRegistrationDeltasOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

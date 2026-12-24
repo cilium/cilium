@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,27 @@ type ReplaceVpnTunnelInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceVpnTunnelInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceVpnTunnelRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceVpnTunnelInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplyPendingMaintenance != nil {
+		s.WriteBool(schemas.ReplaceVpnTunnelRequest_ApplyPendingMaintenance, *v.ApplyPendingMaintenance)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReplaceVpnTunnelRequest_DryRun, *v.DryRun)
+	}
+	if v.VpnConnectionId != nil {
+		s.WriteString(schemas.ReplaceVpnTunnelRequest_VpnConnectionId, *v.VpnConnectionId)
+	}
+	if v.VpnTunnelOutsideIpAddress != nil {
+		s.WriteString(schemas.ReplaceVpnTunnelRequest_VpnTunnelOutsideIpAddress, *v.VpnTunnelOutsideIpAddress)
+	}
+}
+
 type ReplaceVpnTunnelOutput struct {
 
 	// Confirmation of replace tunnel operation.
@@ -58,13 +81,32 @@ type ReplaceVpnTunnelOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceVpnTunnelOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceVpnTunnelResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceVpnTunnelOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ReplaceVpnTunnelResult_Return, *v.Return)
+	}
+}
+func (v *ReplaceVpnTunnelOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ReplaceVpnTunnelResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ReplaceVpnTunnelResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ReplaceVpnTunnelResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReplaceVpnTunnelMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReplaceVpnTunnel{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceVpnTunnel, schemas.ReplaceVpnTunnelRequest, schemas.ReplaceVpnTunnelResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReplaceVpnTunnel{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceVpnTunnel, schemas.ReplaceVpnTunnelRequest, schemas.ReplaceVpnTunnelResult), output: &ReplaceVpnTunnelOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

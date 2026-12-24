@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -83,6 +85,59 @@ type CreateVerifiedAccessTrustProviderInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessTrustProviderInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessTrustProviderRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessTrustProviderInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVerifiedAccessTrustProviderRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateVerifiedAccessTrustProviderRequest_Description, *v.Description)
+	}
+	if v.DeviceOptions != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessTrustProviderRequest_DeviceOptions)
+		v.DeviceOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DeviceTrustProviderType != "" {
+		s.WriteString(schemas.CreateVerifiedAccessTrustProviderRequest_DeviceTrustProviderType, string(v.DeviceTrustProviderType))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVerifiedAccessTrustProviderRequest_DryRun, *v.DryRun)
+	}
+	if v.NativeApplicationOidcOptions != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessTrustProviderRequest_NativeApplicationOidcOptions)
+		v.NativeApplicationOidcOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.OidcOptions != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessTrustProviderRequest_OidcOptions)
+		v.OidcOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.PolicyReferenceName != nil {
+		s.WriteString(schemas.CreateVerifiedAccessTrustProviderRequest_PolicyReferenceName, *v.PolicyReferenceName)
+	}
+	if v.SseSpecification != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessTrustProviderRequest_SseSpecification)
+		v.SseSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVerifiedAccessTrustProviderRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TrustProviderType != "" {
+		s.WriteString(schemas.CreateVerifiedAccessTrustProviderRequest_TrustProviderType, string(v.TrustProviderType))
+	}
+	if v.UserTrustProviderType != "" {
+		s.WriteString(schemas.CreateVerifiedAccessTrustProviderRequest_UserTrustProviderType, string(v.UserTrustProviderType))
+	}
+}
+
 type CreateVerifiedAccessTrustProviderOutput struct {
 
 	// Details about the Verified Access trust provider.
@@ -94,13 +149,34 @@ type CreateVerifiedAccessTrustProviderOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessTrustProviderOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessTrustProviderResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessTrustProviderOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessTrustProvider != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider)
+		v.VerifiedAccessTrustProvider.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVerifiedAccessTrustProviderOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVerifiedAccessTrustProviderResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider:
+			v.VerifiedAccessTrustProvider = &types.VerifiedAccessTrustProvider{}
+			return v.VerifiedAccessTrustProvider.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVerifiedAccessTrustProviderMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessTrustProvider, schemas.CreateVerifiedAccessTrustProviderRequest, schemas.CreateVerifiedAccessTrustProviderResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessTrustProvider, schemas.CreateVerifiedAccessTrustProviderRequest, schemas.CreateVerifiedAccessTrustProviderResult), output: &CreateVerifiedAccessTrustProviderOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

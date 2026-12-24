@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -72,6 +74,30 @@ type DescribeCapacityBlocksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityBlocksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityBlocksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityBlocksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityBlockIds != nil {
+		serializeCapacityBlockIds(s, schemas.DescribeCapacityBlocksRequest_CapacityBlockIds, v.CapacityBlockIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCapacityBlocksRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCapacityBlocksRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCapacityBlocksRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityBlocksRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeCapacityBlocksOutput struct {
 
 	// The Capacity Blocks.
@@ -87,13 +113,37 @@ type DescribeCapacityBlocksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityBlocksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityBlocksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityBlocksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityBlocks != nil {
+		serializeCapacityBlockSet(s, schemas.DescribeCapacityBlocksResult_CapacityBlocks, v.CapacityBlocks)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityBlocksResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCapacityBlocksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCapacityBlocksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCapacityBlocksResult_CapacityBlocks:
+			return deserializeCapacityBlockSet(d, schemas.DescribeCapacityBlocksResult_CapacityBlocks, &v.CapacityBlocks)
+		case schemas.DescribeCapacityBlocksResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCapacityBlocksResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCapacityBlocksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCapacityBlocks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityBlocks, schemas.DescribeCapacityBlocksRequest, schemas.DescribeCapacityBlocksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCapacityBlocks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityBlocks, schemas.DescribeCapacityBlocksRequest, schemas.DescribeCapacityBlocksResult), output: &DescribeCapacityBlocksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

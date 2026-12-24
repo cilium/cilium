@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,33 @@ type GetIpamDiscoveredAccountsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamDiscoveredAccountsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamDiscoveredAccountsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamDiscoveredAccountsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DiscoveryRegion != nil {
+		s.WriteString(schemas.GetIpamDiscoveredAccountsRequest_DiscoveryRegion, *v.DiscoveryRegion)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamDiscoveredAccountsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamDiscoveredAccountsRequest_Filters, v.Filters)
+	}
+	if v.IpamResourceDiscoveryId != nil {
+		s.WriteString(schemas.GetIpamDiscoveredAccountsRequest_IpamResourceDiscoveryId, *v.IpamResourceDiscoveryId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamDiscoveredAccountsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamDiscoveredAccountsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamDiscoveredAccountsOutput struct {
 
 	// Discovered accounts.
@@ -75,13 +104,37 @@ type GetIpamDiscoveredAccountsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamDiscoveredAccountsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamDiscoveredAccountsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamDiscoveredAccountsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamDiscoveredAccounts != nil {
+		serializeIpamDiscoveredAccountSet(s, schemas.GetIpamDiscoveredAccountsResult_IpamDiscoveredAccounts, v.IpamDiscoveredAccounts)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamDiscoveredAccountsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamDiscoveredAccountsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamDiscoveredAccountsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamDiscoveredAccountsResult_IpamDiscoveredAccounts:
+			return deserializeIpamDiscoveredAccountSet(d, schemas.GetIpamDiscoveredAccountsResult_IpamDiscoveredAccounts, &v.IpamDiscoveredAccounts)
+		case schemas.GetIpamDiscoveredAccountsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamDiscoveredAccountsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamDiscoveredAccountsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamDiscoveredAccounts{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamDiscoveredAccounts, schemas.GetIpamDiscoveredAccountsRequest, schemas.GetIpamDiscoveredAccountsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamDiscoveredAccounts{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamDiscoveredAccounts, schemas.GetIpamDiscoveredAccountsRequest, schemas.GetIpamDiscoveredAccountsResult), output: &GetIpamDiscoveredAccountsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

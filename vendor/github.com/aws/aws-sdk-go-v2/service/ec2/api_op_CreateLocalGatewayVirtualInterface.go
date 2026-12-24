@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -74,6 +76,42 @@ type CreateLocalGatewayVirtualInterfaceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayVirtualInterfaceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayVirtualInterfaceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayVirtualInterfaceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateLocalGatewayVirtualInterfaceRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalAddress != nil {
+		s.WriteString(schemas.CreateLocalGatewayVirtualInterfaceRequest_LocalAddress, *v.LocalAddress)
+	}
+	if v.LocalGatewayVirtualInterfaceGroupId != nil {
+		s.WriteString(schemas.CreateLocalGatewayVirtualInterfaceRequest_LocalGatewayVirtualInterfaceGroupId, *v.LocalGatewayVirtualInterfaceGroupId)
+	}
+	if v.OutpostLagId != nil {
+		s.WriteString(schemas.CreateLocalGatewayVirtualInterfaceRequest_OutpostLagId, *v.OutpostLagId)
+	}
+	if v.PeerAddress != nil {
+		s.WriteString(schemas.CreateLocalGatewayVirtualInterfaceRequest_PeerAddress, *v.PeerAddress)
+	}
+	if v.PeerBgpAsn != nil {
+		s.WriteInt32(schemas.CreateLocalGatewayVirtualInterfaceRequest_PeerBgpAsn, *v.PeerBgpAsn)
+	}
+	if v.PeerBgpAsnExtended != nil {
+		s.WriteInt64(schemas.CreateLocalGatewayVirtualInterfaceRequest_PeerBgpAsnExtended, *v.PeerBgpAsnExtended)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateLocalGatewayVirtualInterfaceRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.Vlan != nil {
+		s.WriteInt32(schemas.CreateLocalGatewayVirtualInterfaceRequest_Vlan, *v.Vlan)
+	}
+}
+
 type CreateLocalGatewayVirtualInterfaceOutput struct {
 
 	// Information about the local gateway virtual interface.
@@ -85,13 +123,34 @@ type CreateLocalGatewayVirtualInterfaceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayVirtualInterfaceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayVirtualInterfaceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayVirtualInterfaceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayVirtualInterface != nil {
+		s.WriteStruct(schemas.CreateLocalGatewayVirtualInterfaceResult_LocalGatewayVirtualInterface)
+		v.LocalGatewayVirtualInterface.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateLocalGatewayVirtualInterfaceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateLocalGatewayVirtualInterfaceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateLocalGatewayVirtualInterfaceResult_LocalGatewayVirtualInterface:
+			v.LocalGatewayVirtualInterface = &types.LocalGatewayVirtualInterface{}
+			return v.LocalGatewayVirtualInterface.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateLocalGatewayVirtualInterfaceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateLocalGatewayVirtualInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayVirtualInterface, schemas.CreateLocalGatewayVirtualInterfaceRequest, schemas.CreateLocalGatewayVirtualInterfaceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateLocalGatewayVirtualInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayVirtualInterface, schemas.CreateLocalGatewayVirtualInterfaceRequest, schemas.CreateLocalGatewayVirtualInterfaceResult), output: &CreateLocalGatewayVirtualInterfaceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

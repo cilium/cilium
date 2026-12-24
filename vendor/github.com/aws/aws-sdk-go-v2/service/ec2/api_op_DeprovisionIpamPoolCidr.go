@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type DeprovisionIpamPoolCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeprovisionIpamPoolCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeprovisionIpamPoolCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeprovisionIpamPoolCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.DeprovisionIpamPoolCidrRequest_Cidr, *v.Cidr)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeprovisionIpamPoolCidrRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.DeprovisionIpamPoolCidrRequest_IpamPoolId, *v.IpamPoolId)
+	}
+}
+
 type DeprovisionIpamPoolCidrOutput struct {
 
 	// The deprovisioned pool CIDR.
@@ -58,13 +78,34 @@ type DeprovisionIpamPoolCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeprovisionIpamPoolCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeprovisionIpamPoolCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeprovisionIpamPoolCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPoolCidr != nil {
+		s.WriteStruct(schemas.DeprovisionIpamPoolCidrResult_IpamPoolCidr)
+		v.IpamPoolCidr.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeprovisionIpamPoolCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeprovisionIpamPoolCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeprovisionIpamPoolCidrResult_IpamPoolCidr:
+			v.IpamPoolCidr = &types.IpamPoolCidr{}
+			return v.IpamPoolCidr.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeprovisionIpamPoolCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeprovisionIpamPoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeprovisionIpamPoolCidr, schemas.DeprovisionIpamPoolCidrRequest, schemas.DeprovisionIpamPoolCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeprovisionIpamPoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeprovisionIpamPoolCidr, schemas.DeprovisionIpamPoolCidrRequest, schemas.DeprovisionIpamPoolCidrResult), output: &DeprovisionIpamPoolCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

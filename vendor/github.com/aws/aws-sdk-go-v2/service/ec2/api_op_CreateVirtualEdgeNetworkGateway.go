@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,27 @@ type CreateVirtualEdgeNetworkGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVirtualEdgeNetworkGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.SecondaryNetworkId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayRequest_SecondaryNetworkId, *v.SecondaryNetworkId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVirtualEdgeNetworkGatewayRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateVirtualEdgeNetworkGatewayOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -69,13 +92,40 @@ type CreateVirtualEdgeNetworkGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkGateway != nil {
+		s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayResult_VirtualEdgeNetworkGateway)
+		v.VirtualEdgeNetworkGateway.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVirtualEdgeNetworkGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVirtualEdgeNetworkGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVirtualEdgeNetworkGatewayResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateVirtualEdgeNetworkGatewayResult_ClientToken, v.ClientToken)
+		case schemas.CreateVirtualEdgeNetworkGatewayResult_VirtualEdgeNetworkGateway:
+			v.VirtualEdgeNetworkGateway = &types.VirtualEdgeNetworkGateway{}
+			return v.VirtualEdgeNetworkGateway.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVirtualEdgeNetworkGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVirtualEdgeNetworkGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGateway, schemas.CreateVirtualEdgeNetworkGatewayRequest, schemas.CreateVirtualEdgeNetworkGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVirtualEdgeNetworkGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGateway, schemas.CreateVirtualEdgeNetworkGatewayRequest, schemas.CreateVirtualEdgeNetworkGatewayResult), output: &CreateVirtualEdgeNetworkGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 
