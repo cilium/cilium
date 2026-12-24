@@ -1771,6 +1771,26 @@
         "dnsRejectResponseCode": {
           "type": "string"
         },
+        "dnsServerIPs": {
+          "items": {
+            "required": []
+          },
+          "type": "array"
+        },
+        "dnsServerPorts": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              }
+            ],
+            "required": []
+          },
+          "type": "array"
+        },
+        "dnsServerService": {
+          "type": "string"
+        },
         "enableDnsCompression": {
           "type": "boolean"
         },
