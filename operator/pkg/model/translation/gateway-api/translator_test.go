@@ -383,6 +383,40 @@ func Test_translator_Translate_L4Only(t *testing.T) {
 	}, svc.Spec.Ports)
 }
 
+func TestTranslatorServicePolicyAnnotationsDoNotMutateInput(t *testing.T) {
+	const key = "test.example/policy-81-tcp"
+	trans := &gatewayAPITranslator{cecTranslator: translation.NewCECTranslator(translation.Config{})}
+	source := model.FullyQualifiedResource{Name: "test", Namespace: "default", Kind: "Gateway", UID: "uid"}
+	infrastructure := &model.Infrastructure{Annotations: map[string]string{"example.com/keep": "value"}}
+	input := &model.Model{
+		HTTP: []model.HTTPListener{{
+			Name: "http", Sources: []model.FullyQualifiedResource{source}, Port: 80, Infrastructure: infrastructure,
+		}},
+		L4: []model.L4Listener{{
+			Name: "tcp", Sources: []model.FullyQualifiedResource{source}, Port: 81, Protocol: model.L4ProtocolTCP,
+			Routes: []model.L4Route{
+				{ServiceAnnotations: []model.L4ServiceAnnotation{{Key: key, Value: "allow", ConflictValue: "deny"}}},
+				{ServiceAnnotations: []model.L4ServiceAnnotation{{Key: key, Value: "other", ConflictValue: "deny"}}},
+				{ServiceAnnotations: []model.L4ServiceAnnotation{{Key: key, Value: "allow", ConflictValue: "deny"}}},
+			},
+		}},
+	}
+	annotations, conflicts := input.L4ServiceAnnotations()
+	require.Equal(t, []string{key}, conflicts)
+	require.Equal(t, "deny", annotations[key])
+	cec, service, _, err := trans.Translate(input)
+	require.NoError(t, err)
+	require.NotNil(t, cec)
+	require.NotContains(t, cec.Annotations, key)
+	require.Equal(t, "deny", service.Annotations[key])
+
+	againCEC, againService, _, err := trans.Translate(input)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"example.com/keep": "value"}, infrastructure.Annotations)
+	require.Equal(t, cec.Annotations, againCEC.Annotations)
+	require.Equal(t, service.Annotations, againService.Annotations)
+}
+
 func Test_translator_Translate_L4MaglevWeightAnnotation(t *testing.T) {
 	trans := &gatewayAPITranslator{
 		cecTranslator: translation.NewCECTranslator(translation.Config{}),

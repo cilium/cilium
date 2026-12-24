@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -58,4 +60,18 @@ func (btlsp *BackendTLSPolicyResource) GetWatchHandlers(c client.Client, logger 
 
 func (btlsp *BackendTLSPolicyResource) HasStatusSubresource() bool {
 	return true
+}
+
+var _ Loadable = (*BackendTLSPolicyResource)(nil)
+
+func (btlsp *BackendTLSPolicyResource) Priority() int {
+	return backendTLSPolicyPriority
+}
+
+func (btlsp *BackendTLSPolicyResource) ShouldLoad(*loading.LoadState) bool {
+	return true
+}
+
+func (btlsp *BackendTLSPolicyResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadBackendTLSPolicies(ctx, reader, state)
 }

@@ -19,6 +19,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/routechecks"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
 
@@ -45,12 +46,14 @@ type RouteStatusManager struct {
 }
 
 type RouteStatusInputs struct {
-	HTTPRoutes      []gatewayv1.HTTPRoute
-	TLSRoutes       []gatewayv1.TLSRoute
-	GRPCRoutes      []gatewayv1.GRPCRoute
-	TCPRoutes       []gatewayv1.TCPRoute
-	UDPRoutes       []gatewayv1.UDPRoute
-	ReferenceGrants []gatewayv1.ReferenceGrant
+	ReservedHTTPPathPrefixes []string
+	RouteFilters             routefilters.ExtensionFilterResults
+	HTTPRoutes               []gatewayv1.HTTPRoute
+	TLSRoutes                []gatewayv1.TLSRoute
+	GRPCRoutes               []gatewayv1.GRPCRoute
+	TCPRoutes                []gatewayv1.TCPRoute
+	UDPRoutes                []gatewayv1.UDPRoute
+	ReferenceGrants          []gatewayv1.ReferenceGrant
 }
 
 func NewRouteStatusManager(client client.Client, logger *slog.Logger, controllerName string, cfg helpers.ResourceConfig, backendValidator routechecks.BackendValidator) *RouteStatusManager {
@@ -64,7 +67,7 @@ func NewRouteStatusManager(client client.Client, logger *slog.Logger, controller
 }
 
 func (m *RouteStatusManager) SetRouteStatuses(ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs) error {
-	if err := m.setHTTPRouteStatuses(ctx, scopedLog, inputs.HTTPRoutes, inputs.ReferenceGrants); err != nil {
+	if err := m.setHTTPRouteStatuses(ctx, scopedLog, inputs); err != nil {
 		return err
 	}
 	if err := m.setTLSRouteStatuses(ctx, scopedLog, inputs.TLSRoutes, inputs.ReferenceGrants); err != nil {
@@ -80,7 +83,7 @@ func (m *RouteStatusManager) SetRouteStatuses(ctx context.Context, scopedLog *sl
 			return err
 		}
 	}
-	if err := m.setGRPCRouteStatuses(ctx, scopedLog, inputs.GRPCRoutes, inputs.ReferenceGrants); err != nil {
+	if err := m.setGRPCRouteStatuses(ctx, scopedLog, inputs); err != nil {
 		return err
 	}
 
@@ -250,7 +253,10 @@ func (m *RouteStatusManager) parentIsMatchingGateway(ctx context.Context, parent
 	return hasMatchingControllerFn(gw)
 }
 
-func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog *slog.Logger, httpRoutes []gatewayv1.HTTPRoute, grants []gatewayv1.ReferenceGrant) error {
+func (m *RouteStatusManager) setHTTPRouteStatuses(
+	ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs,
+) error {
+	httpRoutes := inputs.HTTPRoutes
 	scopedLog.DebugContext(ctx, "Updating HTTPRoute statuses for Gateway", numRoutes, len(httpRoutes))
 	for httpRouteIndex, original := range httpRoutes {
 		hr := original.DeepCopy()
@@ -260,7 +266,7 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 			Ctx:            ctx,
 			Logger:         scopedLog.With(logfields.HTTPRoute, hr),
 			Client:         m.client,
-			Grants:         grants,
+			Grants:         inputs.ReferenceGrants,
 			HTTPRoute:      hr,
 			ControllerName: m.controllerName,
 			ResourceConfig: m.resourceConfig,
@@ -273,16 +279,22 @@ func (m *RouteStatusManager) setHTTPRouteStatuses(ctx context.Context, scopedLog
 		for _, validate := range []func() (metav1.Condition, bool){
 			i.ValidateHeaderModifier,
 			i.ValidateMatchRegexps,
+			func() (metav1.Condition, bool) {
+				return i.ValidateReservedPaths(inputs.ReservedHTTPPathPrefixes)
+			},
 		} {
 			if cond, invalid := validate(); invalid {
 				for _, parent := range hr.Status.Parents {
-					if string(parent.ControllerName) != m.controllerName {
+					if string(parent.ControllerName) != m.controllerName ||
+						(!helpers.IsGateway(parent.ParentRef) && !helpers.IsListenerSet(parent.ParentRef)) {
 						continue
 					}
 					i.SetParentCondition(parent.ParentRef, cond)
 				}
 			}
 		}
+
+		applyRouteFilterStatus(m.controllerName, nil, i, hr, hr.Status.Parents, inputs.RouteFilters)
 
 		if err := m.updateHTTPRouteStatus(ctx, scopedLog, &original, hr); err != nil {
 			return fmt.Errorf("failed to update HTTPRoute status: %w", err)
@@ -324,7 +336,10 @@ func (m *RouteStatusManager) setTLSRouteStatuses(ctx context.Context, scopedLog 
 	return nil
 }
 
-func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog *slog.Logger, grpcRoutes []gatewayv1.GRPCRoute, grants []gatewayv1.ReferenceGrant) error {
+func (m *RouteStatusManager) setGRPCRouteStatuses(
+	ctx context.Context, scopedLog *slog.Logger, inputs RouteStatusInputs,
+) error {
+	grpcRoutes := inputs.GRPCRoutes
 	scopedLog.Debug("Updating GRPCRoute statuses for Gateway", numRoutes, len(grpcRoutes))
 	for grpcRouteIndex, original := range grpcRoutes {
 		grpcr := original.DeepCopy()
@@ -334,7 +349,7 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 			Ctx:            ctx,
 			Logger:         scopedLog.With(logfields.GRPCRoute, grpcr),
 			Client:         m.client,
-			Grants:         grants,
+			Grants:         inputs.ReferenceGrants,
 			GRPCRoute:      grpcr,
 			ControllerName: m.controllerName,
 			ResourceConfig: m.resourceConfig,
@@ -357,6 +372,8 @@ func (m *RouteStatusManager) setGRPCRouteStatuses(ctx context.Context, scopedLog
 				}
 			}
 		}
+
+		applyRouteFilterStatus(m.controllerName, nil, i, grpcr, grpcr.Status.Parents, inputs.RouteFilters)
 
 		if err := m.updateGRPCRouteStatus(ctx, scopedLog, &original, grpcr); err != nil {
 			return fmt.Errorf("failed to update GRPCRoute status: %w", err)

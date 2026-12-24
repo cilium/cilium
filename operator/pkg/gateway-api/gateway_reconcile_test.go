@@ -32,8 +32,8 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers/testhelpers"
-	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	"github.com/cilium/cilium/operator/pkg/model/translation"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -499,7 +499,7 @@ func Test_Conformance(t *testing.T) {
 				client:                        c,
 				scheme:                        c.Scheme(),
 				translator:                    gatewayAPITranslator,
-				inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, resourceConfig),
+				inputLoader:                   resource.NewTranslationInputLoader(c, resourceRegistry.GetLoaders()),
 				gatewayStatusManager:          NewGatewayStatusManager(c, logger, tt.nodeLabelSelector),
 				listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
 				routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
@@ -897,7 +897,7 @@ func Test_gatewayReconciler_Reconcile_GRPCRouteOrdering(t *testing.T) {
 		scheme:                        scheme,
 		logger:                        logger,
 		controllerName:                defaultControllerName,
-		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, helpers.ResourceConfig{}),
+		inputLoader:                   resource.NewTranslationInputLoader(c, resourceRegistry.GetLoaders()),
 		translator:                    gatewayApiTranslation.NewTranslator(translation.NewCECTranslator(config), config),
 		gatewayStatusManager:          NewGatewayStatusManager(c, logger),
 		listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
@@ -1035,12 +1035,12 @@ func Test_gatewayReconciler_Reconcile_cleansUpResourcesOnHandoff(t *testing.T) {
 			r := &gatewayReconciler{
 				client: c,
 				scheme: c.Scheme(),
-				inputLoader: loading.NewTranslationInputLoader(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), defaultControllerName, helpers.ResourceConfig{
+				inputLoader: resource.NewTranslationInputLoader(c, resource.NewGatewayRegistry(helpers.ResourceConfig{
 					IncludeTCPRoutes:      helpers.HasTCPRouteSupport(c.Scheme()),
 					IncludeUDPRoutes:      helpers.HasUDPRouteSupport(c.Scheme()),
 					IncludeServiceImports: helpers.HasServiceImportSupport(c.Scheme()),
 					IncludeListenerSets:   helpers.HasListenerSetSupport(c.Scheme()),
-				}),
+				}).GetLoaders()),
 				gatewayStatusManager:  NewGatewayStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))),
 				listenerStatusManager: NewListenerStatusManager(c, hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)), defaultControllerName, resourceConfig),
 				logger:                hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug)),
@@ -1106,7 +1106,7 @@ func Test_gatewayReconciler_Reconcile_deletesOwnedCECWithoutListeners(t *testing
 	c := clientBuilder.Build()
 	r := &gatewayReconciler{
 		client:                        c,
-		inputLoader:                   loading.NewTranslationInputLoader(c, logger, defaultControllerName, helpers.ResourceConfig{}),
+		inputLoader:                   resource.NewTranslationInputLoader(c, resourceRegistry.GetLoaders()),
 		gatewayStatusManager:          NewGatewayStatusManager(c, logger),
 		listenerStatusManager:         NewListenerStatusManager(c, logger, defaultControllerName, resourceConfig),
 		routeStatusManager:            NewRouteStatusManager(c, logger, defaultControllerName, resourceConfig, nil),
@@ -1832,7 +1832,7 @@ func TestGatewayReconciler_statuses(t *testing.T) {
 
 		hrList := &gatewayv1.HTTPRouteList{}
 		require.NoError(t, c.List(ctx, hrList))
-		require.NoError(t, r.routeStatusManager.setHTTPRouteStatuses(ctx, r.logger, hrList.Items, nil))
+		require.NoError(t, r.routeStatusManager.SetRouteStatuses(ctx, r.logger, RouteStatusInputs{HTTPRoutes: hrList.Items}))
 
 		var updatedValidRoute, updatedInvalidRoute gatewayv1.HTTPRoute
 		require.NoError(t, c.Get(ctx, types.NamespacedName{Name: validRoute.Name, Namespace: validRoute.Namespace}, &updatedValidRoute))
@@ -1900,7 +1900,7 @@ func TestGatewayReconciler_statuses(t *testing.T) {
 
 		hrList := &gatewayv1.GRPCRouteList{}
 		require.NoError(t, c.List(ctx, hrList))
-		require.NoError(t, r.routeStatusManager.setGRPCRouteStatuses(ctx, r.logger, hrList.Items, nil))
+		require.NoError(t, r.routeStatusManager.SetRouteStatuses(ctx, r.logger, RouteStatusInputs{GRPCRoutes: hrList.Items}))
 
 		var updatedValidRoute, updatedInvalidRoute gatewayv1.GRPCRoute
 		require.NoError(t, c.Get(ctx, types.NamespacedName{Name: validRoute.Name, Namespace: validRoute.Namespace}, &updatedValidRoute))
@@ -2047,5 +2047,24 @@ func addStatusAndIndexersToClient(logger *slog.Logger, clientBuilder *fake.Clien
 				clientBuilder.WithIndex(resource.GetResource(), indexName, indexFunc)
 			}
 		}
+	}
+}
+
+func TestEnsureServiceIgnoresDesiredPolicyOwnershipMarker(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, corev1.AddToScheme(scheme))
+	c := fake.NewClientBuilder().WithScheme(scheme).Build()
+	r := &gatewayReconciler{client: c}
+	desired := &corev1.Service{ObjectMeta: metav1.ObjectMeta{
+		Name: "frontend", Namespace: "default",
+		Annotations: map[string]string{
+			"example.com/keep": "value", routepolicies.ServicePolicyAnnotationsKey: "example.com/keep",
+		},
+	}}
+	for range 2 {
+		require.NoError(t, r.ensureService(t.Context(), desired, routepolicies.ExtensionPolicyResults{}, nil))
+		var actual corev1.Service
+		require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(desired), &actual))
+		require.Equal(t, map[string]string{"example.com/keep": "value"}, actual.Annotations)
 	}
 }

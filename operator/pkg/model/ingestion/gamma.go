@@ -13,6 +13,8 @@ import (
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
@@ -23,6 +25,7 @@ type GammaInput struct {
 	GRPCRoutes      []gatewayv1.GRPCRoute
 	ReferenceGrants []gatewayv1.ReferenceGrant
 	Services        []corev1.Service
+	RouteFilters    routefilters.ExtensionFilterResults
 	// SourceService is the GAMMA Service being reconciled. Only route parents
 	// matching it contribute Listeners, so a Route parented by several Services
 	// cannot leak another Service's configuration into this reconciliation.
@@ -55,8 +58,14 @@ func GammaHTTPRoutes(log *slog.Logger, input GammaInput) []model.HTTPListener {
 	// Set of services that will be parents for these HTTPRoutes
 	parentServices := make(map[types.NamespacedName]model.FullyQualifiedResource)
 
-	resHTTP = append(resHTTP, toGammaHTTPRoutes(log, parentServices, input.HTTPRoutes, input.Services, input.SourceService, input.ReferenceGrants)...)
-	resHTTP = append(resHTTP, toGammaGRPCRoutes(log, parentServices, input.GRPCRoutes, input.Services, input.SourceService, input.ReferenceGrants)...)
+	resHTTP = append(resHTTP, toGammaHTTPRoutes(
+		log, parentServices, input.HTTPRoutes, input.Services, input.SourceService,
+		input.ReferenceGrants, input.RouteFilters,
+	)...)
+	resHTTP = append(resHTTP, toGammaGRPCRoutes(
+		log, parentServices, input.GRPCRoutes, input.Services, input.SourceService,
+		input.ReferenceGrants, input.RouteFilters,
+	)...)
 	return resHTTP
 }
 
@@ -67,6 +76,7 @@ func toGammaHTTPRoutes(
 	services []corev1.Service,
 	sourceService *corev1.Service,
 	grants []gatewayv1.ReferenceGrant,
+	filters routefilters.ExtensionFilterResults,
 ) []model.HTTPListener {
 	var resHTTP []model.HTTPListener
 
@@ -184,7 +194,10 @@ func toGammaHTTPRoutes(
 				res.Gamma = true
 				emptyBackendTLSPolicyMap := make(helpers.BackendTLSPolicyServiceMap)
 				res.Routes = extractRoutes(log, int32(portVal), []string{res.Hostname}, hr, services, []mcsapiv1beta1.ServiceImport{}, grants, emptyBackendTLSPolicyMap, nil)
-				retainDuplicateRuleSources(res.Routes)
+				key := helpers.NewRouteKey("HTTPRoute", hr.Namespace, hr.Name)
+				ruleFilters := filters.ForRoute(key)
+				applyHTTPRouteFilters(res.Routes, gatewayv1.HTTPProtocolType, ruleFilters)
+				retainDuplicateRuleSources(res.Routes, ruleFilters)
 				resHTTP = append(resHTTP, res)
 			}
 
@@ -194,9 +207,7 @@ func toGammaHTTPRoutes(
 	return resHTTP
 }
 
-// retainDuplicateRuleSources retains rule identity for duplicate matches within
-// one HTTPRoute. GAMMA groups other backends by match criteria.
-func retainDuplicateRuleSources(routes []model.HTTPRoute) {
+func retainDuplicateRuleSources(routes []model.HTTPRoute, filters map[int][]routefilters.ReferenceResult) {
 	ruleIndexesByMatch := map[string]map[int]struct{}{}
 	for i := range routes {
 		if routes[i].SourceRule == nil {
@@ -214,7 +225,7 @@ func retainDuplicateRuleSources(routes []model.HTTPRoute) {
 			continue
 		}
 		key := routes[i].GetMatchKey()
-		if len(ruleIndexesByMatch[key]) < 2 {
+		if len(ruleIndexesByMatch[key]) < 2 && len(filters[routes[i].SourceRule.RuleIndex]) == 0 {
 			routes[i].SourceRule = nil
 		}
 	}
@@ -239,6 +250,7 @@ func toGammaGRPCRoutes(
 	services []corev1.Service,
 	sourceService *corev1.Service,
 	grants []gatewayv1.ReferenceGrant,
+	filters routefilters.ExtensionFilterResults,
 ) []model.HTTPListener {
 	var resGRPC []model.HTTPListener
 
@@ -355,7 +367,11 @@ func toGammaGRPCRoutes(
 				}
 				res.Gamma = true
 				emptyBackendTLSPolicyMap := make(helpers.BackendTLSPolicyServiceMap)
-				res.Routes = append(res.Routes, extractGRPCRoutes(log, []string{res.Hostname}, grpcr, services, []mcsapiv1beta1.ServiceImport{}, grants, emptyBackendTLSPolicyMap)...)
+				key := helpers.NewRouteKey("GRPCRoute", grpcr.Namespace, grpcr.Name)
+				res.Routes = extractGRPCRoutesWithFilters(
+					log, []string{res.Hostname}, grpcr, services, nil, grants, emptyBackendTLSPolicyMap,
+					filters.ForRoute(key), gatewayv1.HTTPProtocolType, routepolicies.ExtensionPolicyResults{},
+				)
 				resGRPC = append(resGRPC, res)
 			}
 

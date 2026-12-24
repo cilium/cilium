@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -11,6 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 )
 
 // IndexerFuncMap allows iterating over all the required indexers, and adding them
@@ -28,6 +30,13 @@ type Watchable interface {
 	GetWatchHandlers(client.Client, *slog.Logger, *runtime.Scheme, string) []handler.EventHandler
 }
 
+type Loadable interface {
+	// Priority controls execution order. Lower values run first.
+	Priority() int
+	ShouldLoad(state *loading.LoadState) bool
+	Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error
+}
+
 type TrackStatus interface {
 	HasStatusSubresource() bool
 }
@@ -43,6 +52,7 @@ type Resource interface {
 type Registry interface {
 	AddResource(Resource)
 	GetResources() []Resource
+	GetLoaders() []Loadable
 }
 
 type GatewayRegistry struct {
@@ -57,18 +67,16 @@ type GatewayRegistry struct {
 // So, addition of Resources must be gated by if the resource is present
 // in the cluster. Use the registryConfig to determine this.
 func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resource) *GatewayRegistry {
-	gr := &GatewayRegistry{
-		registryConfig: r,
-	}
+	gr := &GatewayRegistry{registryConfig: r}
 
 	gr.AddResource(NewHTTPRouteResource(gr.registryConfig))
 	gr.AddResource(NewGRPCRouteResource(gr.registryConfig))
 	gr.AddResource(NewTLSRouteResource(gr.registryConfig))
 	gr.AddResource(NewBackendTLSPolicyResource(gr.registryConfig))
+	gr.AddResource(NewNamespaceResource(gr.registryConfig))
 	gr.AddResource(NewReferenceGrantResource(gr.registryConfig))
 	gr.AddResource(NewConfigMapResource(gr.registryConfig))
 	gr.AddResource(NewSecretResource(gr.registryConfig))
-	gr.AddResource(NewNamespaceResource(gr.registryConfig))
 	gr.AddResource(NewServiceResource(gr.registryConfig))
 	gr.AddResource(NewNodeResource(gr.registryConfig))
 
@@ -93,9 +101,7 @@ func NewGatewayRegistry(r helpers.ResourceConfig, additionalResources ...Resourc
 		gr.AddResource(NewEndpointSliceResource(gr.registryConfig))
 	}
 
-	for i := range additionalResources {
-		gr.AddResource(additionalResources[i])
-	}
+	gr.resources = append(gr.resources, additionalResources...)
 	return gr
 }
 
@@ -105,4 +111,14 @@ func (gr *GatewayRegistry) AddResource(r Resource) {
 
 func (gr *GatewayRegistry) GetResources() []Resource {
 	return gr.resources
+}
+
+func (gr *GatewayRegistry) GetLoaders() []Loadable {
+	loaders := []Loadable{gatewayClassConfigLoader{}, gatewayLoader{}}
+	for _, r := range gr.resources {
+		if loader, ok := r.(Loadable); ok {
+			loaders = append(loaders, loader)
+		}
+	}
+	return loaders
 }

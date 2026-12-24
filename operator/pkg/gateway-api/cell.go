@@ -69,8 +69,6 @@ var Cell = cell.Module(
 
 	// Expose the effective state.
 	cell.Provide(newGatewayAPIStatus),
-	// Private provider for preconditions - consumed by both initGatewayAPIController
-	// and registerSecretSync to ensure consistent behavior
 	cell.ProvidePrivate(newGatewayAPIPreconditions),
 
 	cell.Invoke(initGatewayAPIController),
@@ -273,7 +271,6 @@ type gatewayAPIParams struct {
 	GatewayApiConfig gatewayApiConfig
 	ProxyConfig      ciliumenvoyconfig.EnvoyProxyConfig
 
-	// Preconditions is injected from private provider
 	Preconditions *gatewayAPIPreconditions
 
 	TranslationExtensions []TranslationExtension `group:"gateway-api-translation-extensions"`
@@ -373,7 +370,6 @@ type secretSyncParams struct {
 	CtrlRuntimeManager ctrlRuntime.Manager
 	GatewayApiConfig   gatewayApiConfig
 
-	// Preconditions is injected from private provider
 	Preconditions *gatewayAPIPreconditions
 }
 
@@ -493,7 +489,7 @@ func checkCRDs(ctx context.Context, clientset k8sClient.Clientset, logger *slog.
 // optionalKinds are previously autodetected based on what CRDs are present in the cluster.
 func registerReconcilers(
 	mgr ctrlRuntime.Manager,
-	translator translation.Translator,
+	translator translation.GatewayTranslator,
 	logger *slog.Logger,
 	controllerName string,
 	installedOptionalCRDs []schema.GroupVersionKind,

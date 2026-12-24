@@ -116,11 +116,24 @@ func TestPruneRouteParentStatuses(t *testing.T) {
 }
 
 func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
+	const reservedPath = "/reserved"
 	tests := []struct {
 		name     string
 		httpRule *gatewayv1.HTTPRouteRule
 		grpcRule *gatewayv1.GRPCRouteRule
 	}{
+		{
+			name: "HTTPRoute/reserved-exact",
+			httpRule: &gatewayv1.HTTPRouteRule{Matches: []gatewayv1.HTTPRouteMatch{{
+				Path: &gatewayv1.HTTPPathMatch{Type: new(gatewayv1.PathMatchExact), Value: new(reservedPath + "/response")},
+			}}},
+		},
+		{
+			name: "HTTPRoute/reserved-prefix",
+			httpRule: &gatewayv1.HTTPRouteRule{Matches: []gatewayv1.HTTPRouteMatch{{
+				Path: &gatewayv1.HTTPPathMatch{Type: new(gatewayv1.PathMatchPathPrefix), Value: new(reservedPath + "/")},
+			}}},
+		},
 		{
 			name: "HTTPRoute/path-regex",
 			httpRule: &gatewayv1.HTTPRouteRule{Matches: []gatewayv1.HTTPRouteMatch{{
@@ -226,7 +239,7 @@ func TestRouteValidationPreservesForeignParentStatuses(t *testing.T) {
 				WithObjects(objects...).
 				Build()
 			require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(route), route))
-			var inputs RouteStatusInputs
+			inputs := RouteStatusInputs{ReservedHTTPPathPrefixes: []string{reservedPath}}
 			switch r := route.(type) {
 			case *gatewayv1.HTTPRoute:
 				foreign = *r.Status.Parents[0].DeepCopy()

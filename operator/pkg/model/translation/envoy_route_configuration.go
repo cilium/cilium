@@ -9,7 +9,9 @@ import (
 	goslices "slices"
 	"strconv"
 
+	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_config_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
+	"google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/envoy"
@@ -20,9 +22,44 @@ import (
 // RouteConfigurationMutator transforms a RouteConfiguration before serialization.
 type RouteConfigurationMutator func(*envoy_config_route_v3.RouteConfiguration) *envoy_config_route_v3.RouteConfiguration
 
-// desiredEnvoyHTTPRouteConfiguration returns the route configuration for the given model.
-func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ciliumv2.XDSResource, error) {
-	var res []ciliumv2.XDSResource
+type httpRouteResources struct {
+	routes   []ciliumv2.XDSResource
+	managers httpConnectionManagers
+	clusters map[string]*clusterv3.Cluster
+}
+
+func (i *cecTranslator) desiredHTTPRouteResources(
+	m *model.Model, definitions HTTPFilterDefinitions, scope HTTPFilterContext,
+) (httpRouteResources, error) {
+	routeFilters, err := prepareHTTPRouteFilters(m, definitions)
+	if err != nil {
+		return httpRouteResources{}, err
+	}
+	res := httpRouteResources{
+		managers: make(httpConnectionManagers),
+		clusters: make(map[string]*clusterv3.Cluster),
+	}
+	filterConfigs := make(map[string]*anypb.Any)
+	add := func(port string, virtualHosts []*envoy_config_route_v3.VirtualHost) error {
+		config := &envoy_config_route_v3.RouteConfiguration{VirtualHosts: virtualHosts}
+		filters, err := buildRouteHTTPFilters(config, definitions, scope, filterConfigs, res.clusters)
+		if err != nil {
+			return err
+		}
+		manager, err := i.desiredHTTPConnectionManager("", m, port, filters)
+		if err != nil {
+			return err
+		}
+		config.Name = manager.GetRds().GetRouteConfigName()
+		resource, err := toXdsResource(config, envoy.RouteTypeURL)
+		if err != nil {
+			return err
+		}
+		res.managers[port] = manager
+		res.routes = append(res.routes, resource)
+		return nil
+	}
+
 	allAuthFilters := i.getUniqueAuthFilters(m)
 	allEPPs := getUniqueEPPs(m)
 	statefulSessionFilterEnabled := m.IsSessionPersistenceConfigured()
@@ -117,14 +154,6 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 		if !insecure {
 			listenerPort = m.HTTP[0].Port
 		}
-		httpFilters := i.getHTTPConnectionManagerHttpFilters(m)
-		// the route name should match the value in http connection manager
-		// otherwise the request will be dropped by envoy
-		routeName, err := routeConfigurationName(port, httpFilters)
-		if err != nil {
-			return nil, err
-		}
-
 		hostNames, exists := portHostNameRedirect[port]
 		if !exists {
 			if insecure {
@@ -142,11 +171,9 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 					continue
 				}
 			}
-			rc, err := routeConfiguration(routeName, nil)
-			if err != nil {
-				return nil, err
+			if err := add(port, nil); err != nil {
+				return httpRouteResources{}, err
 			}
-			res = append(res, rc)
 			continue
 		}
 		var virtualhosts []*envoy_config_route_v3.VirtualHost
@@ -191,16 +218,15 @@ func (i *cecTranslator) desiredEnvoyHTTPRouteConfiguration(m *model.Model) ([]ci
 				AllAuthFilters:               allAuthFilters,
 				AllEndpointPickers:           allEPPs,
 				StatefulSessionFilterEnabled: statefulSessionFilterEnabled,
+				routeFilters:                 routeFilters,
 			})
 			virtualhosts = append(virtualhosts, vhs)
 		}
 
 		goslices.SortStableFunc(virtualhosts, func(a, b *envoy_config_route_v3.VirtualHost) int { return cmp.Compare(a.Name, b.Name) })
-		rc, err := routeConfiguration(routeName, virtualhosts)
-		if err != nil {
-			return nil, err
+		if err := add(port, virtualhosts); err != nil {
+			return httpRouteResources{}, err
 		}
-		res = append(res, rc)
 	}
 
 	return res, nil
@@ -235,13 +261,4 @@ func httpsPortKeys(m *model.Model) []string {
 func parseUint32(s string) uint32 {
 	v, _ := strconv.ParseUint(s, 10, 32)
 	return uint32(v)
-}
-
-// routeConfiguration returns a new route configuration for a given list of http routes.
-func routeConfiguration(name string, virtualhosts []*envoy_config_route_v3.VirtualHost) (ciliumv2.XDSResource, error) {
-	routeConfig := &envoy_config_route_v3.RouteConfiguration{
-		Name:         name,
-		VirtualHosts: virtualhosts,
-	}
-	return toXdsResource(routeConfig, envoy.RouteTypeURL)
 }

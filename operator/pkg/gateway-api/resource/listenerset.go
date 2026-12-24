@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -60,4 +62,18 @@ func (lsr *ListenerSetResource) GetWatchHandlers(c client.Client, logger *slog.L
 
 func (lsr *ListenerSetResource) HasStatusSubresource() bool {
 	return true
+}
+
+var _ Loadable = (*ListenerSetResource)(nil)
+
+func (lsr *ListenerSetResource) Priority() int {
+	return listenerSetPriority
+}
+
+func (lsr *ListenerSetResource) ShouldLoad(*loading.LoadState) bool {
+	return lsr.registryConfig.IncludeListenerSets
+}
+
+func (lsr *ListenerSetResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadListenerSets(ctx, reader, state)
 }
