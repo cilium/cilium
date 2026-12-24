@@ -53,31 +53,31 @@ func Test_rotateIPsecKey(t *testing.T) {
 		{
 			haveAlgo: "",
 			haveKey: ipsecKey{
-				spi:  3,
-				algo: "rfc4106(gcm(aes))",
-				key:  "41049390e1e2b5d6543901daab6435f4042155fe",
-				size: 128,
+				spi:    3,
+				algo:   "rfc4106(gcm(aes))",
+				key:    "41049390e1e2b5d6543901daab6435f4042155fe",
+				icvLen: 128,
 			},
 			expected: ipsecKey{
-				spi:  4,
-				algo: "rfc4106(gcm(aes))",
-				key:  "41049390e1e2b5d6543901daab6435f4042155fe",
-				size: 128,
+				spi:    4,
+				algo:   "rfc4106(gcm(aes))",
+				key:    "41049390e1e2b5d6543901daab6435f4042155fe",
+				icvLen: 128,
 			},
 		},
 		{
 			haveAlgo: "",
 			haveKey: ipsecKey{
-				spi:  16,
-				algo: "rfc4106(gcm(aes))",
-				key:  "41049390e1e2b5d6543901daab6435f4042155fe",
-				size: 128,
+				spi:    16,
+				algo:   "rfc4106(gcm(aes))",
+				key:    "41049390e1e2b5d6543901daab6435f4042155fe",
+				icvLen: 128,
 			},
 			expected: ipsecKey{
-				spi:  1,
-				algo: "rfc4106(gcm(aes))",
-				key:  "41049390e1e2b5d6543901daab6435f4042155fe",
-				size: 128,
+				spi:    1,
+				algo:   "rfc4106(gcm(aes))",
+				key:    "41049390e1e2b5d6543901daab6435f4042155fe",
+				icvLen: 128,
 			},
 		},
 		{
@@ -120,10 +120,10 @@ func Test_rotateIPsecKey(t *testing.T) {
 				spi: 16,
 			},
 			expected: ipsecKey{
-				spi:  1,
-				algo: "rfc4106(gcm(aes))",
-				key:  "41049390e1e2b5d6543901daab6435f4042155fe",
-				size: 128,
+				spi:    1,
+				algo:   "rfc4106(gcm(aes))",
+				key:    "41049390e1e2b5d6543901daab6435f4042155fe",
+				icvLen: 128,
 			},
 		},
 		{
@@ -163,7 +163,7 @@ func Test_rotateIPsecKey(t *testing.T) {
 		require.Equal(t, tt.expected.algo, actual.algo)
 		require.Len(t, actual.key, len(tt.expected.key))
 		require.Len(t, actual.cipherKey, len(tt.expected.cipherKey))
-		require.Equal(t, tt.expected.size, actual.size)
+		require.Equal(t, tt.expected.icvLen, actual.icvLen)
 		require.Equal(t, tt.expected.cipherMode, actual.cipherMode)
 		if tt.expected.cipherMode == "" {
 			// this field will be randomly generated, `require.NotEqual` used for verification
