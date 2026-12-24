@@ -374,3 +374,8 @@ jobs:
       - name: Check workflow check-name collisions
         working-directory: src/github.com/cilium/cilium
         run: go run ./contrib/scripts/check-workflow-check-name-collisions.go
+      - name: Check E2E configuration
+        working-directory: src/github.com/cilium/cilium
+        run: |
+          go test ./contrib/scripts/check-e2e-config
+          go run ./contrib/scripts/check-e2e-config
