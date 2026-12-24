@@ -53,7 +53,7 @@ func (n *linuxNodeHandler) getDefaultEncryptionInterface() string {
 	return ""
 }
 
-func upsertIPsecLog(log *slog.Logger, err error, spec string, loc, rem *net.IPNet, spi uint8, nodeID uint16) error {
+func upsertIPsecLog(log *slog.Logger, err error, spec string, loc, rem *net.IPNet, spi uint32, nodeID uint16) error {
 	scopedLog := log.With(
 		logfields.Reason, spec,
 		logfields.SPI, spi,
@@ -252,7 +252,7 @@ func (n *linuxNodeHandler) enableIPSecIPv4DoSubnetEncryption(newNode *nodeTypes.
 func (n *linuxNodeHandler) enableIPSecIPv4Do(oldNode, newNode *nodeTypes.Node, nodeID uint16, updateExisting bool, errs error) (bool, error) {
 	var err error
 	statesUpdated := true
-	var spi uint8
+	var spi uint32
 
 	remoteCiliumInternalAddr := newNode.GetCiliumInternalIPv4()
 	if !remoteCiliumInternalAddr.IsValid() {
@@ -408,7 +408,7 @@ func (n *linuxNodeHandler) enableIPSecDoLocalHost(addedCIDRs, removedCIDRs []net
 }
 
 func (n *linuxNodeHandler) enableIPsecIPv4(oldNode, newNode *nodeTypes.Node, nodeID uint16, zeroMark, updateExisting bool) (bool, error) {
-	var spi uint8
+	var spi uint32
 	var errs error
 
 	errs = errors.Join(errs, ipsec.IPsecDefaultDropPolicy(false))
@@ -540,7 +540,7 @@ func (n *linuxNodeHandler) enableIPSecIPv6DoSubnetEncryption(newNode *nodeTypes.
 func (n *linuxNodeHandler) enableIPSecIPv6Do(oldNode, newNode *nodeTypes.Node, nodeID uint16, updateExisting bool, errs error) (bool, error) {
 	var err error
 	statesUpdated := true
-	var spi uint8
+	var spi uint32
 
 	remoteCiliumInternalAddr := newNode.GetCiliumInternalIPv6()
 	if !remoteCiliumInternalAddr.IsValid() {
@@ -687,7 +687,7 @@ func (n *linuxNodeHandler) enableIPSecIPv6Do(oldNode, newNode *nodeTypes.Node, n
 
 func (n *linuxNodeHandler) enableIPsecIPv6(oldNode, newNode *nodeTypes.Node, nodeID uint16, zeroMark, updateExisting bool) (bool, error) {
 	var errs error
-	var spi uint8
+	var spi uint32
 
 	errs = errors.Join(errs, ipsec.IPsecDefaultDropPolicy(true))
 	errs = errors.Join(errs, upsertIPsecLog(n.log, errs, "default-drop IPv6", wildcardCIDR6, wildcardCIDR6, spi, 0))
