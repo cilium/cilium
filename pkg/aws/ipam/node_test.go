@@ -11,6 +11,7 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cilium/cilium/operator/pkg/ipam/nodemanager"
 	apiMock "github.com/cilium/cilium/pkg/aws/api/mock"
 	metadataMock "github.com/cilium/cilium/pkg/aws/metadata/mock"
 	"github.com/cilium/cilium/pkg/aws/types"
@@ -904,6 +905,39 @@ func TestGrantENAQueueCount(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.Equal(t, tt.expected, count)
+		})
+	}
+}
+
+func TestCreateInterfaceCachesENAQueueCount(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		rejected bool
+		want     int32
+	}{
+		{name: "rounded", want: 16},
+		{name: "rejected", rejected: true, want: 8},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			n, ec2api, _ := newWiredNode(t, "i-cache-ena-queues", "c8i.8xlarge")
+			n.k8sObj.Spec.ENI.ENAQueueCount = "24"
+			ec2api.RejectENAQueueCount(tt.rejected)
+
+			a := &nodemanager.AllocationAction{}
+			a.IPv4.MaxIPsToAllocate = 1
+			allocated, _, err := n.CreateInterface(t.Context(), a, hivetest.Logger(t))
+			require.NoError(t, err)
+			require.Equal(t, 1, allocated)
+
+			// Status must reflect the successful attachment before EC2 readback.
+			var cn v2.CiliumNode
+			n.PopulateStatusFields(&cn)
+			require.Len(t, cn.Status.ENI.ENIs, 2)
+			counts := map[int]int32{}
+			for _, eni := range cn.Status.ENI.ENIs {
+				counts[eni.Number] = eni.ENAQueueCount
+			}
+			require.Equal(t, map[int]int32{0: 8, 1: tt.want}, counts)
 		})
 	}
 }
