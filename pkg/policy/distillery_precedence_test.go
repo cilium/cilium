@@ -16,6 +16,7 @@ import (
 	"github.com/cilium/cilium/pkg/policy/api"
 	"github.com/cilium/cilium/pkg/policy/trafficdirection"
 	"github.com/cilium/cilium/pkg/policy/types"
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/u8proto"
 
 	"github.com/stretchr/testify/assert"
@@ -1044,4 +1045,60 @@ func TestOrderedPolicyValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConsumeMapChanges_IncrementalPassInheritsLowerTier(t *testing.T) {
+	logger := hivetest.Logger(t)
+	epp := NewEndpointPolicyForTest(SelectorSnapshot{})
+	epp.policyMapState = newMapState(logger, MapStateSizes{}, 0, cmtypes.ClusterInfo{})
+	epp.SelectorPolicy.L4Policy.Egress.features = allFeatures
+
+	// Lower-tier (tier 1) wildcard Allow entry (e.g., default allow id=0) already in mapState.
+	lowerTierBase := types.Priority(1000)
+	lowerAllow := newMapStateEntry(0, lowerTierBase, types.Priority(2000), NilRuleOrigin, 0, 0, types.Allow)
+	epp.policyMapState.insertWithChanges(types.MaxDenyPrecedence, egressKey(0, 0, 0, 0), lowerAllow, allFeatures, ChangeState{})
+
+	// Higher-tier (tier 0) incremental Pass entry for a newly added identity.
+	adminTierBase := types.Priority(0)
+	passEntry := newMapStateEntry(0, adminTierBase, types.Priority(1000), NilRuleOrigin, 0, 0, types.Pass)
+	epp.policyMapChanges.AccumulateMapChanges(0, adminTierBase, identity.NumericIdentitySlice{identity1111.ID}, nil, egressKey(0, 80, 6, 0), passEntry)
+	epp.policyMapChanges.synced = epp.policyMapChanges.changes
+	epp.policyMapChanges.changes = nil
+
+	closer, changes := epp.ConsumeMapChanges()
+	defer closer()
+
+	got, found := epp.policyMapState.Get(egressKey(identity1111.ID, 80, 6, 0))
+	require.True(t, found)
+	require.True(t, got.IsValid(), "incremental Pass entry must inherit lower-tier Allow instead of having Precedence == 0")
+	require.False(t, got.IsDeny())
+	require.Contains(t, changes.Adds, egressKey(identity1111.ID, 80, 6, 0))
+}
+
+func TestMapState_IncrementalPassInheritsLowerTier(t *testing.T) {
+	logger := hivetest.Logger(t)
+	ms := newMapState(logger, MapStateSizes{}, 0, cmtypes.ClusterInfo{})
+	changes := ChangeState{
+		Adds:    make(Keys),
+		Deletes: make(Keys),
+		old:     make(mapStateMap),
+	}
+
+	// Lower-tier (tier 1) wildcard Allow entry (e.g., default allow id=0).
+	lowerTierBase := types.Priority(1000)
+	lowerTierMax := types.MaxDenyPrecedence
+	lowerAllow := newMapStateEntry(0, lowerTierBase, types.Priority(2000), NilRuleOrigin, 0, 0, types.Allow)
+	ms.insertWithChanges(lowerTierMax, egressKey(0, 0, 0, 0), lowerAllow, allFeatures, changes)
+
+	// Higher-tier (tier 0) incremental Pass entry for a newly added identity.
+	adminTierBase := types.Priority(0)
+	adminTierMax := adminTierBase.ToDenyPrecedence()
+	passEntry := newMapStateEntry(0, adminTierBase, types.Priority(1000), NilRuleOrigin, 0, 0, types.Pass)
+	ms.insertWithChanges(adminTierMax, egressKey(identity1111.ID, 80, 6, 0), passEntry, allFeatures, changes)
+
+	got, found := ms.Get(egressKey(identity1111.ID, 80, 6, 0))
+	require.True(t, found)
+	require.True(t, got.IsValid(), "incremental Pass entry must inherit lower-tier Allow instead of having Precedence == 0")
+	require.False(t, got.IsDeny())
+	require.Equal(t, adminTierBase.ToPassPrecedence()|1, got.Precedence)
 }
