@@ -142,6 +142,7 @@ PodInfo contains information about a pod.
 | namespace | [string](#string) |  | pod namespace. |
 | name | [string](#string) |  | pod name. |
 | container_name | [string](#string) |  | container name. |
+| uid | [string](#string) |  | pod UID |
 
 
 

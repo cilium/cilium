@@ -10,6 +10,13 @@ import (
 	api_v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 )
 
+type Method string
+
+const (
+	PrepareCollectionMethod    Method = "PrepareCollection"
+	InstrumentCollectionMethod Method = "InstrumentCollection"
+)
+
 // A Plugin represents a registered datapath plugin and its client.
 type Plugin interface {
 	datapathplugins.DatapathPluginClient
@@ -19,6 +26,8 @@ type Plugin interface {
 	AttachmentPolicy() api_v2alpha1.CiliumDatapathPluginAttachmentPolicy
 	// DeepEqual returns true if this plugin is equivalent to o.
 	DeepEqual(o Plugin) bool
+	// ReportEvent reports an error of a plugin observed by the datapath loader
+	ReportEvent(error, Method, *datapathplugins.AttachmentContext)
 }
 
 // Plugins is a mapping between plugin names and Plugins.
@@ -58,4 +67,6 @@ type Registry interface {
 	Plugins() Plugins
 	// Sync blocks until the registry is initialized or until ctx is done.
 	Sync(ctx context.Context) error
+	// Shutdown shuts down the registry
+	Shutdown()
 }
