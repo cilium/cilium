@@ -144,6 +144,30 @@ var (
 	}
 
 	ExternalGroupByOwner = ownerIndex.Query
+
+	groupNamespaceIndex = statedb.Index[*ExternalGroup, string]{
+		Name: "group-namespace",
+		FromObject: func(o *ExternalGroup) index.KeySet {
+			nsKeys := make([]index.Key, 0, o.Owners.Len())
+			for owner := range o.Owners.All() {
+				nsKeys = append(nsKeys, index.String(owner.Namespace))
+			}
+			switch len(nsKeys) {
+			case 0:
+				return index.EmptyKeySet
+			case 1:
+				return index.NewKeySet(nsKeys[0])
+			default:
+				return index.NewKeySet(nsKeys[0], nsKeys[1:]...)
+			}
+		},
+		FromKey: func(ns string) index.Key {
+			return index.String(ns)
+		},
+		Unique: false,
+	}
+
+	ExternalGroupByOwnerNamespace = groupNamespaceIndex.Query
 )
 
 func NewExternalGroupTable(db *statedb.DB) (statedb.RWTable[*ExternalGroup], error) {
@@ -151,7 +175,9 @@ func NewExternalGroupTable(db *statedb.DB) (statedb.RWTable[*ExternalGroup], err
 		db,
 		ExternalGroupTableName,
 		egIDIndex,
-		ownerIndex, ccgIndex,
+		ownerIndex,
+		ccgIndex,
+		groupNamespaceIndex,
 	)
 }
 

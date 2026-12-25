@@ -181,11 +181,31 @@ func (gm *externalGroupManager) SetResourceGroups(gk schema.GroupKind, namespace
 	changed := false
 
 	// Add owner to all groups
+	var skipped int
+	grpCount := gm.externalGroupSizeForNS(namespace)
 	keep := make(sets.Set[string], len(groups))
 	for _, group := range groups {
-		row, upd := gm.addToGroup(wtxn, owner, group)
+		row, upd := gm.addToGroup(wtxn, owner, group, grpCount)
+		if row == nil {
+			skipped++
+			continue
+		}
+		grpCount++
 		keep.Insert(row.ID)
 		changed = changed || upd
+	}
+
+	if skipped > 0 {
+		gm.log.Info("Skipped adding to ExternalGroup due to max group size",
+			logfields.Group, gk.Group,
+			logfields.Kind, gk.Kind,
+			logfields.K8sNamespace, namespace,
+			logfields.Name, name,
+			logfields.Count, skipped,
+		)
+		wtxn.Commit()
+		gm.trigger()
+		return
 	}
 
 	// Remove owner from all stale groups
@@ -232,13 +252,20 @@ func (gm *externalGroupManager) canSkip(owner Owner, isEmpty bool) bool {
 
 // addToGroup creates this group if necessary, and records the owner as referencing it.
 // returns true if any changes were made
-func (gm *externalGroupManager) addToGroup(wtxn statedb.WriteTxn, owner Owner, group *api.Groups) (*ExternalGroup, bool) {
+func (gm *externalGroupManager) addToGroup(wtxn statedb.WriteTxn, owner Owner, group *api.Groups, grpCount int) (*ExternalGroup, bool) {
 	id := group.Hash()
 	row, _, found := gm.tbl.Get(wtxn, egIDIndex.Query(id))
 	new := false
 	if found {
 		row = row.ShallowCopy()
 	} else {
+		if gm.cfg.ExternalGroupMaxGroupSizePerNS > 0 && grpCount >= gm.cfg.ExternalGroupMaxGroupSizePerNS {
+			gm.log.Info("skipping ExternalGroup addition as max external group size reached for this namespace",
+				logfields.Group, id,
+				logfields.K8sNamespace, owner.Namespace,
+			)
+			return nil, false
+		}
 		new = true
 		row = &ExternalGroup{
 			ID:       id,
@@ -271,6 +298,16 @@ func (gm *externalGroupManager) addToGroup(wtxn statedb.WriteTxn, owner Owner, g
 		)
 	}
 	return row, true
+}
+
+func (gm *externalGroupManager) externalGroupSizeForNS(ns string) int {
+	txn := gm.db.ReadTxn()
+	res := gm.tbl.List(txn, groupNamespaceIndex.Query(ns))
+	ids := sets.New[string]()
+	for g := range res {
+		ids.Insert(g.ID)
+	}
+	return ids.Len()
 }
 
 // pruneOwner removes this owner from all groups except those in keep
