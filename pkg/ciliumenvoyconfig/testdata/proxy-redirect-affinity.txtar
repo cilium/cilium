@@ -1,0 +1,124 @@
+hive start
+
+# Add the redirect to a Service already using affinity.
+k8s/add service.yaml endpointslice.yaml
+db/cmp services affinity.table
+db/cmp frontends frontends.table
+lb/maps-dump maps.out
+grep --count=2 '^AFF:' maps.out
+
+k8s/add cec.yaml
+db/cmp services affinity-and-redirect.table
+db/cmp frontends frontends.table
+lb/maps-dump maps.out
+grep ':80/TCP SLOT=0 L7Proxy=1000 .*l7-load-balancer' maps.out
+! grep ':80/TCP .*sessionAffinity' maps.out
+grep ':443/TCP SLOT=0 .*AFFTimeout=10800 .*sessionAffinity' maps.out
+grep --count=1 '^AFF:' maps.out
+
+# Add affinity to a Service that already has a redirect.
+replace 'sessionAffinity: ClientIP' 'sessionAffinity: None' service.yaml
+k8s/update service.yaml
+db/cmp services redirect.table
+db/cmp frontends frontends.table
+lb/maps-dump maps.out
+grep ':80/TCP SLOT=0 L7Proxy=1000 .*l7-load-balancer' maps.out
+! grep '^AFF:' maps.out
+
+replace 'sessionAffinity: None' 'sessionAffinity: ClientIP' service.yaml
+k8s/update service.yaml
+db/cmp services affinity-and-redirect.table
+db/cmp frontends frontends.table
+lb/maps-dump maps.out
+grep ':80/TCP SLOT=0 L7Proxy=1000 .*l7-load-balancer' maps.out
+! grep ':80/TCP .*sessionAffinity' maps.out
+grep ':443/TCP SLOT=0 .*AFFTimeout=10800 .*sessionAffinity' maps.out
+grep --count=1 '^AFF:' maps.out
+
+# Removing the redirect enables the requested affinity on both ports again.
+k8s/delete cec.yaml
+db/cmp services affinity.table
+db/cmp frontends frontends.table
+lb/maps-dump maps.out
+grep --count=2 '^AFF:' maps.out
+grep ':80/TCP SLOT=0 .*AFFTimeout=10800 .*sessionAffinity' maps.out
+! grep 'L7Proxy=' maps.out
+
+-- affinity.table --
+Name          Flags
+test/gateway  SessionAffinity=3h0m0s
+
+-- affinity-and-redirect.table --
+Name          Flags
+test/gateway  ProxyRedirects=1000 (ports: [80]), SessionAffinity=3h0m0s
+
+-- redirect.table --
+Name          Flags
+test/gateway  ProxyRedirects=1000 (ports: [80])
+
+-- frontends.table --
+Address              ServiceName   Status  Backends
+10.96.50.104:80/TCP  test/gateway  Done    10.244.1.1:8080/TCP
+10.96.50.104:443/TCP test/gateway  Done    10.244.1.1:8443/TCP
+
+-- service.yaml --
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: test
+spec:
+  clusterIP: 10.96.50.104
+  sessionAffinity: ClientIP
+  selector:
+    app: gateway
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 8080
+  - name: https
+    port: 443
+    protocol: TCP
+    targetPort: 8443
+
+-- endpointslice.yaml --
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: gateway
+  namespace: test
+  labels:
+    kubernetes.io/service-name: gateway
+addressType: IPv4
+endpoints:
+- addresses:
+  - 10.244.1.1
+  conditions:
+    ready: true
+ports:
+- name: http
+  port: 8080
+  protocol: TCP
+- name: https
+  port: 8443
+  protocol: TCP
+
+-- cec.yaml --
+apiVersion: cilium.io/v2
+kind: CiliumEnvoyConfig
+metadata:
+  name: gateway
+  namespace: test
+spec:
+  services:
+  - name: gateway
+    ports:
+    - 80
+  resources:
+  - "@type": type.googleapis.com/envoy.config.listener.v3.Listener
+    name: http
+    address:
+      socket_address:
+        address: 127.0.0.1
+        port_value: 1000
