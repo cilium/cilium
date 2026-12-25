@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -54,9 +55,10 @@ func (h *dnsHandler) Init(registry *prometheus.Registry, options *api.MetricConf
 	}
 
 	contextLabels := h.context.GetLabelNames()
-	commonLabels := append(contextLabels, "rcode", "qtypes")
-	queryAndResponseLabels := append(commonLabels, "ips_returned")
-	responseTypeLabels := append(contextLabels, "type", "qtypes")
+	// Copy contextLabels instead of appending to it, as both label lists could
+	// otherwise end up sharing its backing array and overwrite each other.
+	queryAndResponseLabels := slices.Concat(contextLabels, []string{"rcode", "qtypes", "ips_returned"})
+	responseTypeLabels := slices.Concat(contextLabels, []string{"type", "qtypes"})
 
 	if h.includeQuery {
 		queryAndResponseLabels = append(queryAndResponseLabels, "query")
