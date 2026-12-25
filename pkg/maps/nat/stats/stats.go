@@ -191,7 +191,7 @@ func upsertStat(m *Stats, topk *topk, family nat.IPFamily) error {
 	for entry := range m.table.All(tx) {
 		if entry.Type == family.String() {
 			_, _, err := m.table.Delete(tx, entry)
-			errors.Join(errs, err)
+			errs = errors.Join(errs, err)
 		}
 	}
 
@@ -253,7 +253,7 @@ func (m *Stats) countNat(ctx context.Context) error {
 			for tupleKey, bucket := range tupleToPortCount {
 				topk.Push(tupleKey, int(bucket))
 			}
-			errors.Join(errs, upsertStat(m, topk, nat.IPv4))
+			errs = errors.Join(errs, upsertStat(m, topk, nat.IPv4))
 		}
 
 	}
@@ -283,7 +283,7 @@ func (m *Stats) countNat(ctx context.Context) error {
 			for tupleKey, bucket := range tupleToPortCount {
 				topk.Push(tupleKey, int(bucket))
 			}
-			errors.Join(errs, upsertStat(m, topk, nat.IPv6))
+			errs = errors.Join(errs, upsertStat(m, topk, nat.IPv6))
 		}
 	}
 	return errs
