@@ -270,11 +270,18 @@ fib_ipv4:
 		fib_params->l.ipv4_src = ip4->saddr;
 		fib_params->l.ipv4_dst = ip4->daddr;
 		fib_params->l.family = AF_INET;
+		ret = fib_set_l4_v4(ctx, ETH_HLEN, ip4, fib_params);
+		if (ret < 0)
+			goto drop_err;
 	} else {
 		ipv6_addr_copy((union v6addr *)&fib_params->l.ipv6_src,
 			       (union v6addr *)&ip6->saddr);
 		ipv6_addr_copy((union v6addr *)&fib_params->l.ipv6_dst,
 			       (union v6addr *)&ip6->daddr);
+		fib_params->l.flowinfo = ipv6_flowinfo(ip6);
+		ret = fib_set_l4_v6(ctx, ETH_HLEN, ip6, fib_params);
+		if (ret < 0)
+			goto drop_err;
 		fib_params->l.family = AF_INET6;
 	}
 
@@ -518,6 +525,13 @@ skip_source_lookup:
 	fib_params->l.ifindex = ctx_get_ifindex(ctx);
 	fib_params->l.ipv4_src = ip4->saddr;
 	fib_params->l.ipv4_dst = ip4->daddr;
+	/* Populate L4 flow fields for ECMP multipath hashing. Use
+	 * post-SNAT addresses and ports for consistent hashing with
+	 * the return path.
+	 */
+	ret = fib_set_l4_v4(ctx, ETH_HLEN, ip4, fib_params);
+	if (ret < 0)
+		goto drop_err;
 
 	ret = fib_redirect(ctx, true, fib_params, false, &ext_err, &oif);
 	if (fib_ok(ret))
