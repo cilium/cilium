@@ -5,6 +5,7 @@ package k8s
 
 import (
 	"context"
+	"errors"
 
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	ipcacheTypes "github.com/cilium/cilium/pkg/ipcache/types"
@@ -13,11 +14,32 @@ import (
 	k8sUtils "github.com/cilium/cilium/pkg/k8s/utils"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/metrics"
+	"github.com/cilium/cilium/pkg/policy/api"
 	policytypes "github.com/cilium/cilium/pkg/policy/types"
 	policyutils "github.com/cilium/cilium/pkg/policy/utils"
 	"github.com/cilium/cilium/pkg/source"
 	"github.com/cilium/cilium/pkg/time"
 )
+
+// errTrustBundleWithoutSDS is returned for policies with TLS trust bundles when policy
+// secrets are not synchronized to the proxy via SDS, as trust bundles require SDS.
+var errTrustBundleWithoutSDS = errors.New("trustBundle requires policy secrets to be synchronized via SDS")
+
+// usesTrustBundle returns true if any rule of cnp has a TLS context with a trust bundle.
+func usesTrustBundle(cnp *types.SlimCNP) bool {
+	rules := cnp.Specs
+	if cnp.Spec != nil {
+		rules = append(api.Rules{cnp.Spec}, rules...)
+	}
+	for _, rule := range rules {
+		for tls := range rule.TLSContexts() {
+			if tls.TrustBundle != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 func (p *policyWatcher) onUpsert(
 	cnp *types.SlimCNP,
@@ -57,6 +79,11 @@ func (p *policyWatcher) onUpsert(
 	// Do early validation for CNP object so we don't continue processing invalid objects.
 	if err := cnp.Validate(); err != nil {
 		scopedLog.Error("Invalid CiliumNetworkPolicy")
+		return err
+	}
+	if !p.policySecretsSyncEnabled && usesTrustBundle(cnp) {
+		err := errTrustBundleWithoutSDS
+		scopedLog.Error("Invalid CiliumNetworkPolicy", logfields.Error, err)
 		return err
 	}
 
