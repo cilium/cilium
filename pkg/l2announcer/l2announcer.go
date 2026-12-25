@@ -999,18 +999,16 @@ func (l2a *L2Announcer) upsertLocalNode(ctx context.Context, localNode *v2.Ciliu
 			continue
 		}
 
-		err := l2a.delPolicy(key)
-		if err != nil {
-			errors.Join(errs, fmt.Errorf("delete policy: %w", err))
+		if err := l2a.delPolicy(key); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("delete policy: %w", err))
 			continue
 		}
 	}
 
 	// Upsert all policies, the upsert function checks if they match the new label set
 	for _, policy := range l2a.policyStore.List() {
-		err := l2a.upsertPolicy(ctx, policy)
-		if err != nil {
-			errors.Join(errs, fmt.Errorf("upsert policy: %w", err))
+		if err := l2a.upsertPolicy(ctx, policy); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("upsert policy: %w", err))
 			continue
 		}
 	}
