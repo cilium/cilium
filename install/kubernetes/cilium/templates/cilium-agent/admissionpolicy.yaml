@@ -14,12 +14,12 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with .Values.commonLabels }}
   labels:
     app.kubernetes.io/part-of: cilium
     helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- with .Values.commonLabels }}
     {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- end }}
 spec:
   failurePolicy: Fail
   matchConstraints:
@@ -60,12 +60,12 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with .Values.commonLabels }}
   labels:
     app.kubernetes.io/part-of: cilium
     helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- with .Values.commonLabels }}
     {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- end }}
 spec:
   policyName: cilium-agent-node-name
   validationActions: [Deny]
@@ -82,12 +82,12 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with .Values.commonLabels }}
   labels:
     app.kubernetes.io/part-of: cilium
     helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- with .Values.commonLabels }}
     {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- end }}
 spec:
   failurePolicy: Fail
   matchConstraints:
@@ -114,12 +114,12 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with .Values.commonLabels }}
   labels:
     app.kubernetes.io/part-of: cilium
     helm.sh/chart: {{ include "cilium.chart" . }}
+    {{- with .Values.commonLabels }}
     {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- end }}
 spec:
   policyName: cilium-l2announce-lease-name
   validationActions: [Deny]
