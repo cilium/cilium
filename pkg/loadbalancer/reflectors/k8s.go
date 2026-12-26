@@ -126,7 +126,7 @@ func RegisterK8sReflector(p reflectorParams) {
 	}
 }
 
-func runPodReflector(ctx context.Context, health cell.Health, p reflectorParams, initComplete func(writer.WriteTxn)) error {
+func runPodReflector(ctx context.Context, health cell.Health, p reflectorParams, initComplete func(*writer.WriteTxn)) error {
 	// Wait for pod table to be populated before proceeding.
 	health.OK("Waiting for pods to be initialized")
 	_, podsInitialized := p.Pods.Initialized(p.DB.ReadTxn())
@@ -143,7 +143,7 @@ func runPodReflector(ctx context.Context, health cell.Health, p reflectorParams,
 
 	rh := newReflectorHealth(health, p.Log)
 
-	processBuffer := func(txn writer.WriteTxn, buf iter.Seq2[types.NamespacedName, statedb.Change[k8sTables.LocalPod]]) {
+	processBuffer := func(txn *writer.WriteTxn, buf iter.Seq2[types.NamespacedName, statedb.Change[k8sTables.LocalPod]]) {
 		for _, change := range buf {
 			obj := change.Object.Pod
 
@@ -208,7 +208,7 @@ func runPodReflector(ctx context.Context, health cell.Health, p reflectorParams,
 	return nil
 }
 
-func runServiceEndpointsReflector(ctx context.Context, health cell.Health, p reflectorParams, initServices, initEndpoints func(writer.WriteTxn)) error {
+func runServiceEndpointsReflector(ctx context.Context, health cell.Health, p reflectorParams, initServices, initEndpoints func(*writer.WriteTxn)) error {
 	rh := newReflectorHealth(health, p.Log)
 
 	// A conflicting Service is not inserted into the tables. Watch its first
@@ -221,7 +221,7 @@ func runServiceEndpointsReflector(ctx context.Context, health cell.Health, p ref
 		watch   <-chan struct{}
 	}
 	conflictingServices := map[loadbalancer.ServiceName]frontendConflict{}
-	upsertService := func(txn writer.WriteTxn, obj *slim_corev1.Service) {
+	upsertService := func(txn *writer.WriteTxn, obj *slim_corev1.Service) {
 		name := loadbalancer.NewServiceName(obj.Namespace, obj.Name)
 		delete(conflictingServices, name)
 		localNode, _, _ := p.Nodes.Get(txn, node.LocalNodeQuery)
@@ -281,7 +281,7 @@ func runServiceEndpointsReflector(ctx context.Context, health cell.Health, p ref
 		}
 	}
 
-	processServiceEvent := func(txn writer.WriteTxn, val bufferValue) {
+	processServiceEvent := func(txn *writer.WriteTxn, val bufferValue) {
 		switch val.kind {
 		case resource.Sync:
 			// A replacement is authoritative, including for failed upserts that
@@ -332,7 +332,7 @@ func runServiceEndpointsReflector(ctx context.Context, health cell.Health, p ref
 	}
 
 	currentEndpoints := reflectorEndpoints.Cache{}
-	processEndpointsEvent := func(txn writer.WriteTxn, key bufferKey, val bufferValue) {
+	processEndpointsEvent := func(txn *writer.WriteTxn, key bufferKey, val bufferValue) {
 		switch val.kind {
 		case resource.Sync:
 			// Gather known service names to refresh frontends since DeleteBackendsBySource
@@ -618,7 +618,7 @@ func hostPortServiceNamePrefix(pod *slim_corev1.Pod) loadbalancer.ServiceName {
 	)
 }
 
-func upsertHostPort(netnsCookie HaveNetNSCookieSupport, config loadbalancer.Config, extConfig loadbalancer.ExternalConfig, log *slog.Logger, wtxn writer.WriteTxn, writer *writer.Writer, pod *slim_corev1.Pod) error {
+func upsertHostPort(netnsCookie HaveNetNSCookieSupport, config loadbalancer.Config, extConfig loadbalancer.ExternalConfig, log *slog.Logger, wtxn *writer.WriteTxn, writer *writer.Writer, pod *slim_corev1.Pod) error {
 	podIPs := k8sUtils.ValidIPs(pod.Status)
 	containers := slices.Concat(pod.Spec.InitContainers, pod.Spec.Containers)
 	serviceNamePrefix := hostPortServiceNamePrefix(pod)
@@ -796,7 +796,7 @@ func upsertHostPort(netnsCookie HaveNetNSCookieSupport, config loadbalancer.Conf
 	return nil
 }
 
-func deleteHostPort(params reflectorParams, wtxn writer.WriteTxn, pod *slim_corev1.Pod) error {
+func deleteHostPort(params reflectorParams, wtxn *writer.WriteTxn, pod *slim_corev1.Pod) error {
 	serviceNamePrefix := hostPortServiceNamePrefix(pod)
 	for svc := range params.Writer.Services().Prefix(wtxn, loadbalancer.ServiceByName(serviceNamePrefix)) {
 		err := params.Writer.DeleteBackendsOfService(wtxn, svc.Name, source.Kubernetes)

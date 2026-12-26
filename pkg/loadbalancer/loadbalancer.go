@@ -654,6 +654,11 @@ func NewServiceNameInCluster(cluster, namespace, name string) ServiceName {
 		func() ServiceName {
 			// ServiceName not found from cache, create it.
 			var b strings.Builder
+			totalLen := len(namespace) + 1 + len(name)
+			if cluster != "" {
+				totalLen += len(cluster) + 1
+			}
+			b.Grow(totalLen)
 			pos := 0
 			if cluster != "" {
 				n, _ := b.WriteString(cluster)

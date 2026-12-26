@@ -57,10 +57,10 @@ func registerEndpointSliceReflector(p reflectorParams, observer *endpointSliceOb
 	)
 }
 
-func runEndpointSliceReflector(ctx context.Context, p reflectorParams, observer *endpointSliceObserver, initComplete func(writer.WriteTxn)) error {
+func runEndpointSliceReflector(ctx context.Context, p reflectorParams, observer *endpointSliceObserver, initComplete func(*writer.WriteTxn)) error {
 	currentEndpointsByCluster := map[uint32]reflectorEndpoints.Cache{}
 
-	processEndpointsEvent := func(txn writer.WriteTxn, key bufferKey, val bufferValue) error {
+	processEndpointsEvent := func(txn *writer.WriteTxn, key bufferKey, val bufferValue) error {
 		if val.synced {
 			initComplete(txn)
 			return nil
