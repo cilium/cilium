@@ -5,6 +5,7 @@ package reconciler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"log/slog"
@@ -134,7 +135,12 @@ func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn
 
 	// Enroll all endpoints in this namespace
 	endpoints := ops.endpointManager.GetEndpointsByNamespace(ns.Name)
+	var errs []error
 	for _, ep := range endpoints {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
 		if ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 			continue
 		}
@@ -145,8 +151,11 @@ func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn
 				logfields.Pod, ep.K8sPodName,
 				logfields.Error, err,
 			)
-			return err
+			errs = append(errs, err)
 		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 	ops.logger.Info("Enrolled all endpoints in namespace", logfields.K8sNamespace, ns.Name)
 	return nil
@@ -154,7 +163,12 @@ func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn
 
 func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn, rev statedb.Revision, ns *table.EnrolledNamespace) error {
 	endpoints := ops.endpointManager.GetEndpointsByNamespace(ns.Name)
+	var errs []error
 	for _, ep := range endpoints {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
 		if ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 			continue
 		}
@@ -165,8 +179,11 @@ func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn
 				logfields.Pod, ep.K8sPodName,
 				logfields.Error, err,
 			)
-			return err
+			errs = append(errs, err)
 		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 
 	if err := ops.emitEndpointEvents(ctx, ns.Name, xds.REMOVED); err != nil {
