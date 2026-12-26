@@ -147,7 +147,8 @@ const (
 	// option.IdentityChangeGracePeriod
 	IdentityChangeGracePeriod = 5 * time.Second
 
-	// CiliumIdentityMaxJitter is the maximum duration to delay processing a CiliumIdentity under certain conditions.
+	// CiliumIdentityMaxJitter is the maximum random delay before endpoints
+	// resolve a new CiliumIdentity after their namespace labels change.
 	CiliumIdentityMaxJitter = 30 * time.Second
 
 	// IdentityRestoreGracePeriodKvstore is the default value for
