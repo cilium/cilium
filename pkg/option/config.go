@@ -694,7 +694,8 @@ const (
 	// IdentityChangeGracePeriod option
 	IdentityChangeGracePeriod = "identity-change-grace-period"
 
-	// CiliumIdentityMaxJitter is the maximum duration to delay processing a CiliumIdentity under certain conditions (default: 30s).
+	// CiliumIdentityMaxJitter is the maximum random delay before endpoints
+	// resolve a new CiliumIdentity after their namespace labels change (default: 30s).
 	CiliumIdentityMaxJitter = "identity-max-jitter"
 
 	// IdentityRestoreGracePeriod is the name of the
@@ -1503,7 +1504,8 @@ type DaemonConfig struct {
 	// to whitelist the new upcoming identity of the endpoint.
 	IdentityChangeGracePeriod time.Duration
 
-	// Maximum jitter time for CiliumIdentityAdd commentMore actions
+	// CiliumIdentityMaxJitter is the maximum random delay before endpoints
+	// resolve a new CiliumIdentity after their namespace labels change.
 	CiliumIdentityMaxJitter time.Duration
 
 	// IdentityRestoreGracePeriod is the grace period that needs to pass before CIDR identities
