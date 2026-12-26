@@ -5,15 +5,15 @@ sphinx-autobuild==2024.10.3
 git+https://github.com/cilium/sphinx_rtd_theme.git@cilium/main#egg=sphinx-rtd-theme-cilium
 
 # We use semver to parse Cilium's version in the config file
-semver==3.2.1
+semver==3.2.2
 
 # Sphinx extensions
-myst-parser==5.2.0
+myst-parser==5.2.1
 sphinx-tabs==3.5.0
 sphinx-version-warning==1.1.2
 sphinxcontrib-googleanalytics==0.6
 sphinxcontrib-openapi==0.10.0
-sphinxcontrib-spelling==8.0.2
+sphinxcontrib-spelling==8.1.0
 sphinxcontrib-websupport==2.0.0
 sphinxext-rediraffe==0.3.0
 
