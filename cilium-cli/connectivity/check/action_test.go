@@ -5,10 +5,14 @@ package check
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAction_PingHeaderPattern(t *testing.T) {
@@ -160,4 +164,66 @@ func TestLostCurlExitCode(t *testing.T) {
 			assert.Equal(t, tt.wantCode, code)
 		})
 	}
+}
+
+func TestAction_ExecWithRetryDelay(t *testing.T) {
+	newAction := func() *Action {
+		return &Action{test: &Test{ctx: &ConnectivityTest{}}}
+	}
+
+	t.Run("waits retryDelay between transient exec errors and succeeds", func(t *testing.T) {
+		a := newAction()
+		var attempts int
+		delay := 25 * time.Millisecond
+		start := time.Now()
+
+		stdout, _, err := a.execWithRetry(context.Background(), testCommandRetries, delay, "netperf", func(context.Context) (bytes.Buffer, bytes.Buffer, error) {
+			attempts++
+			if attempts < 3 {
+				return bytes.Buffer{}, bytes.Buffer{}, errors.New("dial tcp 127.0.0.1:6443: connect: connection refused")
+			}
+			return *bytes.NewBufferString("ok\n"), bytes.Buffer{}, nil
+		})
+
+		elapsed := time.Since(start)
+		require.NoError(t, err)
+		assert.Equal(t, 3, attempts)
+		assert.Equal(t, "ok\n", stdout.String())
+		// 2 waits between 3 attempts; assert comfortably below 2*delay to avoid flake.
+		assert.GreaterOrEqual(t, elapsed, 40*time.Millisecond)
+	})
+
+	t.Run("stops retrying when context is canceled during retryDelay", func(t *testing.T) {
+		a := newAction()
+		ctx, cancel := context.WithCancel(context.Background())
+		var attempts int
+		start := time.Now()
+
+		go func() {
+			time.Sleep(20 * time.Millisecond)
+			cancel()
+		}()
+
+		_, _, err := a.execWithRetry(ctx, testCommandRetries, 5*time.Second, "netperf", func(context.Context) (bytes.Buffer, bytes.Buffer, error) {
+			attempts++
+			return bytes.Buffer{}, bytes.Buffer{}, errors.New("dial tcp 127.0.0.1:6443: connect: connection refused")
+		})
+
+		require.Error(t, err)
+		assert.Equal(t, 1, attempts)
+		assert.Less(t, time.Since(start), time.Second)
+	})
+
+	t.Run("does not retry on regular command exit code", func(t *testing.T) {
+		a := newAction()
+		var attempts int
+
+		_, _, err := a.execWithRetry(context.Background(), testCommandRetries, 25*time.Millisecond, "curl", func(context.Context) (bytes.Buffer, bytes.Buffer, error) {
+			attempts++
+			return bytes.Buffer{}, bytes.Buffer{}, errors.New("command terminated with exit code 1")
+		})
+
+		require.Error(t, err)
+		assert.Equal(t, 1, attempts)
+	})
 }
