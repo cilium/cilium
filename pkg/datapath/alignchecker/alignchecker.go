@@ -8,6 +8,7 @@ import (
 	"github.com/cilium/cilium/pkg/bpf"
 	lbmap "github.com/cilium/cilium/pkg/loadbalancer/maps"
 	"github.com/cilium/cilium/pkg/maps/bwmap"
+	"github.com/cilium/cilium/pkg/maps/crap"
 	"github.com/cilium/cilium/pkg/maps/ctmap"
 	"github.com/cilium/cilium/pkg/maps/egressmap"
 	"github.com/cilium/cilium/pkg/maps/eventsmap"
@@ -95,6 +96,9 @@ var (
 		"device_state":              {netdev.DeviceState{}},
 		"lpm_v4_key":                {ipmasq.Key4{}},
 		"lpm_v6_key":                {ipmasq.Key6{}},
+		"crap_key":                  {crap.CrapKey{}},
+		"crap_rule":                 {crap.CrapRule{}},
+		"crap_value":                {crap.CrapVal{}},
 	}
 	toCheckSizes = map[string][]any{
 		"__u16": {
