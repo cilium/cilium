@@ -421,3 +421,19 @@ func BenchmarkSortAddrList(b *testing.B) {
 		SortAddrList(lists[i])
 	}
 }
+
+func TestIPNetToRangeIPv4MappedIPv6(t *testing.T) {
+	_, ipNet, err := net.ParseCIDR("::ffff:10.0.0.0/126")
+	require.NoError(t, err)
+	r := ipNetToRange(*ipNet)
+	require.Len(t, *r.First, net.IPv6len)
+	require.Len(t, *r.Last, net.IPv6len)
+	require.Equal(t, "10.0.0.0", r.First.String())
+	require.Equal(t, "10.0.0.3", r.Last.String())
+}
+
+func TestPrefixToIpsIPv4MappedIPv6(t *testing.T) {
+	ips, err := PrefixToIps("::ffff:10.0.0.0/126", 4)
+	require.NoError(t, err)
+	require.Equal(t, []string{"10.0.0.0", "10.0.0.1", "10.0.0.2", "10.0.0.3"}, ips)
+}

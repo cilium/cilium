@@ -55,7 +55,7 @@ func ipNetToRange(ipNet net.IPNet) netWithRange {
 	firstIP = firstIP.Mask(ipNet.Mask)
 	lastIP = lastIP.Mask(ipNet.Mask)
 
-	if firstIP.To4() != nil {
+	if len(firstIP) == net.IPv4len {
 		firstIP = append(v4Mappedv6Prefix, firstIP...)
 		lastIP = append(v4Mappedv6Prefix, lastIP...)
 	}
