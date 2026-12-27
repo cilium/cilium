@@ -421,3 +421,33 @@ func BenchmarkSortAddrList(b *testing.B) {
 		SortAddrList(lists[i])
 	}
 }
+
+func TestIPNetToRangeMismatchedOrShortMask(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		ipNet net.IPNet
+	}{
+		{
+			name:  "short mask",
+			ipNet: net.IPNet{IP: net.IPv4(10, 0, 0, 1).To4(), Mask: net.IPMask{255, 255}},
+		},
+		{
+			name:  "ipv6 mask with ipv4 address",
+			ipNet: net.IPNet{IP: net.IPv4(10, 0, 0, 1).To4(), Mask: net.CIDRMask(64, 128)},
+		},
+		{
+			name:  "nil ip",
+			ipNet: net.IPNet{IP: nil, Mask: net.CIDRMask(24, 32)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NotPanics(t, func() {
+				r := ipNetToRange(tc.ipNet)
+				require.NotNil(t, r.First)
+				require.NotNil(t, r.Last)
+				require.Nil(t, *r.First)
+				require.Nil(t, *r.Last)
+			})
+		})
+	}
+}
