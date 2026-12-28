@@ -5,7 +5,9 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/vishvananda/netlink"
 
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/datapath/linux/probes"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/endpoint"
@@ -23,10 +26,15 @@ import (
 	"github.com/cilium/cilium/pkg/fqdn/bootstrap"
 	"github.com/cilium/cilium/pkg/hive"
 	"github.com/cilium/cilium/pkg/ipcache"
+	"github.com/cilium/cilium/pkg/labels"
+	"github.com/cilium/cilium/pkg/metrics"
+	"github.com/cilium/cilium/pkg/metrics/metric"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/policy"
 	"github.com/cilium/cilium/pkg/promise"
 	"github.com/cilium/cilium/pkg/testutils"
 	"github.com/cilium/cilium/pkg/testutils/netns"
+	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 )
 
 type restorePublisher struct {
@@ -157,6 +165,50 @@ func TestEndpointRestoreInitialization(t *testing.T) {
 			for _, wait := range waiters {
 				require.ErrorIs(t, wait(ctx), wantWaitErr)
 			}
+		})
+	}
+}
+
+func TestSkipReservedEndpointRestoration(t *testing.T) {
+	logger := hivetest.Logger(t)
+	r := &endpointRestorer{logger: logger}
+	params := endpoint.EndpointParams{
+		Logger:     logger,
+		PolicyRepo: policy.NewPolicyRepository(logger, cmtypes.DefaultClusterInfo, nil, nil, nil, nil, testpolicy.NewPolicyMetricsNoop()),
+	}
+
+	for name, lbls := range map[string]labels.Labels{
+		"health":  labels.LabelHealth,
+		"ingress": labels.LabelIngress,
+	} {
+		t.Run(name, func(t *testing.T) {
+			oldDir, oldGauge := option.Config.StateDir, metrics.EndpointStateCount
+			t.Cleanup(func() {
+				option.Config.StateDir, metrics.EndpointStateCount = oldDir, oldGauge
+			})
+			option.Config.StateDir = t.TempDir()
+			metrics.EndpointStateCount = metric.NewGaugeVec(metric.GaugeOpts{Name: "endpoint_state"}, []string{"endpoint_state"})
+
+			raw, err := json.Marshal(map[string]any{
+				"ID":       42,
+				"OpLabels": labels.OpLabels{OrchestrationIdentity: lbls},
+			})
+			require.NoError(t, err)
+			ep, err := endpoint.ParseEndpoint(params, nil, nil, raw, nil)
+			require.NoError(t, err)
+			require.Equal(t, endpoint.StateRestoring, ep.GetState())
+			require.Equal(t, int64(1), getMetricValue(string(endpoint.StateRestoring)))
+			require.NoError(t, os.Mkdir(ep.StateDirectoryPath(), 0o700))
+
+			valid, cleanup, err := r.validateEndpoint(ep)
+			require.NoError(t, err)
+			assert.False(t, valid)
+			assert.False(t, cleanup)
+			assert.NoDirExists(t, ep.StateDirectoryPath())
+			assert.Zero(t, getMetricValue(string(endpoint.StateRestoring)))
+			assert.Zero(t, getMetricValue(string(endpoint.StateDisconnecting)))
+			assert.Zero(t, getMetricValue(string(endpoint.StateDisconnected)))
+			assert.Equal(t, endpoint.StateDisconnected, ep.GetState())
 		})
 	}
 }

@@ -309,7 +309,10 @@ func (r *endpointRestorer) validateEndpoint(ep *endpoint.Endpoint) (valid, clean
 				logfields.Path, epStateDir,
 			)
 		}
-		// Skip restore and cleanup for reserved endpoints.
+		// ParseEndpoint counted this endpoint as restoring. Since we skip
+		// RemoveEndpoint, finish the state transitions here to balance the gauges.
+		ep.SetState(endpoint.StateDisconnecting, "Skipping reserved endpoint restoration")
+		ep.SetState(endpoint.StateDisconnected, "Discarded old reserved endpoint")
 		return false, false, nil
 	}
 
