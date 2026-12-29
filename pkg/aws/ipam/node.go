@@ -1033,6 +1033,7 @@ func (n *Node) CreateInterface(ctx context.Context, allocation *nodemanager.Allo
 	}
 
 	eni.Number = int(index)
+	eni.ENAQueueCount = enaQueueCount
 	if enaExpress.Enabled {
 		eni.ENAExpress = enaExpress
 	}
