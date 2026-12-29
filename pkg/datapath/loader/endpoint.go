@@ -163,6 +163,8 @@ func (l *loader) Unload(ep endpoint.Endpoint) {
 			logfields.BPFFSEndpointDir, bpffsEndpointDir(bpf.CiliumPath(), ep),
 		)
 	}
+
+	l.bpfCollectionLoader.Unload(attachmentContextLXC(ep))
 }
 
 // EndpointHash hashes the runtime constants used to load the endpoint datapath.
