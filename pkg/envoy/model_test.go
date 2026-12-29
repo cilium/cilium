@@ -79,6 +79,38 @@ func TestGetListenerFilterADSMode(t *testing.T) {
 	}
 }
 
+func TestHTTPTransparency(t *testing.T) {
+	for _, mode := range []cilium.HttpTransparency{
+		cilium.HttpTransparency_NONE,
+		cilium.HttpTransparency_TRACE,
+		cilium.HttpTransparency_FULL,
+	} {
+		t.Run(mode.String(), func(t *testing.T) {
+			serverConfig := xdsServerConfig{httpTransparency: mode}
+
+			msg, err := GetListenerFilter(true, false, 1234, -1, &serverConfig).GetTypedConfig().UnmarshalNew()
+			require.NoError(t, err)
+			assert.Equal(t, mode, msg.(*cilium.BpfMetadata).GetHttpTransparency())
+
+			for _, tls := range []bool{false, true} {
+				chain := GetHttpFilterChainProto("test-cluster", tls, false, "", serverConfig)
+				msg, err = chain.Filters[1].GetTypedConfig().UnmarshalNew()
+				require.NoError(t, err)
+				extensions := msg.(*envoy_config_http.HttpConnectionManager).GetEarlyHeaderMutationExtensions()
+
+				// Older Envoy images do not know the extension.
+				if mode == cilium.HttpTransparency_NONE {
+					assert.Empty(t, extensions)
+					continue
+				}
+				require.Len(t, extensions, 1)
+				assert.Equal(t, "cilium.http_transparency", extensions[0].GetName())
+				assert.True(t, extensions[0].GetTypedConfig().MessageIs(&cilium.HttpTransparencyCapture{}))
+			}
+		})
+	}
+}
+
 func TestGetHTTPRetryPolicy(t *testing.T) {
 	policy := GetHTTPRetryPolicy(3, 5)
 

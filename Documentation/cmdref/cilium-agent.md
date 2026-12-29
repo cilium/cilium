@@ -407,6 +407,7 @@ cilium-agent [flags]
       --proxy-cluster-max-requests uint32                                    Maximum number of requests on Envoy clusters (default 1024)
       --proxy-connect-timeout uint                                           Time after which a TCP connect attempt is considered failed unless completed (in seconds) (default 2)
       --proxy-gid uint                                                       Group ID for proxy control plane sockets. (default 1337)
+      --proxy-http-transparency string                                       Which forwarding HTTP headers (X-Forwarded-For, X-Forwarded-Proto, X-Envoy-External-Address, X-Envoy-Internal, X-Request-ID) the L7 policy enforcement Envoy listeners pass on as received. Valid values are "none" (Envoy may rewrite or remove them), "trace" (preserve them, but generate a missing X-Request-ID) and "full" (preserve them, and never generate X-Request-ID) (default "none")
       --proxy-idle-timeout-seconds int                                       Set Envoy upstream HTTP idle connection timeout in seconds. Does not apply to connections with pending requests. (default 60)
       --proxy-initial-fetch-timeout uint                                     Time after which an xDS stream is considered timed out (in seconds) (default 30)
       --proxy-max-active-downstream-connections int                          Set Envoy HTTP option max_active_downstream_connections (default 50000)

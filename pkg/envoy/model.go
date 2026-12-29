@@ -173,6 +173,7 @@ func GetListenerFilter(isIngress bool, useOriginalSourceAddr bool, proxyPort uin
 		ProxyId:                  uint32(proxyPort),
 		IpcacheName:              ipcache.Name,
 		UseNphds:                 serverConfig.useNPHDS,
+		HttpTransparency:         serverConfig.httpTransparency,
 	}
 
 	if serverConfig.envoyXDSMode != config.EnvoyXDSModeSplit {
@@ -1069,6 +1070,14 @@ func GetHttpFilterChainProto(clusterName string, tls bool, isIngress bool, acces
 				}},
 			},
 		},
+	}
+
+	// Envoy images without this extension reject the listener, so only add it when needed.
+	if config.httpTransparency != cilium.HttpTransparency_NONE {
+		hcmConfig.EarlyHeaderMutationExtensions = []*envoy_config_core.TypedExtensionConfig{{
+			Name:        "cilium.http_transparency",
+			TypedConfig: ToAny(&cilium.HttpTransparencyCapture{}),
+		}}
 	}
 
 	if config.httpNormalizePath {
