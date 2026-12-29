@@ -543,16 +543,16 @@ data:
 {{- if hasKey .Values.bpf "lbSourceRangeAllTypes" }}
   bpf-lb-source-range-all-types: {{ .Values.bpf.lbSourceRangeAllTypes | quote }}
 {{- end }}
-{{- if or (hasKey .Values.bpf "lbAlgorithmAnnotation") .Values.gatewayAPI.enabled }}
-# When Gateway API is enabled this is forced to "true" so per-backend weights
-# on TCPRoute/UDPRoute take effect (Maglev honors the LB algorithm annotation only
-# when enabled). Paired with `bpf-lb-sock-hostns-only`, which is forced "true"
-# for the same reason.
-{{- if .Values.gatewayAPI.enabled }}
+{{- if not (kindIs "invalid" .Values.bpf.lbAlgorithmAnnotation) }}
+  bpf-lb-algorithm-annotation: {{ .Values.bpf.lbAlgorithmAnnotation | quote }}
+{{- else if .Values.gatewayAPI.enabled }}
+  # Defaults to "true" when Gateway API is enabled so per-backend weights
+  # on TCPRoute/UDPRoute take effect (Maglev honors the LB algorithm annotation only
+  # when enabled). Paired with `bpf-lb-sock-hostns-only`, which defaults to "true"
+  # for the same reason. Explicit values take precedence.
   bpf-lb-algorithm-annotation: "true"
 {{- else }}
-  bpf-lb-algorithm-annotation: {{ .Values.bpf.lbAlgorithmAnnotation | quote }}
-{{- end }}
+  bpf-lb-algorithm-annotation: "false"
 {{- end }}
 {{- if hasKey .Values.bpf "lbModeAnnotation" }}
   bpf-lb-mode-annotation: {{ .Values.bpf.lbModeAnnotation | quote }}
@@ -918,23 +918,21 @@ data:
 {{- if hasKey $socketLB "enabled" }}
   bpf-lb-sock: {{ $socketLB.enabled | quote }}
 {{- end }}
-{{- if or (hasKey $socketLB "hostNamespaceOnly") .Values.gatewayAPI.enabled }}
-# When Gateway API is enabled this is forced to "true" so per-backend weights
-# on TCPRoute/UDPRoute take effect (socket LB stays in the host namespace,
-# letting the Maglev LB mode apply). Paired with `bpf-lb-mode-annotation`,
-# which is forced "true" for the same reason.
-{{- if .Values.gatewayAPI.enabled }}
-  bpf-lb-sock-hostns-only: "true"
-{{- else }}
-  bpf-lb-sock-hostns-only: {{ $socketLB.hostNamespaceOnly | quote }}
-{{- end }}
-{{- end }}
 {{- if hasKey $socketLB "terminatePodConnections" }}
   bpf-lb-sock-terminate-pod-connections: {{ $socketLB.terminatePodConnections | quote }}
 {{- end }}
 {{- if hasKey $socketLB "tracing" }}
   trace-sock: {{ $socketLB.tracing | quote }}
 {{- end }}
+{{- end }}
+{{- if and $socketLB (hasKey $socketLB "hostNamespaceOnly") (not (kindIs "invalid" $socketLB.hostNamespaceOnly)) }}
+  bpf-lb-sock-hostns-only: {{ $socketLB.hostNamespaceOnly | quote }}
+{{- else if .Values.gatewayAPI.enabled }}
+  # Defaults to "true" when Gateway API is enabled so per-backend weights
+  # on TCPRoute/UDPRoute take effect (socket LB stays in the host namespace,
+  # letting the Maglev LB mode apply). Paired with `bpf-lb-algorithm-annotation`,
+  # which defaults to "true" for the same reason. Explicit values take precedence.
+  bpf-lb-sock-hostns-only: "true"
 {{- end }}
 
 {{- if hasKey .Values "nodePort" }}

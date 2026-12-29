@@ -314,7 +314,11 @@
           ]
         },
         "lbAlgorithmAnnotation": {
-          "type": "boolean"
+          "required": [],
+          "type": [
+            "null",
+            "boolean"
+          ]
         },
         "lbExternalClusterIP": {
           "type": "boolean"

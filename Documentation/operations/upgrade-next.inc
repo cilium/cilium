@@ -191,6 +191,13 @@ differently than in prior releases:
   masqueraded anymore.
 * ``bpf.hostLegacyRouting`` now defaults to true on new Cilium deployments.
 * ``bpf.masquerade`` is enabled by default on new Cilium deployments.
+* When ``gatewayAPI.enabled=true``, the Helm chart now honors explicit
+  ``socketLB.hostNamespaceOnly`` and ``bpf.lbAlgorithmAnnotation`` values instead
+  of overriding them to ``true``. When either value is unset, it continues to
+  default to ``true`` for Gateway API (and ``bpf.lbAlgorithmAnnotation`` remains
+  ``false`` when Gateway API is disabled). Setting either option to ``false``
+  while ``gatewayAPI.enabled=true`` emits a Helm warning because ``TCPRoute`` and
+  ``UDPRoute`` per-backend weights require both options to be ``true``.
 * The SPIRE Helm values have moved from ``authentication.mutual.spire.*`` to
   ``encryption.ztunnel.spire.*`` because mutual authentication has been removed
   and SPIRE is now only used by ztunnel. The previous

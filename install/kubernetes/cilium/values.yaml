@@ -709,10 +709,14 @@ bpf:
   # CIDR filter.
   # @default -- `false`
   lbSourceRangeAllTypes: false
+  # @schema
+  # type: [null, boolean]
+  # @schema
   # -- (bool) Enable the option to define the load balancing algorithm on
   # a per-service basis through service.cilium.io/lb-algorithm annotation.
+  # Defaults to `true` when `gatewayAPI.enabled=true`, otherwise `false`.
   # @default -- `false`
-  lbAlgorithmAnnotation: false
+  lbAlgorithmAnnotation: ~
   # -- (bool) Enable the option to define the load balancing mode (SNAT or DSR)
   # on a per-service basis through service.cilium.io/forwarding-mode annotation.
   # @default -- `false`
@@ -1654,6 +1658,7 @@ socketLB:
   # -- Enable socket LB
   enabled: false
   # -- Disable socket lb for non-root ns. This is used to enable Istio routing rules.
+  # Defaults to `true` when `gatewayAPI.enabled=true`, otherwise unset (agent default `false`).
   # hostNamespaceOnly: false
   # -- Enable terminating pod connections to deleted service backends.
   # terminatePodConnections: true
