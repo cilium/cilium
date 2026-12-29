@@ -37,22 +37,6 @@ var (
 	wildcardCIDR6      = &net.IPNet{IP: wildcardIP6, Mask: net.CIDRMask(0, 128)}
 )
 
-// getDefaultEncryptionInterface() is needed to find the interface used when
-// populating neighbor table and doing arpRequest. For most configurations
-// there is only a single interface so choosing [0] works by choosing the only
-// interface. However EKS, uses multiple interfaces, but fortunately for us
-// in EKS any interface would work so pick the [0] index here as well.
-func (n *linuxNodeHandler) getDefaultEncryptionInterface() string {
-	if n.nodeConfig.EnableEncapsulation {
-		return n.datapathConfig.TunnelDevice
-	}
-	devices := n.nodeConfig.Devices
-	if len(devices) > 0 {
-		return devices[0].Name
-	}
-	return ""
-}
-
 func upsertIPsecLog(log *slog.Logger, err error, spec string, loc, rem *net.IPNet, spi uint8, nodeID uint16) error {
 	scopedLog := log.With(
 		logfields.Reason, spec,
@@ -82,31 +66,6 @@ func (n *linuxNodeHandler) registerIpsecMetricOnce() {
 			)
 		}
 	})
-}
-
-func (n *linuxNodeHandler) enableSubnetIPsec(v4Prefixes, v6Prefixes []netip.Prefix) error {
-	var errs error
-	for cidr := range prefixesToIPNets(v4Prefixes) {
-		if !option.Config.EnableEndpointRoutes {
-			if err := n.replaceNodeIPSecInRoute(cidr); err != nil {
-				errs = errors.Join(errs, fmt.Errorf("failed to replace ipsec IN (%q): %w", cidr.IP, err))
-			}
-		}
-		if err := n.replaceNodeIPSecOutRoute(cidr); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to replace ipsec OUT (%q): %w", cidr.IP, err))
-		}
-	}
-
-	for cidr := range prefixesToIPNets(v6Prefixes) {
-		if err := n.replaceNodeIPSecInRoute(cidr); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to replace ipsec IN (%q): %w", cidr.IP, err))
-		}
-
-		if err := n.replaceNodeIPSecOutRoute(cidr); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to replace ipsec OUT (%q): %w", cidr.IP, err))
-		}
-	}
-	return errs
 }
 
 // prefixesToIPNets yields the *net.IPNet form of each prefix, the form the
@@ -258,26 +217,6 @@ func (n *linuxNodeHandler) enableIPSecIPv4Do(oldNode, newNode *nodeTypes.Node, n
 	localCiliumInternalIP := n.nodeConfig.CiliumInternalIPv4
 	localIP := net.IP(localCiliumInternalIP.AsSlice())
 
-	var addedCIDRs, removedCIDRs []netip.Prefix
-	if oldNode != nil {
-		oldSet := sets.New(oldNode.GetIPv4AllocCIDRs()...)
-		newSet := sets.New(newNode.GetIPv4AllocCIDRs()...)
-		addedCIDRs = newSet.Difference(oldSet).UnsortedList()
-		removedCIDRs = oldSet.Difference(newSet).UnsortedList()
-	} else {
-		addedCIDRs = newNode.GetIPv4AllocCIDRs()
-	}
-	for remoteCIDR := range prefixesToIPNets(addedCIDRs) {
-		if err := n.replaceNodeIPSecOutRoute(remoteCIDR); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to replace ipsec OUT (%q): %w", remoteCIDR.IP, err))
-		}
-	}
-	for remoteCIDR := range prefixesToIPNets(removedCIDRs) {
-		if err := n.deleteNodeIPSecOutRoute(remoteCIDR); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to delete ipsec OUT (%q): %w", remoteCIDR.IP, err))
-		}
-	}
-
 	// The common bits which are consistent between XFRM policy/state creation.
 	template := &ipsecTypes.Parameters{
 		LocalBootID:    node.GetBootID(n.log),
@@ -303,6 +242,13 @@ func (n *linuxNodeHandler) enableIPSecIPv4Do(oldNode, newNode *nodeTypes.Node, n
 		if err != nil {
 			statesUpdated = false
 		}
+	}
+
+	var removedCIDRs []netip.Prefix
+	if oldNode != nil {
+		oldSet := sets.New(oldNode.GetIPv4AllocCIDRs()...)
+		newSet := sets.New(newNode.GetIPv4AllocCIDRs()...)
+		removedCIDRs = oldSet.Difference(newSet).UnsortedList()
 	}
 
 	for remoteCIDR := range prefixesToIPNets(removedCIDRs) {
@@ -388,19 +334,6 @@ func (n *linuxNodeHandler) enableIPSecIPv4Do(oldNode, newNode *nodeTypes.Node, n
 	return statesUpdated, errs
 }
 
-func (n *linuxNodeHandler) enableIPSecDoLocalHost(addedCIDRs, removedCIDRs []netip.Prefix) error {
-	var errs error
-
-	for localIPNet := range prefixesToIPNets(addedCIDRs) {
-		errs = errors.Join(errs, n.replaceNodeIPSecInRoute(localIPNet))
-	}
-	for localIPNet := range prefixesToIPNets(removedCIDRs) {
-		errs = errors.Join(errs, n.deleteNodeIPSecInRoute(localIPNet))
-	}
-
-	return errs
-}
-
 func (n *linuxNodeHandler) enableIPsecIPv4(oldNode, newNode *nodeTypes.Node, nodeID uint16, zeroMark, updateExisting bool) (bool, error) {
 	var spi uint8
 	var errs error
@@ -408,22 +341,9 @@ func (n *linuxNodeHandler) enableIPsecIPv4(oldNode, newNode *nodeTypes.Node, nod
 	errs = errors.Join(errs, ipsec.IPsecDefaultDropPolicy(false))
 	errs = errors.Join(errs, upsertIPsecLog(n.log, errs, "default-drop IPv4", wildcardCIDR, wildcardCIDR, spi, 0))
 
-	var addedCIDRs, removedCIDRs []netip.Prefix
-	if oldNode != nil {
-		oldSet := sets.New(oldNode.GetIPv4AllocCIDRs()...)
-		newSet := sets.New(newNode.GetIPv4AllocCIDRs()...)
-		addedCIDRs = newSet.Difference(oldSet).UnsortedList()
-		removedCIDRs = oldSet.Difference(newSet).UnsortedList()
-	} else {
-		addedCIDRs = newNode.GetIPv4AllocCIDRs()
-	}
-
 	// If we are the local node, we have much less work to do, handle this first.
 	if newNode.IsLocal() {
-		if n.subnetEncryption() {
-			return true, errs
-		}
-		return true, errors.Join(errs, n.enableIPSecDoLocalHost(addedCIDRs, removedCIDRs))
+		return true, errs
 	}
 
 	// A node update that doesn't contain a BootID will cause the creation
@@ -546,26 +466,6 @@ func (n *linuxNodeHandler) enableIPSecIPv6Do(oldNode, newNode *nodeTypes.Node, n
 	localCiliumInternalIP := n.nodeConfig.CiliumInternalIPv6
 	localIP := net.IP(localCiliumInternalIP.AsSlice())
 
-	var addedCIDRs, removedCIDRs []netip.Prefix
-	if oldNode != nil {
-		oldSet := sets.New(oldNode.GetIPv6AllocCIDRs()...)
-		newSet := sets.New(newNode.GetIPv6AllocCIDRs()...)
-		addedCIDRs = newSet.Difference(oldSet).UnsortedList()
-		removedCIDRs = oldSet.Difference(newSet).UnsortedList()
-	} else {
-		addedCIDRs = newNode.GetIPv6AllocCIDRs()
-	}
-	for remoteCIDR := range prefixesToIPNets(addedCIDRs) {
-		if err := n.replaceNodeIPSecOutRoute(remoteCIDR); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to replace ipsec OUT (%q): %w", remoteCIDR.IP, err))
-		}
-	}
-	for remoteCIDR := range prefixesToIPNets(removedCIDRs) {
-		if err := n.deleteNodeIPSecOutRoute(remoteCIDR); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to delete ipsec OUT (%q): %w", remoteCIDR.IP, err))
-		}
-	}
-
 	// The common bits which are consistent between XFRM policy/state creation.
 	template := &ipsecTypes.Parameters{
 		LocalBootID:    node.GetBootID(n.log),
@@ -591,6 +491,13 @@ func (n *linuxNodeHandler) enableIPSecIPv6Do(oldNode, newNode *nodeTypes.Node, n
 		if err != nil {
 			statesUpdated = false
 		}
+	}
+
+	var removedCIDRs []netip.Prefix
+	if oldNode != nil {
+		oldSet := sets.New(oldNode.GetIPv6AllocCIDRs()...)
+		newSet := sets.New(newNode.GetIPv6AllocCIDRs()...)
+		removedCIDRs = oldSet.Difference(newSet).UnsortedList()
 	}
 
 	for remoteCIDR := range prefixesToIPNets(removedCIDRs) {
@@ -686,21 +593,8 @@ func (n *linuxNodeHandler) enableIPsecIPv6(oldNode, newNode *nodeTypes.Node, nod
 	errs = errors.Join(errs, ipsec.IPsecDefaultDropPolicy(true))
 	errs = errors.Join(errs, upsertIPsecLog(n.log, errs, "default-drop IPv6", wildcardCIDR6, wildcardCIDR6, spi, 0))
 
-	var addedCIDRs, removedCIDRs []netip.Prefix
-	if oldNode != nil {
-		oldSet := sets.New(oldNode.GetIPv6AllocCIDRs()...)
-		newSet := sets.New(newNode.GetIPv6AllocCIDRs()...)
-		addedCIDRs = newSet.Difference(oldSet).UnsortedList()
-		removedCIDRs = oldSet.Difference(newSet).UnsortedList()
-	} else {
-		addedCIDRs = newNode.GetIPv6AllocCIDRs()
-	}
-
 	if newNode.IsLocal() {
-		if n.subnetEncryption() {
-			return true, errs
-		}
-		return true, errors.Join(errs, n.enableIPSecDoLocalHost(addedCIDRs, removedCIDRs))
+		return true, errs
 	}
 
 	// A node update that doesn't contain a BootID will cause the creation
@@ -753,114 +647,6 @@ func (n *linuxNodeHandler) removeDecryptRules() error {
 	return nil
 }
 
-func (n *linuxNodeHandler) createNodeIPSecInRoute(ip *net.IPNet) route.Route {
-	device := n.getDefaultEncryptionInterface()
-	return route.Route{
-		Nexthop: nil,
-		Device:  device,
-		Prefix:  *ip,
-		Table:   linux_defaults.RouteTableIPSec,
-		Proto:   linux_defaults.RTProto,
-		Type:    route.RTN_LOCAL,
-	}
-}
-
-func (n *linuxNodeHandler) createNodeIPSecOutRoute(ip *net.IPNet) route.Route {
-	return route.Route{
-		Nexthop: nil,
-		Device:  n.datapathConfig.HostDevice,
-		Prefix:  *ip,
-		Table:   linux_defaults.RouteTableIPSec,
-		MTU:     n.nodeConfig.RoutePostEncryptMTU,
-		Proto:   linux_defaults.RTProto,
-	}
-}
-
-func (n *linuxNodeHandler) isValidIP(ip *net.IPNet) bool {
-	if ip.IP.To4() != nil {
-		if !n.nodeConfig.EnableIPv4 {
-			return false
-		}
-	} else {
-		if !n.nodeConfig.EnableIPv6 {
-			return false
-		}
-	}
-
-	return true
-}
-
-// replaceNodeIPSecOutRoute replace the out IPSec route in the host routing
-// table with the new route. If no route exists the route is installed on the
-// host. The caller must ensure that the CIDR passed in must be non-nil.
-func (n *linuxNodeHandler) replaceNodeIPSecOutRoute(ip *net.IPNet) error {
-	if !n.isValidIP(ip) {
-		return nil
-	}
-
-	if err := route.Upsert(n.log, n.createNodeIPSecOutRoute(ip)); err != nil {
-		n.log.Error("Unable to replace the IPSec route OUT the host routing table",
-			logfields.Error, err,
-			logfields.CIDR, ip,
-		)
-		return err
-	}
-	return nil
-}
-
-// The caller must ensure that the CIDR passed in must be non-nil.
-func (n *linuxNodeHandler) deleteNodeIPSecOutRoute(ip *net.IPNet) error {
-	if !n.isValidIP(ip) {
-		return nil
-	}
-
-	if err := route.Delete(n.createNodeIPSecOutRoute(ip)); err != nil {
-		n.log.Error("Unable to delete the IPsec route OUT from the host routing table",
-			logfields.Error, err,
-			logfields.CIDR, ip,
-		)
-		return fmt.Errorf("failed to delete ipsec host route out: %w", err)
-	}
-	return nil
-}
-
-// replaceNodeIPSecoInRoute replace the in IPSec routes in the host routing
-// table with the new route. If no route exists the route is installed on the
-// host. The caller must ensure that the CIDR passed in must be non-nil.
-func (n *linuxNodeHandler) replaceNodeIPSecInRoute(ip *net.IPNet) error {
-	if !n.isValidIP(ip) {
-		return nil
-	}
-
-	if err := route.Upsert(n.log, n.createNodeIPSecInRoute(ip)); err != nil {
-		n.log.Error("Unable to replace the IPSec route IN the host routing table",
-			logfields.Error, err,
-			logfields.CIDR, ip,
-		)
-		return fmt.Errorf("failed to replace ipsec host route IN: %w", err)
-	}
-	return nil
-}
-
-// The caller must ensure that the CIDR passed in must be non-nil.
-func (n *linuxNodeHandler) deleteNodeIPSecInRoute(ip *net.IPNet) error {
-	if !n.isValidIP(ip) {
-		return nil
-	}
-
-	if err := route.Delete(n.createNodeIPSecInRoute(ip)); err != nil {
-		if errors.Is(err, unix.ENOENT) {
-			return nil
-		}
-		n.log.Error("Unable to delete the IPsec route IN from the host routing table",
-			logfields.Error, err,
-			logfields.CIDR, ip,
-		)
-		return fmt.Errorf("failed to delete ipsec host route in: %w", err)
-	}
-	return nil
-}
-
 func (n *linuxNodeHandler) deleteIPsec(oldNode *nodeTypes.Node) error {
 	var errs error
 	scopedLog := n.log.With(logfields.NodeName, oldNode.Name)
@@ -871,22 +657,6 @@ func (n *linuxNodeHandler) deleteIPsec(oldNode *nodeTypes.Node) error {
 		scopedLog.Warn("No node ID found for node.")
 	} else {
 		errs = errors.Join(errs, n.ipsecAgent.DeleteIPsecEndpoint(nodeID))
-	}
-
-	// This is only needed in IPAM modes where we install one route per
-	// remote pod CIDR.
-	if !n.subnetEncryption() {
-		if n.nodeConfig.EnableIPv4 {
-			for remoteCIDR := range prefixesToIPNets(oldNode.GetIPv4AllocCIDRs()) {
-				errs = errors.Join(errs, n.deleteNodeIPSecOutRoute(remoteCIDR))
-			}
-		}
-
-		if n.nodeConfig.EnableIPv6 {
-			for remoteCIDR := range prefixesToIPNets(oldNode.GetIPv6AllocCIDRs()) {
-				errs = errors.Join(errs, n.deleteNodeIPSecOutRoute(remoteCIDR))
-			}
-		}
 	}
 
 	delete(n.ipsecUpdateNeeded, oldNode.Identity())

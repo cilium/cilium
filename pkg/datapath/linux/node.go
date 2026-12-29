@@ -759,12 +759,6 @@ func (n *linuxNodeHandler) nodeUpdate(oldNode, newNode *nodeTypes.Node, firstAdd
 				errs = errors.Join(errs, fmt.Errorf("failed to enable local node route: update ipv6 routes: %w", err))
 			}
 		}
-		if n.subnetEncryption() {
-			// Enables subnet IPSec by upserting node host routing table IPSec routing
-			if err := n.enableSubnetIPsec(n.nodeConfig.GetIPv4PodSubnets(), n.nodeConfig.GetIPv6PodSubnets()); err != nil {
-				errs = errors.Join(errs, fmt.Errorf("failed to enable subnet encryption: %w", err))
-			}
-		}
 		if firstAddition && n.nodeConfig.EnableIPSec {
 			n.registerIpsecMetricOnce()
 		}
