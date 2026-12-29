@@ -4,6 +4,7 @@
 #pragma once
 
 #include <linux/icmp.h>
+#include <linux/icmpv6.h>
 
 #include "common.h"
 #include "dbg.h"
@@ -306,16 +307,21 @@ policy_can_access(const struct __ctx_buff *ctx, __u32 local_id,
 			}
 			break;
 		case ETH_P_IPV6:
-			if (CONFIG(enable_icmp_rule)) {
-				if (proto == IPPROTO_ICMPV6) {
-					__u8 icmp_type;
+			if (proto == IPPROTO_ICMPV6) {
+				struct icmp6hdr icmp6hdr __align_stack_8;
 
-					if (ctx_load_bytes(ctx, off, &icmp_type,
-							   sizeof(icmp_type)) < 0)
-						return DROP_INVALID;
+				if (ctx_load_bytes(ctx, off, &icmp6hdr,
+						   sizeof(icmp6hdr)) < 0)
+					return DROP_INVALID;
 
-					key.dport = bpf_u8_to_be16(icmp_type);
+				if (CONFIG(allow_icmp_frag_needed) &&
+				    icmp6hdr.icmp6_type == ICMPV6_PKT_TOOBIG) {
+					*proxy_port = 0;
+					return CTX_ACT_OK;
 				}
+
+				if (CONFIG(enable_icmp_rule))
+					key.dport = bpf_u8_to_be16(icmp6hdr.icmp6_type);
 			}
 			break;
 		default:
