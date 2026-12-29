@@ -923,7 +923,7 @@ func InitPortNetworkPolicyRule(psp *policy.PerSelectorPolicy, tierBasePriority, 
 
 func isEmptyRuleButPrecedence(rule *cilium.PortNetworkPolicyRule) bool {
 	return rule.Verdict == nil && rule.RemotePolicies == nil &&
-		rule.Name == "" && rule.ProxyId == 0 && rule.L7Proto == "" && rule.L7 == nil &&
+		rule.Name == "" && rule.ProxyId == 0 && rule.L7 == nil &&
 		rule.DownstreamTlsContext == nil && rule.UpstreamTlsContext == nil &&
 		rule.ServerNames == nil
 }
