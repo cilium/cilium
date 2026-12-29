@@ -845,35 +845,6 @@ func (n *linuxNodeHandler) nodeDelete(oldNode *nodeTypes.Node) error {
 	return errs
 }
 
-func (n *linuxNodeHandler) replaceHostRules() error {
-	rule := route.Rule{
-		Priority: 1,
-		Mask:     linux_defaults.RouteMarkMask,
-		Table:    linux_defaults.RouteTableIPSec,
-		Protocol: linux_defaults.RTProto,
-	}
-
-	if n.nodeConfig.EnableIPv4 {
-		if !option.Config.EnableEndpointRoutes {
-			rule.Mark = linux_defaults.RouteMarkDecrypt
-			if err := route.ReplaceRule(rule); err != nil {
-				n.log.Error("Replace IPv4 route decrypt rule failed", logfields.Error, err)
-				return err
-			}
-		}
-	}
-
-	if n.nodeConfig.EnableIPv6 {
-		rule.Mark = linux_defaults.RouteMarkDecrypt
-		if err := route.ReplaceRuleIPv6(rule); err != nil {
-			n.log.Error("Replace IPv6 route decrypt rule failed", logfields.Error, err)
-			return err
-		}
-	}
-
-	return nil
-}
-
 // NodeConfigurationChanged is called when the LocalNodeConfiguration has changed
 func (n *linuxNodeHandler) NodeConfigurationChanged(newConfig config.Config) error {
 	n.mutex.Lock()
@@ -891,9 +862,6 @@ func (n *linuxNodeHandler) NodeConfigurationChanged(newConfig config.Config) err
 	}
 
 	if newConfig.EnableIPSec {
-		if err := n.replaceHostRules(); err != nil {
-			n.log.Warn("Cannot replace Host rules", logfields.Error, err)
-		}
 		n.registerIpsecMetricOnce()
 	} else {
 		n.log.Info("Cleaning up stale IPsec configuration")

@@ -85,7 +85,7 @@ func (n *linuxNodeHandler) registerIpsecMetricOnce() {
 }
 
 func (n *linuxNodeHandler) enableSubnetIPsec(v4Prefixes, v6Prefixes []netip.Prefix) error {
-	errs := n.replaceHostRules()
+	var errs error
 	for cidr := range prefixesToIPNets(v4Prefixes) {
 		if !option.Config.EnableEndpointRoutes {
 			if err := n.replaceNodeIPSecInRoute(cidr); err != nil {
@@ -123,12 +123,6 @@ func prefixesToIPNets(prefixes []netip.Prefix) iter.Seq[*net.IPNet] {
 
 func (n *linuxNodeHandler) enableIPsec(oldNode, newNode *nodeTypes.Node, nodeID uint16) error {
 	var errs error
-	if newNode.IsLocal() {
-		if err := n.replaceHostRules(); err != nil {
-			errs = fmt.Errorf("failed to replace host rules: %w", err)
-		}
-	}
-
 	if oldNode != nil && oldNode.BootID != newNode.BootID {
 		n.ipsecUpdateNeeded[newNode.Identity()] = true
 	}
