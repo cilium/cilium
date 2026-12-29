@@ -1707,7 +1707,7 @@
    * - :spelling:ignore:`envoy.image`
      - Envoy container image.
      - object
-     - ``{"digest":"sha256:e47400726b4dc3cd04b4b4eab9f9a09264a5c0f7ad3fb742f7cc1cedbbb4f7c1","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1798018733-84c9c99370ffc42776efb6ce16e5f19b5a95ec5c","useDigest":true}``\
+     - ``{"digest":"sha256:be3affa1e9015c87859057665e93395807ce9f0f829b1f743c40f7959a94b92e","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy-dev","tag":"6e82da8b467bf304c3c95ad504d576f6fa543991","useDigest":true}``\
    * - :spelling:ignore:`envoy.initContainers`
      - Init containers added to the cilium Envoy DaemonSet.
      - list
@@ -3831,7 +3831,7 @@
    * - :spelling:ignore:`preflight.envoy.image`
      - Envoy pre-flight image.
      - object
-     - ``{"digest":"sha256:e47400726b4dc3cd04b4b4eab9f9a09264a5c0f7ad3fb742f7cc1cedbbb4f7c1","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy","tag":"v1.40.2-1798018733-84c9c99370ffc42776efb6ce16e5f19b5a95ec5c","useDigest":true}``\
+     - ``{"digest":"sha256:be3affa1e9015c87859057665e93395807ce9f0f829b1f743c40f7959a94b92e","override":null,"pullPolicy":"Always","repository":"quay.io/cilium/cilium-envoy-dev","tag":"6e82da8b467bf304c3c95ad504d576f6fa543991","useDigest":true}``\
    * - :spelling:ignore:`preflight.extraEnv`
      - Additional preflight environment variables.
      - list
