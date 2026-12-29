@@ -241,6 +241,38 @@ func TestEnrollmentReconciler_Delete(t *testing.T) {
 	}
 }
 
+func TestPodEnrollmentKeepsSharedSPIREEntry(t *testing.T) {
+	db, enrolled, _, mock, ops := setupTest(t)
+	pod := &table.EnrolledNamespace{Name: "ns", PodUID: "one", ServiceAccount: "shared"}
+	other := &table.EnrolledNamespace{Name: "ns", PodUID: "two", ServiceAccount: "shared"}
+	var upserted, deleted []string
+	mock.upsertBatchFunc = func(_ context.Context, ids []string) error {
+		upserted = append(upserted, ids...)
+		return nil
+	}
+	mock.deleteBatchFunc = func(_ context.Context, ids []string) error {
+		deleted = append(deleted, ids...)
+		return nil
+	}
+
+	txn := db.WriteTxn(enrolled)
+	_, _, err := enrolled.Insert(txn, other)
+	require.NoError(t, err)
+	txn.Commit()
+
+	require.NoError(t, ops.Update(t.Context(), db.ReadTxn(), 0, pod))
+	require.Equal(t, []string{"ns/shared"}, upserted)
+	require.NoError(t, ops.Delete(t.Context(), db.ReadTxn(), 0, pod))
+	require.Empty(t, deleted)
+
+	txn = db.WriteTxn(enrolled)
+	_, _, err = enrolled.Delete(txn, other)
+	require.NoError(t, err)
+	txn.Commit()
+	require.NoError(t, ops.Delete(t.Context(), db.ReadTxn(), 0, other))
+	require.Equal(t, []string{"ns/shared"}, deleted)
+}
+
 func TestEnrollmentReconciler_Update_OnlyIncludesMatchingNamespace(t *testing.T) {
 	db, _, saTbl, mock, ops := setupTest(t)
 
