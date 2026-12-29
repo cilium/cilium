@@ -38,7 +38,10 @@ int srv6_encap_from_pod_ipv4_pktgen(struct __ctx_buff *ctx)
 
 	/* We don't set mac addresses. It doesn't matter. */
 
-	l3 = pktgen__push_default_iphdr(&builder);
+	/* We add an opt word to ensure packets with iphdr != 20 are
+	 * covered
+	 */
+	l3 = pktgen__push_default_iphdr_with_options(&builder, 1);
 	if (!l3)
 		return TEST_FAIL;
 
@@ -127,6 +130,10 @@ int srv6_encap_from_pod_ipv4_check(const struct __ctx_buff *ctx __maybe_unused)
 
 	if (eth->h_proto != __bpf_htons(ETH_P_IPV6))
 		test_fatal("unexpected eth->h_proto");
+
+	/* Ensure outer payload_len is correct following skb adjustment */
+	if (bpf_ntohs(ipv6->payload_len) != data_end - (void *)(ipv6 + 1))
+		test_fatal("unexpected ipv6->payload_len");
 
 	/* Destination address should be the SID */
 	if (!ipv6_addr_equals((union v6addr *)&ipv6->daddr, sid))
