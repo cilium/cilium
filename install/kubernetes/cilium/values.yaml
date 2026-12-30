@@ -1872,6 +1872,15 @@ hubble:
         #   contextOptions: []
         #   includeFilters: []
         #   excludeFilters: []
+        # - name: httpV2
+        #   pathContext:
+        #     templates:
+        #     - /v1/users/{id}
+        #     - /v1/orders/{id}/items/{item}
+        #     - /static/{file...}
+        #     onMiss:
+        #       action: emit
+        #       value: other
   # -- Unix domain socket path to listen to when Hubble is enabled.
   socketPath: /var/run/cilium/hubble.sock
   # -- Enables network policy correlation of Hubble flows, i.e. populating `egress_allowed_by`, `ingress_denied_by` fields with policy information.
