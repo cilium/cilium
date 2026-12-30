@@ -1279,6 +1279,59 @@ func TestNoTrackHostPorts(t *testing.T) {
 		assert.NoError(t, mockIp6tables.checkExpectations())
 		assert.Empty(t, testState)
 	})
+
+	t.Run("15 ports, one rule not chunked", func(t *testing.T) {
+		testState := make(noTrackHostPortsByPod)
+		pod := podAndNameSpace{namespace: "testns", podName: "good"}
+
+		ports := make([]string, 0, 15)
+		nums := make([]string, 0, 15)
+		for i := 1; i <= 15; i++ {
+			ports = append(ports, fmt.Sprintf("%d/tcp", i))
+			nums = append(nums, fmt.Sprintf("%d", i))
+		}
+		dports := strings.Join(nums, ",")
+
+		mockIp4tables.expectations = []expectation{
+			{args: "-t raw -A CILIUM_PRE_raw -p tcp --match multiport --dports " + dports + " -m comment --comment cilium no-track-host-ports -j CT --notrack"},
+			{args: "-t raw -A CILIUM_OUTPUT_raw -p tcp --match multiport --sports " + dports + " -m comment --comment cilium no-track-host-ports return traffic -j CT --notrack"},
+		}
+
+		mockIp6tables.expectations = mockIp4tables.expectations
+
+		assert.NoError(t, testMgr.setNoTrackHostPorts(testState, pod, ports))
+		assert.Contains(t, testState, pod)
+		assert.NoError(t, mockIp4tables.checkExpectations())
+		assert.NoError(t, mockIp6tables.checkExpectations())
+	})
+
+	t.Run("16 ports, two rules chunked", func(t *testing.T) {
+		testState := make(noTrackHostPortsByPod)
+		pod := podAndNameSpace{namespace: "testns", podName: "attacker"}
+
+		ports := make([]string, 0, 15)
+		nums := make([]string, 0, 15)
+		for i := 1; i <= 15; i++ {
+			ports = append(ports, fmt.Sprintf("%d/tcp", i))
+			nums = append(nums, fmt.Sprintf("%d", i))
+		}
+		dports := strings.Join(nums, ",")
+		ports = append(ports, "16/tcp")
+
+		mockIp4tables.expectations = []expectation{
+			{args: "-t raw -A CILIUM_PRE_raw -p tcp --match multiport --dports " + dports + " -m comment --comment cilium no-track-host-ports -j CT --notrack"},
+			{args: "-t raw -A CILIUM_OUTPUT_raw -p tcp --match multiport --sports " + dports + " -m comment --comment cilium no-track-host-ports return traffic -j CT --notrack"},
+			{args: "-t raw -A CILIUM_PRE_raw -p tcp --match multiport --dports 16 -m comment --comment cilium no-track-host-ports -j CT --notrack"},
+			{args: "-t raw -A CILIUM_OUTPUT_raw -p tcp --match multiport --sports 16 -m comment --comment cilium no-track-host-ports return traffic -j CT --notrack"},
+		}
+
+		mockIp6tables.expectations = mockIp4tables.expectations
+
+		assert.NoError(t, testMgr.setNoTrackHostPorts(testState, pod, ports))
+		assert.Contains(t, testState, pod)
+		assert.NoError(t, mockIp4tables.checkExpectations())
+		assert.NoError(t, mockIp6tables.checkExpectations())
+	})
 }
 
 func TestReplaceNoTrackHostPortRulesDoesNotCleanupOnInstallFailure(t *testing.T) {
