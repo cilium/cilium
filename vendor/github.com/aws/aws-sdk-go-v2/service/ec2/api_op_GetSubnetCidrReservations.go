@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -62,6 +64,30 @@ type GetSubnetCidrReservationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSubnetCidrReservationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSubnetCidrReservationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSubnetCidrReservationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetSubnetCidrReservationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetSubnetCidrReservationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetSubnetCidrReservationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetSubnetCidrReservationsRequest_NextToken, *v.NextToken)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.GetSubnetCidrReservationsRequest_SubnetId, *v.SubnetId)
+	}
+}
+
 type GetSubnetCidrReservationsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -80,13 +106,42 @@ type GetSubnetCidrReservationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSubnetCidrReservationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSubnetCidrReservationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSubnetCidrReservationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetSubnetCidrReservationsResult_NextToken, *v.NextToken)
+	}
+	if v.SubnetIpv4CidrReservations != nil {
+		serializeSubnetCidrReservationList(s, schemas.GetSubnetCidrReservationsResult_SubnetIpv4CidrReservations, v.SubnetIpv4CidrReservations)
+	}
+	if v.SubnetIpv6CidrReservations != nil {
+		serializeSubnetCidrReservationList(s, schemas.GetSubnetCidrReservationsResult_SubnetIpv6CidrReservations, v.SubnetIpv6CidrReservations)
+	}
+}
+func (v *GetSubnetCidrReservationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetSubnetCidrReservationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetSubnetCidrReservationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetSubnetCidrReservationsResult_NextToken, v.NextToken)
+		case schemas.GetSubnetCidrReservationsResult_SubnetIpv4CidrReservations:
+			return deserializeSubnetCidrReservationList(d, schemas.GetSubnetCidrReservationsResult_SubnetIpv4CidrReservations, &v.SubnetIpv4CidrReservations)
+		case schemas.GetSubnetCidrReservationsResult_SubnetIpv6CidrReservations:
+			return deserializeSubnetCidrReservationList(d, schemas.GetSubnetCidrReservationsResult_SubnetIpv6CidrReservations, &v.SubnetIpv6CidrReservations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetSubnetCidrReservationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetSubnetCidrReservations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSubnetCidrReservations, schemas.GetSubnetCidrReservationsRequest, schemas.GetSubnetCidrReservationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetSubnetCidrReservations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSubnetCidrReservations, schemas.GetSubnetCidrReservationsRequest, schemas.GetSubnetCidrReservationsResult), output: &GetSubnetCidrReservationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

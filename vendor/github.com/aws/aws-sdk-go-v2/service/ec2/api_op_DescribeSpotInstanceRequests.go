@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -184,6 +185,30 @@ type DescribeSpotInstanceRequestsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSpotInstanceRequestsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSpotInstanceRequestsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSpotInstanceRequestsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSpotInstanceRequestsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeSpotInstanceRequestsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeSpotInstanceRequestsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSpotInstanceRequestsRequest_NextToken, *v.NextToken)
+	}
+	if v.SpotInstanceRequestIds != nil {
+		serializeSpotInstanceRequestIdList(s, schemas.DescribeSpotInstanceRequestsRequest_SpotInstanceRequestIds, v.SpotInstanceRequestIds)
+	}
+}
+
 // Contains the output of DescribeSpotInstanceRequests.
 type DescribeSpotInstanceRequestsOutput struct {
 
@@ -200,13 +225,37 @@ type DescribeSpotInstanceRequestsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSpotInstanceRequestsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSpotInstanceRequestsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSpotInstanceRequestsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSpotInstanceRequestsResult_NextToken, *v.NextToken)
+	}
+	if v.SpotInstanceRequests != nil {
+		serializeSpotInstanceRequestList(s, schemas.DescribeSpotInstanceRequestsResult_SpotInstanceRequests, v.SpotInstanceRequests)
+	}
+}
+func (v *DescribeSpotInstanceRequestsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSpotInstanceRequestsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSpotInstanceRequestsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeSpotInstanceRequestsResult_NextToken, v.NextToken)
+		case schemas.DescribeSpotInstanceRequestsResult_SpotInstanceRequests:
+			return deserializeSpotInstanceRequestList(d, schemas.DescribeSpotInstanceRequestsResult_SpotInstanceRequests, &v.SpotInstanceRequests)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSpotInstanceRequestsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSpotInstanceRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSpotInstanceRequests, schemas.DescribeSpotInstanceRequestsRequest, schemas.DescribeSpotInstanceRequestsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSpotInstanceRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSpotInstanceRequests, schemas.DescribeSpotInstanceRequestsRequest, schemas.DescribeSpotInstanceRequestsResult), output: &DescribeSpotInstanceRequestsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

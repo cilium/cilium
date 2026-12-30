@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,30 @@ type ModifyPrivateDnsNameOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyPrivateDnsNameOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyPrivateDnsNameOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyPrivateDnsNameOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyPrivateDnsNameOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.EnableResourceNameDnsAAAARecord != nil {
+		s.WriteBool(schemas.ModifyPrivateDnsNameOptionsRequest_EnableResourceNameDnsAAAARecord, *v.EnableResourceNameDnsAAAARecord)
+	}
+	if v.EnableResourceNameDnsARecord != nil {
+		s.WriteBool(schemas.ModifyPrivateDnsNameOptionsRequest_EnableResourceNameDnsARecord, *v.EnableResourceNameDnsARecord)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyPrivateDnsNameOptionsRequest_InstanceId, *v.InstanceId)
+	}
+	if v.PrivateDnsHostnameType != "" {
+		s.WriteString(schemas.ModifyPrivateDnsNameOptionsRequest_PrivateDnsHostnameType, string(v.PrivateDnsHostnameType))
+	}
+}
+
 type ModifyPrivateDnsNameOptionsOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -65,13 +91,32 @@ type ModifyPrivateDnsNameOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyPrivateDnsNameOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyPrivateDnsNameOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyPrivateDnsNameOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifyPrivateDnsNameOptionsResult_Return, *v.Return)
+	}
+}
+func (v *ModifyPrivateDnsNameOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyPrivateDnsNameOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyPrivateDnsNameOptionsResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifyPrivateDnsNameOptionsResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyPrivateDnsNameOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyPrivateDnsNameOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyPrivateDnsNameOptions, schemas.ModifyPrivateDnsNameOptionsRequest, schemas.ModifyPrivateDnsNameOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyPrivateDnsNameOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyPrivateDnsNameOptions, schemas.ModifyPrivateDnsNameOptionsRequest, schemas.ModifyPrivateDnsNameOptionsResult), output: &ModifyPrivateDnsNameOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

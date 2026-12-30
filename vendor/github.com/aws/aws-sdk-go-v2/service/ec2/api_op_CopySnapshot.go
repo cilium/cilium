@@ -6,8 +6,10 @@ import (
 	"context"
 	"fmt"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	presignedurlcust "github.com/aws/aws-sdk-go-v2/service/internal/presigned-url"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -147,6 +149,51 @@ type CopySnapshotInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopySnapshotInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopySnapshotRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopySnapshotInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CompletionDurationMinutes != nil {
+		s.WriteInt32(schemas.CopySnapshotRequest_CompletionDurationMinutes, *v.CompletionDurationMinutes)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CopySnapshotRequest_Description, *v.Description)
+	}
+	if v.DestinationAvailabilityZone != nil {
+		s.WriteString(schemas.CopySnapshotRequest_DestinationAvailabilityZone, *v.DestinationAvailabilityZone)
+	}
+	if v.DestinationOutpostArn != nil {
+		s.WriteString(schemas.CopySnapshotRequest_DestinationOutpostArn, *v.DestinationOutpostArn)
+	}
+	if v.destinationRegion != nil {
+		s.WriteString(schemas.CopySnapshotRequest_DestinationRegion, *v.destinationRegion)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CopySnapshotRequest_DryRun, *v.DryRun)
+	}
+	if v.Encrypted != nil {
+		s.WriteBool(schemas.CopySnapshotRequest_Encrypted, *v.Encrypted)
+	}
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.CopySnapshotRequest_KmsKeyId, *v.KmsKeyId)
+	}
+	if v.PresignedUrl != nil {
+		s.WriteString(schemas.CopySnapshotRequest_PresignedUrl, *v.PresignedUrl)
+	}
+	if v.SourceRegion != nil {
+		s.WriteString(schemas.CopySnapshotRequest_SourceRegion, *v.SourceRegion)
+	}
+	if v.SourceSnapshotId != nil {
+		s.WriteString(schemas.CopySnapshotRequest_SourceSnapshotId, *v.SourceSnapshotId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CopySnapshotRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CopySnapshotOutput struct {
 
 	// The ID of the new snapshot.
@@ -161,13 +208,37 @@ type CopySnapshotOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopySnapshotOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopySnapshotResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopySnapshotOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.CopySnapshotResult_SnapshotId, *v.SnapshotId)
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.CopySnapshotResult_Tags, v.Tags)
+	}
+}
+func (v *CopySnapshotOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CopySnapshotResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CopySnapshotResult_SnapshotId:
+			v.SnapshotId = new(string)
+			return d.ReadString(schemas.CopySnapshotResult_SnapshotId, v.SnapshotId)
+		case schemas.CopySnapshotResult_Tags:
+			return deserializeTagList(d, schemas.CopySnapshotResult_Tags, &v.Tags)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCopySnapshotMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCopySnapshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopySnapshot, schemas.CopySnapshotRequest, schemas.CopySnapshotResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCopySnapshot{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopySnapshot, schemas.CopySnapshotRequest, schemas.CopySnapshotResult), output: &CopySnapshotOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

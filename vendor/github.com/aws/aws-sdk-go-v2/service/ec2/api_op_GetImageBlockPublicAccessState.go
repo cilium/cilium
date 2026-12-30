@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,18 @@ type GetImageBlockPublicAccessStateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageBlockPublicAccessStateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageBlockPublicAccessStateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageBlockPublicAccessStateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetImageBlockPublicAccessStateRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetImageBlockPublicAccessStateOutput struct {
 
 	// The current state of block public access for AMIs at the account level in the
@@ -68,13 +82,42 @@ type GetImageBlockPublicAccessStateOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageBlockPublicAccessStateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageBlockPublicAccessStateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageBlockPublicAccessStateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageBlockPublicAccessState != nil {
+		s.WriteString(schemas.GetImageBlockPublicAccessStateResult_ImageBlockPublicAccessState, *v.ImageBlockPublicAccessState)
+	}
+	if v.ManagedBy != "" {
+		s.WriteString(schemas.GetImageBlockPublicAccessStateResult_ManagedBy, string(v.ManagedBy))
+	}
+}
+func (v *GetImageBlockPublicAccessStateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetImageBlockPublicAccessStateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetImageBlockPublicAccessStateResult_ImageBlockPublicAccessState:
+			v.ImageBlockPublicAccessState = new(string)
+			return d.ReadString(schemas.GetImageBlockPublicAccessStateResult_ImageBlockPublicAccessState, v.ImageBlockPublicAccessState)
+		case schemas.GetImageBlockPublicAccessStateResult_ManagedBy:
+			var ev string
+			if err := d.ReadString(schemas.GetImageBlockPublicAccessStateResult_ManagedBy, &ev); err != nil {
+				return err
+			}
+			v.ManagedBy = types.ManagedBy(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetImageBlockPublicAccessStateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetImageBlockPublicAccessState{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageBlockPublicAccessState, schemas.GetImageBlockPublicAccessStateRequest, schemas.GetImageBlockPublicAccessStateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetImageBlockPublicAccessState{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageBlockPublicAccessState, schemas.GetImageBlockPublicAccessStateRequest, schemas.GetImageBlockPublicAccessStateResult), output: &GetImageBlockPublicAccessStateOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

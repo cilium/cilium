@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -131,6 +133,27 @@ type TerminateInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *TerminateInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.TerminateInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *TerminateInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.TerminateInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.Force != nil {
+		s.WriteBool(schemas.TerminateInstancesRequest_Force, *v.Force)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.TerminateInstancesRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.SkipOsShutdown != nil {
+		s.WriteBool(schemas.TerminateInstancesRequest_SkipOsShutdown, *v.SkipOsShutdown)
+	}
+}
+
 type TerminateInstancesOutput struct {
 
 	// Information about the terminated instances.
@@ -142,13 +165,31 @@ type TerminateInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *TerminateInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.TerminateInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *TerminateInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TerminatingInstances != nil {
+		serializeInstanceStateChangeList(s, schemas.TerminateInstancesResult_TerminatingInstances, v.TerminatingInstances)
+	}
+}
+func (v *TerminateInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.TerminateInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.TerminateInstancesResult_TerminatingInstances:
+			return deserializeInstanceStateChangeList(d, schemas.TerminateInstancesResult_TerminatingInstances, &v.TerminatingInstances)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationTerminateInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpTerminateInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.TerminateInstances, schemas.TerminateInstancesRequest, schemas.TerminateInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpTerminateInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.TerminateInstances, schemas.TerminateInstancesRequest, schemas.TerminateInstancesResult), output: &TerminateInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

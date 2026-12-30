@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type ModifyVpnTunnelCertificateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpnTunnelCertificateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpnTunnelCertificateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpnTunnelCertificateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpnTunnelCertificateRequest_DryRun, *v.DryRun)
+	}
+	if v.VpnConnectionId != nil {
+		s.WriteString(schemas.ModifyVpnTunnelCertificateRequest_VpnConnectionId, *v.VpnConnectionId)
+	}
+	if v.VpnTunnelOutsideIpAddress != nil {
+		s.WriteString(schemas.ModifyVpnTunnelCertificateRequest_VpnTunnelOutsideIpAddress, *v.VpnTunnelOutsideIpAddress)
+	}
+}
+
 type ModifyVpnTunnelCertificateOutput struct {
 
 	// Information about the VPN connection.
@@ -56,13 +76,34 @@ type ModifyVpnTunnelCertificateOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpnTunnelCertificateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpnTunnelCertificateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpnTunnelCertificateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpnConnection != nil {
+		s.WriteStruct(schemas.ModifyVpnTunnelCertificateResult_VpnConnection)
+		v.VpnConnection.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVpnTunnelCertificateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpnTunnelCertificateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpnTunnelCertificateResult_VpnConnection:
+			v.VpnConnection = &types.VpnConnection{}
+			return v.VpnConnection.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpnTunnelCertificateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpnTunnelCertificate{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpnTunnelCertificate, schemas.ModifyVpnTunnelCertificateRequest, schemas.ModifyVpnTunnelCertificateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpnTunnelCertificate{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpnTunnelCertificate, schemas.ModifyVpnTunnelCertificateRequest, schemas.ModifyVpnTunnelCertificateResult), output: &ModifyVpnTunnelCertificateOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

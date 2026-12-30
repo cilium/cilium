@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type DeleteVerifiedAccessTrustProviderInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVerifiedAccessTrustProviderInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVerifiedAccessTrustProviderRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVerifiedAccessTrustProviderInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVerifiedAccessTrustProviderRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVerifiedAccessTrustProviderRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessTrustProviderId != nil {
+		s.WriteString(schemas.DeleteVerifiedAccessTrustProviderRequest_VerifiedAccessTrustProviderId, *v.VerifiedAccessTrustProviderId)
+	}
+}
+
 type DeleteVerifiedAccessTrustProviderOutput struct {
 
 	// Details about the Verified Access trust provider.
@@ -58,13 +78,34 @@ type DeleteVerifiedAccessTrustProviderOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVerifiedAccessTrustProviderOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVerifiedAccessTrustProviderResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVerifiedAccessTrustProviderOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessTrustProvider != nil {
+		s.WriteStruct(schemas.DeleteVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider)
+		v.VerifiedAccessTrustProvider.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVerifiedAccessTrustProviderOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVerifiedAccessTrustProviderResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider:
+			v.VerifiedAccessTrustProvider = &types.VerifiedAccessTrustProvider{}
+			return v.VerifiedAccessTrustProvider.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVerifiedAccessTrustProviderMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVerifiedAccessTrustProvider, schemas.DeleteVerifiedAccessTrustProviderRequest, schemas.DeleteVerifiedAccessTrustProviderResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVerifiedAccessTrustProvider, schemas.DeleteVerifiedAccessTrustProviderRequest, schemas.DeleteVerifiedAccessTrustProviderResult), output: &DeleteVerifiedAccessTrustProviderOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

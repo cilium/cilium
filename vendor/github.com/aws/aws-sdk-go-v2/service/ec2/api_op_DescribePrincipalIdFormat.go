@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -68,6 +70,27 @@ type DescribePrincipalIdFormatInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribePrincipalIdFormatInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribePrincipalIdFormatRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribePrincipalIdFormatInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribePrincipalIdFormatRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribePrincipalIdFormatRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribePrincipalIdFormatRequest_NextToken, *v.NextToken)
+	}
+	if v.Resources != nil {
+		serializeResourceList(s, schemas.DescribePrincipalIdFormatRequest_Resources, v.Resources)
+	}
+}
+
 type DescribePrincipalIdFormatOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -83,13 +106,37 @@ type DescribePrincipalIdFormatOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribePrincipalIdFormatOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribePrincipalIdFormatResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribePrincipalIdFormatOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribePrincipalIdFormatResult_NextToken, *v.NextToken)
+	}
+	if v.Principals != nil {
+		serializePrincipalIdFormatList(s, schemas.DescribePrincipalIdFormatResult_Principals, v.Principals)
+	}
+}
+func (v *DescribePrincipalIdFormatOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribePrincipalIdFormatResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribePrincipalIdFormatResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribePrincipalIdFormatResult_NextToken, v.NextToken)
+		case schemas.DescribePrincipalIdFormatResult_Principals:
+			return deserializePrincipalIdFormatList(d, schemas.DescribePrincipalIdFormatResult_Principals, &v.Principals)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribePrincipalIdFormatMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribePrincipalIdFormat{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribePrincipalIdFormat, schemas.DescribePrincipalIdFormatRequest, schemas.DescribePrincipalIdFormatResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribePrincipalIdFormat{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribePrincipalIdFormat, schemas.DescribePrincipalIdFormatRequest, schemas.DescribePrincipalIdFormatResult), output: &DescribePrincipalIdFormatOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

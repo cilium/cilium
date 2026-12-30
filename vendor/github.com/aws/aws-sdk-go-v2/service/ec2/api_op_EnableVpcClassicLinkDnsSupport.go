@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,18 @@ type EnableVpcClassicLinkDnsSupportInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableVpcClassicLinkDnsSupportInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableVpcClassicLinkDnsSupportRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableVpcClassicLinkDnsSupportInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpcId != nil {
+		s.WriteString(schemas.EnableVpcClassicLinkDnsSupportRequest_VpcId, *v.VpcId)
+	}
+}
+
 type EnableVpcClassicLinkDnsSupportOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -50,13 +64,32 @@ type EnableVpcClassicLinkDnsSupportOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableVpcClassicLinkDnsSupportOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableVpcClassicLinkDnsSupportResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableVpcClassicLinkDnsSupportOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.EnableVpcClassicLinkDnsSupportResult_Return, *v.Return)
+	}
+}
+func (v *EnableVpcClassicLinkDnsSupportOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableVpcClassicLinkDnsSupportResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableVpcClassicLinkDnsSupportResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.EnableVpcClassicLinkDnsSupportResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableVpcClassicLinkDnsSupportMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableVpcClassicLinkDnsSupport{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableVpcClassicLinkDnsSupport, schemas.EnableVpcClassicLinkDnsSupportRequest, schemas.EnableVpcClassicLinkDnsSupportResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableVpcClassicLinkDnsSupport{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableVpcClassicLinkDnsSupport, schemas.EnableVpcClassicLinkDnsSupportRequest, schemas.EnableVpcClassicLinkDnsSupportResult), output: &EnableVpcClassicLinkDnsSupportOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,30 @@ type DescribeIpamPoliciesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamPoliciesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamPoliciesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamPoliciesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeIpamPoliciesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeIpamPoliciesRequest_Filters, v.Filters)
+	}
+	if v.IpamPolicyIds != nil {
+		serializeValueStringList(s, schemas.DescribeIpamPoliciesRequest_IpamPolicyIds, v.IpamPolicyIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeIpamPoliciesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamPoliciesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeIpamPoliciesOutput struct {
 
 	// Information about the IPAM policies.
@@ -80,13 +106,37 @@ type DescribeIpamPoliciesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamPoliciesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamPoliciesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamPoliciesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPolicies != nil {
+		serializeIpamPolicySet(s, schemas.DescribeIpamPoliciesResult_IpamPolicies, v.IpamPolicies)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamPoliciesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeIpamPoliciesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeIpamPoliciesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeIpamPoliciesResult_IpamPolicies:
+			return deserializeIpamPolicySet(d, schemas.DescribeIpamPoliciesResult_IpamPolicies, &v.IpamPolicies)
+		case schemas.DescribeIpamPoliciesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeIpamPoliciesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeIpamPoliciesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeIpamPolicies{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamPolicies, schemas.DescribeIpamPoliciesRequest, schemas.DescribeIpamPoliciesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeIpamPolicies{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamPolicies, schemas.DescribeIpamPoliciesRequest, schemas.DescribeIpamPoliciesResult), output: &DescribeIpamPoliciesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

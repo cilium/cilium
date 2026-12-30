@@ -956,6 +956,43 @@ func (AvailabilityZoneState) Values() []AvailabilityZoneState {
 	}
 }
 
+type AwsOrganizationsFeature string
+
+// Enum values for AwsOrganizationsFeature
+const (
+	AwsOrganizationsFeatureImageOrganizationPathStamping AwsOrganizationsFeature = "image-organization-path-stamping"
+)
+
+// Values returns all known values for AwsOrganizationsFeature. Note that this can
+// be expanded in the future, and so it is only as up to date as the client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (AwsOrganizationsFeature) Values() []AwsOrganizationsFeature {
+	return []AwsOrganizationsFeature{
+		"image-organization-path-stamping",
+	}
+}
+
+type AwsOrganizationsFeatureStateValue string
+
+// Enum values for AwsOrganizationsFeatureStateValue
+const (
+	AwsOrganizationsFeatureStateValueEnabled  AwsOrganizationsFeatureStateValue = "enabled"
+	AwsOrganizationsFeatureStateValueDisabled AwsOrganizationsFeatureStateValue = "disabled"
+)
+
+// Values returns all known values for AwsOrganizationsFeatureStateValue. Note
+// that this can be expanded in the future, and so it is only as up to date as the
+// client.
+//
+// The ordering of this slice is not guaranteed to be stable across updates.
+func (AwsOrganizationsFeatureStateValue) Values() []AwsOrganizationsFeatureStateValue {
+	return []AwsOrganizationsFeatureStateValue{
+		"enabled",
+		"disabled",
+	}
+}
+
 type BandwidthWeightingType string
 
 // Enum values for BandwidthWeightingType

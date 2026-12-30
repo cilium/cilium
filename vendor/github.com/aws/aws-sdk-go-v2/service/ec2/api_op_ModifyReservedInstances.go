@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,24 @@ type ModifyReservedInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyReservedInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyReservedInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyReservedInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyReservedInstancesRequest_ClientToken, *v.ClientToken)
+	}
+	if v.ReservedInstancesIds != nil {
+		serializeReservedInstancesIdStringList(s, schemas.ModifyReservedInstancesRequest_ReservedInstancesIds, v.ReservedInstancesIds)
+	}
+	if v.TargetConfigurations != nil {
+		serializeReservedInstancesConfigurationList(s, schemas.ModifyReservedInstancesRequest_TargetConfigurations, v.TargetConfigurations)
+	}
+}
+
 // Contains the output of ModifyReservedInstances.
 type ModifyReservedInstancesOutput struct {
 
@@ -65,13 +85,32 @@ type ModifyReservedInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyReservedInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyReservedInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyReservedInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReservedInstancesModificationId != nil {
+		s.WriteString(schemas.ModifyReservedInstancesResult_ReservedInstancesModificationId, *v.ReservedInstancesModificationId)
+	}
+}
+func (v *ModifyReservedInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyReservedInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyReservedInstancesResult_ReservedInstancesModificationId:
+			v.ReservedInstancesModificationId = new(string)
+			return d.ReadString(schemas.ModifyReservedInstancesResult_ReservedInstancesModificationId, v.ReservedInstancesModificationId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyReservedInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyReservedInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyReservedInstances, schemas.ModifyReservedInstancesRequest, schemas.ModifyReservedInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyReservedInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyReservedInstances, schemas.ModifyReservedInstancesRequest, schemas.ModifyReservedInstancesResult), output: &ModifyReservedInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

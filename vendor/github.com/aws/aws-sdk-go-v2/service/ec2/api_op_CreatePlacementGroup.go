@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -80,6 +82,44 @@ type CreatePlacementGroupInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreatePlacementGroupInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreatePlacementGroupRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreatePlacementGroupInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreatePlacementGroupRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupName != nil {
+		s.WriteString(schemas.CreatePlacementGroupRequest_GroupName, *v.GroupName)
+	}
+	if v.LinkedGroupId != nil {
+		s.WriteString(schemas.CreatePlacementGroupRequest_LinkedGroupId, *v.LinkedGroupId)
+	}
+	if v.Operator != nil {
+		s.WriteStruct(schemas.CreatePlacementGroupRequest_Operator)
+		v.Operator.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ParentGroupId != nil {
+		s.WriteString(schemas.CreatePlacementGroupRequest_ParentGroupId, *v.ParentGroupId)
+	}
+	if v.PartitionCount != nil {
+		s.WriteInt32(schemas.CreatePlacementGroupRequest_PartitionCount, *v.PartitionCount)
+	}
+	if v.SpreadLevel != "" {
+		s.WriteString(schemas.CreatePlacementGroupRequest_SpreadLevel, string(v.SpreadLevel))
+	}
+	if v.Strategy != "" {
+		s.WriteString(schemas.CreatePlacementGroupRequest_Strategy, string(v.Strategy))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreatePlacementGroupRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreatePlacementGroupOutput struct {
 
 	// Information about the placement group.
@@ -91,13 +131,34 @@ type CreatePlacementGroupOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreatePlacementGroupOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreatePlacementGroupResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreatePlacementGroupOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PlacementGroup != nil {
+		s.WriteStruct(schemas.CreatePlacementGroupResult_PlacementGroup)
+		v.PlacementGroup.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreatePlacementGroupOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreatePlacementGroupResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreatePlacementGroupResult_PlacementGroup:
+			v.PlacementGroup = &types.PlacementGroup{}
+			return v.PlacementGroup.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreatePlacementGroupMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreatePlacementGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreatePlacementGroup, schemas.CreatePlacementGroupRequest, schemas.CreatePlacementGroupResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreatePlacementGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreatePlacementGroup, schemas.CreatePlacementGroupRequest, schemas.CreatePlacementGroupResult), output: &CreatePlacementGroupOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

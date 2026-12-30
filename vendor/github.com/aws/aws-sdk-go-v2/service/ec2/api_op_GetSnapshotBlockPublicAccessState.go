@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,18 @@ type GetSnapshotBlockPublicAccessStateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSnapshotBlockPublicAccessStateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSnapshotBlockPublicAccessStateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSnapshotBlockPublicAccessStateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetSnapshotBlockPublicAccessStateRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetSnapshotBlockPublicAccessStateOutput struct {
 
 	// The entity that manages the state for block public access for snapshots.
@@ -71,13 +85,46 @@ type GetSnapshotBlockPublicAccessStateOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetSnapshotBlockPublicAccessStateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetSnapshotBlockPublicAccessStateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetSnapshotBlockPublicAccessStateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ManagedBy != "" {
+		s.WriteString(schemas.GetSnapshotBlockPublicAccessStateResult_ManagedBy, string(v.ManagedBy))
+	}
+	if v.State != "" {
+		s.WriteString(schemas.GetSnapshotBlockPublicAccessStateResult_State, string(v.State))
+	}
+}
+func (v *GetSnapshotBlockPublicAccessStateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetSnapshotBlockPublicAccessStateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetSnapshotBlockPublicAccessStateResult_ManagedBy:
+			var ev string
+			if err := d.ReadString(schemas.GetSnapshotBlockPublicAccessStateResult_ManagedBy, &ev); err != nil {
+				return err
+			}
+			v.ManagedBy = types.ManagedBy(ev)
+			return nil
+		case schemas.GetSnapshotBlockPublicAccessStateResult_State:
+			var ev string
+			if err := d.ReadString(schemas.GetSnapshotBlockPublicAccessStateResult_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.SnapshotBlockPublicAccessState(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetSnapshotBlockPublicAccessStateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetSnapshotBlockPublicAccessState{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSnapshotBlockPublicAccessState, schemas.GetSnapshotBlockPublicAccessStateRequest, schemas.GetSnapshotBlockPublicAccessStateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetSnapshotBlockPublicAccessState{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetSnapshotBlockPublicAccessState, schemas.GetSnapshotBlockPublicAccessStateRequest, schemas.GetSnapshotBlockPublicAccessStateResult), output: &GetSnapshotBlockPublicAccessStateOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

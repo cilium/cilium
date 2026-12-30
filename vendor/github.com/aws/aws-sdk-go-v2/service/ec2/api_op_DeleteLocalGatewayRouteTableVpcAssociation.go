@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteLocalGatewayRouteTableVpcAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayRouteTableVpcAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayRouteTableVpcAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayRouteTableVpcAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteLocalGatewayRouteTableVpcAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayRouteTableVpcAssociationId != nil {
+		s.WriteString(schemas.DeleteLocalGatewayRouteTableVpcAssociationRequest_LocalGatewayRouteTableVpcAssociationId, *v.LocalGatewayRouteTableVpcAssociationId)
+	}
+}
+
 type DeleteLocalGatewayRouteTableVpcAssociationOutput struct {
 
 	// Information about the association.
@@ -51,13 +68,34 @@ type DeleteLocalGatewayRouteTableVpcAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayRouteTableVpcAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayRouteTableVpcAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayRouteTableVpcAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayRouteTableVpcAssociation != nil {
+		s.WriteStruct(schemas.DeleteLocalGatewayRouteTableVpcAssociationResult_LocalGatewayRouteTableVpcAssociation)
+		v.LocalGatewayRouteTableVpcAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteLocalGatewayRouteTableVpcAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteLocalGatewayRouteTableVpcAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteLocalGatewayRouteTableVpcAssociationResult_LocalGatewayRouteTableVpcAssociation:
+			v.LocalGatewayRouteTableVpcAssociation = &types.LocalGatewayRouteTableVpcAssociation{}
+			return v.LocalGatewayRouteTableVpcAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteLocalGatewayRouteTableVpcAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteLocalGatewayRouteTableVpcAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayRouteTableVpcAssociation, schemas.DeleteLocalGatewayRouteTableVpcAssociationRequest, schemas.DeleteLocalGatewayRouteTableVpcAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteLocalGatewayRouteTableVpcAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayRouteTableVpcAssociation, schemas.DeleteLocalGatewayRouteTableVpcAssociationRequest, schemas.DeleteLocalGatewayRouteTableVpcAssociationResult), output: &DeleteLocalGatewayRouteTableVpcAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

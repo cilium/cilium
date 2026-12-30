@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,24 @@ type DeregisterImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeregisterImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeregisterImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeregisterImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DeleteAssociatedSnapshots != nil {
+		s.WriteBool(schemas.DeregisterImageRequest_DeleteAssociatedSnapshots, *v.DeleteAssociatedSnapshots)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeregisterImageRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.DeregisterImageRequest_ImageId, *v.ImageId)
+	}
+}
+
 type DeregisterImageOutput struct {
 
 	// The deletion result for each snapshot associated with the AMI, including the
@@ -93,13 +113,37 @@ type DeregisterImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeregisterImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeregisterImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeregisterImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DeleteSnapshotResults != nil {
+		serializeDeleteSnapshotResultSet(s, schemas.DeregisterImageResult_DeleteSnapshotResults, v.DeleteSnapshotResults)
+	}
+	if v.Return != nil {
+		s.WriteBool(schemas.DeregisterImageResult_Return, *v.Return)
+	}
+}
+func (v *DeregisterImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeregisterImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeregisterImageResult_DeleteSnapshotResults:
+			return deserializeDeleteSnapshotResultSet(d, schemas.DeregisterImageResult_DeleteSnapshotResults, &v.DeleteSnapshotResults)
+		case schemas.DeregisterImageResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DeregisterImageResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeregisterImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeregisterImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeregisterImage, schemas.DeregisterImageRequest, schemas.DeregisterImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeregisterImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeregisterImage, schemas.DeregisterImageRequest, schemas.DeregisterImageResult), output: &DeregisterImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -82,6 +84,27 @@ type CancelCapacityReservationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelCapacityReservationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelCapacityReservationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelCapacityReservationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplyCancellationCharges != "" {
+		s.WriteString(schemas.CancelCapacityReservationRequest_ApplyCancellationCharges, string(v.ApplyCancellationCharges))
+	}
+	if v.CapacityReservationId != nil {
+		s.WriteString(schemas.CancelCapacityReservationRequest_CapacityReservationId, *v.CapacityReservationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CancelCapacityReservationRequest_DryRun, *v.DryRun)
+	}
+	if v.QuoteId != nil {
+		s.WriteString(schemas.CancelCapacityReservationRequest_QuoteId, *v.QuoteId)
+	}
+}
+
 type CancelCapacityReservationOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -93,13 +116,32 @@ type CancelCapacityReservationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelCapacityReservationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelCapacityReservationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelCapacityReservationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.CancelCapacityReservationResult_Return, *v.Return)
+	}
+}
+func (v *CancelCapacityReservationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelCapacityReservationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelCapacityReservationResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.CancelCapacityReservationResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelCapacityReservationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelCapacityReservation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelCapacityReservation, schemas.CancelCapacityReservationRequest, schemas.CancelCapacityReservationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelCapacityReservation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelCapacityReservation, schemas.CancelCapacityReservationRequest, schemas.CancelCapacityReservationResult), output: &CancelCapacityReservationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

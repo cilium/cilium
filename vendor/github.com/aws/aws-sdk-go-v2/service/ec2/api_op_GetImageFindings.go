@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,27 @@ type GetImageFindingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageFindingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageFindingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageFindingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetImageFindingsRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.GetImageFindingsRequest_ImageId, *v.ImageId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetImageFindingsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetImageFindingsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetImageFindingsOutput struct {
 
 	// The Amazon Inspector findings for the AMI.
@@ -71,13 +94,37 @@ type GetImageFindingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetImageFindingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetImageFindingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetImageFindingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageFindings != nil {
+		serializeGetImageFindingsEntrySet(s, schemas.GetImageFindingsResult_ImageFindings, v.ImageFindings)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetImageFindingsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetImageFindingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetImageFindingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetImageFindingsResult_ImageFindings:
+			return deserializeGetImageFindingsEntrySet(d, schemas.GetImageFindingsResult_ImageFindings, &v.ImageFindings)
+		case schemas.GetImageFindingsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetImageFindingsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetImageFindingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetImageFindings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageFindings, schemas.GetImageFindingsRequest, schemas.GetImageFindingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetImageFindings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetImageFindings, schemas.GetImageFindingsRequest, schemas.GetImageFindingsResult), output: &GetImageFindingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

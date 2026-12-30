@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,24 @@ type DeletePublicIpv4PoolInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeletePublicIpv4PoolInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeletePublicIpv4PoolRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeletePublicIpv4PoolInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeletePublicIpv4PoolRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkBorderGroup != nil {
+		s.WriteString(schemas.DeletePublicIpv4PoolRequest_NetworkBorderGroup, *v.NetworkBorderGroup)
+	}
+	if v.PoolId != nil {
+		s.WriteString(schemas.DeletePublicIpv4PoolRequest_PoolId, *v.PoolId)
+	}
+}
+
 type DeletePublicIpv4PoolOutput struct {
 
 	// Information about the result of deleting the public IPv4 pool.
@@ -61,13 +81,32 @@ type DeletePublicIpv4PoolOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeletePublicIpv4PoolOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeletePublicIpv4PoolResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeletePublicIpv4PoolOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnValue != nil {
+		s.WriteBool(schemas.DeletePublicIpv4PoolResult_ReturnValue, *v.ReturnValue)
+	}
+}
+func (v *DeletePublicIpv4PoolOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeletePublicIpv4PoolResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeletePublicIpv4PoolResult_ReturnValue:
+			v.ReturnValue = new(bool)
+			return d.ReadBool(schemas.DeletePublicIpv4PoolResult_ReturnValue, v.ReturnValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeletePublicIpv4PoolMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeletePublicIpv4Pool{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeletePublicIpv4Pool, schemas.DeletePublicIpv4PoolRequest, schemas.DeletePublicIpv4PoolResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeletePublicIpv4Pool{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeletePublicIpv4Pool, schemas.DeletePublicIpv4PoolRequest, schemas.DeletePublicIpv4PoolResult), output: &DeletePublicIpv4PoolOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

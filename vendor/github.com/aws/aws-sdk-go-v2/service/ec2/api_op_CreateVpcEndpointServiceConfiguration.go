@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -82,6 +84,42 @@ type CreateVpcEndpointServiceConfigurationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcEndpointServiceConfigurationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcEndpointServiceConfigurationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcEndpointServiceConfigurationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AcceptanceRequired != nil {
+		s.WriteBool(schemas.CreateVpcEndpointServiceConfigurationRequest_AcceptanceRequired, *v.AcceptanceRequired)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVpcEndpointServiceConfigurationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVpcEndpointServiceConfigurationRequest_DryRun, *v.DryRun)
+	}
+	if v.GatewayLoadBalancerArns != nil {
+		serializeValueStringList(s, schemas.CreateVpcEndpointServiceConfigurationRequest_GatewayLoadBalancerArns, v.GatewayLoadBalancerArns)
+	}
+	if v.NetworkLoadBalancerArns != nil {
+		serializeValueStringList(s, schemas.CreateVpcEndpointServiceConfigurationRequest_NetworkLoadBalancerArns, v.NetworkLoadBalancerArns)
+	}
+	if v.PrivateDnsName != nil {
+		s.WriteString(schemas.CreateVpcEndpointServiceConfigurationRequest_PrivateDnsName, *v.PrivateDnsName)
+	}
+	if v.SupportedIpAddressTypes != nil {
+		serializeValueStringList(s, schemas.CreateVpcEndpointServiceConfigurationRequest_SupportedIpAddressTypes, v.SupportedIpAddressTypes)
+	}
+	if v.SupportedRegions != nil {
+		serializeValueStringList(s, schemas.CreateVpcEndpointServiceConfigurationRequest_SupportedRegions, v.SupportedRegions)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVpcEndpointServiceConfigurationRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateVpcEndpointServiceConfigurationOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -97,13 +135,40 @@ type CreateVpcEndpointServiceConfigurationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpcEndpointServiceConfigurationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpcEndpointServiceConfigurationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpcEndpointServiceConfigurationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVpcEndpointServiceConfigurationResult_ClientToken, *v.ClientToken)
+	}
+	if v.ServiceConfiguration != nil {
+		s.WriteStruct(schemas.CreateVpcEndpointServiceConfigurationResult_ServiceConfiguration)
+		v.ServiceConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVpcEndpointServiceConfigurationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVpcEndpointServiceConfigurationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVpcEndpointServiceConfigurationResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateVpcEndpointServiceConfigurationResult_ClientToken, v.ClientToken)
+		case schemas.CreateVpcEndpointServiceConfigurationResult_ServiceConfiguration:
+			v.ServiceConfiguration = &types.ServiceConfiguration{}
+			return v.ServiceConfiguration.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVpcEndpointServiceConfigurationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVpcEndpointServiceConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcEndpointServiceConfiguration, schemas.CreateVpcEndpointServiceConfigurationRequest, schemas.CreateVpcEndpointServiceConfigurationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVpcEndpointServiceConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpcEndpointServiceConfiguration, schemas.CreateVpcEndpointServiceConfigurationRequest, schemas.CreateVpcEndpointServiceConfigurationResult), output: &CreateVpcEndpointServiceConfigurationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

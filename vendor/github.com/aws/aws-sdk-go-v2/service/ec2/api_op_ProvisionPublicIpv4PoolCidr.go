@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,30 @@ type ProvisionPublicIpv4PoolCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ProvisionPublicIpv4PoolCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ProvisionPublicIpv4PoolCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ProvisionPublicIpv4PoolCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ProvisionPublicIpv4PoolCidrRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.ProvisionPublicIpv4PoolCidrRequest_IpamPoolId, *v.IpamPoolId)
+	}
+	if v.NetmaskLength != nil {
+		s.WriteInt32(schemas.ProvisionPublicIpv4PoolCidrRequest_NetmaskLength, *v.NetmaskLength)
+	}
+	if v.NetworkBorderGroup != nil {
+		s.WriteString(schemas.ProvisionPublicIpv4PoolCidrRequest_NetworkBorderGroup, *v.NetworkBorderGroup)
+	}
+	if v.PoolId != nil {
+		s.WriteString(schemas.ProvisionPublicIpv4PoolCidrRequest_PoolId, *v.PoolId)
+	}
+}
+
 type ProvisionPublicIpv4PoolCidrOutput struct {
 
 	// Information about the address range of the public IPv4 pool.
@@ -77,13 +103,40 @@ type ProvisionPublicIpv4PoolCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ProvisionPublicIpv4PoolCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ProvisionPublicIpv4PoolCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ProvisionPublicIpv4PoolCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PoolAddressRange != nil {
+		s.WriteStruct(schemas.ProvisionPublicIpv4PoolCidrResult_PoolAddressRange)
+		v.PoolAddressRange.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.PoolId != nil {
+		s.WriteString(schemas.ProvisionPublicIpv4PoolCidrResult_PoolId, *v.PoolId)
+	}
+}
+func (v *ProvisionPublicIpv4PoolCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ProvisionPublicIpv4PoolCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ProvisionPublicIpv4PoolCidrResult_PoolAddressRange:
+			v.PoolAddressRange = &types.PublicIpv4PoolRange{}
+			return v.PoolAddressRange.Deserialize(d)
+		case schemas.ProvisionPublicIpv4PoolCidrResult_PoolId:
+			v.PoolId = new(string)
+			return d.ReadString(schemas.ProvisionPublicIpv4PoolCidrResult_PoolId, v.PoolId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationProvisionPublicIpv4PoolCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpProvisionPublicIpv4PoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ProvisionPublicIpv4PoolCidr, schemas.ProvisionPublicIpv4PoolCidrRequest, schemas.ProvisionPublicIpv4PoolCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpProvisionPublicIpv4PoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ProvisionPublicIpv4PoolCidr, schemas.ProvisionPublicIpv4PoolCidrRequest, schemas.ProvisionPublicIpv4PoolCidrResult), output: &ProvisionPublicIpv4PoolCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

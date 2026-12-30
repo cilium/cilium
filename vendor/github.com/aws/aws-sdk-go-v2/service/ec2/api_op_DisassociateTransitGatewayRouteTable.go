@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type DisassociateTransitGatewayRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateTransitGatewayRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateTransitGatewayRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateTransitGatewayRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateTransitGatewayRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.DisassociateTransitGatewayRouteTableRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+	if v.TransitGatewayRouteTableId != nil {
+		s.WriteString(schemas.DisassociateTransitGatewayRouteTableRequest_TransitGatewayRouteTableId, *v.TransitGatewayRouteTableId)
+	}
+}
+
 type DisassociateTransitGatewayRouteTableOutput struct {
 
 	// Information about the association.
@@ -56,13 +76,34 @@ type DisassociateTransitGatewayRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateTransitGatewayRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateTransitGatewayRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateTransitGatewayRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Association != nil {
+		s.WriteStruct(schemas.DisassociateTransitGatewayRouteTableResult_Association)
+		v.Association.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DisassociateTransitGatewayRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateTransitGatewayRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateTransitGatewayRouteTableResult_Association:
+			v.Association = &types.TransitGatewayAssociation{}
+			return v.Association.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateTransitGatewayRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateTransitGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateTransitGatewayRouteTable, schemas.DisassociateTransitGatewayRouteTableRequest, schemas.DisassociateTransitGatewayRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateTransitGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateTransitGatewayRouteTable, schemas.DisassociateTransitGatewayRouteTableRequest, schemas.DisassociateTransitGatewayRouteTableResult), output: &DisassociateTransitGatewayRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

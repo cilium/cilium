@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -71,6 +73,30 @@ type CreateKeyPairInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateKeyPairInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateKeyPairRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateKeyPairInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateKeyPairRequest_DryRun, *v.DryRun)
+	}
+	if v.KeyFormat != "" {
+		s.WriteString(schemas.CreateKeyPairRequest_KeyFormat, string(v.KeyFormat))
+	}
+	if v.KeyName != nil {
+		s.WriteString(schemas.CreateKeyPairRequest_KeyName, *v.KeyName)
+	}
+	if v.KeyType != "" {
+		s.WriteString(schemas.CreateKeyPairRequest_KeyType, string(v.KeyType))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateKeyPairRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 // Describes a key pair.
 type CreateKeyPairOutput struct {
 
@@ -99,13 +125,55 @@ type CreateKeyPairOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateKeyPairOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.KeyPair)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateKeyPairOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.KeyFingerprint != nil {
+		s.WriteString(schemas.KeyPair_KeyFingerprint, *v.KeyFingerprint)
+	}
+	if v.KeyMaterial != nil {
+		s.WriteString(schemas.KeyPair_KeyMaterial, *v.KeyMaterial)
+	}
+	if v.KeyName != nil {
+		s.WriteString(schemas.KeyPair_KeyName, *v.KeyName)
+	}
+	if v.KeyPairId != nil {
+		s.WriteString(schemas.KeyPair_KeyPairId, *v.KeyPairId)
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.KeyPair_Tags, v.Tags)
+	}
+}
+func (v *CreateKeyPairOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.KeyPair, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.KeyPair_KeyFingerprint:
+			v.KeyFingerprint = new(string)
+			return d.ReadString(schemas.KeyPair_KeyFingerprint, v.KeyFingerprint)
+		case schemas.KeyPair_KeyMaterial:
+			v.KeyMaterial = new(string)
+			return d.ReadString(schemas.KeyPair_KeyMaterial, v.KeyMaterial)
+		case schemas.KeyPair_KeyName:
+			v.KeyName = new(string)
+			return d.ReadString(schemas.KeyPair_KeyName, v.KeyName)
+		case schemas.KeyPair_KeyPairId:
+			v.KeyPairId = new(string)
+			return d.ReadString(schemas.KeyPair_KeyPairId, v.KeyPairId)
+		case schemas.KeyPair_Tags:
+			return deserializeTagList(d, schemas.KeyPair_Tags, &v.Tags)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateKeyPairMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateKeyPair{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateKeyPair, schemas.CreateKeyPairRequest, schemas.KeyPair)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateKeyPair{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateKeyPair, schemas.CreateKeyPairRequest, schemas.KeyPair), output: &CreateKeyPairOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

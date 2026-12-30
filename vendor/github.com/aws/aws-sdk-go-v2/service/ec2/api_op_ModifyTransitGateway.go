@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,29 @@ type ModifyTransitGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTransitGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTransitGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTransitGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyTransitGatewayRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyTransitGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.Options != nil {
+		s.WriteStruct(schemas.ModifyTransitGatewayRequest_Options)
+		v.Options.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TransitGatewayId != nil {
+		s.WriteString(schemas.ModifyTransitGatewayRequest_TransitGatewayId, *v.TransitGatewayId)
+	}
+}
+
 type ModifyTransitGatewayOutput struct {
 
 	// Information about the transit gateway.
@@ -59,13 +84,34 @@ type ModifyTransitGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTransitGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTransitGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTransitGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGateway != nil {
+		s.WriteStruct(schemas.ModifyTransitGatewayResult_TransitGateway)
+		v.TransitGateway.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyTransitGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyTransitGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyTransitGatewayResult_TransitGateway:
+			v.TransitGateway = &types.TransitGateway{}
+			return v.TransitGateway.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyTransitGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyTransitGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTransitGateway, schemas.ModifyTransitGatewayRequest, schemas.ModifyTransitGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyTransitGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTransitGateway, schemas.ModifyTransitGatewayRequest, schemas.ModifyTransitGatewayResult), output: &ModifyTransitGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

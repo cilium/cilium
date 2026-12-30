@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,30 @@ type DescribeImportImageTasksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImportImageTasksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImportImageTasksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImportImageTasksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeImportImageTasksRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeImportImageTasksRequest_Filters, v.Filters)
+	}
+	if v.ImportTaskIds != nil {
+		serializeImportTaskIdList(s, schemas.DescribeImportImageTasksRequest_ImportTaskIds, v.ImportTaskIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeImportImageTasksRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImportImageTasksRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeImportImageTasksOutput struct {
 
 	// A list of zero or more import image tasks that are currently active or were
@@ -66,13 +92,37 @@ type DescribeImportImageTasksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImportImageTasksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImportImageTasksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImportImageTasksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImportImageTasks != nil {
+		serializeImportImageTaskList(s, schemas.DescribeImportImageTasksResult_ImportImageTasks, v.ImportImageTasks)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImportImageTasksResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeImportImageTasksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeImportImageTasksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeImportImageTasksResult_ImportImageTasks:
+			return deserializeImportImageTaskList(d, schemas.DescribeImportImageTasksResult_ImportImageTasks, &v.ImportImageTasks)
+		case schemas.DescribeImportImageTasksResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeImportImageTasksResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeImportImageTasksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeImportImageTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImportImageTasks, schemas.DescribeImportImageTasksRequest, schemas.DescribeImportImageTasksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeImportImageTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImportImageTasks, schemas.DescribeImportImageTasksRequest, schemas.DescribeImportImageTasksResult), output: &DescribeImportImageTasksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

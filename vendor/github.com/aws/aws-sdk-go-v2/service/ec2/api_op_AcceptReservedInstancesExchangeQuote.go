@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type AcceptReservedInstancesExchangeQuoteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptReservedInstancesExchangeQuoteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptReservedInstancesExchangeQuoteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptReservedInstancesExchangeQuoteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AcceptReservedInstancesExchangeQuoteRequest_DryRun, *v.DryRun)
+	}
+	if v.ReservedInstanceIds != nil {
+		serializeReservedInstanceIdSet(s, schemas.AcceptReservedInstancesExchangeQuoteRequest_ReservedInstanceIds, v.ReservedInstanceIds)
+	}
+	if v.TargetConfigurations != nil {
+		serializeTargetConfigurationRequestSet(s, schemas.AcceptReservedInstancesExchangeQuoteRequest_TargetConfigurations, v.TargetConfigurations)
+	}
+}
+
 // The result of the exchange and whether it was successful .
 type AcceptReservedInstancesExchangeQuoteOutput struct {
 
@@ -58,13 +78,32 @@ type AcceptReservedInstancesExchangeQuoteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptReservedInstancesExchangeQuoteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptReservedInstancesExchangeQuoteResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptReservedInstancesExchangeQuoteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ExchangeId != nil {
+		s.WriteString(schemas.AcceptReservedInstancesExchangeQuoteResult_ExchangeId, *v.ExchangeId)
+	}
+}
+func (v *AcceptReservedInstancesExchangeQuoteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AcceptReservedInstancesExchangeQuoteResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AcceptReservedInstancesExchangeQuoteResult_ExchangeId:
+			v.ExchangeId = new(string)
+			return d.ReadString(schemas.AcceptReservedInstancesExchangeQuoteResult_ExchangeId, v.ExchangeId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAcceptReservedInstancesExchangeQuoteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAcceptReservedInstancesExchangeQuote{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptReservedInstancesExchangeQuote, schemas.AcceptReservedInstancesExchangeQuoteRequest, schemas.AcceptReservedInstancesExchangeQuoteResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAcceptReservedInstancesExchangeQuote{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptReservedInstancesExchangeQuote, schemas.AcceptReservedInstancesExchangeQuoteRequest, schemas.AcceptReservedInstancesExchangeQuoteResult), output: &AcceptReservedInstancesExchangeQuoteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

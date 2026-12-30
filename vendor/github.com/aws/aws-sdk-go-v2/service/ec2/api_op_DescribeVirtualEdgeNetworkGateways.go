@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -76,6 +77,30 @@ type DescribeVirtualEdgeNetworkGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVirtualEdgeNetworkGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVirtualEdgeNetworkGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVirtualEdgeNetworkGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVirtualEdgeNetworkGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVirtualEdgeNetworkGatewaysRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVirtualEdgeNetworkGatewaysRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVirtualEdgeNetworkGatewaysRequest_NextToken, *v.NextToken)
+	}
+	if v.VirtualEdgeNetworkGatewayIds != nil {
+		serializeVirtualEdgeNetworkGatewayIdList(s, schemas.DescribeVirtualEdgeNetworkGatewaysRequest_VirtualEdgeNetworkGatewayIds, v.VirtualEdgeNetworkGatewayIds)
+	}
+}
+
 type DescribeVirtualEdgeNetworkGatewaysOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -91,13 +116,37 @@ type DescribeVirtualEdgeNetworkGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVirtualEdgeNetworkGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVirtualEdgeNetworkGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVirtualEdgeNetworkGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVirtualEdgeNetworkGatewaysResult_NextToken, *v.NextToken)
+	}
+	if v.VirtualEdgeNetworkGateways != nil {
+		serializeVirtualEdgeNetworkGatewayList(s, schemas.DescribeVirtualEdgeNetworkGatewaysResult_VirtualEdgeNetworkGateways, v.VirtualEdgeNetworkGateways)
+	}
+}
+func (v *DescribeVirtualEdgeNetworkGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVirtualEdgeNetworkGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVirtualEdgeNetworkGatewaysResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVirtualEdgeNetworkGatewaysResult_NextToken, v.NextToken)
+		case schemas.DescribeVirtualEdgeNetworkGatewaysResult_VirtualEdgeNetworkGateways:
+			return deserializeVirtualEdgeNetworkGatewayList(d, schemas.DescribeVirtualEdgeNetworkGatewaysResult_VirtualEdgeNetworkGateways, &v.VirtualEdgeNetworkGateways)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVirtualEdgeNetworkGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVirtualEdgeNetworkGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVirtualEdgeNetworkGateways, schemas.DescribeVirtualEdgeNetworkGatewaysRequest, schemas.DescribeVirtualEdgeNetworkGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVirtualEdgeNetworkGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVirtualEdgeNetworkGateways, schemas.DescribeVirtualEdgeNetworkGatewaysRequest, schemas.DescribeVirtualEdgeNetworkGatewaysResult), output: &DescribeVirtualEdgeNetworkGatewaysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

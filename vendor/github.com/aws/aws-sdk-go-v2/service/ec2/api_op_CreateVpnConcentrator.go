@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,27 @@ type CreateVpnConcentratorInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpnConcentratorInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpnConcentratorRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpnConcentratorInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVpnConcentratorRequest_DryRun, *v.DryRun)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVpnConcentratorRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TransitGatewayId != nil {
+		s.WriteString(schemas.CreateVpnConcentratorRequest_TransitGatewayId, *v.TransitGatewayId)
+	}
+	if v.Type != "" {
+		s.WriteString(schemas.CreateVpnConcentratorRequest_Type, string(v.Type))
+	}
+}
+
 type CreateVpnConcentratorOutput struct {
 
 	// Information about the VPN concentrator.
@@ -58,13 +81,34 @@ type CreateVpnConcentratorOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVpnConcentratorOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVpnConcentratorResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVpnConcentratorOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpnConcentrator != nil {
+		s.WriteStruct(schemas.CreateVpnConcentratorResult_VpnConcentrator)
+		v.VpnConcentrator.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVpnConcentratorOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVpnConcentratorResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVpnConcentratorResult_VpnConcentrator:
+			v.VpnConcentrator = &types.VpnConcentrator{}
+			return v.VpnConcentrator.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVpnConcentratorMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVpnConcentrator{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpnConcentrator, schemas.CreateVpnConcentratorRequest, schemas.CreateVpnConcentratorResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVpnConcentrator{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVpnConcentrator, schemas.CreateVpnConcentratorRequest, schemas.CreateVpnConcentratorResult), output: &CreateVpnConcentratorOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

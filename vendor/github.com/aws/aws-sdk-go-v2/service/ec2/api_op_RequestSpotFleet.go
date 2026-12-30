@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -71,6 +73,23 @@ type RequestSpotFleetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RequestSpotFleetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RequestSpotFleetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RequestSpotFleetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RequestSpotFleetRequest_DryRun, *v.DryRun)
+	}
+	if v.SpotFleetRequestConfig != nil {
+		s.WriteStruct(schemas.RequestSpotFleetRequest_SpotFleetRequestConfig)
+		v.SpotFleetRequestConfig.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 // Contains the output of RequestSpotFleet.
 type RequestSpotFleetOutput struct {
 
@@ -83,13 +102,32 @@ type RequestSpotFleetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RequestSpotFleetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RequestSpotFleetResponse)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RequestSpotFleetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SpotFleetRequestId != nil {
+		s.WriteString(schemas.RequestSpotFleetResponse_SpotFleetRequestId, *v.SpotFleetRequestId)
+	}
+}
+func (v *RequestSpotFleetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RequestSpotFleetResponse, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RequestSpotFleetResponse_SpotFleetRequestId:
+			v.SpotFleetRequestId = new(string)
+			return d.ReadString(schemas.RequestSpotFleetResponse_SpotFleetRequestId, v.SpotFleetRequestId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRequestSpotFleetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRequestSpotFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RequestSpotFleet, schemas.RequestSpotFleetRequest, schemas.RequestSpotFleetResponse)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRequestSpotFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RequestSpotFleet, schemas.RequestSpotFleetRequest, schemas.RequestSpotFleetResponse), output: &RequestSpotFleetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

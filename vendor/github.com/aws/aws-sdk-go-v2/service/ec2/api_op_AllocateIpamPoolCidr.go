@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -107,6 +109,45 @@ type AllocateIpamPoolCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AllocateIpamPoolCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AllocateIpamPoolCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AllocateIpamPoolCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllowedCidrs != nil {
+		serializeIpamPoolAllocationAllowedCidrs(s, schemas.AllocateIpamPoolCidrRequest_AllowedCidrs, v.AllowedCidrs)
+	}
+	if v.Cidr != nil {
+		s.WriteString(schemas.AllocateIpamPoolCidrRequest_Cidr, *v.Cidr)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.AllocateIpamPoolCidrRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.AllocateIpamPoolCidrRequest_Description, *v.Description)
+	}
+	if v.DisallowedCidrs != nil {
+		serializeIpamPoolAllocationDisallowedCidrs(s, schemas.AllocateIpamPoolCidrRequest_DisallowedCidrs, v.DisallowedCidrs)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AllocateIpamPoolCidrRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.AllocateIpamPoolCidrRequest_IpamPoolId, *v.IpamPoolId)
+	}
+	if v.NetmaskLength != nil {
+		s.WriteInt32(schemas.AllocateIpamPoolCidrRequest_NetmaskLength, *v.NetmaskLength)
+	}
+	if v.PreviewNextCidr != nil {
+		s.WriteBool(schemas.AllocateIpamPoolCidrRequest_PreviewNextCidr, *v.PreviewNextCidr)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.AllocateIpamPoolCidrRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type AllocateIpamPoolCidrOutput struct {
 
 	// Information about the allocation created.
@@ -118,13 +159,34 @@ type AllocateIpamPoolCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AllocateIpamPoolCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AllocateIpamPoolCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AllocateIpamPoolCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPoolAllocation != nil {
+		s.WriteStruct(schemas.AllocateIpamPoolCidrResult_IpamPoolAllocation)
+		v.IpamPoolAllocation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AllocateIpamPoolCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AllocateIpamPoolCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AllocateIpamPoolCidrResult_IpamPoolAllocation:
+			v.IpamPoolAllocation = &types.IpamPoolAllocation{}
+			return v.IpamPoolAllocation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAllocateIpamPoolCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAllocateIpamPoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AllocateIpamPoolCidr, schemas.AllocateIpamPoolCidrRequest, schemas.AllocateIpamPoolCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAllocateIpamPoolCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AllocateIpamPoolCidr, schemas.AllocateIpamPoolCidrRequest, schemas.AllocateIpamPoolCidrResult), output: &AllocateIpamPoolCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

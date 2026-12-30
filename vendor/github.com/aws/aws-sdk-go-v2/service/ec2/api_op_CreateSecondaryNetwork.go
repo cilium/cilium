@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -78,6 +80,42 @@ type CreateSecondaryNetworkInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondaryNetworkInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondaryNetworkRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondaryNetworkInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DefaultNativeVlan != nil {
+		s.WriteInt32(schemas.CreateSecondaryNetworkRequest_DefaultNativeVlan, *v.DefaultNativeVlan)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSecondaryNetworkRequest_DryRun, *v.DryRun)
+	}
+	if v.Ipv4CidrBlock != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkRequest_Ipv4CidrBlock, *v.Ipv4CidrBlock)
+	}
+	if v.NetworkType != "" {
+		s.WriteString(schemas.CreateSecondaryNetworkRequest_NetworkType, string(v.NetworkType))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateSecondaryNetworkRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VlanMode != "" {
+		s.WriteString(schemas.CreateSecondaryNetworkRequest_VlanMode, string(v.VlanMode))
+	}
+}
+
 type CreateSecondaryNetworkOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -93,13 +131,40 @@ type CreateSecondaryNetworkOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondaryNetworkOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondaryNetworkResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondaryNetworkOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkResult_ClientToken, *v.ClientToken)
+	}
+	if v.SecondaryNetwork != nil {
+		s.WriteStruct(schemas.CreateSecondaryNetworkResult_SecondaryNetwork)
+		v.SecondaryNetwork.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateSecondaryNetworkOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateSecondaryNetworkResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateSecondaryNetworkResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateSecondaryNetworkResult_ClientToken, v.ClientToken)
+		case schemas.CreateSecondaryNetworkResult_SecondaryNetwork:
+			v.SecondaryNetwork = &types.SecondaryNetwork{}
+			return v.SecondaryNetwork.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSecondaryNetworkMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSecondaryNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondaryNetwork, schemas.CreateSecondaryNetworkRequest, schemas.CreateSecondaryNetworkResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSecondaryNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondaryNetwork, schemas.CreateSecondaryNetworkRequest, schemas.CreateSecondaryNetworkResult), output: &CreateSecondaryNetworkOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

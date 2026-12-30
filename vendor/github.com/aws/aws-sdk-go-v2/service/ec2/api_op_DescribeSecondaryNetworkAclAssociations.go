@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -77,6 +78,30 @@ type DescribeSecondaryNetworkAclAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecondaryNetworkAclAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecondaryNetworkAclAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecondaryNetworkAclAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSecondaryNetworkAclAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeSecondaryNetworkAclAssociationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeSecondaryNetworkAclAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSecondaryNetworkAclAssociationsRequest_NextToken, *v.NextToken)
+	}
+	if v.SecondaryNetworkAclAssociationIds != nil {
+		serializeSecondaryNetworkAclAssociationIdList(s, schemas.DescribeSecondaryNetworkAclAssociationsRequest_SecondaryNetworkAclAssociationIds, v.SecondaryNetworkAclAssociationIds)
+	}
+}
+
 type DescribeSecondaryNetworkAclAssociationsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -92,13 +117,37 @@ type DescribeSecondaryNetworkAclAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecondaryNetworkAclAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecondaryNetworkAclAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecondaryNetworkAclAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSecondaryNetworkAclAssociationsResult_NextToken, *v.NextToken)
+	}
+	if v.SecondaryNetworkAclAssociations != nil {
+		serializeSecondaryNetworkAclAssociationList(s, schemas.DescribeSecondaryNetworkAclAssociationsResult_SecondaryNetworkAclAssociations, v.SecondaryNetworkAclAssociations)
+	}
+}
+func (v *DescribeSecondaryNetworkAclAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSecondaryNetworkAclAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSecondaryNetworkAclAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeSecondaryNetworkAclAssociationsResult_NextToken, v.NextToken)
+		case schemas.DescribeSecondaryNetworkAclAssociationsResult_SecondaryNetworkAclAssociations:
+			return deserializeSecondaryNetworkAclAssociationList(d, schemas.DescribeSecondaryNetworkAclAssociationsResult_SecondaryNetworkAclAssociations, &v.SecondaryNetworkAclAssociations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSecondaryNetworkAclAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSecondaryNetworkAclAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecondaryNetworkAclAssociations, schemas.DescribeSecondaryNetworkAclAssociationsRequest, schemas.DescribeSecondaryNetworkAclAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSecondaryNetworkAclAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecondaryNetworkAclAssociations, schemas.DescribeSecondaryNetworkAclAssociationsRequest, schemas.DescribeSecondaryNetworkAclAssociationsResult), output: &DescribeSecondaryNetworkAclAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

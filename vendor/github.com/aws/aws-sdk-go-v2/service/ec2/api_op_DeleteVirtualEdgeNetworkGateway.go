@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,24 @@ type DeleteVirtualEdgeNetworkGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVirtualEdgeNetworkGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.VirtualEdgeNetworkGatewayId != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRequest_VirtualEdgeNetworkGatewayId, *v.VirtualEdgeNetworkGatewayId)
+	}
+}
+
 type DeleteVirtualEdgeNetworkGatewayOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -63,13 +83,40 @@ type DeleteVirtualEdgeNetworkGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkGateway != nil {
+		s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayResult_VirtualEdgeNetworkGateway)
+		v.VirtualEdgeNetworkGateway.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVirtualEdgeNetworkGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVirtualEdgeNetworkGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVirtualEdgeNetworkGatewayResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.DeleteVirtualEdgeNetworkGatewayResult_ClientToken, v.ClientToken)
+		case schemas.DeleteVirtualEdgeNetworkGatewayResult_VirtualEdgeNetworkGateway:
+			v.VirtualEdgeNetworkGateway = &types.VirtualEdgeNetworkGateway{}
+			return v.VirtualEdgeNetworkGateway.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVirtualEdgeNetworkGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVirtualEdgeNetworkGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGateway, schemas.DeleteVirtualEdgeNetworkGatewayRequest, schemas.DeleteVirtualEdgeNetworkGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVirtualEdgeNetworkGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGateway, schemas.DeleteVirtualEdgeNetworkGatewayRequest, schemas.DeleteVirtualEdgeNetworkGatewayResult), output: &DeleteVirtualEdgeNetworkGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

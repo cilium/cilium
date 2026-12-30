@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type DeleteVpnConcentratorInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpnConcentratorInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpnConcentratorRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpnConcentratorInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVpnConcentratorRequest_DryRun, *v.DryRun)
+	}
+	if v.VpnConcentratorId != nil {
+		s.WriteString(schemas.DeleteVpnConcentratorRequest_VpnConcentratorId, *v.VpnConcentratorId)
+	}
+}
+
 type DeleteVpnConcentratorOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -50,13 +67,32 @@ type DeleteVpnConcentratorOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpnConcentratorOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpnConcentratorResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpnConcentratorOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DeleteVpnConcentratorResult_Return, *v.Return)
+	}
+}
+func (v *DeleteVpnConcentratorOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVpnConcentratorResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVpnConcentratorResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DeleteVpnConcentratorResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVpnConcentratorMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVpnConcentrator{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpnConcentrator, schemas.DeleteVpnConcentratorRequest, schemas.DeleteVpnConcentratorResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVpnConcentrator{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpnConcentrator, schemas.DeleteVpnConcentratorRequest, schemas.DeleteVpnConcentratorResult), output: &DeleteVpnConcentratorOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

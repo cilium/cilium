@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -76,6 +78,30 @@ type GetRouteServerRoutingDatabaseInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetRouteServerRoutingDatabaseInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetRouteServerRoutingDatabaseRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetRouteServerRoutingDatabaseInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetRouteServerRoutingDatabaseRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetRouteServerRoutingDatabaseRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetRouteServerRoutingDatabaseRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetRouteServerRoutingDatabaseRequest_NextToken, *v.NextToken)
+	}
+	if v.RouteServerId != nil {
+		s.WriteString(schemas.GetRouteServerRoutingDatabaseRequest_RouteServerId, *v.RouteServerId)
+	}
+}
+
 type GetRouteServerRoutingDatabaseOutput struct {
 
 	// Indicates whether routes are being persisted in the routing database.
@@ -94,13 +120,43 @@ type GetRouteServerRoutingDatabaseOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetRouteServerRoutingDatabaseOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetRouteServerRoutingDatabaseResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetRouteServerRoutingDatabaseOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AreRoutesPersisted != nil {
+		s.WriteBool(schemas.GetRouteServerRoutingDatabaseResult_AreRoutesPersisted, *v.AreRoutesPersisted)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetRouteServerRoutingDatabaseResult_NextToken, *v.NextToken)
+	}
+	if v.Routes != nil {
+		serializeRouteServerRouteList(s, schemas.GetRouteServerRoutingDatabaseResult_Routes, v.Routes)
+	}
+}
+func (v *GetRouteServerRoutingDatabaseOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetRouteServerRoutingDatabaseResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetRouteServerRoutingDatabaseResult_AreRoutesPersisted:
+			v.AreRoutesPersisted = new(bool)
+			return d.ReadBool(schemas.GetRouteServerRoutingDatabaseResult_AreRoutesPersisted, v.AreRoutesPersisted)
+		case schemas.GetRouteServerRoutingDatabaseResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetRouteServerRoutingDatabaseResult_NextToken, v.NextToken)
+		case schemas.GetRouteServerRoutingDatabaseResult_Routes:
+			return deserializeRouteServerRouteList(d, schemas.GetRouteServerRoutingDatabaseResult_Routes, &v.Routes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetRouteServerRoutingDatabaseMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetRouteServerRoutingDatabase{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetRouteServerRoutingDatabase, schemas.GetRouteServerRoutingDatabaseRequest, schemas.GetRouteServerRoutingDatabaseResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetRouteServerRoutingDatabase{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetRouteServerRoutingDatabase, schemas.GetRouteServerRoutingDatabaseRequest, schemas.GetRouteServerRoutingDatabaseResult), output: &GetRouteServerRoutingDatabaseOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

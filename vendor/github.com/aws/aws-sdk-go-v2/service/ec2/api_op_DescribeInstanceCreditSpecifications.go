@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -86,6 +88,30 @@ type DescribeInstanceCreditSpecificationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceCreditSpecificationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceCreditSpecificationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceCreditSpecificationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceCreditSpecificationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceCreditSpecificationsRequest_Filters, v.Filters)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.DescribeInstanceCreditSpecificationsRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceCreditSpecificationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceCreditSpecificationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceCreditSpecificationsOutput struct {
 
 	// Information about the credit option for CPU usage of an instance.
@@ -101,13 +127,37 @@ type DescribeInstanceCreditSpecificationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceCreditSpecificationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceCreditSpecificationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceCreditSpecificationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceCreditSpecifications != nil {
+		serializeInstanceCreditSpecificationList(s, schemas.DescribeInstanceCreditSpecificationsResult_InstanceCreditSpecifications, v.InstanceCreditSpecifications)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceCreditSpecificationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceCreditSpecificationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceCreditSpecificationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceCreditSpecificationsResult_InstanceCreditSpecifications:
+			return deserializeInstanceCreditSpecificationList(d, schemas.DescribeInstanceCreditSpecificationsResult_InstanceCreditSpecifications, &v.InstanceCreditSpecifications)
+		case schemas.DescribeInstanceCreditSpecificationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceCreditSpecificationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceCreditSpecificationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceCreditSpecifications{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceCreditSpecifications, schemas.DescribeInstanceCreditSpecificationsRequest, schemas.DescribeInstanceCreditSpecificationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceCreditSpecifications{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceCreditSpecifications, schemas.DescribeInstanceCreditSpecificationsRequest, schemas.DescribeInstanceCreditSpecificationsResult), output: &DescribeInstanceCreditSpecificationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,24 @@ type ModifyInstanceNetworkPerformanceOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceNetworkPerformanceOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceNetworkPerformanceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceNetworkPerformanceOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BandwidthWeighting != "" {
+		s.WriteString(schemas.ModifyInstanceNetworkPerformanceRequest_BandwidthWeighting, string(v.BandwidthWeighting))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyInstanceNetworkPerformanceRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceNetworkPerformanceRequest_InstanceId, *v.InstanceId)
+	}
+}
+
 type ModifyInstanceNetworkPerformanceOptionsOutput struct {
 
 	// Contains the updated configuration for bandwidth weighting on the specified
@@ -71,13 +91,42 @@ type ModifyInstanceNetworkPerformanceOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceNetworkPerformanceOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceNetworkPerformanceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceNetworkPerformanceOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BandwidthWeighting != "" {
+		s.WriteString(schemas.ModifyInstanceNetworkPerformanceResult_BandwidthWeighting, string(v.BandwidthWeighting))
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceNetworkPerformanceResult_InstanceId, *v.InstanceId)
+	}
+}
+func (v *ModifyInstanceNetworkPerformanceOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyInstanceNetworkPerformanceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyInstanceNetworkPerformanceResult_BandwidthWeighting:
+			var ev string
+			if err := d.ReadString(schemas.ModifyInstanceNetworkPerformanceResult_BandwidthWeighting, &ev); err != nil {
+				return err
+			}
+			v.BandwidthWeighting = types.InstanceBandwidthWeighting(ev)
+			return nil
+		case schemas.ModifyInstanceNetworkPerformanceResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.ModifyInstanceNetworkPerformanceResult_InstanceId, v.InstanceId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstanceNetworkPerformanceOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstanceNetworkPerformanceOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceNetworkPerformanceOptions, schemas.ModifyInstanceNetworkPerformanceRequest, schemas.ModifyInstanceNetworkPerformanceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstanceNetworkPerformanceOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceNetworkPerformanceOptions, schemas.ModifyInstanceNetworkPerformanceRequest, schemas.ModifyInstanceNetworkPerformanceResult), output: &ModifyInstanceNetworkPerformanceOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

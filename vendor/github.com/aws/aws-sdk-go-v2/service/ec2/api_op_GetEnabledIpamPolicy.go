@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,18 @@ type GetEnabledIpamPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetEnabledIpamPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetEnabledIpamPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetEnabledIpamPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetEnabledIpamPolicyRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetEnabledIpamPolicyOutput struct {
 
 	// Indicates whether the IPAM policy is enabled.
@@ -61,13 +75,48 @@ type GetEnabledIpamPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetEnabledIpamPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetEnabledIpamPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetEnabledIpamPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPolicyEnabled != nil {
+		s.WriteBool(schemas.GetEnabledIpamPolicyResult_IpamPolicyEnabled, *v.IpamPolicyEnabled)
+	}
+	if v.IpamPolicyId != nil {
+		s.WriteString(schemas.GetEnabledIpamPolicyResult_IpamPolicyId, *v.IpamPolicyId)
+	}
+	if v.ManagedBy != "" {
+		s.WriteString(schemas.GetEnabledIpamPolicyResult_ManagedBy, string(v.ManagedBy))
+	}
+}
+func (v *GetEnabledIpamPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetEnabledIpamPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetEnabledIpamPolicyResult_IpamPolicyEnabled:
+			v.IpamPolicyEnabled = new(bool)
+			return d.ReadBool(schemas.GetEnabledIpamPolicyResult_IpamPolicyEnabled, v.IpamPolicyEnabled)
+		case schemas.GetEnabledIpamPolicyResult_IpamPolicyId:
+			v.IpamPolicyId = new(string)
+			return d.ReadString(schemas.GetEnabledIpamPolicyResult_IpamPolicyId, v.IpamPolicyId)
+		case schemas.GetEnabledIpamPolicyResult_ManagedBy:
+			var ev string
+			if err := d.ReadString(schemas.GetEnabledIpamPolicyResult_ManagedBy, &ev); err != nil {
+				return err
+			}
+			v.ManagedBy = types.IpamPolicyManagedBy(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetEnabledIpamPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetEnabledIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetEnabledIpamPolicy, schemas.GetEnabledIpamPolicyRequest, schemas.GetEnabledIpamPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetEnabledIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetEnabledIpamPolicy, schemas.GetEnabledIpamPolicyRequest, schemas.GetEnabledIpamPolicyResult), output: &GetEnabledIpamPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

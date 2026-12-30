@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type ModifyVerifiedAccessGroupInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessGroupInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessGroupRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessGroupInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessGroupRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessGroupRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessGroupRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessGroupId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessGroupRequest_VerifiedAccessGroupId, *v.VerifiedAccessGroupId)
+	}
+	if v.VerifiedAccessInstanceId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessGroupRequest_VerifiedAccessInstanceId, *v.VerifiedAccessInstanceId)
+	}
+}
+
 type ModifyVerifiedAccessGroupOutput struct {
 
 	// Details about the Verified Access group.
@@ -64,13 +90,34 @@ type ModifyVerifiedAccessGroupOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessGroupOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessGroupResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessGroupOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessGroup != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessGroupResult_VerifiedAccessGroup)
+		v.VerifiedAccessGroup.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVerifiedAccessGroupOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVerifiedAccessGroupResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVerifiedAccessGroupResult_VerifiedAccessGroup:
+			v.VerifiedAccessGroup = &types.VerifiedAccessGroup{}
+			return v.VerifiedAccessGroup.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVerifiedAccessGroupMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVerifiedAccessGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessGroup, schemas.ModifyVerifiedAccessGroupRequest, schemas.ModifyVerifiedAccessGroupResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVerifiedAccessGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessGroup, schemas.ModifyVerifiedAccessGroupRequest, schemas.ModifyVerifiedAccessGroupResult), output: &ModifyVerifiedAccessGroupOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,21 @@ type GetInstanceUefiDataInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceUefiDataInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceUefiDataRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceUefiDataInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetInstanceUefiDataRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetInstanceUefiDataRequest_InstanceId, *v.InstanceId)
+	}
+}
+
 type GetInstanceUefiDataOutput struct {
 
 	// The ID of the instance from which to retrieve the UEFI data.
@@ -67,13 +84,38 @@ type GetInstanceUefiDataOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetInstanceUefiDataOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetInstanceUefiDataResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetInstanceUefiDataOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetInstanceUefiDataResult_InstanceId, *v.InstanceId)
+	}
+	if v.UefiData != nil {
+		s.WriteString(schemas.GetInstanceUefiDataResult_UefiData, *v.UefiData)
+	}
+}
+func (v *GetInstanceUefiDataOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetInstanceUefiDataResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetInstanceUefiDataResult_InstanceId:
+			v.InstanceId = new(string)
+			return d.ReadString(schemas.GetInstanceUefiDataResult_InstanceId, v.InstanceId)
+		case schemas.GetInstanceUefiDataResult_UefiData:
+			v.UefiData = new(string)
+			return d.ReadString(schemas.GetInstanceUefiDataResult_UefiData, v.UefiData)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetInstanceUefiDataMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetInstanceUefiData{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceUefiData, schemas.GetInstanceUefiDataRequest, schemas.GetInstanceUefiDataResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetInstanceUefiData{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetInstanceUefiData, schemas.GetInstanceUefiDataRequest, schemas.GetInstanceUefiDataResult), output: &GetInstanceUefiDataOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

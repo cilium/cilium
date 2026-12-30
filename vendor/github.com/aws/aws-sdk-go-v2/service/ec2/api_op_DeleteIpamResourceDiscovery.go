@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type DeleteIpamResourceDiscoveryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamResourceDiscoveryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamResourceDiscoveryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamResourceDiscoveryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteIpamResourceDiscoveryRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamResourceDiscoveryId != nil {
+		s.WriteString(schemas.DeleteIpamResourceDiscoveryRequest_IpamResourceDiscoveryId, *v.IpamResourceDiscoveryId)
+	}
+}
+
 type DeleteIpamResourceDiscoveryOutput struct {
 
 	// The IPAM resource discovery.
@@ -53,13 +70,34 @@ type DeleteIpamResourceDiscoveryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamResourceDiscoveryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamResourceDiscoveryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamResourceDiscoveryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamResourceDiscovery != nil {
+		s.WriteStruct(schemas.DeleteIpamResourceDiscoveryResult_IpamResourceDiscovery)
+		v.IpamResourceDiscovery.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteIpamResourceDiscoveryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteIpamResourceDiscoveryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteIpamResourceDiscoveryResult_IpamResourceDiscovery:
+			v.IpamResourceDiscovery = &types.IpamResourceDiscovery{}
+			return v.IpamResourceDiscovery.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteIpamResourceDiscoveryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteIpamResourceDiscovery{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamResourceDiscovery, schemas.DeleteIpamResourceDiscoveryRequest, schemas.DeleteIpamResourceDiscoveryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteIpamResourceDiscovery{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamResourceDiscovery, schemas.DeleteIpamResourceDiscoveryRequest, schemas.DeleteIpamResourceDiscoveryResult), output: &DeleteIpamResourceDiscoveryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

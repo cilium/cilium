@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -236,6 +238,57 @@ type CopyImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CopyImageRequest_ClientToken, *v.ClientToken)
+	}
+	if v.CopyImageTags != nil {
+		s.WriteBool(schemas.CopyImageRequest_CopyImageTags, *v.CopyImageTags)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CopyImageRequest_Description, *v.Description)
+	}
+	if v.DestinationAvailabilityZone != nil {
+		s.WriteString(schemas.CopyImageRequest_DestinationAvailabilityZone, *v.DestinationAvailabilityZone)
+	}
+	if v.DestinationAvailabilityZoneId != nil {
+		s.WriteString(schemas.CopyImageRequest_DestinationAvailabilityZoneId, *v.DestinationAvailabilityZoneId)
+	}
+	if v.DestinationOutpostArn != nil {
+		s.WriteString(schemas.CopyImageRequest_DestinationOutpostArn, *v.DestinationOutpostArn)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CopyImageRequest_DryRun, *v.DryRun)
+	}
+	if v.Encrypted != nil {
+		s.WriteBool(schemas.CopyImageRequest_Encrypted, *v.Encrypted)
+	}
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.CopyImageRequest_KmsKeyId, *v.KmsKeyId)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.CopyImageRequest_Name, *v.Name)
+	}
+	if v.SnapshotCopyCompletionDurationMinutes != nil {
+		s.WriteInt64(schemas.CopyImageRequest_SnapshotCopyCompletionDurationMinutes, *v.SnapshotCopyCompletionDurationMinutes)
+	}
+	if v.SourceImageId != nil {
+		s.WriteString(schemas.CopyImageRequest_SourceImageId, *v.SourceImageId)
+	}
+	if v.SourceRegion != nil {
+		s.WriteString(schemas.CopyImageRequest_SourceRegion, *v.SourceRegion)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CopyImageRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 // Contains the output of CopyImage.
 type CopyImageOutput struct {
 
@@ -248,13 +301,32 @@ type CopyImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageId != nil {
+		s.WriteString(schemas.CopyImageResult_ImageId, *v.ImageId)
+	}
+}
+func (v *CopyImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CopyImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CopyImageResult_ImageId:
+			v.ImageId = new(string)
+			return d.ReadString(schemas.CopyImageResult_ImageId, v.ImageId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCopyImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCopyImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyImage, schemas.CopyImageRequest, schemas.CopyImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCopyImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyImage, schemas.CopyImageRequest, schemas.CopyImageResult), output: &CopyImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

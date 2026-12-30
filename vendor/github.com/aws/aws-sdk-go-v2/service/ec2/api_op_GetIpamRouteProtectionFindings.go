@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,30 @@ type GetIpamRouteProtectionFindingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRouteProtectionFindingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRouteProtectionFindingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRouteProtectionFindingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamRouteProtectionFindingsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamRouteProtectionFindingsRequest_Filters, v.Filters)
+	}
+	if v.IpamId != nil {
+		s.WriteString(schemas.GetIpamRouteProtectionFindingsRequest_IpamId, *v.IpamId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamRouteProtectionFindingsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRouteProtectionFindingsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamRouteProtectionFindingsOutput struct {
 
 	// The ID of the IPAM.
@@ -72,13 +98,43 @@ type GetIpamRouteProtectionFindingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRouteProtectionFindingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRouteProtectionFindingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRouteProtectionFindingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamId != nil {
+		s.WriteString(schemas.GetIpamRouteProtectionFindingsResult_IpamId, *v.IpamId)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRouteProtectionFindingsResult_NextToken, *v.NextToken)
+	}
+	if v.RouteProtectionFindings != nil {
+		serializeIpamRouteProtectionFindingSet(s, schemas.GetIpamRouteProtectionFindingsResult_RouteProtectionFindings, v.RouteProtectionFindings)
+	}
+}
+func (v *GetIpamRouteProtectionFindingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamRouteProtectionFindingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamRouteProtectionFindingsResult_IpamId:
+			v.IpamId = new(string)
+			return d.ReadString(schemas.GetIpamRouteProtectionFindingsResult_IpamId, v.IpamId)
+		case schemas.GetIpamRouteProtectionFindingsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamRouteProtectionFindingsResult_NextToken, v.NextToken)
+		case schemas.GetIpamRouteProtectionFindingsResult_RouteProtectionFindings:
+			return deserializeIpamRouteProtectionFindingSet(d, schemas.GetIpamRouteProtectionFindingsResult_RouteProtectionFindings, &v.RouteProtectionFindings)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamRouteProtectionFindingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamRouteProtectionFindings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRouteProtectionFindings, schemas.GetIpamRouteProtectionFindingsRequest, schemas.GetIpamRouteProtectionFindingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamRouteProtectionFindings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRouteProtectionFindings, schemas.GetIpamRouteProtectionFindingsRequest, schemas.GetIpamRouteProtectionFindingsResult), output: &GetIpamRouteProtectionFindingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

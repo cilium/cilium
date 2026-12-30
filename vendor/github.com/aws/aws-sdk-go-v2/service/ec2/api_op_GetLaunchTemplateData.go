@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,21 @@ type GetLaunchTemplateDataInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetLaunchTemplateDataInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetLaunchTemplateDataRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetLaunchTemplateDataInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetLaunchTemplateDataRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.GetLaunchTemplateDataRequest_InstanceId, *v.InstanceId)
+	}
+}
+
 type GetLaunchTemplateDataOutput struct {
 
 	// The instance data.
@@ -59,13 +76,34 @@ type GetLaunchTemplateDataOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetLaunchTemplateDataOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetLaunchTemplateDataResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetLaunchTemplateDataOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LaunchTemplateData != nil {
+		s.WriteStruct(schemas.GetLaunchTemplateDataResult_LaunchTemplateData)
+		v.LaunchTemplateData.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *GetLaunchTemplateDataOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetLaunchTemplateDataResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetLaunchTemplateDataResult_LaunchTemplateData:
+			v.LaunchTemplateData = &types.ResponseLaunchTemplateData{}
+			return v.LaunchTemplateData.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetLaunchTemplateDataMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetLaunchTemplateData{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetLaunchTemplateData, schemas.GetLaunchTemplateDataRequest, schemas.GetLaunchTemplateDataResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetLaunchTemplateData{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetLaunchTemplateData, schemas.GetLaunchTemplateDataRequest, schemas.GetLaunchTemplateDataResult), output: &GetLaunchTemplateDataOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

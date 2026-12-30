@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,32 @@ type RunScheduledInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RunScheduledInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RunScheduledInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RunScheduledInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.RunScheduledInstancesRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RunScheduledInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.RunScheduledInstancesRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.LaunchSpecification != nil {
+		s.WriteStruct(schemas.RunScheduledInstancesRequest_LaunchSpecification)
+		v.LaunchSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ScheduledInstanceId != nil {
+		s.WriteString(schemas.RunScheduledInstancesRequest_ScheduledInstanceId, *v.ScheduledInstanceId)
+	}
+}
+
 // Contains the output of RunScheduledInstances.
 type RunScheduledInstancesOutput struct {
 
@@ -79,13 +107,31 @@ type RunScheduledInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RunScheduledInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RunScheduledInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RunScheduledInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceIdSet != nil {
+		serializeInstanceIdSet(s, schemas.RunScheduledInstancesResult_InstanceIdSet, v.InstanceIdSet)
+	}
+}
+func (v *RunScheduledInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RunScheduledInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RunScheduledInstancesResult_InstanceIdSet:
+			return deserializeInstanceIdSet(d, schemas.RunScheduledInstancesResult_InstanceIdSet, &v.InstanceIdSet)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRunScheduledInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRunScheduledInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RunScheduledInstances, schemas.RunScheduledInstancesRequest, schemas.RunScheduledInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRunScheduledInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RunScheduledInstances, schemas.RunScheduledInstancesRequest, schemas.RunScheduledInstancesResult), output: &RunScheduledInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

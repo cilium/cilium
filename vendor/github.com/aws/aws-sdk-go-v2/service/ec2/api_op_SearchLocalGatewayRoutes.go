@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -70,6 +72,30 @@ type SearchLocalGatewayRoutesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SearchLocalGatewayRoutesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.SearchLocalGatewayRoutesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SearchLocalGatewayRoutesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.SearchLocalGatewayRoutesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.SearchLocalGatewayRoutesRequest_Filters, v.Filters)
+	}
+	if v.LocalGatewayRouteTableId != nil {
+		s.WriteString(schemas.SearchLocalGatewayRoutesRequest_LocalGatewayRouteTableId, *v.LocalGatewayRouteTableId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.SearchLocalGatewayRoutesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.SearchLocalGatewayRoutesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type SearchLocalGatewayRoutesOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -85,13 +111,37 @@ type SearchLocalGatewayRoutesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SearchLocalGatewayRoutesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.SearchLocalGatewayRoutesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SearchLocalGatewayRoutesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.SearchLocalGatewayRoutesResult_NextToken, *v.NextToken)
+	}
+	if v.Routes != nil {
+		serializeLocalGatewayRouteList(s, schemas.SearchLocalGatewayRoutesResult_Routes, v.Routes)
+	}
+}
+func (v *SearchLocalGatewayRoutesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.SearchLocalGatewayRoutesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.SearchLocalGatewayRoutesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.SearchLocalGatewayRoutesResult_NextToken, v.NextToken)
+		case schemas.SearchLocalGatewayRoutesResult_Routes:
+			return deserializeLocalGatewayRouteList(d, schemas.SearchLocalGatewayRoutesResult_Routes, &v.Routes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationSearchLocalGatewayRoutesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpSearchLocalGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SearchLocalGatewayRoutes, schemas.SearchLocalGatewayRoutesRequest, schemas.SearchLocalGatewayRoutesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpSearchLocalGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SearchLocalGatewayRoutes, schemas.SearchLocalGatewayRoutesRequest, schemas.SearchLocalGatewayRoutesResult), output: &SearchLocalGatewayRoutesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

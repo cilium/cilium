@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type DeleteSecondaryNetworkAclEntriesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSecondaryNetworkAclEntriesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSecondaryNetworkAclEntriesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSecondaryNetworkAclEntriesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteSecondaryNetworkAclEntriesRequest_DryRun, *v.DryRun)
+	}
+	if v.Entries != nil {
+		serializeSecondaryNetworkAclEntryKeyRequestList(s, schemas.DeleteSecondaryNetworkAclEntriesRequest_Entries, v.Entries)
+	}
+	if v.SecondaryNetworkAclId != nil {
+		s.WriteString(schemas.DeleteSecondaryNetworkAclEntriesRequest_SecondaryNetworkAclId, *v.SecondaryNetworkAclId)
+	}
+}
+
 type DeleteSecondaryNetworkAclEntriesOutput struct {
 
 	// Information about the entries that were deleted.
@@ -56,13 +76,31 @@ type DeleteSecondaryNetworkAclEntriesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSecondaryNetworkAclEntriesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSecondaryNetworkAclEntriesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSecondaryNetworkAclEntriesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SecondaryNetworkAclEntries != nil {
+		serializeSecondaryNetworkAclEntryList(s, schemas.DeleteSecondaryNetworkAclEntriesResult_SecondaryNetworkAclEntries, v.SecondaryNetworkAclEntries)
+	}
+}
+func (v *DeleteSecondaryNetworkAclEntriesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteSecondaryNetworkAclEntriesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteSecondaryNetworkAclEntriesResult_SecondaryNetworkAclEntries:
+			return deserializeSecondaryNetworkAclEntryList(d, schemas.DeleteSecondaryNetworkAclEntriesResult_SecondaryNetworkAclEntries, &v.SecondaryNetworkAclEntries)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteSecondaryNetworkAclEntriesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteSecondaryNetworkAclEntries{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSecondaryNetworkAclEntries, schemas.DeleteSecondaryNetworkAclEntriesRequest, schemas.DeleteSecondaryNetworkAclEntriesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteSecondaryNetworkAclEntries{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSecondaryNetworkAclEntries, schemas.DeleteSecondaryNetworkAclEntriesRequest, schemas.DeleteSecondaryNetworkAclEntriesResult), output: &DeleteSecondaryNetworkAclEntriesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

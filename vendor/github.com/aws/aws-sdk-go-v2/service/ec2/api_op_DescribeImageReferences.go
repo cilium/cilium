@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -76,6 +78,33 @@ type DescribeImageReferencesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImageReferencesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImageReferencesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImageReferencesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeImageReferencesRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageIds != nil {
+		serializeDescribeImageReferencesImageIdStringList(s, schemas.DescribeImageReferencesRequest_ImageIds, v.ImageIds)
+	}
+	if v.IncludeAllResourceTypes != nil {
+		s.WriteBool(schemas.DescribeImageReferencesRequest_IncludeAllResourceTypes, *v.IncludeAllResourceTypes)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeImageReferencesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImageReferencesRequest_NextToken, *v.NextToken)
+	}
+	if v.ResourceTypes != nil {
+		serializeResourceTypeRequestList(s, schemas.DescribeImageReferencesRequest_ResourceTypes, v.ResourceTypes)
+	}
+}
+
 type DescribeImageReferencesOutput struct {
 
 	// The resources that are referencing the specified images.
@@ -91,13 +120,37 @@ type DescribeImageReferencesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImageReferencesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImageReferencesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImageReferencesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageReferences != nil {
+		serializeImageReferenceList(s, schemas.DescribeImageReferencesResult_ImageReferences, v.ImageReferences)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImageReferencesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeImageReferencesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeImageReferencesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeImageReferencesResult_ImageReferences:
+			return deserializeImageReferenceList(d, schemas.DescribeImageReferencesResult_ImageReferences, &v.ImageReferences)
+		case schemas.DescribeImageReferencesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeImageReferencesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeImageReferencesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeImageReferences{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImageReferences, schemas.DescribeImageReferencesRequest, schemas.DescribeImageReferencesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeImageReferences{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImageReferences, schemas.DescribeImageReferencesRequest, schemas.DescribeImageReferencesResult), output: &DescribeImageReferencesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

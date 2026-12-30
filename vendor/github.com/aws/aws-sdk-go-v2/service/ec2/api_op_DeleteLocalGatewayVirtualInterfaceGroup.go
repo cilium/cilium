@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteLocalGatewayVirtualInterfaceGroupInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayVirtualInterfaceGroupInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayVirtualInterfaceGroupRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayVirtualInterfaceGroupInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteLocalGatewayVirtualInterfaceGroupRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayVirtualInterfaceGroupId != nil {
+		s.WriteString(schemas.DeleteLocalGatewayVirtualInterfaceGroupRequest_LocalGatewayVirtualInterfaceGroupId, *v.LocalGatewayVirtualInterfaceGroupId)
+	}
+}
+
 type DeleteLocalGatewayVirtualInterfaceGroupOutput struct {
 
 	// Information about the deleted local gateway virtual interface group.
@@ -51,13 +68,34 @@ type DeleteLocalGatewayVirtualInterfaceGroupOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayVirtualInterfaceGroupOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayVirtualInterfaceGroupResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayVirtualInterfaceGroupOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayVirtualInterfaceGroup != nil {
+		s.WriteStruct(schemas.DeleteLocalGatewayVirtualInterfaceGroupResult_LocalGatewayVirtualInterfaceGroup)
+		v.LocalGatewayVirtualInterfaceGroup.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteLocalGatewayVirtualInterfaceGroupOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteLocalGatewayVirtualInterfaceGroupResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteLocalGatewayVirtualInterfaceGroupResult_LocalGatewayVirtualInterfaceGroup:
+			v.LocalGatewayVirtualInterfaceGroup = &types.LocalGatewayVirtualInterfaceGroup{}
+			return v.LocalGatewayVirtualInterfaceGroup.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteLocalGatewayVirtualInterfaceGroupMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteLocalGatewayVirtualInterfaceGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayVirtualInterfaceGroup, schemas.DeleteLocalGatewayVirtualInterfaceGroupRequest, schemas.DeleteLocalGatewayVirtualInterfaceGroupResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteLocalGatewayVirtualInterfaceGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayVirtualInterfaceGroup, schemas.DeleteLocalGatewayVirtualInterfaceGroupRequest, schemas.DeleteLocalGatewayVirtualInterfaceGroupResult), output: &DeleteLocalGatewayVirtualInterfaceGroupOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

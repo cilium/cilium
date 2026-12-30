@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -99,6 +101,44 @@ type CreateVirtualEdgeNetworkRouteServerPeerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkRouteServerPeerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkRouteServerPeerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AmazonSideAsn != nil {
+		s.WriteInt64(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_AmazonSideAsn, *v.AmazonSideAsn)
+	}
+	if v.BgpOptions != nil {
+		s.WriteStruct(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_BgpOptions)
+		v.BgpOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_DryRun, *v.DryRun)
+	}
+	if v.Ipv4PeerAddressRange != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_Ipv4PeerAddressRange, *v.Ipv4PeerAddressRange)
+	}
+	if v.Ipv6PeerAddressRange != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_Ipv6PeerAddressRange, *v.Ipv6PeerAddressRange)
+	}
+	if v.RouteServerEndpoint != "" {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_RouteServerEndpoint, string(v.RouteServerEndpoint))
+	}
+	if v.SecondarySubnetId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_SecondarySubnetId, *v.SecondarySubnetId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateVirtualEdgeNetworkRouteServerPeerOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -114,13 +154,40 @@ type CreateVirtualEdgeNetworkRouteServerPeerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkRouteServerPeerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkRouteServerPeerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkRouteServerPeerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkRouteServerPeerResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkRouteServerPeer != nil {
+		s.WriteStruct(schemas.CreateVirtualEdgeNetworkRouteServerPeerResult_VirtualEdgeNetworkRouteServerPeer)
+		v.VirtualEdgeNetworkRouteServerPeer.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVirtualEdgeNetworkRouteServerPeerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVirtualEdgeNetworkRouteServerPeerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVirtualEdgeNetworkRouteServerPeerResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateVirtualEdgeNetworkRouteServerPeerResult_ClientToken, v.ClientToken)
+		case schemas.CreateVirtualEdgeNetworkRouteServerPeerResult_VirtualEdgeNetworkRouteServerPeer:
+			v.VirtualEdgeNetworkRouteServerPeer = &types.VirtualEdgeNetworkRouteServerPeer{}
+			return v.VirtualEdgeNetworkRouteServerPeer.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVirtualEdgeNetworkRouteServerPeerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVirtualEdgeNetworkRouteServerPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkRouteServerPeer, schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest, schemas.CreateVirtualEdgeNetworkRouteServerPeerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVirtualEdgeNetworkRouteServerPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkRouteServerPeer, schemas.CreateVirtualEdgeNetworkRouteServerPeerRequest, schemas.CreateVirtualEdgeNetworkRouteServerPeerResult), output: &CreateVirtualEdgeNetworkRouteServerPeerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

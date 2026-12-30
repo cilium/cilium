@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,27 @@ type DisableFastSnapshotRestoresInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableFastSnapshotRestoresInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableFastSnapshotRestoresRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableFastSnapshotRestoresInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZoneIds != nil {
+		serializeAvailabilityZoneIdStringList(s, schemas.DisableFastSnapshotRestoresRequest_AvailabilityZoneIds, v.AvailabilityZoneIds)
+	}
+	if v.AvailabilityZones != nil {
+		serializeAvailabilityZoneStringList(s, schemas.DisableFastSnapshotRestoresRequest_AvailabilityZones, v.AvailabilityZones)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableFastSnapshotRestoresRequest_DryRun, *v.DryRun)
+	}
+	if v.SourceSnapshotIds != nil {
+		serializeSnapshotIdStringList(s, schemas.DisableFastSnapshotRestoresRequest_SourceSnapshotIds, v.SourceSnapshotIds)
+	}
+}
+
 type DisableFastSnapshotRestoresOutput struct {
 
 	// Information about the snapshots for which fast snapshot restores were
@@ -69,13 +92,36 @@ type DisableFastSnapshotRestoresOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableFastSnapshotRestoresOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableFastSnapshotRestoresResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableFastSnapshotRestoresOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Successful != nil {
+		serializeDisableFastSnapshotRestoreSuccessSet(s, schemas.DisableFastSnapshotRestoresResult_Successful, v.Successful)
+	}
+	if v.Unsuccessful != nil {
+		serializeDisableFastSnapshotRestoreErrorSet(s, schemas.DisableFastSnapshotRestoresResult_Unsuccessful, v.Unsuccessful)
+	}
+}
+func (v *DisableFastSnapshotRestoresOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableFastSnapshotRestoresResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableFastSnapshotRestoresResult_Successful:
+			return deserializeDisableFastSnapshotRestoreSuccessSet(d, schemas.DisableFastSnapshotRestoresResult_Successful, &v.Successful)
+		case schemas.DisableFastSnapshotRestoresResult_Unsuccessful:
+			return deserializeDisableFastSnapshotRestoreErrorSet(d, schemas.DisableFastSnapshotRestoresResult_Unsuccessful, &v.Unsuccessful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableFastSnapshotRestoresMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableFastSnapshotRestores{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableFastSnapshotRestores, schemas.DisableFastSnapshotRestoresRequest, schemas.DisableFastSnapshotRestoresResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableFastSnapshotRestores{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableFastSnapshotRestores, schemas.DisableFastSnapshotRestoresRequest, schemas.DisableFastSnapshotRestoresResult), output: &DisableFastSnapshotRestoresOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

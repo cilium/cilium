@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,24 @@ type AssociateKmsKeyIdInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateKmsKeyIdInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateKmsKeyIdRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateKmsKeyIdInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateKmsKeyIdRequest_DryRun, *v.DryRun)
+	}
+	if v.KmsKeyId != nil {
+		s.WriteString(schemas.AssociateKmsKeyIdRequest_KmsKeyId, *v.KmsKeyId)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.AssociateKmsKeyIdRequest_SnapshotId, *v.SnapshotId)
+	}
+}
+
 type AssociateKmsKeyIdOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -62,13 +82,32 @@ type AssociateKmsKeyIdOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateKmsKeyIdOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateKmsKeyIdResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateKmsKeyIdOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.AssociateKmsKeyIdResult_Return, *v.Return)
+	}
+}
+func (v *AssociateKmsKeyIdOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateKmsKeyIdResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateKmsKeyIdResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.AssociateKmsKeyIdResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateKmsKeyIdMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateKmsKeyId{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateKmsKeyId, schemas.AssociateKmsKeyIdRequest, schemas.AssociateKmsKeyIdResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateKmsKeyId{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateKmsKeyId, schemas.AssociateKmsKeyIdRequest, schemas.AssociateKmsKeyIdResult), output: &AssociateKmsKeyIdOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

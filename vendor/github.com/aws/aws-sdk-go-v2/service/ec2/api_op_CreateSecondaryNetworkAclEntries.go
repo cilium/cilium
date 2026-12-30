@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,24 @@ type CreateSecondaryNetworkAclEntriesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondaryNetworkAclEntriesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondaryNetworkAclEntriesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondaryNetworkAclEntriesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateSecondaryNetworkAclEntriesRequest_DryRun, *v.DryRun)
+	}
+	if v.Entries != nil {
+		serializeSecondaryNetworkAclEntryRequestList(s, schemas.CreateSecondaryNetworkAclEntriesRequest_Entries, v.Entries)
+	}
+	if v.SecondaryNetworkAclId != nil {
+		s.WriteString(schemas.CreateSecondaryNetworkAclEntriesRequest_SecondaryNetworkAclId, *v.SecondaryNetworkAclId)
+	}
+}
+
 type CreateSecondaryNetworkAclEntriesOutput struct {
 
 	// Information about the entries that were created.
@@ -62,13 +82,31 @@ type CreateSecondaryNetworkAclEntriesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateSecondaryNetworkAclEntriesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateSecondaryNetworkAclEntriesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateSecondaryNetworkAclEntriesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SecondaryNetworkAclEntries != nil {
+		serializeSecondaryNetworkAclEntryList(s, schemas.CreateSecondaryNetworkAclEntriesResult_SecondaryNetworkAclEntries, v.SecondaryNetworkAclEntries)
+	}
+}
+func (v *CreateSecondaryNetworkAclEntriesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateSecondaryNetworkAclEntriesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateSecondaryNetworkAclEntriesResult_SecondaryNetworkAclEntries:
+			return deserializeSecondaryNetworkAclEntryList(d, schemas.CreateSecondaryNetworkAclEntriesResult_SecondaryNetworkAclEntries, &v.SecondaryNetworkAclEntries)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateSecondaryNetworkAclEntriesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateSecondaryNetworkAclEntries{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondaryNetworkAclEntries, schemas.CreateSecondaryNetworkAclEntriesRequest, schemas.CreateSecondaryNetworkAclEntriesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateSecondaryNetworkAclEntries{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateSecondaryNetworkAclEntries, schemas.CreateSecondaryNetworkAclEntriesRequest, schemas.CreateSecondaryNetworkAclEntriesResult), output: &CreateSecondaryNetworkAclEntriesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

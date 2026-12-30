@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -68,6 +70,29 @@ type GetFlowLogsIntegrationTemplateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetFlowLogsIntegrationTemplateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetFlowLogsIntegrationTemplateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetFlowLogsIntegrationTemplateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConfigDeliveryS3DestinationArn != nil {
+		s.WriteString(schemas.GetFlowLogsIntegrationTemplateRequest_ConfigDeliveryS3DestinationArn, *v.ConfigDeliveryS3DestinationArn)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetFlowLogsIntegrationTemplateRequest_DryRun, *v.DryRun)
+	}
+	if v.FlowLogId != nil {
+		s.WriteString(schemas.GetFlowLogsIntegrationTemplateRequest_FlowLogId, *v.FlowLogId)
+	}
+	if v.IntegrateServices != nil {
+		s.WriteStruct(schemas.GetFlowLogsIntegrationTemplateRequest_IntegrateServices)
+		v.IntegrateServices.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 type GetFlowLogsIntegrationTemplateOutput struct {
 
 	// The generated CloudFormation template.
@@ -79,13 +104,32 @@ type GetFlowLogsIntegrationTemplateOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetFlowLogsIntegrationTemplateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetFlowLogsIntegrationTemplateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetFlowLogsIntegrationTemplateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Result != nil {
+		s.WriteString(schemas.GetFlowLogsIntegrationTemplateResult_Result, *v.Result)
+	}
+}
+func (v *GetFlowLogsIntegrationTemplateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetFlowLogsIntegrationTemplateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetFlowLogsIntegrationTemplateResult_Result:
+			v.Result = new(string)
+			return d.ReadString(schemas.GetFlowLogsIntegrationTemplateResult_Result, v.Result)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetFlowLogsIntegrationTemplateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetFlowLogsIntegrationTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetFlowLogsIntegrationTemplate, schemas.GetFlowLogsIntegrationTemplateRequest, schemas.GetFlowLogsIntegrationTemplateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetFlowLogsIntegrationTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetFlowLogsIntegrationTemplate, schemas.GetFlowLogsIntegrationTemplateRequest, schemas.GetFlowLogsIntegrationTemplateResult), output: &GetFlowLogsIntegrationTemplateOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

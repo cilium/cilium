@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type DeleteSecurityGroupInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSecurityGroupInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSecurityGroupRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSecurityGroupInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteSecurityGroupRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.DeleteSecurityGroupRequest_GroupId, *v.GroupId)
+	}
+	if v.GroupName != nil {
+		s.WriteString(schemas.DeleteSecurityGroupRequest_GroupName, *v.GroupName)
+	}
+}
+
 type DeleteSecurityGroupOutput struct {
 
 	// The ID of the deleted security group.
@@ -60,13 +80,38 @@ type DeleteSecurityGroupOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteSecurityGroupOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteSecurityGroupResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteSecurityGroupOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.GroupId != nil {
+		s.WriteString(schemas.DeleteSecurityGroupResult_GroupId, *v.GroupId)
+	}
+	if v.Return != nil {
+		s.WriteBool(schemas.DeleteSecurityGroupResult_Return, *v.Return)
+	}
+}
+func (v *DeleteSecurityGroupOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteSecurityGroupResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteSecurityGroupResult_GroupId:
+			v.GroupId = new(string)
+			return d.ReadString(schemas.DeleteSecurityGroupResult_GroupId, v.GroupId)
+		case schemas.DeleteSecurityGroupResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DeleteSecurityGroupResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteSecurityGroupMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteSecurityGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSecurityGroup, schemas.DeleteSecurityGroupRequest, schemas.DeleteSecurityGroupResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteSecurityGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteSecurityGroup, schemas.DeleteSecurityGroupRequest, schemas.DeleteSecurityGroupResult), output: &DeleteSecurityGroupOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -62,6 +64,24 @@ type EnableIpamPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableIpamPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableIpamPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableIpamPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableIpamPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPolicyId != nil {
+		s.WriteString(schemas.EnableIpamPolicyRequest_IpamPolicyId, *v.IpamPolicyId)
+	}
+	if v.OrganizationTargetId != nil {
+		s.WriteString(schemas.EnableIpamPolicyRequest_OrganizationTargetId, *v.OrganizationTargetId)
+	}
+}
+
 type EnableIpamPolicyOutput struct {
 
 	// The ID of the IPAM policy that was enabled.
@@ -73,13 +93,32 @@ type EnableIpamPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableIpamPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableIpamPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableIpamPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPolicyId != nil {
+		s.WriteString(schemas.EnableIpamPolicyResult_IpamPolicyId, *v.IpamPolicyId)
+	}
+}
+func (v *EnableIpamPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableIpamPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableIpamPolicyResult_IpamPolicyId:
+			v.IpamPolicyId = new(string)
+			return d.ReadString(schemas.EnableIpamPolicyResult_IpamPolicyId, v.IpamPolicyId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableIpamPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableIpamPolicy, schemas.EnableIpamPolicyRequest, schemas.EnableIpamPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableIpamPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableIpamPolicy, schemas.EnableIpamPolicyRequest, schemas.EnableIpamPolicyResult), output: &EnableIpamPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

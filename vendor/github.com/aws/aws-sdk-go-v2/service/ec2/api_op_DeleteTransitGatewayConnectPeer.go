@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteTransitGatewayConnectPeerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayConnectPeerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayConnectPeerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayConnectPeerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteTransitGatewayConnectPeerRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayConnectPeerId != nil {
+		s.WriteString(schemas.DeleteTransitGatewayConnectPeerRequest_TransitGatewayConnectPeerId, *v.TransitGatewayConnectPeerId)
+	}
+}
+
 type DeleteTransitGatewayConnectPeerOutput struct {
 
 	// Information about the deleted Connect peer.
@@ -51,13 +68,34 @@ type DeleteTransitGatewayConnectPeerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayConnectPeerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayConnectPeerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayConnectPeerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayConnectPeer != nil {
+		s.WriteStruct(schemas.DeleteTransitGatewayConnectPeerResult_TransitGatewayConnectPeer)
+		v.TransitGatewayConnectPeer.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteTransitGatewayConnectPeerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteTransitGatewayConnectPeerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteTransitGatewayConnectPeerResult_TransitGatewayConnectPeer:
+			v.TransitGatewayConnectPeer = &types.TransitGatewayConnectPeer{}
+			return v.TransitGatewayConnectPeer.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteTransitGatewayConnectPeerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteTransitGatewayConnectPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayConnectPeer, schemas.DeleteTransitGatewayConnectPeerRequest, schemas.DeleteTransitGatewayConnectPeerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteTransitGatewayConnectPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayConnectPeer, schemas.DeleteTransitGatewayConnectPeerRequest, schemas.DeleteTransitGatewayConnectPeerResult), output: &DeleteTransitGatewayConnectPeerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

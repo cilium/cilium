@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,27 @@ type DetachVerifiedAccessTrustProviderInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DetachVerifiedAccessTrustProviderInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DetachVerifiedAccessTrustProviderRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DetachVerifiedAccessTrustProviderInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DetachVerifiedAccessTrustProviderRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DetachVerifiedAccessTrustProviderRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessInstanceId != nil {
+		s.WriteString(schemas.DetachVerifiedAccessTrustProviderRequest_VerifiedAccessInstanceId, *v.VerifiedAccessInstanceId)
+	}
+	if v.VerifiedAccessTrustProviderId != nil {
+		s.WriteString(schemas.DetachVerifiedAccessTrustProviderRequest_VerifiedAccessTrustProviderId, *v.VerifiedAccessTrustProviderId)
+	}
+}
+
 type DetachVerifiedAccessTrustProviderOutput struct {
 
 	// Details about the Verified Access instance.
@@ -67,13 +90,42 @@ type DetachVerifiedAccessTrustProviderOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DetachVerifiedAccessTrustProviderOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DetachVerifiedAccessTrustProviderResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DetachVerifiedAccessTrustProviderOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessInstance != nil {
+		s.WriteStruct(schemas.DetachVerifiedAccessTrustProviderResult_VerifiedAccessInstance)
+		v.VerifiedAccessInstance.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VerifiedAccessTrustProvider != nil {
+		s.WriteStruct(schemas.DetachVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider)
+		v.VerifiedAccessTrustProvider.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DetachVerifiedAccessTrustProviderOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DetachVerifiedAccessTrustProviderResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DetachVerifiedAccessTrustProviderResult_VerifiedAccessInstance:
+			v.VerifiedAccessInstance = &types.VerifiedAccessInstance{}
+			return v.VerifiedAccessInstance.Deserialize(d)
+		case schemas.DetachVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider:
+			v.VerifiedAccessTrustProvider = &types.VerifiedAccessTrustProvider{}
+			return v.VerifiedAccessTrustProvider.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDetachVerifiedAccessTrustProviderMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDetachVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DetachVerifiedAccessTrustProvider, schemas.DetachVerifiedAccessTrustProviderRequest, schemas.DetachVerifiedAccessTrustProviderResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDetachVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DetachVerifiedAccessTrustProvider, schemas.DetachVerifiedAccessTrustProviderRequest, schemas.DetachVerifiedAccessTrustProviderResult), output: &DetachVerifiedAccessTrustProviderOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

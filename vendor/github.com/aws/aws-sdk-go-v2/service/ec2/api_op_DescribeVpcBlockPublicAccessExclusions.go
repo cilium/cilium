@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -80,6 +82,30 @@ type DescribeVpcBlockPublicAccessExclusionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcBlockPublicAccessExclusionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcBlockPublicAccessExclusionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcBlockPublicAccessExclusionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcBlockPublicAccessExclusionsRequest_DryRun, *v.DryRun)
+	}
+	if v.ExclusionIds != nil {
+		serializeVpcBlockPublicAccessExclusionIdList(s, schemas.DescribeVpcBlockPublicAccessExclusionsRequest_ExclusionIds, v.ExclusionIds)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVpcBlockPublicAccessExclusionsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVpcBlockPublicAccessExclusionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcBlockPublicAccessExclusionsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeVpcBlockPublicAccessExclusionsOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -95,13 +121,37 @@ type DescribeVpcBlockPublicAccessExclusionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcBlockPublicAccessExclusionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcBlockPublicAccessExclusionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcBlockPublicAccessExclusionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcBlockPublicAccessExclusionsResult_NextToken, *v.NextToken)
+	}
+	if v.VpcBlockPublicAccessExclusions != nil {
+		serializeVpcBlockPublicAccessExclusionList(s, schemas.DescribeVpcBlockPublicAccessExclusionsResult_VpcBlockPublicAccessExclusions, v.VpcBlockPublicAccessExclusions)
+	}
+}
+func (v *DescribeVpcBlockPublicAccessExclusionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcBlockPublicAccessExclusionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcBlockPublicAccessExclusionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVpcBlockPublicAccessExclusionsResult_NextToken, v.NextToken)
+		case schemas.DescribeVpcBlockPublicAccessExclusionsResult_VpcBlockPublicAccessExclusions:
+			return deserializeVpcBlockPublicAccessExclusionList(d, schemas.DescribeVpcBlockPublicAccessExclusionsResult_VpcBlockPublicAccessExclusions, &v.VpcBlockPublicAccessExclusions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcBlockPublicAccessExclusionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcBlockPublicAccessExclusions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcBlockPublicAccessExclusions, schemas.DescribeVpcBlockPublicAccessExclusionsRequest, schemas.DescribeVpcBlockPublicAccessExclusionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcBlockPublicAccessExclusions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcBlockPublicAccessExclusions, schemas.DescribeVpcBlockPublicAccessExclusionsRequest, schemas.DescribeVpcBlockPublicAccessExclusionsResult), output: &DescribeVpcBlockPublicAccessExclusionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

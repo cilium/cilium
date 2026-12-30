@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,33 @@ type GetIpamPoolAllocationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamPoolAllocationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamPoolAllocationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamPoolAllocationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamPoolAllocationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamPoolAllocationsRequest_Filters, v.Filters)
+	}
+	if v.IpamPoolAllocationId != nil {
+		s.WriteString(schemas.GetIpamPoolAllocationsRequest_IpamPoolAllocationId, *v.IpamPoolAllocationId)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.GetIpamPoolAllocationsRequest_IpamPoolId, *v.IpamPoolId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamPoolAllocationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamPoolAllocationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamPoolAllocationsOutput struct {
 
 	// The IPAM pool allocations you want information on.
@@ -79,13 +108,37 @@ type GetIpamPoolAllocationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamPoolAllocationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamPoolAllocationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamPoolAllocationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPoolAllocations != nil {
+		serializeIpamPoolAllocationSet(s, schemas.GetIpamPoolAllocationsResult_IpamPoolAllocations, v.IpamPoolAllocations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamPoolAllocationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamPoolAllocationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamPoolAllocationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamPoolAllocationsResult_IpamPoolAllocations:
+			return deserializeIpamPoolAllocationSet(d, schemas.GetIpamPoolAllocationsResult_IpamPoolAllocations, &v.IpamPoolAllocations)
+		case schemas.GetIpamPoolAllocationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamPoolAllocationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamPoolAllocationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamPoolAllocations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamPoolAllocations, schemas.GetIpamPoolAllocationsRequest, schemas.GetIpamPoolAllocationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamPoolAllocations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamPoolAllocations, schemas.GetIpamPoolAllocationsRequest, schemas.GetIpamPoolAllocationsResult), output: &GetIpamPoolAllocationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

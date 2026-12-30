@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,24 @@ type CancelImportTaskInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelImportTaskInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelImportTaskRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelImportTaskInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CancelReason != nil {
+		s.WriteString(schemas.CancelImportTaskRequest_CancelReason, *v.CancelReason)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CancelImportTaskRequest_DryRun, *v.DryRun)
+	}
+	if v.ImportTaskId != nil {
+		s.WriteString(schemas.CancelImportTaskRequest_ImportTaskId, *v.ImportTaskId)
+	}
+}
+
 type CancelImportTaskOutput struct {
 
 	// The ID of the task being canceled.
@@ -57,13 +77,44 @@ type CancelImportTaskOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelImportTaskOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelImportTaskResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelImportTaskOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImportTaskId != nil {
+		s.WriteString(schemas.CancelImportTaskResult_ImportTaskId, *v.ImportTaskId)
+	}
+	if v.PreviousState != nil {
+		s.WriteString(schemas.CancelImportTaskResult_PreviousState, *v.PreviousState)
+	}
+	if v.State != nil {
+		s.WriteString(schemas.CancelImportTaskResult_State, *v.State)
+	}
+}
+func (v *CancelImportTaskOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelImportTaskResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelImportTaskResult_ImportTaskId:
+			v.ImportTaskId = new(string)
+			return d.ReadString(schemas.CancelImportTaskResult_ImportTaskId, v.ImportTaskId)
+		case schemas.CancelImportTaskResult_PreviousState:
+			v.PreviousState = new(string)
+			return d.ReadString(schemas.CancelImportTaskResult_PreviousState, v.PreviousState)
+		case schemas.CancelImportTaskResult_State:
+			v.State = new(string)
+			return d.ReadString(schemas.CancelImportTaskResult_State, v.State)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelImportTaskMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelImportTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelImportTask, schemas.CancelImportTaskRequest, schemas.CancelImportTaskResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelImportTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelImportTask, schemas.CancelImportTaskRequest, schemas.CancelImportTaskResult), output: &CancelImportTaskOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

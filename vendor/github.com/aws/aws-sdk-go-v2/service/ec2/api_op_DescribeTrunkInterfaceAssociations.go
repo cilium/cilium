@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type DescribeTrunkInterfaceAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTrunkInterfaceAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTrunkInterfaceAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTrunkInterfaceAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationIds != nil {
+		serializeTrunkInterfaceAssociationIdList(s, schemas.DescribeTrunkInterfaceAssociationsRequest_AssociationIds, v.AssociationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeTrunkInterfaceAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeTrunkInterfaceAssociationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeTrunkInterfaceAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTrunkInterfaceAssociationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeTrunkInterfaceAssociationsOutput struct {
 
 	// Information about the trunk associations.
@@ -68,13 +94,37 @@ type DescribeTrunkInterfaceAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTrunkInterfaceAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTrunkInterfaceAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTrunkInterfaceAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InterfaceAssociations != nil {
+		serializeTrunkInterfaceAssociationList(s, schemas.DescribeTrunkInterfaceAssociationsResult_InterfaceAssociations, v.InterfaceAssociations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTrunkInterfaceAssociationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeTrunkInterfaceAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeTrunkInterfaceAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeTrunkInterfaceAssociationsResult_InterfaceAssociations:
+			return deserializeTrunkInterfaceAssociationList(d, schemas.DescribeTrunkInterfaceAssociationsResult_InterfaceAssociations, &v.InterfaceAssociations)
+		case schemas.DescribeTrunkInterfaceAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeTrunkInterfaceAssociationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeTrunkInterfaceAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeTrunkInterfaceAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTrunkInterfaceAssociations, schemas.DescribeTrunkInterfaceAssociationsRequest, schemas.DescribeTrunkInterfaceAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeTrunkInterfaceAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTrunkInterfaceAssociations, schemas.DescribeTrunkInterfaceAssociationsRequest, schemas.DescribeTrunkInterfaceAssociationsResult), output: &DescribeTrunkInterfaceAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -70,6 +72,38 @@ type ModifySnapshotAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifySnapshotAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifySnapshotAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifySnapshotAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.ModifySnapshotAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.CreateVolumePermission != nil {
+		s.WriteStruct(schemas.ModifySnapshotAttributeRequest_CreateVolumePermission)
+		v.CreateVolumePermission.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifySnapshotAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupNames != nil {
+		serializeGroupNameStringList(s, schemas.ModifySnapshotAttributeRequest_GroupNames, v.GroupNames)
+	}
+	if v.OperationType != "" {
+		s.WriteString(schemas.ModifySnapshotAttributeRequest_OperationType, string(v.OperationType))
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.ModifySnapshotAttributeRequest_SnapshotId, *v.SnapshotId)
+	}
+	if v.UserIds != nil {
+		serializeUserIdStringList(s, schemas.ModifySnapshotAttributeRequest_UserIds, v.UserIds)
+	}
+}
+
 type ModifySnapshotAttributeOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -77,13 +111,26 @@ type ModifySnapshotAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifySnapshotAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifySnapshotAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ModifySnapshotAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifySnapshotAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifySnapshotAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifySnapshotAttribute, schemas.ModifySnapshotAttributeRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifySnapshotAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifySnapshotAttribute, schemas.ModifySnapshotAttributeRequest, nil), output: &ModifySnapshotAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

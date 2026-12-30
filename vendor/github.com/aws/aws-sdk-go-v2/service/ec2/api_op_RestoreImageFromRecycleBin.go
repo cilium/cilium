@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type RestoreImageFromRecycleBinInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreImageFromRecycleBinInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreImageFromRecycleBinRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreImageFromRecycleBinInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RestoreImageFromRecycleBinRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.RestoreImageFromRecycleBinRequest_ImageId, *v.ImageId)
+	}
+}
+
 type RestoreImageFromRecycleBinOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -53,13 +70,32 @@ type RestoreImageFromRecycleBinOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreImageFromRecycleBinOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreImageFromRecycleBinResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreImageFromRecycleBinOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.RestoreImageFromRecycleBinResult_Return, *v.Return)
+	}
+}
+func (v *RestoreImageFromRecycleBinOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RestoreImageFromRecycleBinResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RestoreImageFromRecycleBinResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.RestoreImageFromRecycleBinResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRestoreImageFromRecycleBinMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRestoreImageFromRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreImageFromRecycleBin, schemas.RestoreImageFromRecycleBinRequest, schemas.RestoreImageFromRecycleBinResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRestoreImageFromRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreImageFromRecycleBin, schemas.RestoreImageFromRecycleBinRequest, schemas.RestoreImageFromRecycleBinResult), output: &RestoreImageFromRecycleBinOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

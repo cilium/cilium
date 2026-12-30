@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -62,6 +64,30 @@ type DescribeVpcEndpointServicePermissionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcEndpointServicePermissionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcEndpointServicePermissionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcEndpointServicePermissionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcEndpointServicePermissionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVpcEndpointServicePermissionsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVpcEndpointServicePermissionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcEndpointServicePermissionsRequest_NextToken, *v.NextToken)
+	}
+	if v.ServiceId != nil {
+		s.WriteString(schemas.DescribeVpcEndpointServicePermissionsRequest_ServiceId, *v.ServiceId)
+	}
+}
+
 type DescribeVpcEndpointServicePermissionsOutput struct {
 
 	// Information about the allowed principals.
@@ -77,13 +103,37 @@ type DescribeVpcEndpointServicePermissionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcEndpointServicePermissionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcEndpointServicePermissionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcEndpointServicePermissionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllowedPrincipals != nil {
+		serializeAllowedPrincipalSet(s, schemas.DescribeVpcEndpointServicePermissionsResult_AllowedPrincipals, v.AllowedPrincipals)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcEndpointServicePermissionsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeVpcEndpointServicePermissionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcEndpointServicePermissionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcEndpointServicePermissionsResult_AllowedPrincipals:
+			return deserializeAllowedPrincipalSet(d, schemas.DescribeVpcEndpointServicePermissionsResult_AllowedPrincipals, &v.AllowedPrincipals)
+		case schemas.DescribeVpcEndpointServicePermissionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVpcEndpointServicePermissionsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcEndpointServicePermissionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcEndpointServicePermissions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcEndpointServicePermissions, schemas.DescribeVpcEndpointServicePermissionsRequest, schemas.DescribeVpcEndpointServicePermissionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcEndpointServicePermissions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcEndpointServicePermissions, schemas.DescribeVpcEndpointServicePermissionsRequest, schemas.DescribeVpcEndpointServicePermissionsResult), output: &DescribeVpcEndpointServicePermissionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,18 @@ type EnableReachabilityAnalyzerOrganizationSharingInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableReachabilityAnalyzerOrganizationSharingInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableReachabilityAnalyzerOrganizationSharingRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableReachabilityAnalyzerOrganizationSharingInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableReachabilityAnalyzerOrganizationSharingRequest_DryRun, *v.DryRun)
+	}
+}
+
 type EnableReachabilityAnalyzerOrganizationSharingOutput struct {
 
 	// Returns true if the request succeeds; otherwise, returns an error.
@@ -51,13 +65,32 @@ type EnableReachabilityAnalyzerOrganizationSharingOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableReachabilityAnalyzerOrganizationSharingOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableReachabilityAnalyzerOrganizationSharingResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableReachabilityAnalyzerOrganizationSharingOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnValue != nil {
+		s.WriteBool(schemas.EnableReachabilityAnalyzerOrganizationSharingResult_ReturnValue, *v.ReturnValue)
+	}
+}
+func (v *EnableReachabilityAnalyzerOrganizationSharingOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableReachabilityAnalyzerOrganizationSharingResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableReachabilityAnalyzerOrganizationSharingResult_ReturnValue:
+			v.ReturnValue = new(bool)
+			return d.ReadBool(schemas.EnableReachabilityAnalyzerOrganizationSharingResult_ReturnValue, v.ReturnValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableReachabilityAnalyzerOrganizationSharingMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableReachabilityAnalyzerOrganizationSharing{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableReachabilityAnalyzerOrganizationSharing, schemas.EnableReachabilityAnalyzerOrganizationSharingRequest, schemas.EnableReachabilityAnalyzerOrganizationSharingResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableReachabilityAnalyzerOrganizationSharing{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableReachabilityAnalyzerOrganizationSharing, schemas.EnableReachabilityAnalyzerOrganizationSharingRequest, schemas.EnableReachabilityAnalyzerOrganizationSharingResult), output: &EnableReachabilityAnalyzerOrganizationSharingOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

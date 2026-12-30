@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -120,6 +122,56 @@ type AllocateHostsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AllocateHostsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AllocateHostsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AllocateHostsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssetIds != nil {
+		serializeAssetIdList(s, schemas.AllocateHostsRequest_AssetIds, v.AssetIds)
+	}
+	if v.AutoPlacement != "" {
+		s.WriteString(schemas.AllocateHostsRequest_AutoPlacement, string(v.AutoPlacement))
+	}
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.AllocateHostsRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.AllocateHostsRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.AllocateHostsRequest_ClientToken, *v.ClientToken)
+	}
+	if v.CpuOptions != nil {
+		s.WriteStruct(schemas.AllocateHostsRequest_CpuOptions)
+		v.CpuOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.HostMaintenance != "" {
+		s.WriteString(schemas.AllocateHostsRequest_HostMaintenance, string(v.HostMaintenance))
+	}
+	if v.HostRecovery != "" {
+		s.WriteString(schemas.AllocateHostsRequest_HostRecovery, string(v.HostRecovery))
+	}
+	if v.InstanceFamily != nil {
+		s.WriteString(schemas.AllocateHostsRequest_InstanceFamily, *v.InstanceFamily)
+	}
+	if v.InstanceType != nil {
+		s.WriteString(schemas.AllocateHostsRequest_InstanceType, *v.InstanceType)
+	}
+	if v.OutpostArn != nil {
+		s.WriteString(schemas.AllocateHostsRequest_OutpostArn, *v.OutpostArn)
+	}
+	if v.Quantity != nil {
+		s.WriteInt32(schemas.AllocateHostsRequest_Quantity, *v.Quantity)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.AllocateHostsRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 // Contains the output of AllocateHosts.
 type AllocateHostsOutput struct {
 
@@ -133,13 +185,31 @@ type AllocateHostsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AllocateHostsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AllocateHostsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AllocateHostsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.HostIds != nil {
+		serializeResponseHostIdList(s, schemas.AllocateHostsResult_HostIds, v.HostIds)
+	}
+}
+func (v *AllocateHostsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AllocateHostsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AllocateHostsResult_HostIds:
+			return deserializeResponseHostIdList(d, schemas.AllocateHostsResult_HostIds, &v.HostIds)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAllocateHostsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAllocateHosts{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AllocateHosts, schemas.AllocateHostsRequest, schemas.AllocateHostsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAllocateHosts{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AllocateHosts, schemas.AllocateHostsRequest, schemas.AllocateHostsResult), output: &AllocateHostsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

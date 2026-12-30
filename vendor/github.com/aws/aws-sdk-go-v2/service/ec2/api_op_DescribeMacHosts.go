@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,27 @@ type DescribeMacHostsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeMacHostsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeMacHostsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeMacHostsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeMacHostsRequest_Filters, v.Filters)
+	}
+	if v.HostIds != nil {
+		serializeRequestHostIdList(s, schemas.DescribeMacHostsRequest_HostIds, v.HostIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeMacHostsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeMacHostsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeMacHostsOutput struct {
 
 	//  Information about the EC2 Mac Dedicated Hosts.
@@ -65,13 +88,37 @@ type DescribeMacHostsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeMacHostsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeMacHostsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeMacHostsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MacHosts != nil {
+		serializeMacHostList(s, schemas.DescribeMacHostsResult_MacHosts, v.MacHosts)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeMacHostsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeMacHostsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeMacHostsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeMacHostsResult_MacHosts:
+			return deserializeMacHostList(d, schemas.DescribeMacHostsResult_MacHosts, &v.MacHosts)
+		case schemas.DescribeMacHostsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeMacHostsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeMacHostsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeMacHosts{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeMacHosts, schemas.DescribeMacHostsRequest, schemas.DescribeMacHostsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeMacHosts{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeMacHosts, schemas.DescribeMacHostsRequest, schemas.DescribeMacHostsResult), output: &DescribeMacHostsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -59,9 +59,7 @@ func (r RouteParams) GetOK(name string) ([]string, bool, bool) {
 
 // NewRouter creates a new context-aware router [middleware].
 func NewRouter(ctx *Context, next http.Handler) http.Handler {
-	if ctx.router == nil {
-		ctx.router = DefaultRouter(ctx.spec, ctx.api, WithDefaultRouterLoggerFunc(ctx.debugLogf))
-	}
+	_ = ctx.getRouter() // build the default router here, not on the first request
 
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if _, rCtx, ok := ctx.RouteInfo(r); ok {
@@ -202,28 +200,35 @@ func (ra *RouteAuthenticator) CommonScopes() []string {
 }
 
 // Authenticate Authenticator interface implementation.
+//
+// Every scheme must accept the request. The authenticator does not apply when the API has no authenticator for one of
+// its schemes.
 func (ra *RouteAuthenticator) Authenticate(req *http.Request, route *MatchedRoute) (bool, any, error) {
 	if ra.allowAnonymous {
 		route.Authenticator = ra
 		return true, nil, nil
 	}
+	for _, scheme := range ra.Schemes {
+		if ra.Authenticator[scheme] == nil {
+			return false, nil, nil
+		}
+	}
+
 	// iterate in proper order
 	var lastResult any
 	for _, scheme := range ra.Schemes {
-		if authenticator, ok := ra.Authenticator[scheme]; ok {
-			applies, princ, err := authenticator.Authenticate(&security.ScopedAuthRequest{
-				Request:        req,
-				RequiredScopes: ra.Scopes[scheme],
-			})
-			if !applies {
-				return false, nil, nil
-			}
-			if err != nil {
-				route.Authenticator = ra
-				return true, nil, err
-			}
-			lastResult = princ
+		applies, princ, err := ra.Authenticator[scheme].Authenticate(&security.ScopedAuthRequest{
+			Request:        req,
+			RequiredScopes: ra.Scopes[scheme],
+		})
+		if !applies {
+			return false, nil, nil
 		}
+		if err != nil {
+			route.Authenticator = ra
+			return true, nil, err
+		}
+		lastResult = princ
 	}
 	route.Authenticator = ra
 	return true, lastResult, nil

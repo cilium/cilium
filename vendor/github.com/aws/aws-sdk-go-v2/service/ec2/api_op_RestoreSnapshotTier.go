@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -60,6 +62,27 @@ type RestoreSnapshotTierInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreSnapshotTierInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreSnapshotTierRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreSnapshotTierInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RestoreSnapshotTierRequest_DryRun, *v.DryRun)
+	}
+	if v.PermanentRestore != nil {
+		s.WriteBool(schemas.RestoreSnapshotTierRequest_PermanentRestore, *v.PermanentRestore)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.RestoreSnapshotTierRequest_SnapshotId, *v.SnapshotId)
+	}
+	if v.TemporaryRestoreDays != nil {
+		s.WriteInt32(schemas.RestoreSnapshotTierRequest_TemporaryRestoreDays, *v.TemporaryRestoreDays)
+	}
+}
+
 type RestoreSnapshotTierOutput struct {
 
 	// Indicates whether the snapshot is permanently restored. true indicates a
@@ -82,13 +105,50 @@ type RestoreSnapshotTierOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreSnapshotTierOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreSnapshotTierResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreSnapshotTierOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IsPermanentRestore != nil {
+		s.WriteBool(schemas.RestoreSnapshotTierResult_IsPermanentRestore, *v.IsPermanentRestore)
+	}
+	if v.RestoreDuration != nil {
+		s.WriteInt32(schemas.RestoreSnapshotTierResult_RestoreDuration, *v.RestoreDuration)
+	}
+	if v.RestoreStartTime != nil {
+		s.WriteTime(schemas.RestoreSnapshotTierResult_RestoreStartTime, *v.RestoreStartTime)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.RestoreSnapshotTierResult_SnapshotId, *v.SnapshotId)
+	}
+}
+func (v *RestoreSnapshotTierOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RestoreSnapshotTierResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RestoreSnapshotTierResult_IsPermanentRestore:
+			v.IsPermanentRestore = new(bool)
+			return d.ReadBool(schemas.RestoreSnapshotTierResult_IsPermanentRestore, v.IsPermanentRestore)
+		case schemas.RestoreSnapshotTierResult_RestoreDuration:
+			v.RestoreDuration = new(int32)
+			return d.ReadInt32(schemas.RestoreSnapshotTierResult_RestoreDuration, v.RestoreDuration)
+		case schemas.RestoreSnapshotTierResult_RestoreStartTime:
+			v.RestoreStartTime = new(time.Time)
+			return d.ReadTime(schemas.RestoreSnapshotTierResult_RestoreStartTime, v.RestoreStartTime)
+		case schemas.RestoreSnapshotTierResult_SnapshotId:
+			v.SnapshotId = new(string)
+			return d.ReadString(schemas.RestoreSnapshotTierResult_SnapshotId, v.SnapshotId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRestoreSnapshotTierMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRestoreSnapshotTier{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreSnapshotTier, schemas.RestoreSnapshotTierRequest, schemas.RestoreSnapshotTierResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRestoreSnapshotTier{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreSnapshotTier, schemas.RestoreSnapshotTierRequest, schemas.RestoreSnapshotTierResult), output: &RestoreSnapshotTierOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -66,6 +68,30 @@ type CreateCapacityReservationDateChangeQuoteInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationDateChangeQuoteInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationDateChangeQuoteRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationDateChangeQuoteInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationId != nil {
+		s.WriteString(schemas.CreateCapacityReservationDateChangeQuoteRequest_CapacityReservationId, *v.CapacityReservationId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateCapacityReservationDateChangeQuoteRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCapacityReservationDateChangeQuoteRequest_DryRun, *v.DryRun)
+	}
+	if v.NewStartDate != nil {
+		s.WriteTime(schemas.CreateCapacityReservationDateChangeQuoteRequest_NewStartDate, *v.NewStartDate)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCapacityReservationDateChangeQuoteRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateCapacityReservationDateChangeQuoteOutput struct {
 
 	// Information about the Capacity Reservation date change quote.
@@ -77,13 +103,34 @@ type CreateCapacityReservationDateChangeQuoteOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationDateChangeQuoteOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationDateChangeQuoteResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationDateChangeQuoteOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationModificationQuote != nil {
+		s.WriteStruct(schemas.CreateCapacityReservationDateChangeQuoteResult_CapacityReservationModificationQuote)
+		v.CapacityReservationModificationQuote.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateCapacityReservationDateChangeQuoteOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCapacityReservationDateChangeQuoteResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCapacityReservationDateChangeQuoteResult_CapacityReservationModificationQuote:
+			v.CapacityReservationModificationQuote = &types.CapacityReservationModificationQuote{}
+			return v.CapacityReservationModificationQuote.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCapacityReservationDateChangeQuoteMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCapacityReservationDateChangeQuote{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservationDateChangeQuote, schemas.CreateCapacityReservationDateChangeQuoteRequest, schemas.CreateCapacityReservationDateChangeQuoteResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCapacityReservationDateChangeQuote{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservationDateChangeQuote, schemas.CreateCapacityReservationDateChangeQuoteRequest, schemas.CreateCapacityReservationDateChangeQuoteResult), output: &CreateCapacityReservationDateChangeQuoteOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

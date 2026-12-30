@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,33 @@ type CopyFpgaImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyFpgaImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyFpgaImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyFpgaImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CopyFpgaImageRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CopyFpgaImageRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CopyFpgaImageRequest_DryRun, *v.DryRun)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.CopyFpgaImageRequest_Name, *v.Name)
+	}
+	if v.SourceFpgaImageId != nil {
+		s.WriteString(schemas.CopyFpgaImageRequest_SourceFpgaImageId, *v.SourceFpgaImageId)
+	}
+	if v.SourceRegion != nil {
+		s.WriteString(schemas.CopyFpgaImageRequest_SourceRegion, *v.SourceRegion)
+	}
+}
+
 type CopyFpgaImageOutput struct {
 
 	// The ID of the new AFI.
@@ -67,13 +96,32 @@ type CopyFpgaImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CopyFpgaImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CopyFpgaImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CopyFpgaImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FpgaImageId != nil {
+		s.WriteString(schemas.CopyFpgaImageResult_FpgaImageId, *v.FpgaImageId)
+	}
+}
+func (v *CopyFpgaImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CopyFpgaImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CopyFpgaImageResult_FpgaImageId:
+			v.FpgaImageId = new(string)
+			return d.ReadString(schemas.CopyFpgaImageResult_FpgaImageId, v.FpgaImageId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCopyFpgaImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCopyFpgaImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyFpgaImage, schemas.CopyFpgaImageRequest, schemas.CopyFpgaImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCopyFpgaImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CopyFpgaImage, schemas.CopyFpgaImageRequest, schemas.CopyFpgaImageResult), output: &CopyFpgaImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

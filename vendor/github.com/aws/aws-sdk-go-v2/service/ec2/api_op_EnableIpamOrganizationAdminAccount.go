@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type EnableIpamOrganizationAdminAccountInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableIpamOrganizationAdminAccountInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableIpamOrganizationAdminAccountRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableIpamOrganizationAdminAccountInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DelegatedAdminAccountId != nil {
+		s.WriteString(schemas.EnableIpamOrganizationAdminAccountRequest_DelegatedAdminAccountId, *v.DelegatedAdminAccountId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableIpamOrganizationAdminAccountRequest_DryRun, *v.DryRun)
+	}
+}
+
 type EnableIpamOrganizationAdminAccountOutput struct {
 
 	// The result of enabling the IPAM account.
@@ -54,13 +71,32 @@ type EnableIpamOrganizationAdminAccountOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableIpamOrganizationAdminAccountOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableIpamOrganizationAdminAccountResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableIpamOrganizationAdminAccountOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Success != nil {
+		s.WriteBool(schemas.EnableIpamOrganizationAdminAccountResult_Success, *v.Success)
+	}
+}
+func (v *EnableIpamOrganizationAdminAccountOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableIpamOrganizationAdminAccountResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableIpamOrganizationAdminAccountResult_Success:
+			v.Success = new(bool)
+			return d.ReadBool(schemas.EnableIpamOrganizationAdminAccountResult_Success, v.Success)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableIpamOrganizationAdminAccountMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableIpamOrganizationAdminAccount{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableIpamOrganizationAdminAccount, schemas.EnableIpamOrganizationAdminAccountRequest, schemas.EnableIpamOrganizationAdminAccountResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableIpamOrganizationAdminAccount{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableIpamOrganizationAdminAccount, schemas.EnableIpamOrganizationAdminAccountRequest, schemas.EnableIpamOrganizationAdminAccountResult), output: &EnableIpamOrganizationAdminAccountOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

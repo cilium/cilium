@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,30 @@ type GetTransitGatewayMulticastDomainAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayMulticastDomainAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayMulticastDomainAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayMulticastDomainAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetTransitGatewayMulticastDomainAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetTransitGatewayMulticastDomainAssociationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetTransitGatewayMulticastDomainAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetTransitGatewayMulticastDomainAssociationsRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayMulticastDomainId != nil {
+		s.WriteString(schemas.GetTransitGatewayMulticastDomainAssociationsRequest_TransitGatewayMulticastDomainId, *v.TransitGatewayMulticastDomainId)
+	}
+}
+
 type GetTransitGatewayMulticastDomainAssociationsOutput struct {
 
 	// Information about the multicast domain associations.
@@ -78,13 +104,37 @@ type GetTransitGatewayMulticastDomainAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayMulticastDomainAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayMulticastDomainAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayMulticastDomainAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MulticastDomainAssociations != nil {
+		serializeTransitGatewayMulticastDomainAssociationList(s, schemas.GetTransitGatewayMulticastDomainAssociationsResult_MulticastDomainAssociations, v.MulticastDomainAssociations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetTransitGatewayMulticastDomainAssociationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetTransitGatewayMulticastDomainAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetTransitGatewayMulticastDomainAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetTransitGatewayMulticastDomainAssociationsResult_MulticastDomainAssociations:
+			return deserializeTransitGatewayMulticastDomainAssociationList(d, schemas.GetTransitGatewayMulticastDomainAssociationsResult_MulticastDomainAssociations, &v.MulticastDomainAssociations)
+		case schemas.GetTransitGatewayMulticastDomainAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetTransitGatewayMulticastDomainAssociationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetTransitGatewayMulticastDomainAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetTransitGatewayMulticastDomainAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayMulticastDomainAssociations, schemas.GetTransitGatewayMulticastDomainAssociationsRequest, schemas.GetTransitGatewayMulticastDomainAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetTransitGatewayMulticastDomainAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayMulticastDomainAssociations, schemas.GetTransitGatewayMulticastDomainAssociationsRequest, schemas.GetTransitGatewayMulticastDomainAssociationsResult), output: &GetTransitGatewayMulticastDomainAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

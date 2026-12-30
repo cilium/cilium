@@ -5,6 +5,8 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,24 @@ type DisassociateTrunkInterfaceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateTrunkInterfaceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateTrunkInterfaceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateTrunkInterfaceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.DisassociateTrunkInterfaceRequest_AssociationId, *v.AssociationId)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DisassociateTrunkInterfaceRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateTrunkInterfaceRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DisassociateTrunkInterfaceOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -64,13 +84,38 @@ type DisassociateTrunkInterfaceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateTrunkInterfaceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateTrunkInterfaceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateTrunkInterfaceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DisassociateTrunkInterfaceResult_ClientToken, *v.ClientToken)
+	}
+	if v.Return != nil {
+		s.WriteBool(schemas.DisassociateTrunkInterfaceResult_Return, *v.Return)
+	}
+}
+func (v *DisassociateTrunkInterfaceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateTrunkInterfaceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateTrunkInterfaceResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.DisassociateTrunkInterfaceResult_ClientToken, v.ClientToken)
+		case schemas.DisassociateTrunkInterfaceResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DisassociateTrunkInterfaceResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateTrunkInterfaceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateTrunkInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateTrunkInterface, schemas.DisassociateTrunkInterfaceRequest, schemas.DisassociateTrunkInterfaceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateTrunkInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateTrunkInterface, schemas.DisassociateTrunkInterfaceRequest, schemas.DisassociateTrunkInterfaceResult), output: &DisassociateTrunkInterfaceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

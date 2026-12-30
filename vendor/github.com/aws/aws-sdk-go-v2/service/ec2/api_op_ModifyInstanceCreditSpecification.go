@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,24 @@ type ModifyInstanceCreditSpecificationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceCreditSpecificationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceCreditSpecificationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceCreditSpecificationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyInstanceCreditSpecificationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyInstanceCreditSpecificationRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceCreditSpecifications != nil {
+		serializeInstanceCreditSpecificationListRequest(s, schemas.ModifyInstanceCreditSpecificationRequest_InstanceCreditSpecifications, v.InstanceCreditSpecifications)
+	}
+}
+
 type ModifyInstanceCreditSpecificationOutput struct {
 
 	// Information about the instances whose credit option for CPU usage was
@@ -67,13 +87,36 @@ type ModifyInstanceCreditSpecificationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceCreditSpecificationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceCreditSpecificationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceCreditSpecificationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SuccessfulInstanceCreditSpecifications != nil {
+		serializeSuccessfulInstanceCreditSpecificationSet(s, schemas.ModifyInstanceCreditSpecificationResult_SuccessfulInstanceCreditSpecifications, v.SuccessfulInstanceCreditSpecifications)
+	}
+	if v.UnsuccessfulInstanceCreditSpecifications != nil {
+		serializeUnsuccessfulInstanceCreditSpecificationSet(s, schemas.ModifyInstanceCreditSpecificationResult_UnsuccessfulInstanceCreditSpecifications, v.UnsuccessfulInstanceCreditSpecifications)
+	}
+}
+func (v *ModifyInstanceCreditSpecificationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyInstanceCreditSpecificationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyInstanceCreditSpecificationResult_SuccessfulInstanceCreditSpecifications:
+			return deserializeSuccessfulInstanceCreditSpecificationSet(d, schemas.ModifyInstanceCreditSpecificationResult_SuccessfulInstanceCreditSpecifications, &v.SuccessfulInstanceCreditSpecifications)
+		case schemas.ModifyInstanceCreditSpecificationResult_UnsuccessfulInstanceCreditSpecifications:
+			return deserializeUnsuccessfulInstanceCreditSpecificationSet(d, schemas.ModifyInstanceCreditSpecificationResult_UnsuccessfulInstanceCreditSpecifications, &v.UnsuccessfulInstanceCreditSpecifications)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstanceCreditSpecificationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstanceCreditSpecification{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceCreditSpecification, schemas.ModifyInstanceCreditSpecificationRequest, schemas.ModifyInstanceCreditSpecificationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstanceCreditSpecification{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceCreditSpecification, schemas.ModifyInstanceCreditSpecificationRequest, schemas.ModifyInstanceCreditSpecificationResult), output: &ModifyInstanceCreditSpecificationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

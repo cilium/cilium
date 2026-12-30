@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type DescribeLocalGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLocalGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLocalGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLocalGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeLocalGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeLocalGatewaysRequest_Filters, v.Filters)
+	}
+	if v.LocalGatewayIds != nil {
+		serializeLocalGatewayIdSet(s, schemas.DescribeLocalGatewaysRequest_LocalGatewayIds, v.LocalGatewayIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeLocalGatewaysRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLocalGatewaysRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeLocalGatewaysOutput struct {
 
 	// Information about the local gateways.
@@ -74,13 +100,37 @@ type DescribeLocalGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeLocalGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeLocalGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeLocalGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGateways != nil {
+		serializeLocalGatewaySet(s, schemas.DescribeLocalGatewaysResult_LocalGateways, v.LocalGateways)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeLocalGatewaysResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeLocalGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeLocalGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeLocalGatewaysResult_LocalGateways:
+			return deserializeLocalGatewaySet(d, schemas.DescribeLocalGatewaysResult_LocalGateways, &v.LocalGateways)
+		case schemas.DescribeLocalGatewaysResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeLocalGatewaysResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeLocalGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeLocalGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLocalGateways, schemas.DescribeLocalGatewaysRequest, schemas.DescribeLocalGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeLocalGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeLocalGateways, schemas.DescribeLocalGatewaysRequest, schemas.DescribeLocalGatewaysResult), output: &DescribeLocalGatewaysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

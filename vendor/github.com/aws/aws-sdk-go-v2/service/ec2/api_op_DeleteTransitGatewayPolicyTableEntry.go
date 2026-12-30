@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type DeleteTransitGatewayPolicyTableEntryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayPolicyTableEntryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayPolicyTableEntryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayPolicyTableEntryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteTransitGatewayPolicyTableEntryRequest_DryRun, *v.DryRun)
+	}
+	if v.PolicyRuleNumber != nil {
+		s.WriteString(schemas.DeleteTransitGatewayPolicyTableEntryRequest_PolicyRuleNumber, *v.PolicyRuleNumber)
+	}
+	if v.TransitGatewayPolicyTableId != nil {
+		s.WriteString(schemas.DeleteTransitGatewayPolicyTableEntryRequest_TransitGatewayPolicyTableId, *v.TransitGatewayPolicyTableId)
+	}
+}
+
 type DeleteTransitGatewayPolicyTableEntryOutput struct {
 
 	// Describes a transit gateway policy table entry
@@ -56,13 +76,34 @@ type DeleteTransitGatewayPolicyTableEntryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteTransitGatewayPolicyTableEntryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteTransitGatewayPolicyTableEntryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteTransitGatewayPolicyTableEntryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayPolicyTableEntry != nil {
+		s.WriteStruct(schemas.DeleteTransitGatewayPolicyTableEntryResult_TransitGatewayPolicyTableEntry)
+		v.TransitGatewayPolicyTableEntry.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteTransitGatewayPolicyTableEntryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteTransitGatewayPolicyTableEntryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteTransitGatewayPolicyTableEntryResult_TransitGatewayPolicyTableEntry:
+			v.TransitGatewayPolicyTableEntry = &types.TransitGatewayPolicyTableEntry{}
+			return v.TransitGatewayPolicyTableEntry.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteTransitGatewayPolicyTableEntryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteTransitGatewayPolicyTableEntry{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayPolicyTableEntry, schemas.DeleteTransitGatewayPolicyTableEntryRequest, schemas.DeleteTransitGatewayPolicyTableEntryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteTransitGatewayPolicyTableEntry{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteTransitGatewayPolicyTableEntry, schemas.DeleteTransitGatewayPolicyTableEntryRequest, schemas.DeleteTransitGatewayPolicyTableEntryResult), output: &DeleteTransitGatewayPolicyTableEntryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

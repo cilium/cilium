@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type CreateCapacityReservationBySplittingInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationBySplittingInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationBySplittingRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationBySplittingInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateCapacityReservationBySplittingRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCapacityReservationBySplittingRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.CreateCapacityReservationBySplittingRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.SourceCapacityReservationId != nil {
+		s.WriteString(schemas.CreateCapacityReservationBySplittingRequest_SourceCapacityReservationId, *v.SourceCapacityReservationId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCapacityReservationBySplittingRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateCapacityReservationBySplittingOutput struct {
 
 	//  Information about the destination Capacity Reservation.
@@ -77,13 +103,48 @@ type CreateCapacityReservationBySplittingOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCapacityReservationBySplittingOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCapacityReservationBySplittingResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCapacityReservationBySplittingOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DestinationCapacityReservation != nil {
+		s.WriteStruct(schemas.CreateCapacityReservationBySplittingResult_DestinationCapacityReservation)
+		v.DestinationCapacityReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.CreateCapacityReservationBySplittingResult_InstanceCount, *v.InstanceCount)
+	}
+	if v.SourceCapacityReservation != nil {
+		s.WriteStruct(schemas.CreateCapacityReservationBySplittingResult_SourceCapacityReservation)
+		v.SourceCapacityReservation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateCapacityReservationBySplittingOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCapacityReservationBySplittingResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCapacityReservationBySplittingResult_DestinationCapacityReservation:
+			v.DestinationCapacityReservation = &types.CapacityReservation{}
+			return v.DestinationCapacityReservation.Deserialize(d)
+		case schemas.CreateCapacityReservationBySplittingResult_InstanceCount:
+			v.InstanceCount = new(int32)
+			return d.ReadInt32(schemas.CreateCapacityReservationBySplittingResult_InstanceCount, v.InstanceCount)
+		case schemas.CreateCapacityReservationBySplittingResult_SourceCapacityReservation:
+			v.SourceCapacityReservation = &types.CapacityReservation{}
+			return v.SourceCapacityReservation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCapacityReservationBySplittingMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCapacityReservationBySplitting{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservationBySplitting, schemas.CreateCapacityReservationBySplittingRequest, schemas.CreateCapacityReservationBySplittingResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCapacityReservationBySplitting{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCapacityReservationBySplitting, schemas.CreateCapacityReservationBySplittingRequest, schemas.CreateCapacityReservationBySplittingResult), output: &CreateCapacityReservationBySplittingOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

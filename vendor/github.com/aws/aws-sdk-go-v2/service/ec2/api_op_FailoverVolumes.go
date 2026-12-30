@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -86,6 +88,30 @@ type FailoverVolumesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *FailoverVolumesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.FailoverVolumesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *FailoverVolumesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.FailoverVolumesRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.FailoverVolumesRequest_InstanceId, *v.InstanceId)
+	}
+	if v.SourceActiveAvailabilityZone != nil {
+		s.WriteString(schemas.FailoverVolumesRequest_SourceActiveAvailabilityZone, *v.SourceActiveAvailabilityZone)
+	}
+	if v.SourceActiveAvailabilityZoneId != nil {
+		s.WriteString(schemas.FailoverVolumesRequest_SourceActiveAvailabilityZoneId, *v.SourceActiveAvailabilityZoneId)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.FailoverVolumesRequest_VolumeId, *v.VolumeId)
+	}
+}
+
 type FailoverVolumesOutput struct {
 
 	// The failover details for each volume that was failed over, including its volume
@@ -98,13 +124,31 @@ type FailoverVolumesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *FailoverVolumesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.FailoverVolumesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *FailoverVolumesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VolumeFailovers != nil {
+		serializeVolumeFailoverInfoList(s, schemas.FailoverVolumesResult_VolumeFailovers, v.VolumeFailovers)
+	}
+}
+func (v *FailoverVolumesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.FailoverVolumesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.FailoverVolumesResult_VolumeFailovers:
+			return deserializeVolumeFailoverInfoList(d, schemas.FailoverVolumesResult_VolumeFailovers, &v.VolumeFailovers)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationFailoverVolumesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpFailoverVolumes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.FailoverVolumes, schemas.FailoverVolumesRequest, schemas.FailoverVolumesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpFailoverVolumes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.FailoverVolumes, schemas.FailoverVolumesRequest, schemas.FailoverVolumesResult), output: &FailoverVolumesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type RejectVpcPeeringConnectionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RejectVpcPeeringConnectionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RejectVpcPeeringConnectionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RejectVpcPeeringConnectionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RejectVpcPeeringConnectionRequest_DryRun, *v.DryRun)
+	}
+	if v.VpcPeeringConnectionId != nil {
+		s.WriteString(schemas.RejectVpcPeeringConnectionRequest_VpcPeeringConnectionId, *v.VpcPeeringConnectionId)
+	}
+}
+
 type RejectVpcPeeringConnectionOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -53,13 +70,32 @@ type RejectVpcPeeringConnectionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RejectVpcPeeringConnectionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RejectVpcPeeringConnectionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RejectVpcPeeringConnectionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.RejectVpcPeeringConnectionResult_Return, *v.Return)
+	}
+}
+func (v *RejectVpcPeeringConnectionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RejectVpcPeeringConnectionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RejectVpcPeeringConnectionResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.RejectVpcPeeringConnectionResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRejectVpcPeeringConnectionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRejectVpcPeeringConnection{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RejectVpcPeeringConnection, schemas.RejectVpcPeeringConnectionRequest, schemas.RejectVpcPeeringConnectionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRejectVpcPeeringConnection{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RejectVpcPeeringConnection, schemas.RejectVpcPeeringConnectionRequest, schemas.RejectVpcPeeringConnectionResult), output: &RejectVpcPeeringConnectionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

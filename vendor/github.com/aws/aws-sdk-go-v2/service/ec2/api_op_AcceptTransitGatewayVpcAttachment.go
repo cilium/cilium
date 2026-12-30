@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type AcceptTransitGatewayVpcAttachmentInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptTransitGatewayVpcAttachmentInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptTransitGatewayVpcAttachmentRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptTransitGatewayVpcAttachmentInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AcceptTransitGatewayVpcAttachmentRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.AcceptTransitGatewayVpcAttachmentRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type AcceptTransitGatewayVpcAttachmentOutput struct {
 
 	// The VPC attachment.
@@ -54,13 +71,34 @@ type AcceptTransitGatewayVpcAttachmentOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptTransitGatewayVpcAttachmentOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptTransitGatewayVpcAttachmentResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptTransitGatewayVpcAttachmentOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayVpcAttachment != nil {
+		s.WriteStruct(schemas.AcceptTransitGatewayVpcAttachmentResult_TransitGatewayVpcAttachment)
+		v.TransitGatewayVpcAttachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AcceptTransitGatewayVpcAttachmentOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AcceptTransitGatewayVpcAttachmentResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AcceptTransitGatewayVpcAttachmentResult_TransitGatewayVpcAttachment:
+			v.TransitGatewayVpcAttachment = &types.TransitGatewayVpcAttachment{}
+			return v.TransitGatewayVpcAttachment.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAcceptTransitGatewayVpcAttachmentMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAcceptTransitGatewayVpcAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptTransitGatewayVpcAttachment, schemas.AcceptTransitGatewayVpcAttachmentRequest, schemas.AcceptTransitGatewayVpcAttachmentResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAcceptTransitGatewayVpcAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptTransitGatewayVpcAttachment, schemas.AcceptTransitGatewayVpcAttachmentRequest, schemas.AcceptTransitGatewayVpcAttachmentResult), output: &AcceptTransitGatewayVpcAttachmentOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

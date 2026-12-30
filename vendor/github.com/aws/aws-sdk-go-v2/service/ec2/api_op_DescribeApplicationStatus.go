@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,30 @@ type DescribeApplicationStatusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeApplicationStatusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeApplicationStatusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeApplicationStatusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeApplicationStatusRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeApplicationStatusRequest_Filters, v.Filters)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdList(s, schemas.DescribeApplicationStatusRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeApplicationStatusRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeApplicationStatusRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeApplicationStatusOutput struct {
 
 	// The application statuses for the specified instances.
@@ -82,13 +108,40 @@ type DescribeApplicationStatusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeApplicationStatusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeApplicationStatusResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeApplicationStatusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatuses != nil {
+		s.WriteStruct(schemas.DescribeApplicationStatusResult_ApplicationStatuses)
+		v.ApplicationStatuses.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeApplicationStatusResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeApplicationStatusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeApplicationStatusResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeApplicationStatusResult_ApplicationStatuses:
+			v.ApplicationStatuses = &types.ApplicationStatusesResponseType{}
+			return v.ApplicationStatuses.Deserialize(d)
+		case schemas.DescribeApplicationStatusResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeApplicationStatusResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeApplicationStatusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeApplicationStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeApplicationStatus, schemas.DescribeApplicationStatusRequest, schemas.DescribeApplicationStatusResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeApplicationStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeApplicationStatus, schemas.DescribeApplicationStatusRequest, schemas.DescribeApplicationStatusResult), output: &DescribeApplicationStatusOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type DescribeCapacityReservationCancellationQuotesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationCancellationQuotesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationCancellationQuotesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationCancellationQuotesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationCancellationQuoteIds != nil {
+		serializeCapacityReservationCancellationQuoteIdSet(s, schemas.DescribeCapacityReservationCancellationQuotesRequest_CapacityReservationCancellationQuoteIds, v.CapacityReservationCancellationQuoteIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCapacityReservationCancellationQuotesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCapacityReservationCancellationQuotesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCapacityReservationCancellationQuotesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationCancellationQuotesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeCapacityReservationCancellationQuotesOutput struct {
 
 	// Information about the Capacity Reservation cancellation quotes.
@@ -68,13 +94,37 @@ type DescribeCapacityReservationCancellationQuotesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityReservationCancellationQuotesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityReservationCancellationQuotesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityReservationCancellationQuotesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityReservationCancellationQuotes != nil {
+		serializeCapacityReservationCancellationQuoteResponseSet(s, schemas.DescribeCapacityReservationCancellationQuotesResult_CapacityReservationCancellationQuotes, v.CapacityReservationCancellationQuotes)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityReservationCancellationQuotesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCapacityReservationCancellationQuotesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCapacityReservationCancellationQuotesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCapacityReservationCancellationQuotesResult_CapacityReservationCancellationQuotes:
+			return deserializeCapacityReservationCancellationQuoteResponseSet(d, schemas.DescribeCapacityReservationCancellationQuotesResult_CapacityReservationCancellationQuotes, &v.CapacityReservationCancellationQuotes)
+		case schemas.DescribeCapacityReservationCancellationQuotesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCapacityReservationCancellationQuotesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCapacityReservationCancellationQuotesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCapacityReservationCancellationQuotes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservationCancellationQuotes, schemas.DescribeCapacityReservationCancellationQuotesRequest, schemas.DescribeCapacityReservationCancellationQuotesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCapacityReservationCancellationQuotes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityReservationCancellationQuotes, schemas.DescribeCapacityReservationCancellationQuotesRequest, schemas.DescribeCapacityReservationCancellationQuotesResult), output: &DescribeCapacityReservationCancellationQuotesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

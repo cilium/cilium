@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DeleteCapacityManagerDataExportInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteCapacityManagerDataExportInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteCapacityManagerDataExportRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteCapacityManagerDataExportInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityManagerDataExportId != nil {
+		s.WriteString(schemas.DeleteCapacityManagerDataExportRequest_CapacityManagerDataExportId, *v.CapacityManagerDataExportId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteCapacityManagerDataExportRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DeleteCapacityManagerDataExportOutput struct {
 
 	//  The unique identifier of the deleted data export configuration.
@@ -52,13 +69,32 @@ type DeleteCapacityManagerDataExportOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteCapacityManagerDataExportOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteCapacityManagerDataExportResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteCapacityManagerDataExportOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityManagerDataExportId != nil {
+		s.WriteString(schemas.DeleteCapacityManagerDataExportResult_CapacityManagerDataExportId, *v.CapacityManagerDataExportId)
+	}
+}
+func (v *DeleteCapacityManagerDataExportOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteCapacityManagerDataExportResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteCapacityManagerDataExportResult_CapacityManagerDataExportId:
+			v.CapacityManagerDataExportId = new(string)
+			return d.ReadString(schemas.DeleteCapacityManagerDataExportResult_CapacityManagerDataExportId, v.CapacityManagerDataExportId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteCapacityManagerDataExportMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteCapacityManagerDataExport{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteCapacityManagerDataExport, schemas.DeleteCapacityManagerDataExportRequest, schemas.DeleteCapacityManagerDataExportResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteCapacityManagerDataExport{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteCapacityManagerDataExport, schemas.DeleteCapacityManagerDataExportRequest, schemas.DeleteCapacityManagerDataExportResult), output: &DeleteCapacityManagerDataExportOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

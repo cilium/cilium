@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,30 @@ type CreateTransitGatewayPrefixListReferenceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTransitGatewayPrefixListReferenceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTransitGatewayPrefixListReferenceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTransitGatewayPrefixListReferenceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Blackhole != nil {
+		s.WriteBool(schemas.CreateTransitGatewayPrefixListReferenceRequest_Blackhole, *v.Blackhole)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateTransitGatewayPrefixListReferenceRequest_DryRun, *v.DryRun)
+	}
+	if v.PrefixListId != nil {
+		s.WriteString(schemas.CreateTransitGatewayPrefixListReferenceRequest_PrefixListId, *v.PrefixListId)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.CreateTransitGatewayPrefixListReferenceRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+	if v.TransitGatewayRouteTableId != nil {
+		s.WriteString(schemas.CreateTransitGatewayPrefixListReferenceRequest_TransitGatewayRouteTableId, *v.TransitGatewayRouteTableId)
+	}
+}
+
 type CreateTransitGatewayPrefixListReferenceOutput struct {
 
 	// Information about the prefix list reference.
@@ -63,13 +89,34 @@ type CreateTransitGatewayPrefixListReferenceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTransitGatewayPrefixListReferenceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTransitGatewayPrefixListReferenceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTransitGatewayPrefixListReferenceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayPrefixListReference != nil {
+		s.WriteStruct(schemas.CreateTransitGatewayPrefixListReferenceResult_TransitGatewayPrefixListReference)
+		v.TransitGatewayPrefixListReference.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateTransitGatewayPrefixListReferenceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateTransitGatewayPrefixListReferenceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateTransitGatewayPrefixListReferenceResult_TransitGatewayPrefixListReference:
+			v.TransitGatewayPrefixListReference = &types.TransitGatewayPrefixListReference{}
+			return v.TransitGatewayPrefixListReference.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateTransitGatewayPrefixListReferenceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateTransitGatewayPrefixListReference{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTransitGatewayPrefixListReference, schemas.CreateTransitGatewayPrefixListReferenceRequest, schemas.CreateTransitGatewayPrefixListReferenceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateTransitGatewayPrefixListReference{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTransitGatewayPrefixListReference, schemas.CreateTransitGatewayPrefixListReferenceRequest, schemas.CreateTransitGatewayPrefixListReferenceResult), output: &CreateTransitGatewayPrefixListReferenceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

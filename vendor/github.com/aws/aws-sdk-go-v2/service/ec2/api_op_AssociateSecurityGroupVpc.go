@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,24 @@ type AssociateSecurityGroupVpcInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateSecurityGroupVpcInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateSecurityGroupVpcRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateSecurityGroupVpcInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssociateSecurityGroupVpcRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.AssociateSecurityGroupVpcRequest_GroupId, *v.GroupId)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.AssociateSecurityGroupVpcRequest_VpcId, *v.VpcId)
+	}
+}
+
 type AssociateSecurityGroupVpcOutput struct {
 
 	// The state of the association.
@@ -70,13 +90,36 @@ type AssociateSecurityGroupVpcOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssociateSecurityGroupVpcOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssociateSecurityGroupVpcResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssociateSecurityGroupVpcOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.State != "" {
+		s.WriteString(schemas.AssociateSecurityGroupVpcResult_State, string(v.State))
+	}
+}
+func (v *AssociateSecurityGroupVpcOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssociateSecurityGroupVpcResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssociateSecurityGroupVpcResult_State:
+			var ev string
+			if err := d.ReadString(schemas.AssociateSecurityGroupVpcResult_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.SecurityGroupVpcAssociationState(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssociateSecurityGroupVpcMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssociateSecurityGroupVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateSecurityGroupVpc, schemas.AssociateSecurityGroupVpcRequest, schemas.AssociateSecurityGroupVpcResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssociateSecurityGroupVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssociateSecurityGroupVpc, schemas.AssociateSecurityGroupVpcRequest, schemas.AssociateSecurityGroupVpcResult), output: &AssociateSecurityGroupVpcOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

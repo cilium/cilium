@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -220,6 +222,33 @@ type DescribeInstanceTypesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceTypesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceTypesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceTypesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceTypesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceTypesRequest_Filters, v.Filters)
+	}
+	if v.IncludeUnsupportedInRegion != nil {
+		s.WriteBool(schemas.DescribeInstanceTypesRequest_IncludeUnsupportedInRegion, *v.IncludeUnsupportedInRegion)
+	}
+	if v.InstanceTypes != nil {
+		serializeRequestInstanceTypeList(s, schemas.DescribeInstanceTypesRequest_InstanceTypes, v.InstanceTypes)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceTypesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceTypesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceTypesOutput struct {
 
 	// The instance type.
@@ -235,13 +264,37 @@ type DescribeInstanceTypesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceTypesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceTypesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceTypesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceTypes != nil {
+		serializeInstanceTypeInfoList(s, schemas.DescribeInstanceTypesResult_InstanceTypes, v.InstanceTypes)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceTypesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceTypesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceTypesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceTypesResult_InstanceTypes:
+			return deserializeInstanceTypeInfoList(d, schemas.DescribeInstanceTypesResult_InstanceTypes, &v.InstanceTypes)
+		case schemas.DescribeInstanceTypesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceTypesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceTypesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceTypes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceTypes, schemas.DescribeInstanceTypesRequest, schemas.DescribeInstanceTypesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceTypes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceTypes, schemas.DescribeInstanceTypesRequest, schemas.DescribeInstanceTypesResult), output: &DescribeInstanceTypesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

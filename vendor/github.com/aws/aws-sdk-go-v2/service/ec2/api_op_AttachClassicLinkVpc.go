@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,27 @@ type AttachClassicLinkVpcInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AttachClassicLinkVpcInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AttachClassicLinkVpcRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachClassicLinkVpcInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AttachClassicLinkVpcRequest_DryRun, *v.DryRun)
+	}
+	if v.Groups != nil {
+		serializeGroupIdStringList(s, schemas.AttachClassicLinkVpcRequest_Groups, v.Groups)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.AttachClassicLinkVpcRequest_InstanceId, *v.InstanceId)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.AttachClassicLinkVpcRequest_VpcId, *v.VpcId)
+	}
+}
+
 type AttachClassicLinkVpcOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -74,13 +97,32 @@ type AttachClassicLinkVpcOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AttachClassicLinkVpcOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AttachClassicLinkVpcResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachClassicLinkVpcOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.AttachClassicLinkVpcResult_Return, *v.Return)
+	}
+}
+func (v *AttachClassicLinkVpcOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AttachClassicLinkVpcResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AttachClassicLinkVpcResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.AttachClassicLinkVpcResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAttachClassicLinkVpcMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAttachClassicLinkVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachClassicLinkVpc, schemas.AttachClassicLinkVpcRequest, schemas.AttachClassicLinkVpcResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAttachClassicLinkVpc{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachClassicLinkVpc, schemas.AttachClassicLinkVpcRequest, schemas.AttachClassicLinkVpcResult), output: &AttachClassicLinkVpcOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

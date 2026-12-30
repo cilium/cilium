@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,24 @@ type CreateCoipPoolInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCoipPoolInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCoipPoolRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCoipPoolInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateCoipPoolRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayRouteTableId != nil {
+		s.WriteString(schemas.CreateCoipPoolRequest_LocalGatewayRouteTableId, *v.LocalGatewayRouteTableId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateCoipPoolRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateCoipPoolOutput struct {
 
 	// Information about the CoIP address pool.
@@ -54,13 +74,34 @@ type CreateCoipPoolOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateCoipPoolOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateCoipPoolResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateCoipPoolOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CoipPool != nil {
+		s.WriteStruct(schemas.CreateCoipPoolResult_CoipPool)
+		v.CoipPool.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateCoipPoolOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateCoipPoolResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateCoipPoolResult_CoipPool:
+			v.CoipPool = &types.CoipPool{}
+			return v.CoipPool.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateCoipPoolMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateCoipPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCoipPool, schemas.CreateCoipPoolRequest, schemas.CreateCoipPoolResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateCoipPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateCoipPool, schemas.CreateCoipPoolRequest, schemas.CreateCoipPoolResult), output: &CreateCoipPoolOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

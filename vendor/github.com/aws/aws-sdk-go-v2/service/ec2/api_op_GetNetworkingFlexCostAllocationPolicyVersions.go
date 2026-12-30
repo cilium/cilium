@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,24 @@ type GetNetworkingFlexCostAllocationPolicyVersionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetNetworkingFlexCostAllocationPolicyVersionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetNetworkingFlexCostAllocationPolicyVersionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetNetworkingFlexCostAllocationPolicyVersionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetNetworkingFlexCostAllocationPolicyVersionsRequest_DryRun, *v.DryRun)
+	}
+	if v.FcaPolicyId != nil {
+		s.WriteString(schemas.GetNetworkingFlexCostAllocationPolicyVersionsRequest_FcaPolicyId, *v.FcaPolicyId)
+	}
+	if v.VersionsToInclude != nil {
+		serializeFlexCostAllocationVersionsToIncludeList(s, schemas.GetNetworkingFlexCostAllocationPolicyVersionsRequest_VersionsToInclude, v.VersionsToInclude)
+	}
+}
+
 type GetNetworkingFlexCostAllocationPolicyVersionsOutput struct {
 
 	// Information about the policy versions.
@@ -54,13 +74,31 @@ type GetNetworkingFlexCostAllocationPolicyVersionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetNetworkingFlexCostAllocationPolicyVersionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetNetworkingFlexCostAllocationPolicyVersionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetNetworkingFlexCostAllocationPolicyVersionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FcaPolicyVersions != nil {
+		serializeFlexCostAllocationPolicyVersionSet(s, schemas.GetNetworkingFlexCostAllocationPolicyVersionsResult_FcaPolicyVersions, v.FcaPolicyVersions)
+	}
+}
+func (v *GetNetworkingFlexCostAllocationPolicyVersionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetNetworkingFlexCostAllocationPolicyVersionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetNetworkingFlexCostAllocationPolicyVersionsResult_FcaPolicyVersions:
+			return deserializeFlexCostAllocationPolicyVersionSet(d, schemas.GetNetworkingFlexCostAllocationPolicyVersionsResult_FcaPolicyVersions, &v.FcaPolicyVersions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetNetworkingFlexCostAllocationPolicyVersionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetNetworkingFlexCostAllocationPolicyVersions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetNetworkingFlexCostAllocationPolicyVersions, schemas.GetNetworkingFlexCostAllocationPolicyVersionsRequest, schemas.GetNetworkingFlexCostAllocationPolicyVersionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetNetworkingFlexCostAllocationPolicyVersions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetNetworkingFlexCostAllocationPolicyVersions, schemas.GetNetworkingFlexCostAllocationPolicyVersionsRequest, schemas.GetNetworkingFlexCostAllocationPolicyVersionsResult), output: &GetNetworkingFlexCostAllocationPolicyVersionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

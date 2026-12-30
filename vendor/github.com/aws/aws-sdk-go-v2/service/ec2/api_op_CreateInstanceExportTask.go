@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,32 @@ type CreateInstanceExportTaskInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInstanceExportTaskInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInstanceExportTaskRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInstanceExportTaskInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.CreateInstanceExportTaskRequest_Description, *v.Description)
+	}
+	if v.ExportToS3Task != nil {
+		s.WriteStruct(schemas.CreateInstanceExportTaskRequest_ExportToS3Task)
+		v.ExportToS3Task.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.CreateInstanceExportTaskRequest_InstanceId, *v.InstanceId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateInstanceExportTaskRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TargetEnvironment != "" {
+		s.WriteString(schemas.CreateInstanceExportTaskRequest_TargetEnvironment, string(v.TargetEnvironment))
+	}
+}
+
 type CreateInstanceExportTaskOutput struct {
 
 	// Information about the export instance task.
@@ -68,13 +96,34 @@ type CreateInstanceExportTaskOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInstanceExportTaskOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInstanceExportTaskResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInstanceExportTaskOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ExportTask != nil {
+		s.WriteStruct(schemas.CreateInstanceExportTaskResult_ExportTask)
+		v.ExportTask.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateInstanceExportTaskOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateInstanceExportTaskResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateInstanceExportTaskResult_ExportTask:
+			v.ExportTask = &types.ExportTask{}
+			return v.ExportTask.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateInstanceExportTaskMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateInstanceExportTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInstanceExportTask, schemas.CreateInstanceExportTaskRequest, schemas.CreateInstanceExportTaskResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateInstanceExportTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInstanceExportTask, schemas.CreateInstanceExportTaskRequest, schemas.CreateInstanceExportTaskResult), output: &CreateInstanceExportTaskOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

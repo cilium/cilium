@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,30 @@ type DescribeNetworkingFlexCostAllocationPoliciesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkingFlexCostAllocationPoliciesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkingFlexCostAllocationPoliciesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest_DryRun, *v.DryRun)
+	}
+	if v.FcaPolicyIds != nil {
+		serializeFlexCostAllocationPolicyIdSet(s, schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest_FcaPolicyIds, v.FcaPolicyIds)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNetworkingFlexCostAllocationPoliciesOutput struct {
 
 	// Information about the flex cost allocation policies.
@@ -79,13 +105,37 @@ type DescribeNetworkingFlexCostAllocationPoliciesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkingFlexCostAllocationPoliciesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkingFlexCostAllocationPoliciesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkingFlexCostAllocationPoliciesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FlexCostAllocationPolicies != nil {
+		serializeFlexCostAllocationPolicySet(s, schemas.DescribeNetworkingFlexCostAllocationPoliciesResult_FlexCostAllocationPolicies, v.FlexCostAllocationPolicies)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkingFlexCostAllocationPoliciesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNetworkingFlexCostAllocationPoliciesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkingFlexCostAllocationPoliciesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkingFlexCostAllocationPoliciesResult_FlexCostAllocationPolicies:
+			return deserializeFlexCostAllocationPolicySet(d, schemas.DescribeNetworkingFlexCostAllocationPoliciesResult_FlexCostAllocationPolicies, &v.FlexCostAllocationPolicies)
+		case schemas.DescribeNetworkingFlexCostAllocationPoliciesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNetworkingFlexCostAllocationPoliciesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkingFlexCostAllocationPoliciesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkingFlexCostAllocationPolicies{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkingFlexCostAllocationPolicies, schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest, schemas.DescribeNetworkingFlexCostAllocationPoliciesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkingFlexCostAllocationPolicies{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkingFlexCostAllocationPolicies, schemas.DescribeNetworkingFlexCostAllocationPoliciesRequest, schemas.DescribeNetworkingFlexCostAllocationPoliciesResult), output: &DescribeNetworkingFlexCostAllocationPoliciesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

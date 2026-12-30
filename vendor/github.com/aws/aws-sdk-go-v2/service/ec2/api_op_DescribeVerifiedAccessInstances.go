@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,30 @@ type DescribeVerifiedAccessInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVerifiedAccessInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVerifiedAccessInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVerifiedAccessInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVerifiedAccessInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVerifiedAccessInstancesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVerifiedAccessInstancesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVerifiedAccessInstancesRequest_NextToken, *v.NextToken)
+	}
+	if v.VerifiedAccessInstanceIds != nil {
+		serializeVerifiedAccessInstanceIdList(s, schemas.DescribeVerifiedAccessInstancesRequest_VerifiedAccessInstanceIds, v.VerifiedAccessInstanceIds)
+	}
+}
+
 type DescribeVerifiedAccessInstancesOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -64,13 +90,37 @@ type DescribeVerifiedAccessInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVerifiedAccessInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVerifiedAccessInstancesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVerifiedAccessInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVerifiedAccessInstancesResult_NextToken, *v.NextToken)
+	}
+	if v.VerifiedAccessInstances != nil {
+		serializeVerifiedAccessInstanceList(s, schemas.DescribeVerifiedAccessInstancesResult_VerifiedAccessInstances, v.VerifiedAccessInstances)
+	}
+}
+func (v *DescribeVerifiedAccessInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVerifiedAccessInstancesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVerifiedAccessInstancesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVerifiedAccessInstancesResult_NextToken, v.NextToken)
+		case schemas.DescribeVerifiedAccessInstancesResult_VerifiedAccessInstances:
+			return deserializeVerifiedAccessInstanceList(d, schemas.DescribeVerifiedAccessInstancesResult_VerifiedAccessInstances, &v.VerifiedAccessInstances)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVerifiedAccessInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVerifiedAccessInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVerifiedAccessInstances, schemas.DescribeVerifiedAccessInstancesRequest, schemas.DescribeVerifiedAccessInstancesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVerifiedAccessInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVerifiedAccessInstances, schemas.DescribeVerifiedAccessInstancesRequest, schemas.DescribeVerifiedAccessInstancesResult), output: &DescribeVerifiedAccessInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,27 @@ type DescribeAddressTransfersInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressTransfersInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressTransfersRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressTransfersInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationIds != nil {
+		serializeAllocationIdList(s, schemas.DescribeAddressTransfersRequest_AllocationIds, v.AllocationIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAddressTransfersRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeAddressTransfersRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAddressTransfersRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeAddressTransfersOutput struct {
 
 	// The Elastic IP address transfer.
@@ -73,13 +96,37 @@ type DescribeAddressTransfersOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressTransfersOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressTransfersResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressTransfersOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddressTransfers != nil {
+		serializeAddressTransferList(s, schemas.DescribeAddressTransfersResult_AddressTransfers, v.AddressTransfers)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAddressTransfersResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeAddressTransfersOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAddressTransfersResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAddressTransfersResult_AddressTransfers:
+			return deserializeAddressTransferList(d, schemas.DescribeAddressTransfersResult_AddressTransfers, &v.AddressTransfers)
+		case schemas.DescribeAddressTransfersResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeAddressTransfersResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAddressTransfersMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAddressTransfers{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddressTransfers, schemas.DescribeAddressTransfersRequest, schemas.DescribeAddressTransfersResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAddressTransfers{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddressTransfers, schemas.DescribeAddressTransfersRequest, schemas.DescribeAddressTransfersResult), output: &DescribeAddressTransfersOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,27 @@ type CreateDefaultSubnetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateDefaultSubnetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateDefaultSubnetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateDefaultSubnetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AvailabilityZone != nil {
+		s.WriteString(schemas.CreateDefaultSubnetRequest_AvailabilityZone, *v.AvailabilityZone)
+	}
+	if v.AvailabilityZoneId != nil {
+		s.WriteString(schemas.CreateDefaultSubnetRequest_AvailabilityZoneId, *v.AvailabilityZoneId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateDefaultSubnetRequest_DryRun, *v.DryRun)
+	}
+	if v.Ipv6Native != nil {
+		s.WriteBool(schemas.CreateDefaultSubnetRequest_Ipv6Native, *v.Ipv6Native)
+	}
+}
+
 type CreateDefaultSubnetOutput struct {
 
 	// Information about the subnet.
@@ -65,13 +88,34 @@ type CreateDefaultSubnetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateDefaultSubnetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateDefaultSubnetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateDefaultSubnetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Subnet != nil {
+		s.WriteStruct(schemas.CreateDefaultSubnetResult_Subnet)
+		v.Subnet.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateDefaultSubnetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateDefaultSubnetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateDefaultSubnetResult_Subnet:
+			v.Subnet = &types.Subnet{}
+			return v.Subnet.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateDefaultSubnetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateDefaultSubnet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateDefaultSubnet, schemas.CreateDefaultSubnetRequest, schemas.CreateDefaultSubnetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateDefaultSubnet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateDefaultSubnet, schemas.CreateDefaultSubnetRequest, schemas.CreateDefaultSubnetResult), output: &CreateDefaultSubnetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

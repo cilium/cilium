@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type RestoreVolumeFromRecycleBinInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreVolumeFromRecycleBinInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreVolumeFromRecycleBinRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreVolumeFromRecycleBinInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RestoreVolumeFromRecycleBinRequest_DryRun, *v.DryRun)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.RestoreVolumeFromRecycleBinRequest_VolumeId, *v.VolumeId)
+	}
+}
+
 type RestoreVolumeFromRecycleBinOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -53,13 +70,32 @@ type RestoreVolumeFromRecycleBinOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RestoreVolumeFromRecycleBinOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RestoreVolumeFromRecycleBinResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RestoreVolumeFromRecycleBinOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.RestoreVolumeFromRecycleBinResult_Return, *v.Return)
+	}
+}
+func (v *RestoreVolumeFromRecycleBinOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RestoreVolumeFromRecycleBinResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RestoreVolumeFromRecycleBinResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.RestoreVolumeFromRecycleBinResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRestoreVolumeFromRecycleBinMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRestoreVolumeFromRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreVolumeFromRecycleBin, schemas.RestoreVolumeFromRecycleBinRequest, schemas.RestoreVolumeFromRecycleBinResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRestoreVolumeFromRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RestoreVolumeFromRecycleBin, schemas.RestoreVolumeFromRecycleBinRequest, schemas.RestoreVolumeFromRecycleBinResult), output: &RestoreVolumeFromRecycleBinOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

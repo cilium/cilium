@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,21 @@ type CancelSpotInstanceRequestsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelSpotInstanceRequestsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelSpotInstanceRequestsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelSpotInstanceRequestsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CancelSpotInstanceRequestsRequest_DryRun, *v.DryRun)
+	}
+	if v.SpotInstanceRequestIds != nil {
+		serializeSpotInstanceRequestIdList(s, schemas.CancelSpotInstanceRequestsRequest_SpotInstanceRequestIds, v.SpotInstanceRequestIds)
+	}
+}
+
 // Contains the output of CancelSpotInstanceRequests.
 type CancelSpotInstanceRequestsOutput struct {
 
@@ -56,13 +73,31 @@ type CancelSpotInstanceRequestsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelSpotInstanceRequestsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelSpotInstanceRequestsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelSpotInstanceRequestsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CancelledSpotInstanceRequests != nil {
+		serializeCancelledSpotInstanceRequestList(s, schemas.CancelSpotInstanceRequestsResult_CancelledSpotInstanceRequests, v.CancelledSpotInstanceRequests)
+	}
+}
+func (v *CancelSpotInstanceRequestsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelSpotInstanceRequestsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelSpotInstanceRequestsResult_CancelledSpotInstanceRequests:
+			return deserializeCancelledSpotInstanceRequestList(d, schemas.CancelSpotInstanceRequestsResult_CancelledSpotInstanceRequests, &v.CancelledSpotInstanceRequests)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelSpotInstanceRequestsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelSpotInstanceRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelSpotInstanceRequests, schemas.CancelSpotInstanceRequestsRequest, schemas.CancelSpotInstanceRequestsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelSpotInstanceRequests{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelSpotInstanceRequests, schemas.CancelSpotInstanceRequestsRequest, schemas.CancelSpotInstanceRequestsResult), output: &CancelSpotInstanceRequestsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,21 @@ type DescribeIdentityIdFormatInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIdentityIdFormatInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIdentityIdFormatRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIdentityIdFormatInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PrincipalArn != nil {
+		s.WriteString(schemas.DescribeIdentityIdFormatRequest_PrincipalArn, *v.PrincipalArn)
+	}
+	if v.Resource != nil {
+		s.WriteString(schemas.DescribeIdentityIdFormatRequest_Resource, *v.Resource)
+	}
+}
+
 type DescribeIdentityIdFormatOutput struct {
 
 	// Information about the ID format for the resources.
@@ -74,13 +91,31 @@ type DescribeIdentityIdFormatOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIdentityIdFormatOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIdentityIdFormatResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIdentityIdFormatOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Statuses != nil {
+		serializeIdFormatList(s, schemas.DescribeIdentityIdFormatResult_Statuses, v.Statuses)
+	}
+}
+func (v *DescribeIdentityIdFormatOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeIdentityIdFormatResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeIdentityIdFormatResult_Statuses:
+			return deserializeIdFormatList(d, schemas.DescribeIdentityIdFormatResult_Statuses, &v.Statuses)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeIdentityIdFormatMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeIdentityIdFormat{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIdentityIdFormat, schemas.DescribeIdentityIdFormatRequest, schemas.DescribeIdentityIdFormatResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeIdentityIdFormat{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIdentityIdFormat, schemas.DescribeIdentityIdFormatRequest, schemas.DescribeIdentityIdFormatResult), output: &DescribeIdentityIdFormatOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

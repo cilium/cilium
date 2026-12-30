@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -89,6 +91,39 @@ type CreateVirtualEdgeNetworkGatewayAllowedAdvertisementInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayAllowedAdvertisementInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayAllowedAdvertisementInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_IpamPoolId, *v.IpamPoolId)
+	}
+	if v.Ipv4CidrBlock != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_Ipv4CidrBlock, *v.Ipv4CidrBlock)
+	}
+	if v.Ipv4NetmaskLength != nil {
+		s.WriteInt32(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_Ipv4NetmaskLength, *v.Ipv4NetmaskLength)
+	}
+	if v.Ipv6CidrBlock != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_Ipv6CidrBlock, *v.Ipv6CidrBlock)
+	}
+	if v.Ipv6NetmaskLength != nil {
+		s.WriteInt32(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_Ipv6NetmaskLength, *v.Ipv6NetmaskLength)
+	}
+	if v.Types != nil {
+		serializeVirtualEdgeNetworkGatewayAllowedAdvertisementTypeList(s, schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_Types, v.Types)
+	}
+	if v.VirtualEdgeNetworkGatewayId != nil {
+		s.WriteString(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest_VirtualEdgeNetworkGatewayId, *v.VirtualEdgeNetworkGatewayId)
+	}
+}
+
 type CreateVirtualEdgeNetworkGatewayAllowedAdvertisementOutput struct {
 
 	// Information about the allowed advertisement.
@@ -100,13 +135,34 @@ type CreateVirtualEdgeNetworkGatewayAllowedAdvertisementOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVirtualEdgeNetworkGatewayAllowedAdvertisementOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVirtualEdgeNetworkGatewayAllowedAdvertisementOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VirtualEdgeNetworkGatewayAllowedAdvertisement != nil {
+		s.WriteStruct(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResult_VirtualEdgeNetworkGatewayAllowedAdvertisement)
+		v.VirtualEdgeNetworkGatewayAllowedAdvertisement.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVirtualEdgeNetworkGatewayAllowedAdvertisementOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResult_VirtualEdgeNetworkGatewayAllowedAdvertisement:
+			v.VirtualEdgeNetworkGatewayAllowedAdvertisement = &types.VirtualEdgeNetworkGatewayAllowedAdvertisement{}
+			return v.VirtualEdgeNetworkGatewayAllowedAdvertisement.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVirtualEdgeNetworkGatewayAllowedAdvertisementMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVirtualEdgeNetworkGatewayAllowedAdvertisement{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisement, schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest, schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVirtualEdgeNetworkGatewayAllowedAdvertisement{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisement, schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementRequest, schemas.CreateVirtualEdgeNetworkGatewayAllowedAdvertisementResult), output: &CreateVirtualEdgeNetworkGatewayAllowedAdvertisementOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

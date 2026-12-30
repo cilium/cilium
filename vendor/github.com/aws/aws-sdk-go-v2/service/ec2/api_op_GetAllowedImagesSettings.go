@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,18 @@ type GetAllowedImagesSettingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAllowedImagesSettingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAllowedImagesSettingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAllowedImagesSettingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetAllowedImagesSettingsRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetAllowedImagesSettingsOutput struct {
 
 	// The list of criteria for images that are discoverable and usable in the account
@@ -79,13 +93,47 @@ type GetAllowedImagesSettingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAllowedImagesSettingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAllowedImagesSettingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAllowedImagesSettingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageCriteria != nil {
+		serializeImageCriterionList(s, schemas.GetAllowedImagesSettingsResult_ImageCriteria, v.ImageCriteria)
+	}
+	if v.ManagedBy != "" {
+		s.WriteString(schemas.GetAllowedImagesSettingsResult_ManagedBy, string(v.ManagedBy))
+	}
+	if v.State != nil {
+		s.WriteString(schemas.GetAllowedImagesSettingsResult_State, *v.State)
+	}
+}
+func (v *GetAllowedImagesSettingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetAllowedImagesSettingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetAllowedImagesSettingsResult_ImageCriteria:
+			return deserializeImageCriterionList(d, schemas.GetAllowedImagesSettingsResult_ImageCriteria, &v.ImageCriteria)
+		case schemas.GetAllowedImagesSettingsResult_ManagedBy:
+			var ev string
+			if err := d.ReadString(schemas.GetAllowedImagesSettingsResult_ManagedBy, &ev); err != nil {
+				return err
+			}
+			v.ManagedBy = types.ManagedBy(ev)
+			return nil
+		case schemas.GetAllowedImagesSettingsResult_State:
+			v.State = new(string)
+			return d.ReadString(schemas.GetAllowedImagesSettingsResult_State, v.State)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetAllowedImagesSettingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetAllowedImagesSettings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAllowedImagesSettings, schemas.GetAllowedImagesSettingsRequest, schemas.GetAllowedImagesSettingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetAllowedImagesSettings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAllowedImagesSettings, schemas.GetAllowedImagesSettingsRequest, schemas.GetAllowedImagesSettingsResult), output: &GetAllowedImagesSettingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

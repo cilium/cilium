@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -106,6 +108,45 @@ type CreateTrafficMirrorSessionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTrafficMirrorSessionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTrafficMirrorSessionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTrafficMirrorSessionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateTrafficMirrorSessionRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateTrafficMirrorSessionRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateTrafficMirrorSessionRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.CreateTrafficMirrorSessionRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+	if v.PacketLength != nil {
+		s.WriteInt32(schemas.CreateTrafficMirrorSessionRequest_PacketLength, *v.PacketLength)
+	}
+	if v.SessionNumber != nil {
+		s.WriteInt32(schemas.CreateTrafficMirrorSessionRequest_SessionNumber, *v.SessionNumber)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateTrafficMirrorSessionRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TrafficMirrorFilterId != nil {
+		s.WriteString(schemas.CreateTrafficMirrorSessionRequest_TrafficMirrorFilterId, *v.TrafficMirrorFilterId)
+	}
+	if v.TrafficMirrorTargetId != nil {
+		s.WriteString(schemas.CreateTrafficMirrorSessionRequest_TrafficMirrorTargetId, *v.TrafficMirrorTargetId)
+	}
+	if v.VirtualNetworkId != nil {
+		s.WriteInt32(schemas.CreateTrafficMirrorSessionRequest_VirtualNetworkId, *v.VirtualNetworkId)
+	}
+}
+
 type CreateTrafficMirrorSessionOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -123,13 +164,40 @@ type CreateTrafficMirrorSessionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTrafficMirrorSessionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTrafficMirrorSessionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTrafficMirrorSessionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateTrafficMirrorSessionResult_ClientToken, *v.ClientToken)
+	}
+	if v.TrafficMirrorSession != nil {
+		s.WriteStruct(schemas.CreateTrafficMirrorSessionResult_TrafficMirrorSession)
+		v.TrafficMirrorSession.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateTrafficMirrorSessionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateTrafficMirrorSessionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateTrafficMirrorSessionResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateTrafficMirrorSessionResult_ClientToken, v.ClientToken)
+		case schemas.CreateTrafficMirrorSessionResult_TrafficMirrorSession:
+			v.TrafficMirrorSession = &types.TrafficMirrorSession{}
+			return v.TrafficMirrorSession.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateTrafficMirrorSessionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateTrafficMirrorSession{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTrafficMirrorSession, schemas.CreateTrafficMirrorSessionRequest, schemas.CreateTrafficMirrorSessionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateTrafficMirrorSession{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTrafficMirrorSession, schemas.CreateTrafficMirrorSessionRequest, schemas.CreateTrafficMirrorSessionResult), output: &CreateTrafficMirrorSessionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

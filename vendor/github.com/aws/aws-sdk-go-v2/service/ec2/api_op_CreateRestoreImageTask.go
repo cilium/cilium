@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -69,6 +71,30 @@ type CreateRestoreImageTaskInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateRestoreImageTaskInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateRestoreImageTaskRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateRestoreImageTaskInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Bucket != nil {
+		s.WriteString(schemas.CreateRestoreImageTaskRequest_Bucket, *v.Bucket)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateRestoreImageTaskRequest_DryRun, *v.DryRun)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.CreateRestoreImageTaskRequest_Name, *v.Name)
+	}
+	if v.ObjectKey != nil {
+		s.WriteString(schemas.CreateRestoreImageTaskRequest_ObjectKey, *v.ObjectKey)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateRestoreImageTaskRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateRestoreImageTaskOutput struct {
 
 	// The AMI ID.
@@ -80,13 +106,32 @@ type CreateRestoreImageTaskOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateRestoreImageTaskOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateRestoreImageTaskResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateRestoreImageTaskOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageId != nil {
+		s.WriteString(schemas.CreateRestoreImageTaskResult_ImageId, *v.ImageId)
+	}
+}
+func (v *CreateRestoreImageTaskOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateRestoreImageTaskResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateRestoreImageTaskResult_ImageId:
+			v.ImageId = new(string)
+			return d.ReadString(schemas.CreateRestoreImageTaskResult_ImageId, v.ImageId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateRestoreImageTaskMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateRestoreImageTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateRestoreImageTask, schemas.CreateRestoreImageTaskRequest, schemas.CreateRestoreImageTaskResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateRestoreImageTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateRestoreImageTask, schemas.CreateRestoreImageTaskRequest, schemas.CreateRestoreImageTaskResult), output: &CreateRestoreImageTaskOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

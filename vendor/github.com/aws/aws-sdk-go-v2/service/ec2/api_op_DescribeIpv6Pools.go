@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,30 @@ type DescribeIpv6PoolsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpv6PoolsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpv6PoolsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpv6PoolsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeIpv6PoolsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeIpv6PoolsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeIpv6PoolsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpv6PoolsRequest_NextToken, *v.NextToken)
+	}
+	if v.PoolIds != nil {
+		serializeIpv6PoolIdList(s, schemas.DescribeIpv6PoolsRequest_PoolIds, v.PoolIds)
+	}
+}
+
 type DescribeIpv6PoolsOutput struct {
 
 	// Information about the IPv6 address pools.
@@ -72,13 +98,37 @@ type DescribeIpv6PoolsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpv6PoolsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpv6PoolsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpv6PoolsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipv6Pools != nil {
+		serializeIpv6PoolSet(s, schemas.DescribeIpv6PoolsResult_Ipv6Pools, v.Ipv6Pools)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpv6PoolsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeIpv6PoolsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeIpv6PoolsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeIpv6PoolsResult_Ipv6Pools:
+			return deserializeIpv6PoolSet(d, schemas.DescribeIpv6PoolsResult_Ipv6Pools, &v.Ipv6Pools)
+		case schemas.DescribeIpv6PoolsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeIpv6PoolsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeIpv6PoolsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeIpv6Pools{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpv6Pools, schemas.DescribeIpv6PoolsRequest, schemas.DescribeIpv6PoolsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeIpv6Pools{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpv6Pools, schemas.DescribeIpv6PoolsRequest, schemas.DescribeIpv6PoolsResult), output: &DescribeIpv6PoolsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,27 @@ type CreateStoreImageTaskInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateStoreImageTaskInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateStoreImageTaskRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateStoreImageTaskInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Bucket != nil {
+		s.WriteString(schemas.CreateStoreImageTaskRequest_Bucket, *v.Bucket)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateStoreImageTaskRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.CreateStoreImageTaskRequest_ImageId, *v.ImageId)
+	}
+	if v.S3ObjectTags != nil {
+		serializeS3ObjectTagList(s, schemas.CreateStoreImageTaskRequest_S3ObjectTags, v.S3ObjectTags)
+	}
+}
+
 type CreateStoreImageTaskOutput struct {
 
 	// The name of the stored AMI object in the S3 bucket.
@@ -70,13 +93,32 @@ type CreateStoreImageTaskOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateStoreImageTaskOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateStoreImageTaskResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateStoreImageTaskOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ObjectKey != nil {
+		s.WriteString(schemas.CreateStoreImageTaskResult_ObjectKey, *v.ObjectKey)
+	}
+}
+func (v *CreateStoreImageTaskOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateStoreImageTaskResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateStoreImageTaskResult_ObjectKey:
+			v.ObjectKey = new(string)
+			return d.ReadString(schemas.CreateStoreImageTaskResult_ObjectKey, v.ObjectKey)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateStoreImageTaskMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateStoreImageTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateStoreImageTask, schemas.CreateStoreImageTaskRequest, schemas.CreateStoreImageTaskResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateStoreImageTask{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateStoreImageTask, schemas.CreateStoreImageTaskRequest, schemas.CreateStoreImageTaskResult), output: &CreateStoreImageTaskOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,18 @@ type DescribeSpotDatafeedSubscriptionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSpotDatafeedSubscriptionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSpotDatafeedSubscriptionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSpotDatafeedSubscriptionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSpotDatafeedSubscriptionRequest_DryRun, *v.DryRun)
+	}
+}
+
 // Contains the output of DescribeSpotDatafeedSubscription.
 type DescribeSpotDatafeedSubscriptionOutput struct {
 
@@ -51,13 +65,34 @@ type DescribeSpotDatafeedSubscriptionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSpotDatafeedSubscriptionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSpotDatafeedSubscriptionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSpotDatafeedSubscriptionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SpotDatafeedSubscription != nil {
+		s.WriteStruct(schemas.DescribeSpotDatafeedSubscriptionResult_SpotDatafeedSubscription)
+		v.SpotDatafeedSubscription.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeSpotDatafeedSubscriptionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSpotDatafeedSubscriptionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSpotDatafeedSubscriptionResult_SpotDatafeedSubscription:
+			v.SpotDatafeedSubscription = &types.SpotDatafeedSubscription{}
+			return v.SpotDatafeedSubscription.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSpotDatafeedSubscriptionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSpotDatafeedSubscription{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSpotDatafeedSubscription, schemas.DescribeSpotDatafeedSubscriptionRequest, schemas.DescribeSpotDatafeedSubscriptionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSpotDatafeedSubscription{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSpotDatafeedSubscription, schemas.DescribeSpotDatafeedSubscriptionRequest, schemas.DescribeSpotDatafeedSubscriptionResult), output: &DescribeSpotDatafeedSubscriptionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

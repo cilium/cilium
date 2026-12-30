@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,18 @@ type DisableSnapshotBlockPublicAccessInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableSnapshotBlockPublicAccessInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableSnapshotBlockPublicAccessRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableSnapshotBlockPublicAccessInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableSnapshotBlockPublicAccessRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DisableSnapshotBlockPublicAccessOutput struct {
 
 	// Returns unblocked if the request succeeds.
@@ -61,13 +75,36 @@ type DisableSnapshotBlockPublicAccessOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableSnapshotBlockPublicAccessOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableSnapshotBlockPublicAccessResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableSnapshotBlockPublicAccessOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.State != "" {
+		s.WriteString(schemas.DisableSnapshotBlockPublicAccessResult_State, string(v.State))
+	}
+}
+func (v *DisableSnapshotBlockPublicAccessOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableSnapshotBlockPublicAccessResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableSnapshotBlockPublicAccessResult_State:
+			var ev string
+			if err := d.ReadString(schemas.DisableSnapshotBlockPublicAccessResult_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.SnapshotBlockPublicAccessState(ev)
+			return nil
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableSnapshotBlockPublicAccessMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableSnapshotBlockPublicAccess{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableSnapshotBlockPublicAccess, schemas.DisableSnapshotBlockPublicAccessRequest, schemas.DisableSnapshotBlockPublicAccessResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableSnapshotBlockPublicAccess{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableSnapshotBlockPublicAccess, schemas.DisableSnapshotBlockPublicAccessRequest, schemas.DisableSnapshotBlockPublicAccessResult), output: &DisableSnapshotBlockPublicAccessOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

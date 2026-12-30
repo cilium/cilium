@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -165,6 +167,93 @@ type ModifyInstanceAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.ModifyInstanceAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.BlockDeviceMappings != nil {
+		serializeInstanceBlockDeviceMappingSpecificationList(s, schemas.ModifyInstanceAttributeRequest_BlockDeviceMappings, v.BlockDeviceMappings)
+	}
+	if v.DisableApiStop != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_DisableApiStop)
+		v.DisableApiStop.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DisableApiTermination != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_DisableApiTermination)
+		v.DisableApiTermination.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyInstanceAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.EbsOptimized != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_EbsOptimized)
+		v.EbsOptimized.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnaSupport != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_EnaSupport)
+		v.EnaSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnclaveOptions != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_EnclaveOptions)
+		v.EnclaveOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Groups != nil {
+		serializeGroupIdStringList(s, schemas.ModifyInstanceAttributeRequest_Groups, v.Groups)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstanceAttributeRequest_InstanceId, *v.InstanceId)
+	}
+	if v.InstanceInitiatedShutdownBehavior != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_InstanceInitiatedShutdownBehavior)
+		v.InstanceInitiatedShutdownBehavior.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceType != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_InstanceType)
+		v.InstanceType.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Kernel != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_Kernel)
+		v.Kernel.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Ramdisk != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_Ramdisk)
+		v.Ramdisk.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SourceDestCheck != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_SourceDestCheck)
+		v.SourceDestCheck.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SriovNetSupport != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_SriovNetSupport)
+		v.SriovNetSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.UserData != nil {
+		s.WriteStruct(schemas.ModifyInstanceAttributeRequest_UserData)
+		v.UserData.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Value != nil {
+		s.WriteString(schemas.ModifyInstanceAttributeRequest_Value, *v.Value)
+	}
+}
+
 type ModifyInstanceAttributeOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -172,13 +261,26 @@ type ModifyInstanceAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ModifyInstanceAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstanceAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstanceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceAttribute, schemas.ModifyInstanceAttributeRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstanceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceAttribute, schemas.ModifyInstanceAttributeRequest, nil), output: &ModifyInstanceAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

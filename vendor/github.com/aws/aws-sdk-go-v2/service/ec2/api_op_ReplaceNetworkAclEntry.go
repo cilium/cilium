@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -87,6 +89,49 @@ type ReplaceNetworkAclEntryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceNetworkAclEntryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceNetworkAclEntryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceNetworkAclEntryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrBlock != nil {
+		s.WriteString(schemas.ReplaceNetworkAclEntryRequest_CidrBlock, *v.CidrBlock)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReplaceNetworkAclEntryRequest_DryRun, *v.DryRun)
+	}
+	if v.Egress != nil {
+		s.WriteBool(schemas.ReplaceNetworkAclEntryRequest_Egress, *v.Egress)
+	}
+	if v.IcmpTypeCode != nil {
+		s.WriteStruct(schemas.ReplaceNetworkAclEntryRequest_IcmpTypeCode)
+		v.IcmpTypeCode.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Ipv6CidrBlock != nil {
+		s.WriteString(schemas.ReplaceNetworkAclEntryRequest_Ipv6CidrBlock, *v.Ipv6CidrBlock)
+	}
+	if v.NetworkAclId != nil {
+		s.WriteString(schemas.ReplaceNetworkAclEntryRequest_NetworkAclId, *v.NetworkAclId)
+	}
+	if v.PortRange != nil {
+		s.WriteStruct(schemas.ReplaceNetworkAclEntryRequest_PortRange)
+		v.PortRange.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Protocol != nil {
+		s.WriteString(schemas.ReplaceNetworkAclEntryRequest_Protocol, *v.Protocol)
+	}
+	if v.RuleAction != "" {
+		s.WriteString(schemas.ReplaceNetworkAclEntryRequest_RuleAction, string(v.RuleAction))
+	}
+	if v.RuleNumber != nil {
+		s.WriteInt32(schemas.ReplaceNetworkAclEntryRequest_RuleNumber, *v.RuleNumber)
+	}
+}
+
 type ReplaceNetworkAclEntryOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -94,13 +139,26 @@ type ReplaceNetworkAclEntryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceNetworkAclEntryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceNetworkAclEntryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ReplaceNetworkAclEntryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReplaceNetworkAclEntryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReplaceNetworkAclEntry{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceNetworkAclEntry, schemas.ReplaceNetworkAclEntryRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReplaceNetworkAclEntry{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceNetworkAclEntry, schemas.ReplaceNetworkAclEntryRequest, nil), output: &ReplaceNetworkAclEntryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -76,6 +78,33 @@ type ModifyInstanceMetadataDefaultsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceMetadataDefaultsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceMetadataDefaultsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceMetadataDefaultsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyInstanceMetadataDefaultsRequest_DryRun, *v.DryRun)
+	}
+	if v.HttpEndpoint != "" {
+		s.WriteString(schemas.ModifyInstanceMetadataDefaultsRequest_HttpEndpoint, string(v.HttpEndpoint))
+	}
+	if v.HttpPutResponseHopLimit != nil {
+		s.WriteInt32(schemas.ModifyInstanceMetadataDefaultsRequest_HttpPutResponseHopLimit, *v.HttpPutResponseHopLimit)
+	}
+	if v.HttpTokens != "" {
+		s.WriteString(schemas.ModifyInstanceMetadataDefaultsRequest_HttpTokens, string(v.HttpTokens))
+	}
+	if v.HttpTokensEnforced != "" {
+		s.WriteString(schemas.ModifyInstanceMetadataDefaultsRequest_HttpTokensEnforced, string(v.HttpTokensEnforced))
+	}
+	if v.InstanceMetadataTags != "" {
+		s.WriteString(schemas.ModifyInstanceMetadataDefaultsRequest_InstanceMetadataTags, string(v.InstanceMetadataTags))
+	}
+}
+
 type ModifyInstanceMetadataDefaultsOutput struct {
 
 	// If the request succeeds, the response returns true . If the request fails, no
@@ -88,13 +117,32 @@ type ModifyInstanceMetadataDefaultsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstanceMetadataDefaultsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstanceMetadataDefaultsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstanceMetadataDefaultsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifyInstanceMetadataDefaultsResult_Return, *v.Return)
+	}
+}
+func (v *ModifyInstanceMetadataDefaultsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyInstanceMetadataDefaultsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyInstanceMetadataDefaultsResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifyInstanceMetadataDefaultsResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstanceMetadataDefaultsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstanceMetadataDefaults{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceMetadataDefaults, schemas.ModifyInstanceMetadataDefaultsRequest, schemas.ModifyInstanceMetadataDefaultsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstanceMetadataDefaults{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstanceMetadataDefaults, schemas.ModifyInstanceMetadataDefaultsRequest, schemas.ModifyInstanceMetadataDefaultsResult), output: &ModifyInstanceMetadataDefaultsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

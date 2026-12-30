@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
 	smithywaiter "github.com/aws/smithy-go/waiter"
@@ -78,6 +80,24 @@ type DescribeBundleTasksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeBundleTasksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeBundleTasksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeBundleTasksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BundleIds != nil {
+		serializeBundleIdStringList(s, schemas.DescribeBundleTasksRequest_BundleIds, v.BundleIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeBundleTasksRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeBundleTasksRequest_Filters, v.Filters)
+	}
+}
+
 type DescribeBundleTasksOutput struct {
 
 	// Information about the bundle tasks.
@@ -89,13 +109,31 @@ type DescribeBundleTasksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeBundleTasksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeBundleTasksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeBundleTasksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BundleTasks != nil {
+		serializeBundleTaskList(s, schemas.DescribeBundleTasksResult_BundleTasks, v.BundleTasks)
+	}
+}
+func (v *DescribeBundleTasksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeBundleTasksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeBundleTasksResult_BundleTasks:
+			return deserializeBundleTaskList(d, schemas.DescribeBundleTasksResult_BundleTasks, &v.BundleTasks)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeBundleTasksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeBundleTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeBundleTasks, schemas.DescribeBundleTasksRequest, schemas.DescribeBundleTasksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeBundleTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeBundleTasks, schemas.DescribeBundleTasksRequest, schemas.DescribeBundleTasksResult), output: &DescribeBundleTasksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

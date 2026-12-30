@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,30 @@ type DescribeCapacityBlockExtensionOfferingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityBlockExtensionOfferingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityBlockExtensionOfferingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityBlockExtensionOfferingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityBlockExtensionDurationHours != nil {
+		s.WriteInt32(schemas.DescribeCapacityBlockExtensionOfferingsRequest_CapacityBlockExtensionDurationHours, *v.CapacityBlockExtensionDurationHours)
+	}
+	if v.CapacityReservationId != nil {
+		s.WriteString(schemas.DescribeCapacityBlockExtensionOfferingsRequest_CapacityReservationId, *v.CapacityReservationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCapacityBlockExtensionOfferingsRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCapacityBlockExtensionOfferingsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityBlockExtensionOfferingsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeCapacityBlockExtensionOfferingsOutput struct {
 
 	// The recommended Capacity Block extension offerings for the dates specified.
@@ -72,13 +98,37 @@ type DescribeCapacityBlockExtensionOfferingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityBlockExtensionOfferingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityBlockExtensionOfferingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityBlockExtensionOfferingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityBlockExtensionOfferings != nil {
+		serializeCapacityBlockExtensionOfferingSet(s, schemas.DescribeCapacityBlockExtensionOfferingsResult_CapacityBlockExtensionOfferings, v.CapacityBlockExtensionOfferings)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityBlockExtensionOfferingsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCapacityBlockExtensionOfferingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCapacityBlockExtensionOfferingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCapacityBlockExtensionOfferingsResult_CapacityBlockExtensionOfferings:
+			return deserializeCapacityBlockExtensionOfferingSet(d, schemas.DescribeCapacityBlockExtensionOfferingsResult_CapacityBlockExtensionOfferings, &v.CapacityBlockExtensionOfferings)
+		case schemas.DescribeCapacityBlockExtensionOfferingsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCapacityBlockExtensionOfferingsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCapacityBlockExtensionOfferingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCapacityBlockExtensionOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityBlockExtensionOfferings, schemas.DescribeCapacityBlockExtensionOfferingsRequest, schemas.DescribeCapacityBlockExtensionOfferingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCapacityBlockExtensionOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityBlockExtensionOfferings, schemas.DescribeCapacityBlockExtensionOfferingsRequest, schemas.DescribeCapacityBlockExtensionOfferingsResult), output: &DescribeCapacityBlockExtensionOfferingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

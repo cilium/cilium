@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,21 @@ type RejectTransitGatewaySseConnectAttachmentInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RejectTransitGatewaySseConnectAttachmentInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RejectTransitGatewaySseConnectAttachmentRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RejectTransitGatewaySseConnectAttachmentInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RejectTransitGatewaySseConnectAttachmentRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.RejectTransitGatewaySseConnectAttachmentRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type RejectTransitGatewaySseConnectAttachmentOutput struct {
 
 	// The SSE Connect attachment that you rejected, including its state.
@@ -57,13 +74,34 @@ type RejectTransitGatewaySseConnectAttachmentOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RejectTransitGatewaySseConnectAttachmentOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RejectTransitGatewaySseConnectAttachmentResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RejectTransitGatewaySseConnectAttachmentOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayAttachment != nil {
+		s.WriteStruct(schemas.RejectTransitGatewaySseConnectAttachmentResult_TransitGatewayAttachment)
+		v.TransitGatewayAttachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *RejectTransitGatewaySseConnectAttachmentOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.RejectTransitGatewaySseConnectAttachmentResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.RejectTransitGatewaySseConnectAttachmentResult_TransitGatewayAttachment:
+			v.TransitGatewayAttachment = &types.TransitGatewayAttachment{}
+			return v.TransitGatewayAttachment.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRejectTransitGatewaySseConnectAttachmentMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRejectTransitGatewaySseConnectAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RejectTransitGatewaySseConnectAttachment, schemas.RejectTransitGatewaySseConnectAttachmentRequest, schemas.RejectTransitGatewaySseConnectAttachmentResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRejectTransitGatewaySseConnectAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RejectTransitGatewaySseConnectAttachment, schemas.RejectTransitGatewaySseConnectAttachmentRequest, schemas.RejectTransitGatewaySseConnectAttachmentResult), output: &RejectTransitGatewaySseConnectAttachmentOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

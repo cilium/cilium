@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -70,6 +72,36 @@ type CreateTrafficMirrorTargetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTrafficMirrorTargetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTrafficMirrorTargetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTrafficMirrorTargetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateTrafficMirrorTargetRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateTrafficMirrorTargetRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateTrafficMirrorTargetRequest_DryRun, *v.DryRun)
+	}
+	if v.GatewayLoadBalancerEndpointId != nil {
+		s.WriteString(schemas.CreateTrafficMirrorTargetRequest_GatewayLoadBalancerEndpointId, *v.GatewayLoadBalancerEndpointId)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.CreateTrafficMirrorTargetRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+	if v.NetworkLoadBalancerArn != nil {
+		s.WriteString(schemas.CreateTrafficMirrorTargetRequest_NetworkLoadBalancerArn, *v.NetworkLoadBalancerArn)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateTrafficMirrorTargetRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateTrafficMirrorTargetOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -87,13 +119,40 @@ type CreateTrafficMirrorTargetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateTrafficMirrorTargetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateTrafficMirrorTargetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateTrafficMirrorTargetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateTrafficMirrorTargetResult_ClientToken, *v.ClientToken)
+	}
+	if v.TrafficMirrorTarget != nil {
+		s.WriteStruct(schemas.CreateTrafficMirrorTargetResult_TrafficMirrorTarget)
+		v.TrafficMirrorTarget.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateTrafficMirrorTargetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateTrafficMirrorTargetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateTrafficMirrorTargetResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateTrafficMirrorTargetResult_ClientToken, v.ClientToken)
+		case schemas.CreateTrafficMirrorTargetResult_TrafficMirrorTarget:
+			v.TrafficMirrorTarget = &types.TrafficMirrorTarget{}
+			return v.TrafficMirrorTarget.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateTrafficMirrorTargetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateTrafficMirrorTarget{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTrafficMirrorTarget, schemas.CreateTrafficMirrorTargetRequest, schemas.CreateTrafficMirrorTargetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateTrafficMirrorTarget{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateTrafficMirrorTarget, schemas.CreateTrafficMirrorTargetRequest, schemas.CreateTrafficMirrorTargetResult), output: &CreateTrafficMirrorTargetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

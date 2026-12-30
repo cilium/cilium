@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,24 @@ type ResetNetworkInterfaceAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ResetNetworkInterfaceAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ResetNetworkInterfaceAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ResetNetworkInterfaceAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ResetNetworkInterfaceAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.ResetNetworkInterfaceAttributeRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+	if v.SourceDestCheck != nil {
+		s.WriteString(schemas.ResetNetworkInterfaceAttributeRequest_SourceDestCheck, *v.SourceDestCheck)
+	}
+}
+
 type ResetNetworkInterfaceAttributeOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -51,13 +71,26 @@ type ResetNetworkInterfaceAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ResetNetworkInterfaceAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ResetNetworkInterfaceAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ResetNetworkInterfaceAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationResetNetworkInterfaceAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpResetNetworkInterfaceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ResetNetworkInterfaceAttribute, schemas.ResetNetworkInterfaceAttributeRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpResetNetworkInterfaceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ResetNetworkInterfaceAttribute, schemas.ResetNetworkInterfaceAttributeRequest, nil), output: &ResetNetworkInterfaceAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

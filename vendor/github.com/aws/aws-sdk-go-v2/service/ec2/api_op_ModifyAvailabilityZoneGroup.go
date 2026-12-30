@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,24 @@ type ModifyAvailabilityZoneGroupInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyAvailabilityZoneGroupInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyAvailabilityZoneGroupRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyAvailabilityZoneGroupInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyAvailabilityZoneGroupRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupName != nil {
+		s.WriteString(schemas.ModifyAvailabilityZoneGroupRequest_GroupName, *v.GroupName)
+	}
+	if v.OptInStatus != "" {
+		s.WriteString(schemas.ModifyAvailabilityZoneGroupRequest_OptInStatus, string(v.OptInStatus))
+	}
+}
+
 type ModifyAvailabilityZoneGroupOutput struct {
 
 	// Is true if the request succeeds, and an error otherwise.
@@ -59,13 +79,32 @@ type ModifyAvailabilityZoneGroupOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyAvailabilityZoneGroupOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyAvailabilityZoneGroupResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyAvailabilityZoneGroupOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifyAvailabilityZoneGroupResult_Return, *v.Return)
+	}
+}
+func (v *ModifyAvailabilityZoneGroupOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyAvailabilityZoneGroupResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyAvailabilityZoneGroupResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifyAvailabilityZoneGroupResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyAvailabilityZoneGroupMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyAvailabilityZoneGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyAvailabilityZoneGroup, schemas.ModifyAvailabilityZoneGroupRequest, schemas.ModifyAvailabilityZoneGroupResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyAvailabilityZoneGroup{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyAvailabilityZoneGroup, schemas.ModifyAvailabilityZoneGroupRequest, schemas.ModifyAvailabilityZoneGroupResult), output: &ModifyAvailabilityZoneGroupOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

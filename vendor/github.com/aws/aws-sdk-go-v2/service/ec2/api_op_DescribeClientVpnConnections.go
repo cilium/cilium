@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,30 @@ type DescribeClientVpnConnectionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeClientVpnConnectionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeClientVpnConnectionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeClientVpnConnectionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.DescribeClientVpnConnectionsRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeClientVpnConnectionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeClientVpnConnectionsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeClientVpnConnectionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeClientVpnConnectionsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeClientVpnConnectionsOutput struct {
 
 	// Information about the active and terminated client connections.
@@ -73,13 +99,37 @@ type DescribeClientVpnConnectionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeClientVpnConnectionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeClientVpnConnectionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeClientVpnConnectionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Connections != nil {
+		serializeClientVpnConnectionSet(s, schemas.DescribeClientVpnConnectionsResult_Connections, v.Connections)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeClientVpnConnectionsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeClientVpnConnectionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeClientVpnConnectionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeClientVpnConnectionsResult_Connections:
+			return deserializeClientVpnConnectionSet(d, schemas.DescribeClientVpnConnectionsResult_Connections, &v.Connections)
+		case schemas.DescribeClientVpnConnectionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeClientVpnConnectionsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeClientVpnConnectionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeClientVpnConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeClientVpnConnections, schemas.DescribeClientVpnConnectionsRequest, schemas.DescribeClientVpnConnectionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeClientVpnConnections{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeClientVpnConnections, schemas.DescribeClientVpnConnectionsRequest, schemas.DescribeClientVpnConnectionsResult), output: &DescribeClientVpnConnectionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

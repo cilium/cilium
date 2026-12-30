@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,21 @@ type ModifyVpcBlockPublicAccessOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcBlockPublicAccessOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcBlockPublicAccessOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcBlockPublicAccessOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpcBlockPublicAccessOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.InternetGatewayBlockMode != "" {
+		s.WriteString(schemas.ModifyVpcBlockPublicAccessOptionsRequest_InternetGatewayBlockMode, string(v.InternetGatewayBlockMode))
+	}
+}
+
 type ModifyVpcBlockPublicAccessOptionsOutput struct {
 
 	// Details related to the VPC Block Public Access (BPA) options.
@@ -69,13 +86,34 @@ type ModifyVpcBlockPublicAccessOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcBlockPublicAccessOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcBlockPublicAccessOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcBlockPublicAccessOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpcBlockPublicAccessOptions != nil {
+		s.WriteStruct(schemas.ModifyVpcBlockPublicAccessOptionsResult_VpcBlockPublicAccessOptions)
+		v.VpcBlockPublicAccessOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVpcBlockPublicAccessOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpcBlockPublicAccessOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpcBlockPublicAccessOptionsResult_VpcBlockPublicAccessOptions:
+			v.VpcBlockPublicAccessOptions = &types.VpcBlockPublicAccessOptions{}
+			return v.VpcBlockPublicAccessOptions.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpcBlockPublicAccessOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpcBlockPublicAccessOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcBlockPublicAccessOptions, schemas.ModifyVpcBlockPublicAccessOptionsRequest, schemas.ModifyVpcBlockPublicAccessOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpcBlockPublicAccessOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcBlockPublicAccessOptions, schemas.ModifyVpcBlockPublicAccessOptionsRequest, schemas.ModifyVpcBlockPublicAccessOptionsResult), output: &ModifyVpcBlockPublicAccessOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

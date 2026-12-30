@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -66,6 +68,35 @@ type ModifyVpnTunnelOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpnTunnelOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpnTunnelOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpnTunnelOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpnTunnelOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.PreSharedKeyStorage != nil {
+		s.WriteString(schemas.ModifyVpnTunnelOptionsRequest_PreSharedKeyStorage, *v.PreSharedKeyStorage)
+	}
+	if v.SkipTunnelReplacement != nil {
+		s.WriteBool(schemas.ModifyVpnTunnelOptionsRequest_SkipTunnelReplacement, *v.SkipTunnelReplacement)
+	}
+	if v.TunnelOptions != nil {
+		s.WriteStruct(schemas.ModifyVpnTunnelOptionsRequest_TunnelOptions)
+		v.TunnelOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VpnConnectionId != nil {
+		s.WriteString(schemas.ModifyVpnTunnelOptionsRequest_VpnConnectionId, *v.VpnConnectionId)
+	}
+	if v.VpnTunnelOutsideIpAddress != nil {
+		s.WriteString(schemas.ModifyVpnTunnelOptionsRequest_VpnTunnelOutsideIpAddress, *v.VpnTunnelOutsideIpAddress)
+	}
+}
+
 type ModifyVpnTunnelOptionsOutput struct {
 
 	// Information about the VPN connection.
@@ -77,13 +108,34 @@ type ModifyVpnTunnelOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpnTunnelOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpnTunnelOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpnTunnelOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpnConnection != nil {
+		s.WriteStruct(schemas.ModifyVpnTunnelOptionsResult_VpnConnection)
+		v.VpnConnection.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVpnTunnelOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpnTunnelOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpnTunnelOptionsResult_VpnConnection:
+			v.VpnConnection = &types.VpnConnection{}
+			return v.VpnConnection.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpnTunnelOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpnTunnelOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpnTunnelOptions, schemas.ModifyVpnTunnelOptionsRequest, schemas.ModifyVpnTunnelOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpnTunnelOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpnTunnelOptions, schemas.ModifyVpnTunnelOptionsRequest, schemas.ModifyVpnTunnelOptionsResult), output: &ModifyVpnTunnelOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

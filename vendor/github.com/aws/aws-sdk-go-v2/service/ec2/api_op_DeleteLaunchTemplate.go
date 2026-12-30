@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,24 @@ type DeleteLaunchTemplateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLaunchTemplateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLaunchTemplateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLaunchTemplateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteLaunchTemplateRequest_DryRun, *v.DryRun)
+	}
+	if v.LaunchTemplateId != nil {
+		s.WriteString(schemas.DeleteLaunchTemplateRequest_LaunchTemplateId, *v.LaunchTemplateId)
+	}
+	if v.LaunchTemplateName != nil {
+		s.WriteString(schemas.DeleteLaunchTemplateRequest_LaunchTemplateName, *v.LaunchTemplateName)
+	}
+}
+
 type DeleteLaunchTemplateOutput struct {
 
 	// Information about the launch template.
@@ -59,13 +79,34 @@ type DeleteLaunchTemplateOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLaunchTemplateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLaunchTemplateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLaunchTemplateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LaunchTemplate != nil {
+		s.WriteStruct(schemas.DeleteLaunchTemplateResult_LaunchTemplate)
+		v.LaunchTemplate.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteLaunchTemplateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteLaunchTemplateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteLaunchTemplateResult_LaunchTemplate:
+			v.LaunchTemplate = &types.LaunchTemplate{}
+			return v.LaunchTemplate.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteLaunchTemplateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteLaunchTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLaunchTemplate, schemas.DeleteLaunchTemplateRequest, schemas.DeleteLaunchTemplateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteLaunchTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLaunchTemplate, schemas.DeleteLaunchTemplateRequest, schemas.DeleteLaunchTemplateResult), output: &DeleteLaunchTemplateOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

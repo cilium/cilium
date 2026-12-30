@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,24 @@ type ResetFpgaImageAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ResetFpgaImageAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ResetFpgaImageAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ResetFpgaImageAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.ResetFpgaImageAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ResetFpgaImageAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.FpgaImageId != nil {
+		s.WriteString(schemas.ResetFpgaImageAttributeRequest_FpgaImageId, *v.FpgaImageId)
+	}
+}
+
 type ResetFpgaImageAttributeOutput struct {
 
 	// Is true if the request succeeds, and an error otherwise.
@@ -55,13 +75,32 @@ type ResetFpgaImageAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ResetFpgaImageAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ResetFpgaImageAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ResetFpgaImageAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ResetFpgaImageAttributeResult_Return, *v.Return)
+	}
+}
+func (v *ResetFpgaImageAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ResetFpgaImageAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ResetFpgaImageAttributeResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ResetFpgaImageAttributeResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationResetFpgaImageAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpResetFpgaImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ResetFpgaImageAttribute, schemas.ResetFpgaImageAttributeRequest, schemas.ResetFpgaImageAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpResetFpgaImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ResetFpgaImageAttribute, schemas.ResetFpgaImageAttributeRequest, schemas.ResetFpgaImageAttributeResult), output: &ResetFpgaImageAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

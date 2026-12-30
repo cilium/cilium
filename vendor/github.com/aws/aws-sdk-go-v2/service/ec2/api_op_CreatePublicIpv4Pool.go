@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,24 @@ type CreatePublicIpv4PoolInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreatePublicIpv4PoolInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreatePublicIpv4PoolRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreatePublicIpv4PoolInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreatePublicIpv4PoolRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkBorderGroup != nil {
+		s.WriteString(schemas.CreatePublicIpv4PoolRequest_NetworkBorderGroup, *v.NetworkBorderGroup)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreatePublicIpv4PoolRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreatePublicIpv4PoolOutput struct {
 
 	// The ID of the public IPv4 pool.
@@ -65,13 +85,32 @@ type CreatePublicIpv4PoolOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreatePublicIpv4PoolOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreatePublicIpv4PoolResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreatePublicIpv4PoolOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PoolId != nil {
+		s.WriteString(schemas.CreatePublicIpv4PoolResult_PoolId, *v.PoolId)
+	}
+}
+func (v *CreatePublicIpv4PoolOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreatePublicIpv4PoolResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreatePublicIpv4PoolResult_PoolId:
+			v.PoolId = new(string)
+			return d.ReadString(schemas.CreatePublicIpv4PoolResult_PoolId, v.PoolId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreatePublicIpv4PoolMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreatePublicIpv4Pool{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreatePublicIpv4Pool, schemas.CreatePublicIpv4PoolRequest, schemas.CreatePublicIpv4PoolResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreatePublicIpv4Pool{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreatePublicIpv4Pool, schemas.CreatePublicIpv4PoolRequest, schemas.CreatePublicIpv4PoolResult), output: &CreatePublicIpv4PoolOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

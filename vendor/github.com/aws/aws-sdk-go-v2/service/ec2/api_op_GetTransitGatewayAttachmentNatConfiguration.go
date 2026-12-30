@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type GetTransitGatewayAttachmentNatConfigurationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayAttachmentNatConfigurationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayAttachmentNatConfigurationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayAttachmentNatConfigurationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetTransitGatewayAttachmentNatConfigurationRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.GetTransitGatewayAttachmentNatConfigurationRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type GetTransitGatewayAttachmentNatConfigurationOutput struct {
 
 	// The NAT gateway rules for the attachment.
@@ -62,13 +79,57 @@ type GetTransitGatewayAttachmentNatConfigurationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayAttachmentNatConfigurationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayAttachmentNatConfigurationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayAttachmentNatConfigurationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NatGatewayRules != nil {
+		serializeTransitGatewayNatRuleList(s, schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatGatewayRules, v.NatGatewayRules)
+	}
+	if v.NatGatewaySupport != "" {
+		s.WriteString(schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatGatewaySupport, string(v.NatGatewaySupport))
+	}
+	if v.NatSystemRouteSupport != "" {
+		s.WriteString(schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatSystemRouteSupport, string(v.NatSystemRouteSupport))
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.GetTransitGatewayAttachmentNatConfigurationResult_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+func (v *GetTransitGatewayAttachmentNatConfigurationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetTransitGatewayAttachmentNatConfigurationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatGatewayRules:
+			return deserializeTransitGatewayNatRuleList(d, schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatGatewayRules, &v.NatGatewayRules)
+		case schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatGatewaySupport:
+			var ev string
+			if err := d.ReadString(schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatGatewaySupport, &ev); err != nil {
+				return err
+			}
+			v.NatGatewaySupport = types.TransitGatewayAttachmentNatGatewaySupportState(ev)
+			return nil
+		case schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatSystemRouteSupport:
+			var ev string
+			if err := d.ReadString(schemas.GetTransitGatewayAttachmentNatConfigurationResult_NatSystemRouteSupport, &ev); err != nil {
+				return err
+			}
+			v.NatSystemRouteSupport = types.TransitGatewayAttachmentNatSystemRouteSupportValue(ev)
+			return nil
+		case schemas.GetTransitGatewayAttachmentNatConfigurationResult_TransitGatewayAttachmentId:
+			v.TransitGatewayAttachmentId = new(string)
+			return d.ReadString(schemas.GetTransitGatewayAttachmentNatConfigurationResult_TransitGatewayAttachmentId, v.TransitGatewayAttachmentId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetTransitGatewayAttachmentNatConfigurationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetTransitGatewayAttachmentNatConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayAttachmentNatConfiguration, schemas.GetTransitGatewayAttachmentNatConfigurationRequest, schemas.GetTransitGatewayAttachmentNatConfigurationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetTransitGatewayAttachmentNatConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayAttachmentNatConfiguration, schemas.GetTransitGatewayAttachmentNatConfigurationRequest, schemas.GetTransitGatewayAttachmentNatConfigurationResult), output: &GetTransitGatewayAttachmentNatConfigurationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

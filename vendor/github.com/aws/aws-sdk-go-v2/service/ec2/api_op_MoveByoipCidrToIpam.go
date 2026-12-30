@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,27 @@ type MoveByoipCidrToIpamInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveByoipCidrToIpamInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveByoipCidrToIpamRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveByoipCidrToIpamInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.MoveByoipCidrToIpamRequest_Cidr, *v.Cidr)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.MoveByoipCidrToIpamRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.MoveByoipCidrToIpamRequest_IpamPoolId, *v.IpamPoolId)
+	}
+	if v.IpamPoolOwner != nil {
+		s.WriteString(schemas.MoveByoipCidrToIpamRequest_IpamPoolOwner, *v.IpamPoolOwner)
+	}
+}
+
 type MoveByoipCidrToIpamOutput struct {
 
 	// The BYOIP CIDR.
@@ -68,13 +91,34 @@ type MoveByoipCidrToIpamOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *MoveByoipCidrToIpamOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.MoveByoipCidrToIpamResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *MoveByoipCidrToIpamOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ByoipCidr != nil {
+		s.WriteStruct(schemas.MoveByoipCidrToIpamResult_ByoipCidr)
+		v.ByoipCidr.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *MoveByoipCidrToIpamOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.MoveByoipCidrToIpamResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.MoveByoipCidrToIpamResult_ByoipCidr:
+			v.ByoipCidr = &types.ByoipCidr{}
+			return v.ByoipCidr.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationMoveByoipCidrToIpamMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpMoveByoipCidrToIpam{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveByoipCidrToIpam, schemas.MoveByoipCidrToIpamRequest, schemas.MoveByoipCidrToIpamResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpMoveByoipCidrToIpam{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.MoveByoipCidrToIpam, schemas.MoveByoipCidrToIpamRequest, schemas.MoveByoipCidrToIpamResult), output: &MoveByoipCidrToIpamOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

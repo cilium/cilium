@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type GetIpamInternetRegistryAssociationAsnsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamInternetRegistryAssociationAsnsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamInternetRegistryAssociationAsnsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamInternetRegistryAssociationAsnsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamInternetRegistryAssociationAsnsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamInternetRegistryAssociationAsnsRequest_Filters, v.Filters)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.GetIpamInternetRegistryAssociationAsnsRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamInternetRegistryAssociationAsnsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamInternetRegistryAssociationAsnsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamInternetRegistryAssociationAsnsOutput struct {
 
 	// The ASNs registered with the internet registry.
@@ -67,13 +93,37 @@ type GetIpamInternetRegistryAssociationAsnsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamInternetRegistryAssociationAsnsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamInternetRegistryAssociationAsnsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamInternetRegistryAssociationAsnsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamInternetRegistryAssociationAsns != nil {
+		serializeIpamInternetRegistryAssociationAsnSet(s, schemas.GetIpamInternetRegistryAssociationAsnsResult_IpamInternetRegistryAssociationAsns, v.IpamInternetRegistryAssociationAsns)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamInternetRegistryAssociationAsnsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamInternetRegistryAssociationAsnsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamInternetRegistryAssociationAsnsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamInternetRegistryAssociationAsnsResult_IpamInternetRegistryAssociationAsns:
+			return deserializeIpamInternetRegistryAssociationAsnSet(d, schemas.GetIpamInternetRegistryAssociationAsnsResult_IpamInternetRegistryAssociationAsns, &v.IpamInternetRegistryAssociationAsns)
+		case schemas.GetIpamInternetRegistryAssociationAsnsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamInternetRegistryAssociationAsnsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamInternetRegistryAssociationAsnsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamInternetRegistryAssociationAsns{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamInternetRegistryAssociationAsns, schemas.GetIpamInternetRegistryAssociationAsnsRequest, schemas.GetIpamInternetRegistryAssociationAsnsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamInternetRegistryAssociationAsns{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamInternetRegistryAssociationAsns, schemas.GetIpamInternetRegistryAssociationAsnsRequest, schemas.GetIpamInternetRegistryAssociationAsnsResult), output: &GetIpamInternetRegistryAssociationAsnsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,30 @@ type DescribeEgressOnlyInternetGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeEgressOnlyInternetGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeEgressOnlyInternetGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeEgressOnlyInternetGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeEgressOnlyInternetGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.EgressOnlyInternetGatewayIds != nil {
+		serializeEgressOnlyInternetGatewayIdList(s, schemas.DescribeEgressOnlyInternetGatewaysRequest_EgressOnlyInternetGatewayIds, v.EgressOnlyInternetGatewayIds)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeEgressOnlyInternetGatewaysRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeEgressOnlyInternetGatewaysRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeEgressOnlyInternetGatewaysRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeEgressOnlyInternetGatewaysOutput struct {
 
 	// Information about the egress-only internet gateways.
@@ -79,13 +105,37 @@ type DescribeEgressOnlyInternetGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeEgressOnlyInternetGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeEgressOnlyInternetGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeEgressOnlyInternetGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.EgressOnlyInternetGateways != nil {
+		serializeEgressOnlyInternetGatewayList(s, schemas.DescribeEgressOnlyInternetGatewaysResult_EgressOnlyInternetGateways, v.EgressOnlyInternetGateways)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeEgressOnlyInternetGatewaysResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeEgressOnlyInternetGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeEgressOnlyInternetGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeEgressOnlyInternetGatewaysResult_EgressOnlyInternetGateways:
+			return deserializeEgressOnlyInternetGatewayList(d, schemas.DescribeEgressOnlyInternetGatewaysResult_EgressOnlyInternetGateways, &v.EgressOnlyInternetGateways)
+		case schemas.DescribeEgressOnlyInternetGatewaysResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeEgressOnlyInternetGatewaysResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeEgressOnlyInternetGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeEgressOnlyInternetGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeEgressOnlyInternetGateways, schemas.DescribeEgressOnlyInternetGatewaysRequest, schemas.DescribeEgressOnlyInternetGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeEgressOnlyInternetGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeEgressOnlyInternetGateways, schemas.DescribeEgressOnlyInternetGatewaysRequest, schemas.DescribeEgressOnlyInternetGatewaysResult), output: &DescribeEgressOnlyInternetGatewaysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

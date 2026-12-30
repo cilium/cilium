@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -120,6 +122,30 @@ type DescribeInstanceImageMetadataInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceImageMetadataInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceImageMetadataRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceImageMetadataInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceImageMetadataRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceImageMetadataRequest_Filters, v.Filters)
+	}
+	if v.InstanceIds != nil {
+		serializeInstanceIdStringList(s, schemas.DescribeInstanceImageMetadataRequest_InstanceIds, v.InstanceIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceImageMetadataRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceImageMetadataRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceImageMetadataOutput struct {
 
 	// Information about the instance and the AMI used to launch the instance.
@@ -135,13 +161,37 @@ type DescribeInstanceImageMetadataOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceImageMetadataOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceImageMetadataResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceImageMetadataOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceImageMetadata != nil {
+		serializeInstanceImageMetadataList(s, schemas.DescribeInstanceImageMetadataResult_InstanceImageMetadata, v.InstanceImageMetadata)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceImageMetadataResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceImageMetadataOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceImageMetadataResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceImageMetadataResult_InstanceImageMetadata:
+			return deserializeInstanceImageMetadataList(d, schemas.DescribeInstanceImageMetadataResult_InstanceImageMetadata, &v.InstanceImageMetadata)
+		case schemas.DescribeInstanceImageMetadataResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceImageMetadataResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceImageMetadataMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceImageMetadata{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceImageMetadata, schemas.DescribeInstanceImageMetadataRequest, schemas.DescribeInstanceImageMetadataResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceImageMetadata{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceImageMetadata, schemas.DescribeInstanceImageMetadataRequest, schemas.DescribeInstanceImageMetadataResult), output: &DescribeInstanceImageMetadataOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,21 @@ type ModifyManagedResourceVisibilityInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyManagedResourceVisibilityInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyManagedResourceVisibilityRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyManagedResourceVisibilityInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DefaultVisibility != "" {
+		s.WriteString(schemas.ModifyManagedResourceVisibilityRequest_DefaultVisibility, string(v.DefaultVisibility))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyManagedResourceVisibilityRequest_DryRun, *v.DryRun)
+	}
+}
+
 type ModifyManagedResourceVisibilityOutput struct {
 
 	// The updated managed resource visibility settings for the account.
@@ -55,13 +72,34 @@ type ModifyManagedResourceVisibilityOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyManagedResourceVisibilityOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyManagedResourceVisibilityResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyManagedResourceVisibilityOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Visibility != nil {
+		s.WriteStruct(schemas.ModifyManagedResourceVisibilityResult_Visibility)
+		v.Visibility.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyManagedResourceVisibilityOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyManagedResourceVisibilityResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyManagedResourceVisibilityResult_Visibility:
+			v.Visibility = &types.ManagedResourceVisibilitySettings{}
+			return v.Visibility.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyManagedResourceVisibilityMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyManagedResourceVisibility{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyManagedResourceVisibility, schemas.ModifyManagedResourceVisibilityRequest, schemas.ModifyManagedResourceVisibilityResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyManagedResourceVisibility{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyManagedResourceVisibility, schemas.ModifyManagedResourceVisibilityRequest, schemas.ModifyManagedResourceVisibilityResult), output: &ModifyManagedResourceVisibilityOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

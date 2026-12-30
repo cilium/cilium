@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,30 @@ type GetTransitGatewayAttachmentPropagationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayAttachmentPropagationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayAttachmentPropagationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayAttachmentPropagationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetTransitGatewayAttachmentPropagationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetTransitGatewayAttachmentPropagationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetTransitGatewayAttachmentPropagationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetTransitGatewayAttachmentPropagationsRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.GetTransitGatewayAttachmentPropagationsRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type GetTransitGatewayAttachmentPropagationsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -69,13 +95,37 @@ type GetTransitGatewayAttachmentPropagationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetTransitGatewayAttachmentPropagationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetTransitGatewayAttachmentPropagationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetTransitGatewayAttachmentPropagationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetTransitGatewayAttachmentPropagationsResult_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayAttachmentPropagations != nil {
+		serializeTransitGatewayAttachmentPropagationList(s, schemas.GetTransitGatewayAttachmentPropagationsResult_TransitGatewayAttachmentPropagations, v.TransitGatewayAttachmentPropagations)
+	}
+}
+func (v *GetTransitGatewayAttachmentPropagationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetTransitGatewayAttachmentPropagationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetTransitGatewayAttachmentPropagationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetTransitGatewayAttachmentPropagationsResult_NextToken, v.NextToken)
+		case schemas.GetTransitGatewayAttachmentPropagationsResult_TransitGatewayAttachmentPropagations:
+			return deserializeTransitGatewayAttachmentPropagationList(d, schemas.GetTransitGatewayAttachmentPropagationsResult_TransitGatewayAttachmentPropagations, &v.TransitGatewayAttachmentPropagations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetTransitGatewayAttachmentPropagationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetTransitGatewayAttachmentPropagations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayAttachmentPropagations, schemas.GetTransitGatewayAttachmentPropagationsRequest, schemas.GetTransitGatewayAttachmentPropagationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetTransitGatewayAttachmentPropagations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetTransitGatewayAttachmentPropagations, schemas.GetTransitGatewayAttachmentPropagationsRequest, schemas.GetTransitGatewayAttachmentPropagationsResult), output: &GetTransitGatewayAttachmentPropagationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

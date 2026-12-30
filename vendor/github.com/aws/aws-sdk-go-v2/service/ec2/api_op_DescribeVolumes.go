@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -131,6 +132,33 @@ type DescribeVolumesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVolumesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVolumesRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeVolumesRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVolumesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVolumesRequest_NextToken, *v.NextToken)
+	}
+	if v.VolumeIds != nil {
+		serializeVolumeIdStringList(s, schemas.DescribeVolumesRequest_VolumeIds, v.VolumeIds)
+	}
+}
+
 type DescribeVolumesOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -146,13 +174,37 @@ type DescribeVolumesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVolumesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVolumesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVolumesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVolumesResult_NextToken, *v.NextToken)
+	}
+	if v.Volumes != nil {
+		serializeVolumeList(s, schemas.DescribeVolumesResult_Volumes, v.Volumes)
+	}
+}
+func (v *DescribeVolumesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVolumesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVolumesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVolumesResult_NextToken, v.NextToken)
+		case schemas.DescribeVolumesResult_Volumes:
+			return deserializeVolumeList(d, schemas.DescribeVolumesResult_Volumes, &v.Volumes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVolumesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVolumes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumes, schemas.DescribeVolumesRequest, schemas.DescribeVolumesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVolumes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVolumes, schemas.DescribeVolumesRequest, schemas.DescribeVolumesResult), output: &DescribeVolumesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

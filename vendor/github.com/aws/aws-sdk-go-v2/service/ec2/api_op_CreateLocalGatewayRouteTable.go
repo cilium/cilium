@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,27 @@ type CreateLocalGatewayRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateLocalGatewayRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayId != nil {
+		s.WriteString(schemas.CreateLocalGatewayRouteTableRequest_LocalGatewayId, *v.LocalGatewayId)
+	}
+	if v.Mode != "" {
+		s.WriteString(schemas.CreateLocalGatewayRouteTableRequest_Mode, string(v.Mode))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateLocalGatewayRouteTableRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateLocalGatewayRouteTableOutput struct {
 
 	// Information about the local gateway route table.
@@ -57,13 +80,34 @@ type CreateLocalGatewayRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLocalGatewayRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLocalGatewayRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLocalGatewayRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayRouteTable != nil {
+		s.WriteStruct(schemas.CreateLocalGatewayRouteTableResult_LocalGatewayRouteTable)
+		v.LocalGatewayRouteTable.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateLocalGatewayRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateLocalGatewayRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateLocalGatewayRouteTableResult_LocalGatewayRouteTable:
+			v.LocalGatewayRouteTable = &types.LocalGatewayRouteTable{}
+			return v.LocalGatewayRouteTable.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateLocalGatewayRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateLocalGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayRouteTable, schemas.CreateLocalGatewayRouteTableRequest, schemas.CreateLocalGatewayRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateLocalGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLocalGatewayRouteTable, schemas.CreateLocalGatewayRouteTableRequest, schemas.CreateLocalGatewayRouteTableResult), output: &CreateLocalGatewayRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

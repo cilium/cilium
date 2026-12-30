@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -77,6 +79,30 @@ type DescribeDhcpOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeDhcpOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeDhcpOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeDhcpOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DhcpOptionsIds != nil {
+		serializeDhcpOptionsIdStringList(s, schemas.DescribeDhcpOptionsRequest_DhcpOptionsIds, v.DhcpOptionsIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeDhcpOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeDhcpOptionsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeDhcpOptionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeDhcpOptionsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeDhcpOptionsOutput struct {
 
 	// Information about the DHCP options sets.
@@ -92,13 +118,37 @@ type DescribeDhcpOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeDhcpOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeDhcpOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeDhcpOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DhcpOptions != nil {
+		serializeDhcpOptionsList(s, schemas.DescribeDhcpOptionsResult_DhcpOptions, v.DhcpOptions)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeDhcpOptionsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeDhcpOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeDhcpOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeDhcpOptionsResult_DhcpOptions:
+			return deserializeDhcpOptionsList(d, schemas.DescribeDhcpOptionsResult_DhcpOptions, &v.DhcpOptions)
+		case schemas.DescribeDhcpOptionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeDhcpOptionsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeDhcpOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeDhcpOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeDhcpOptions, schemas.DescribeDhcpOptionsRequest, schemas.DescribeDhcpOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeDhcpOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeDhcpOptions, schemas.DescribeDhcpOptionsRequest, schemas.DescribeDhcpOptionsResult), output: &DescribeDhcpOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

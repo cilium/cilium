@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -77,6 +78,30 @@ type DescribeNatGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNatGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNatGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNatGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNatGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.Filter != nil {
+		serializeFilterList(s, schemas.DescribeNatGatewaysRequest_Filter, v.Filter)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNatGatewaysRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NatGatewayIds != nil {
+		serializeNatGatewayIdStringList(s, schemas.DescribeNatGatewaysRequest_NatGatewayIds, v.NatGatewayIds)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNatGatewaysRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNatGatewaysOutput struct {
 
 	// Information about the NAT gateways.
@@ -92,13 +117,37 @@ type DescribeNatGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNatGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNatGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNatGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NatGateways != nil {
+		serializeNatGatewayList(s, schemas.DescribeNatGatewaysResult_NatGateways, v.NatGateways)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNatGatewaysResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNatGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNatGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNatGatewaysResult_NatGateways:
+			return deserializeNatGatewayList(d, schemas.DescribeNatGatewaysResult_NatGateways, &v.NatGateways)
+		case schemas.DescribeNatGatewaysResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNatGatewaysResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNatGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNatGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNatGateways, schemas.DescribeNatGatewaysRequest, schemas.DescribeNatGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNatGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNatGateways, schemas.DescribeNatGatewaysRequest, schemas.DescribeNatGatewaysResult), output: &DescribeNatGatewaysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

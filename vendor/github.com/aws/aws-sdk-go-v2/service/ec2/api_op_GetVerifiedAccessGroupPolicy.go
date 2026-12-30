@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -39,6 +41,21 @@ type GetVerifiedAccessGroupPolicyInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVerifiedAccessGroupPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVerifiedAccessGroupPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVerifiedAccessGroupPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetVerifiedAccessGroupPolicyRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessGroupId != nil {
+		s.WriteString(schemas.GetVerifiedAccessGroupPolicyRequest_VerifiedAccessGroupId, *v.VerifiedAccessGroupId)
+	}
+}
+
 type GetVerifiedAccessGroupPolicyOutput struct {
 
 	// The Verified Access policy document.
@@ -53,13 +70,38 @@ type GetVerifiedAccessGroupPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVerifiedAccessGroupPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVerifiedAccessGroupPolicyResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVerifiedAccessGroupPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.GetVerifiedAccessGroupPolicyResult_PolicyDocument, *v.PolicyDocument)
+	}
+	if v.PolicyEnabled != nil {
+		s.WriteBool(schemas.GetVerifiedAccessGroupPolicyResult_PolicyEnabled, *v.PolicyEnabled)
+	}
+}
+func (v *GetVerifiedAccessGroupPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetVerifiedAccessGroupPolicyResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetVerifiedAccessGroupPolicyResult_PolicyDocument:
+			v.PolicyDocument = new(string)
+			return d.ReadString(schemas.GetVerifiedAccessGroupPolicyResult_PolicyDocument, v.PolicyDocument)
+		case schemas.GetVerifiedAccessGroupPolicyResult_PolicyEnabled:
+			v.PolicyEnabled = new(bool)
+			return d.ReadBool(schemas.GetVerifiedAccessGroupPolicyResult_PolicyEnabled, v.PolicyEnabled)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetVerifiedAccessGroupPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetVerifiedAccessGroupPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVerifiedAccessGroupPolicy, schemas.GetVerifiedAccessGroupPolicyRequest, schemas.GetVerifiedAccessGroupPolicyResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetVerifiedAccessGroupPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVerifiedAccessGroupPolicy, schemas.GetVerifiedAccessGroupPolicyRequest, schemas.GetVerifiedAccessGroupPolicyResult), output: &GetVerifiedAccessGroupPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

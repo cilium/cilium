@@ -5,7 +5,9 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/http/httputil"
@@ -288,7 +290,23 @@ func (r *Runtime) SubmitContext(parentCtx context.Context, operation *runtime.Cl
 		return nil, err
 	}
 
-	return operation.Reader.ReadResponse(r.response(res), cons)
+	return operation.Reader.ReadResponse(r.response(res), annotateConsumer(cons, ct, res.StatusCode))
+}
+
+// annotateConsumer wraps cons so that a decoding error names the media type and the status of the response.
+//
+// It wraps only the errors of Consume: the errors returned by a [runtime.ClientResponseReader], such as the
+// typed responses of generated clients, are left as they are. It returns [io.EOF] unchanged, for callers that
+// compare it with ==.
+func annotateConsumer(cons runtime.Consumer, ct string, status int) runtime.Consumer {
+	return runtime.ConsumerFunc(func(reader io.Reader, data any) error {
+		err := cons.Consume(reader, data)
+		if err == nil || errors.Is(err, io.EOF) {
+			return err
+		}
+
+		return fmt.Errorf("consume %q response (status %d): %w", ct, status, err)
+	})
 }
 
 // SetDebug changes the debug flag.
@@ -483,11 +501,11 @@ func (r *Runtime) prepareRequest(operation *runtime.ClientOperation) (*request.R
 	}
 
 	if auth == nil && r.DefaultAuthentication != nil {
-		auth = runtime.ClientAuthInfoWriterFunc(func(req runtime.ClientRequest, reg strfmt.Registry) error {
+		auth = runtime.ClientAuthInfoWriterContextFunc(func(ctx context.Context, req runtime.ClientRequest, reg strfmt.Registry) error {
 			if req.GetHeaderParams().Get(runtime.HeaderAuthorization) != "" {
 				return nil
 			}
-			return r.DefaultAuthentication.AuthenticateRequest(req, reg)
+			return request.Authenticate(ctx, r.DefaultAuthentication, req, reg)
 		})
 	}
 

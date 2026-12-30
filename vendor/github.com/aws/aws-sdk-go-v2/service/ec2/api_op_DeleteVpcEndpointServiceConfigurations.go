@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type DeleteVpcEndpointServiceConfigurationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcEndpointServiceConfigurationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcEndpointServiceConfigurationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcEndpointServiceConfigurationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVpcEndpointServiceConfigurationsRequest_DryRun, *v.DryRun)
+	}
+	if v.ServiceIds != nil {
+		serializeVpcEndpointServiceIdList(s, schemas.DeleteVpcEndpointServiceConfigurationsRequest_ServiceIds, v.ServiceIds)
+	}
+}
+
 type DeleteVpcEndpointServiceConfigurationsOutput struct {
 
 	// Information about the service configurations that were not deleted, if
@@ -55,13 +72,31 @@ type DeleteVpcEndpointServiceConfigurationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcEndpointServiceConfigurationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcEndpointServiceConfigurationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcEndpointServiceConfigurationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Unsuccessful != nil {
+		serializeUnsuccessfulItemSet(s, schemas.DeleteVpcEndpointServiceConfigurationsResult_Unsuccessful, v.Unsuccessful)
+	}
+}
+func (v *DeleteVpcEndpointServiceConfigurationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVpcEndpointServiceConfigurationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVpcEndpointServiceConfigurationsResult_Unsuccessful:
+			return deserializeUnsuccessfulItemSet(d, schemas.DeleteVpcEndpointServiceConfigurationsResult_Unsuccessful, &v.Unsuccessful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVpcEndpointServiceConfigurationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVpcEndpointServiceConfigurations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcEndpointServiceConfigurations, schemas.DeleteVpcEndpointServiceConfigurationsRequest, schemas.DeleteVpcEndpointServiceConfigurationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVpcEndpointServiceConfigurations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcEndpointServiceConfigurations, schemas.DeleteVpcEndpointServiceConfigurationsRequest, schemas.DeleteVpcEndpointServiceConfigurationsResult), output: &DeleteVpcEndpointServiceConfigurationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

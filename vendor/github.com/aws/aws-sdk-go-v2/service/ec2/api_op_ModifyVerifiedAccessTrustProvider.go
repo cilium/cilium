@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,47 @@ type ModifyVerifiedAccessTrustProviderInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessTrustProviderInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessTrustProviderRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessTrustProviderInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessTrustProviderRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessTrustProviderRequest_Description, *v.Description)
+	}
+	if v.DeviceOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessTrustProviderRequest_DeviceOptions)
+		v.DeviceOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessTrustProviderRequest_DryRun, *v.DryRun)
+	}
+	if v.NativeApplicationOidcOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessTrustProviderRequest_NativeApplicationOidcOptions)
+		v.NativeApplicationOidcOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.OidcOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessTrustProviderRequest_OidcOptions)
+		v.OidcOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SseSpecification != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessTrustProviderRequest_SseSpecification)
+		v.SseSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VerifiedAccessTrustProviderId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessTrustProviderRequest_VerifiedAccessTrustProviderId, *v.VerifiedAccessTrustProviderId)
+	}
+}
+
 type ModifyVerifiedAccessTrustProviderOutput struct {
 
 	// Details about the Verified Access trust provider.
@@ -75,13 +118,34 @@ type ModifyVerifiedAccessTrustProviderOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessTrustProviderOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessTrustProviderResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessTrustProviderOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessTrustProvider != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider)
+		v.VerifiedAccessTrustProvider.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVerifiedAccessTrustProviderOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVerifiedAccessTrustProviderResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVerifiedAccessTrustProviderResult_VerifiedAccessTrustProvider:
+			v.VerifiedAccessTrustProvider = &types.VerifiedAccessTrustProvider{}
+			return v.VerifiedAccessTrustProvider.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVerifiedAccessTrustProviderMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessTrustProvider, schemas.ModifyVerifiedAccessTrustProviderRequest, schemas.ModifyVerifiedAccessTrustProviderResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVerifiedAccessTrustProvider{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessTrustProvider, schemas.ModifyVerifiedAccessTrustProviderRequest, schemas.ModifyVerifiedAccessTrustProviderResult), output: &ModifyVerifiedAccessTrustProviderOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

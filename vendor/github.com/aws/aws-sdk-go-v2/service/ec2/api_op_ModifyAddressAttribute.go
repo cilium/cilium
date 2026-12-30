@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,24 @@ type ModifyAddressAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyAddressAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyAddressAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyAddressAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationId != nil {
+		s.WriteString(schemas.ModifyAddressAttributeRequest_AllocationId, *v.AllocationId)
+	}
+	if v.DomainName != nil {
+		s.WriteString(schemas.ModifyAddressAttributeRequest_DomainName, *v.DomainName)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyAddressAttributeRequest_DryRun, *v.DryRun)
+	}
+}
+
 type ModifyAddressAttributeOutput struct {
 
 	// Information about the Elastic IP address.
@@ -57,13 +77,34 @@ type ModifyAddressAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyAddressAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyAddressAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyAddressAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Address != nil {
+		s.WriteStruct(schemas.ModifyAddressAttributeResult_Address)
+		v.Address.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyAddressAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyAddressAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyAddressAttributeResult_Address:
+			v.Address = &types.AddressAttribute{}
+			return v.Address.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyAddressAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyAddressAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyAddressAttribute, schemas.ModifyAddressAttributeRequest, schemas.ModifyAddressAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyAddressAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyAddressAttribute, schemas.ModifyAddressAttributeRequest, schemas.ModifyAddressAttributeResult), output: &ModifyAddressAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

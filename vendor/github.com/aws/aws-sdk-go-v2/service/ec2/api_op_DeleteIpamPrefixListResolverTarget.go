@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,21 @@ type DeleteIpamPrefixListResolverTargetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamPrefixListResolverTargetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamPrefixListResolverTargetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamPrefixListResolverTargetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteIpamPrefixListResolverTargetRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPrefixListResolverTargetId != nil {
+		s.WriteString(schemas.DeleteIpamPrefixListResolverTargetRequest_IpamPrefixListResolverTargetId, *v.IpamPrefixListResolverTargetId)
+	}
+}
+
 type DeleteIpamPrefixListResolverTargetOutput struct {
 
 	// Information about the IPAM prefix list resolver target that was deleted.
@@ -58,13 +75,34 @@ type DeleteIpamPrefixListResolverTargetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamPrefixListResolverTargetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamPrefixListResolverTargetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamPrefixListResolverTargetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPrefixListResolverTarget != nil {
+		s.WriteStruct(schemas.DeleteIpamPrefixListResolverTargetResult_IpamPrefixListResolverTarget)
+		v.IpamPrefixListResolverTarget.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteIpamPrefixListResolverTargetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteIpamPrefixListResolverTargetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteIpamPrefixListResolverTargetResult_IpamPrefixListResolverTarget:
+			v.IpamPrefixListResolverTarget = &types.IpamPrefixListResolverTarget{}
+			return v.IpamPrefixListResolverTarget.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteIpamPrefixListResolverTargetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteIpamPrefixListResolverTarget{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamPrefixListResolverTarget, schemas.DeleteIpamPrefixListResolverTargetRequest, schemas.DeleteIpamPrefixListResolverTargetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteIpamPrefixListResolverTarget{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamPrefixListResolverTarget, schemas.DeleteIpamPrefixListResolverTargetRequest, schemas.DeleteIpamPrefixListResolverTargetResult), output: &DeleteIpamPrefixListResolverTargetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

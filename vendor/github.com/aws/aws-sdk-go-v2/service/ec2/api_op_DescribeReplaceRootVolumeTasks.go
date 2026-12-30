@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type DescribeReplaceRootVolumeTasksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeReplaceRootVolumeTasksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeReplaceRootVolumeTasksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeReplaceRootVolumeTasksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeReplaceRootVolumeTasksRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeReplaceRootVolumeTasksRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeReplaceRootVolumeTasksRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeReplaceRootVolumeTasksRequest_NextToken, *v.NextToken)
+	}
+	if v.ReplaceRootVolumeTaskIds != nil {
+		serializeReplaceRootVolumeTaskIds(s, schemas.DescribeReplaceRootVolumeTasksRequest_ReplaceRootVolumeTaskIds, v.ReplaceRootVolumeTaskIds)
+	}
+}
+
 type DescribeReplaceRootVolumeTasksOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -74,13 +100,37 @@ type DescribeReplaceRootVolumeTasksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeReplaceRootVolumeTasksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeReplaceRootVolumeTasksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeReplaceRootVolumeTasksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeReplaceRootVolumeTasksResult_NextToken, *v.NextToken)
+	}
+	if v.ReplaceRootVolumeTasks != nil {
+		serializeReplaceRootVolumeTasks(s, schemas.DescribeReplaceRootVolumeTasksResult_ReplaceRootVolumeTasks, v.ReplaceRootVolumeTasks)
+	}
+}
+func (v *DescribeReplaceRootVolumeTasksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeReplaceRootVolumeTasksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeReplaceRootVolumeTasksResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeReplaceRootVolumeTasksResult_NextToken, v.NextToken)
+		case schemas.DescribeReplaceRootVolumeTasksResult_ReplaceRootVolumeTasks:
+			return deserializeReplaceRootVolumeTasks(d, schemas.DescribeReplaceRootVolumeTasksResult_ReplaceRootVolumeTasks, &v.ReplaceRootVolumeTasks)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeReplaceRootVolumeTasksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeReplaceRootVolumeTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeReplaceRootVolumeTasks, schemas.DescribeReplaceRootVolumeTasksRequest, schemas.DescribeReplaceRootVolumeTasksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeReplaceRootVolumeTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeReplaceRootVolumeTasks, schemas.DescribeReplaceRootVolumeTasksRequest, schemas.DescribeReplaceRootVolumeTasksResult), output: &DescribeReplaceRootVolumeTasksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

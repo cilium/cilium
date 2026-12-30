@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -77,6 +79,39 @@ type EnableIpamInternetRegistryAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableIpamInternetRegistryAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableIpamInternetRegistryAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableIpamInternetRegistryAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ChildHandle != nil {
+		s.WriteString(schemas.EnableIpamInternetRegistryAssociationRequest_ChildHandle, *v.ChildHandle)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.EnableIpamInternetRegistryAssociationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableIpamInternetRegistryAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.EnableIpamInternetRegistryAssociationRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+	if v.ParentBpkiTa != nil {
+		s.WriteString(schemas.EnableIpamInternetRegistryAssociationRequest_ParentBpkiTa, *v.ParentBpkiTa)
+	}
+	if v.ParentHandle != nil {
+		s.WriteString(schemas.EnableIpamInternetRegistryAssociationRequest_ParentHandle, *v.ParentHandle)
+	}
+	if v.RpkiVersion != nil {
+		s.WriteString(schemas.EnableIpamInternetRegistryAssociationRequest_RpkiVersion, *v.RpkiVersion)
+	}
+	if v.ServiceUri != nil {
+		s.WriteString(schemas.EnableIpamInternetRegistryAssociationRequest_ServiceUri, *v.ServiceUri)
+	}
+}
+
 type EnableIpamInternetRegistryAssociationOutput struct {
 
 	// Information about the enabled internet registry association.
@@ -88,13 +123,34 @@ type EnableIpamInternetRegistryAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableIpamInternetRegistryAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableIpamInternetRegistryAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableIpamInternetRegistryAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamInternetRegistryAssociation != nil {
+		s.WriteStruct(schemas.EnableIpamInternetRegistryAssociationResult_IpamInternetRegistryAssociation)
+		v.IpamInternetRegistryAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *EnableIpamInternetRegistryAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableIpamInternetRegistryAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableIpamInternetRegistryAssociationResult_IpamInternetRegistryAssociation:
+			v.IpamInternetRegistryAssociation = &types.IpamInternetRegistryAssociation{}
+			return v.IpamInternetRegistryAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableIpamInternetRegistryAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableIpamInternetRegistryAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableIpamInternetRegistryAssociation, schemas.EnableIpamInternetRegistryAssociationRequest, schemas.EnableIpamInternetRegistryAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableIpamInternetRegistryAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableIpamInternetRegistryAssociation, schemas.EnableIpamInternetRegistryAssociationRequest, schemas.EnableIpamInternetRegistryAssociationResult), output: &EnableIpamInternetRegistryAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

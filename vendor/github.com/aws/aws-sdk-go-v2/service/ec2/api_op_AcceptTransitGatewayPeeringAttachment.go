@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type AcceptTransitGatewayPeeringAttachmentInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptTransitGatewayPeeringAttachmentInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptTransitGatewayPeeringAttachmentRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptTransitGatewayPeeringAttachmentInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AcceptTransitGatewayPeeringAttachmentRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.AcceptTransitGatewayPeeringAttachmentRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+}
+
 type AcceptTransitGatewayPeeringAttachmentOutput struct {
 
 	// The transit gateway peering attachment.
@@ -52,13 +69,34 @@ type AcceptTransitGatewayPeeringAttachmentOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AcceptTransitGatewayPeeringAttachmentOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AcceptTransitGatewayPeeringAttachmentResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AcceptTransitGatewayPeeringAttachmentOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TransitGatewayPeeringAttachment != nil {
+		s.WriteStruct(schemas.AcceptTransitGatewayPeeringAttachmentResult_TransitGatewayPeeringAttachment)
+		v.TransitGatewayPeeringAttachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AcceptTransitGatewayPeeringAttachmentOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AcceptTransitGatewayPeeringAttachmentResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AcceptTransitGatewayPeeringAttachmentResult_TransitGatewayPeeringAttachment:
+			v.TransitGatewayPeeringAttachment = &types.TransitGatewayPeeringAttachment{}
+			return v.TransitGatewayPeeringAttachment.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAcceptTransitGatewayPeeringAttachmentMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAcceptTransitGatewayPeeringAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptTransitGatewayPeeringAttachment, schemas.AcceptTransitGatewayPeeringAttachmentRequest, schemas.AcceptTransitGatewayPeeringAttachmentResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAcceptTransitGatewayPeeringAttachment{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AcceptTransitGatewayPeeringAttachment, schemas.AcceptTransitGatewayPeeringAttachmentRequest, schemas.AcceptTransitGatewayPeeringAttachmentResult), output: &AcceptTransitGatewayPeeringAttachmentOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

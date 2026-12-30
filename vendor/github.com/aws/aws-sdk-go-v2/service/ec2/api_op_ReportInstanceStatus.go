@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -88,6 +90,36 @@ type ReportInstanceStatusInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReportInstanceStatusInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReportInstanceStatusRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReportInstanceStatusInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Description != nil {
+		s.WriteString(schemas.ReportInstanceStatusRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReportInstanceStatusRequest_DryRun, *v.DryRun)
+	}
+	if v.EndTime != nil {
+		s.WriteTime(schemas.ReportInstanceStatusRequest_EndTime, *v.EndTime)
+	}
+	if v.Instances != nil {
+		serializeInstanceIdStringList(s, schemas.ReportInstanceStatusRequest_Instances, v.Instances)
+	}
+	if v.ReasonCodes != nil {
+		serializeReasonCodesList(s, schemas.ReportInstanceStatusRequest_ReasonCodes, v.ReasonCodes)
+	}
+	if v.StartTime != nil {
+		s.WriteTime(schemas.ReportInstanceStatusRequest_StartTime, *v.StartTime)
+	}
+	if v.Status != "" {
+		s.WriteString(schemas.ReportInstanceStatusRequest_Status, string(v.Status))
+	}
+}
+
 type ReportInstanceStatusOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -95,13 +127,26 @@ type ReportInstanceStatusOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReportInstanceStatusOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReportInstanceStatusOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ReportInstanceStatusOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReportInstanceStatusMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReportInstanceStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReportInstanceStatus, schemas.ReportInstanceStatusRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReportInstanceStatus{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReportInstanceStatus, schemas.ReportInstanceStatusRequest, nil), output: &ReportInstanceStatusOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

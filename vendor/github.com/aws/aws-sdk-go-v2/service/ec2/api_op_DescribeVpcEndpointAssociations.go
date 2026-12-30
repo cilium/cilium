@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,30 @@ type DescribeVpcEndpointAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcEndpointAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcEndpointAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcEndpointAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpcEndpointAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVpcEndpointAssociationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVpcEndpointAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcEndpointAssociationsRequest_NextToken, *v.NextToken)
+	}
+	if v.VpcEndpointIds != nil {
+		serializeVpcEndpointIdList(s, schemas.DescribeVpcEndpointAssociationsRequest_VpcEndpointIds, v.VpcEndpointIds)
+	}
+}
+
 type DescribeVpcEndpointAssociationsOutput struct {
 
 	// The pagination token.
@@ -78,13 +104,37 @@ type DescribeVpcEndpointAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcEndpointAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcEndpointAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcEndpointAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcEndpointAssociationsResult_NextToken, *v.NextToken)
+	}
+	if v.VpcEndpointAssociations != nil {
+		serializeVpcEndpointAssociationSet(s, schemas.DescribeVpcEndpointAssociationsResult_VpcEndpointAssociations, v.VpcEndpointAssociations)
+	}
+}
+func (v *DescribeVpcEndpointAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcEndpointAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcEndpointAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVpcEndpointAssociationsResult_NextToken, v.NextToken)
+		case schemas.DescribeVpcEndpointAssociationsResult_VpcEndpointAssociations:
+			return deserializeVpcEndpointAssociationSet(d, schemas.DescribeVpcEndpointAssociationsResult_VpcEndpointAssociations, &v.VpcEndpointAssociations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcEndpointAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcEndpointAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcEndpointAssociations, schemas.DescribeVpcEndpointAssociationsRequest, schemas.DescribeVpcEndpointAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcEndpointAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcEndpointAssociations, schemas.DescribeVpcEndpointAssociationsRequest, schemas.DescribeVpcEndpointAssociationsResult), output: &DescribeVpcEndpointAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

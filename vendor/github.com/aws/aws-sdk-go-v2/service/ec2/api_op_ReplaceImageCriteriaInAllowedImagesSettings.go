@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,21 @@ type ReplaceImageCriteriaInAllowedImagesSettingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceImageCriteriaInAllowedImagesSettingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceImageCriteriaInAllowedImagesSettingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceImageCriteriaInAllowedImagesSettingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReplaceImageCriteriaInAllowedImagesSettingsRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageCriteria != nil {
+		serializeImageCriterionRequestList(s, schemas.ReplaceImageCriteriaInAllowedImagesSettingsRequest_ImageCriteria, v.ImageCriteria)
+	}
+}
+
 type ReplaceImageCriteriaInAllowedImagesSettingsOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -63,13 +80,32 @@ type ReplaceImageCriteriaInAllowedImagesSettingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceImageCriteriaInAllowedImagesSettingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceImageCriteriaInAllowedImagesSettingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceImageCriteriaInAllowedImagesSettingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnValue != nil {
+		s.WriteBool(schemas.ReplaceImageCriteriaInAllowedImagesSettingsResult_ReturnValue, *v.ReturnValue)
+	}
+}
+func (v *ReplaceImageCriteriaInAllowedImagesSettingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ReplaceImageCriteriaInAllowedImagesSettingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ReplaceImageCriteriaInAllowedImagesSettingsResult_ReturnValue:
+			v.ReturnValue = new(bool)
+			return d.ReadBool(schemas.ReplaceImageCriteriaInAllowedImagesSettingsResult_ReturnValue, v.ReturnValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReplaceImageCriteriaInAllowedImagesSettingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReplaceImageCriteriaInAllowedImagesSettings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceImageCriteriaInAllowedImagesSettings, schemas.ReplaceImageCriteriaInAllowedImagesSettingsRequest, schemas.ReplaceImageCriteriaInAllowedImagesSettingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReplaceImageCriteriaInAllowedImagesSettings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceImageCriteriaInAllowedImagesSettings, schemas.ReplaceImageCriteriaInAllowedImagesSettingsRequest, schemas.ReplaceImageCriteriaInAllowedImagesSettingsResult), output: &ReplaceImageCriteriaInAllowedImagesSettingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

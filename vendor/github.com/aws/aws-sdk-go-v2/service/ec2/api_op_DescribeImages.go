@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -178,6 +179,10 @@ type DescribeImagesInput struct {
 	//   - owner-id - The Amazon Web Services account ID of the owner. We recommend
 	//   that you use the Owner request parameter instead of this filter.
 	//
+	//   - owner-organization-path - The organization path of the owning account, in
+	//   the format of the aws:PrincipalOrgPaths condition key (for example,
+	//   o-123/r-xxx/ou-def/ou-abc/ ).
+	//
 	//   - platform - The platform. The only supported value is windows .
 	//
 	//   - product-code - The product code.
@@ -305,6 +310,42 @@ type DescribeImagesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImagesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImagesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImagesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeImagesRequest_DryRun, *v.DryRun)
+	}
+	if v.ExecutableUsers != nil {
+		serializeExecutableByStringList(s, schemas.DescribeImagesRequest_ExecutableUsers, v.ExecutableUsers)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeImagesRequest_Filters, v.Filters)
+	}
+	if v.ImageIds != nil {
+		serializeImageIdStringList(s, schemas.DescribeImagesRequest_ImageIds, v.ImageIds)
+	}
+	if v.IncludeDeprecated != nil {
+		s.WriteBool(schemas.DescribeImagesRequest_IncludeDeprecated, *v.IncludeDeprecated)
+	}
+	if v.IncludeDisabled != nil {
+		s.WriteBool(schemas.DescribeImagesRequest_IncludeDisabled, *v.IncludeDisabled)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeImagesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImagesRequest_NextToken, *v.NextToken)
+	}
+	if v.Owners != nil {
+		serializeOwnerStringList(s, schemas.DescribeImagesRequest_Owners, v.Owners)
+	}
+}
+
 type DescribeImagesOutput struct {
 
 	// Information about the images.
@@ -320,13 +361,37 @@ type DescribeImagesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImagesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImagesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImagesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Images != nil {
+		serializeImageList(s, schemas.DescribeImagesResult_Images, v.Images)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeImagesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeImagesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeImagesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeImagesResult_Images:
+			return deserializeImageList(d, schemas.DescribeImagesResult_Images, &v.Images)
+		case schemas.DescribeImagesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeImagesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeImagesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeImages{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImages, schemas.DescribeImagesRequest, schemas.DescribeImagesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeImages{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImages, schemas.DescribeImagesRequest, schemas.DescribeImagesResult), output: &DescribeImagesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DeleteClientVpnEndpointInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteClientVpnEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteClientVpnEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteClientVpnEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.DeleteClientVpnEndpointRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteClientVpnEndpointRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DeleteClientVpnEndpointOutput struct {
 
 	// The current state of the Client VPN endpoint.
@@ -52,13 +69,34 @@ type DeleteClientVpnEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteClientVpnEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteClientVpnEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteClientVpnEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Status != nil {
+		s.WriteStruct(schemas.DeleteClientVpnEndpointResult_Status)
+		v.Status.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteClientVpnEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteClientVpnEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteClientVpnEndpointResult_Status:
+			v.Status = &types.ClientVpnEndpointStatus{}
+			return v.Status.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteClientVpnEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteClientVpnEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteClientVpnEndpoint, schemas.DeleteClientVpnEndpointRequest, schemas.DeleteClientVpnEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteClientVpnEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteClientVpnEndpoint, schemas.DeleteClientVpnEndpointRequest, schemas.DeleteClientVpnEndpointResult), output: &DeleteClientVpnEndpointOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

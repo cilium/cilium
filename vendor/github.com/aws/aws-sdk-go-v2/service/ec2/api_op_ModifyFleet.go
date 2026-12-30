@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -84,6 +86,35 @@ type ModifyFleetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyFleetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyFleetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyFleetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Context != nil {
+		s.WriteString(schemas.ModifyFleetRequest_Context, *v.Context)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyFleetRequest_DryRun, *v.DryRun)
+	}
+	if v.ExcessCapacityTerminationPolicy != "" {
+		s.WriteString(schemas.ModifyFleetRequest_ExcessCapacityTerminationPolicy, string(v.ExcessCapacityTerminationPolicy))
+	}
+	if v.FleetId != nil {
+		s.WriteString(schemas.ModifyFleetRequest_FleetId, *v.FleetId)
+	}
+	if v.LaunchTemplateConfigs != nil {
+		serializeFleetLaunchTemplateConfigListRequest(s, schemas.ModifyFleetRequest_LaunchTemplateConfigs, v.LaunchTemplateConfigs)
+	}
+	if v.TargetCapacitySpecification != nil {
+		s.WriteStruct(schemas.ModifyFleetRequest_TargetCapacitySpecification)
+		v.TargetCapacitySpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 type ModifyFleetOutput struct {
 
 	// If the request succeeds, the response returns true . If the request fails, no
@@ -96,13 +127,32 @@ type ModifyFleetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyFleetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyFleetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyFleetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifyFleetResult_Return, *v.Return)
+	}
+}
+func (v *ModifyFleetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyFleetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyFleetResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifyFleetResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyFleetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyFleet, schemas.ModifyFleetRequest, schemas.ModifyFleetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyFleet, schemas.ModifyFleetRequest, schemas.ModifyFleetResult), output: &ModifyFleetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

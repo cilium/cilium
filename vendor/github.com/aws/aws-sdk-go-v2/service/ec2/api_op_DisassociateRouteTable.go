@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,21 @@ type DisassociateRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.DisassociateRouteTableRequest_AssociationId, *v.AssociationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateRouteTableRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DisassociateRouteTableOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -53,13 +70,26 @@ type DisassociateRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *DisassociateRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateRouteTable, schemas.DisassociateRouteTableRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateRouteTable, schemas.DisassociateRouteTableRequest, nil), output: &DisassociateRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -79,6 +81,27 @@ type ExportTransitGatewayRoutesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportTransitGatewayRoutesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportTransitGatewayRoutesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportTransitGatewayRoutesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ExportTransitGatewayRoutesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.ExportTransitGatewayRoutesRequest_Filters, v.Filters)
+	}
+	if v.S3Bucket != nil {
+		s.WriteString(schemas.ExportTransitGatewayRoutesRequest_S3Bucket, *v.S3Bucket)
+	}
+	if v.TransitGatewayRouteTableId != nil {
+		s.WriteString(schemas.ExportTransitGatewayRoutesRequest_TransitGatewayRouteTableId, *v.TransitGatewayRouteTableId)
+	}
+}
+
 type ExportTransitGatewayRoutesOutput struct {
 
 	// The URL of the exported file in Amazon S3. For example,
@@ -91,13 +114,32 @@ type ExportTransitGatewayRoutesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportTransitGatewayRoutesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportTransitGatewayRoutesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportTransitGatewayRoutesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.S3Location != nil {
+		s.WriteString(schemas.ExportTransitGatewayRoutesResult_S3Location, *v.S3Location)
+	}
+}
+func (v *ExportTransitGatewayRoutesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ExportTransitGatewayRoutesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ExportTransitGatewayRoutesResult_S3Location:
+			v.S3Location = new(string)
+			return d.ReadString(schemas.ExportTransitGatewayRoutesResult_S3Location, v.S3Location)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationExportTransitGatewayRoutesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpExportTransitGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportTransitGatewayRoutes, schemas.ExportTransitGatewayRoutesRequest, schemas.ExportTransitGatewayRoutesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpExportTransitGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportTransitGatewayRoutes, schemas.ExportTransitGatewayRoutesRequest, schemas.ExportTransitGatewayRoutesResult), output: &ExportTransitGatewayRoutesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

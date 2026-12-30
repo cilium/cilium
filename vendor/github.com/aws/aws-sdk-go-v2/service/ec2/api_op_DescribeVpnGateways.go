@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -76,6 +78,24 @@ type DescribeVpnGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpnGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpnGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpnGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeVpnGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeVpnGatewaysRequest_Filters, v.Filters)
+	}
+	if v.VpnGatewayIds != nil {
+		serializeVpnGatewayIdStringList(s, schemas.DescribeVpnGatewaysRequest_VpnGatewayIds, v.VpnGatewayIds)
+	}
+}
+
 // Contains the output of DescribeVpnGateways.
 type DescribeVpnGatewaysOutput struct {
 
@@ -88,13 +108,31 @@ type DescribeVpnGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpnGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpnGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpnGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpnGateways != nil {
+		serializeVpnGatewayList(s, schemas.DescribeVpnGatewaysResult_VpnGateways, v.VpnGateways)
+	}
+}
+func (v *DescribeVpnGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpnGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpnGatewaysResult_VpnGateways:
+			return deserializeVpnGatewayList(d, schemas.DescribeVpnGatewaysResult_VpnGateways, &v.VpnGateways)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpnGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpnGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpnGateways, schemas.DescribeVpnGatewaysRequest, schemas.DescribeVpnGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpnGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpnGateways, schemas.DescribeVpnGatewaysRequest, schemas.DescribeVpnGatewaysResult), output: &DescribeVpnGatewaysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

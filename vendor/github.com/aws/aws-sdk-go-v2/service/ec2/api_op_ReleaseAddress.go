@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -65,6 +67,27 @@ type ReleaseAddressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReleaseAddressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReleaseAddressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReleaseAddressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationId != nil {
+		s.WriteString(schemas.ReleaseAddressRequest_AllocationId, *v.AllocationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReleaseAddressRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkBorderGroup != nil {
+		s.WriteString(schemas.ReleaseAddressRequest_NetworkBorderGroup, *v.NetworkBorderGroup)
+	}
+	if v.PublicIp != nil {
+		s.WriteString(schemas.ReleaseAddressRequest_PublicIp, *v.PublicIp)
+	}
+}
+
 type ReleaseAddressOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -72,13 +95,26 @@ type ReleaseAddressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReleaseAddressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReleaseAddressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ReleaseAddressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReleaseAddressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReleaseAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReleaseAddress, schemas.ReleaseAddressRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReleaseAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReleaseAddress, schemas.ReleaseAddressRequest, nil), output: &ReleaseAddressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

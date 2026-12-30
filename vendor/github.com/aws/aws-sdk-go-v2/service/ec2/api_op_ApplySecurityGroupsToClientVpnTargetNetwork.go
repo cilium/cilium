@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,27 @@ type ApplySecurityGroupsToClientVpnTargetNetworkInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ApplySecurityGroupsToClientVpnTargetNetworkInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ApplySecurityGroupsToClientVpnTargetNetworkRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ApplySecurityGroupsToClientVpnTargetNetworkInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.ApplySecurityGroupsToClientVpnTargetNetworkRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ApplySecurityGroupsToClientVpnTargetNetworkRequest_DryRun, *v.DryRun)
+	}
+	if v.SecurityGroupIds != nil {
+		serializeClientVpnSecurityGroupIdSet(s, schemas.ApplySecurityGroupsToClientVpnTargetNetworkRequest_SecurityGroupIds, v.SecurityGroupIds)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.ApplySecurityGroupsToClientVpnTargetNetworkRequest_VpcId, *v.VpcId)
+	}
+}
+
 type ApplySecurityGroupsToClientVpnTargetNetworkOutput struct {
 
 	// The IDs of the applied security groups.
@@ -63,13 +86,31 @@ type ApplySecurityGroupsToClientVpnTargetNetworkOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ApplySecurityGroupsToClientVpnTargetNetworkOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ApplySecurityGroupsToClientVpnTargetNetworkResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ApplySecurityGroupsToClientVpnTargetNetworkOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.SecurityGroupIds != nil {
+		serializeClientVpnSecurityGroupIdSet(s, schemas.ApplySecurityGroupsToClientVpnTargetNetworkResult_SecurityGroupIds, v.SecurityGroupIds)
+	}
+}
+func (v *ApplySecurityGroupsToClientVpnTargetNetworkOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ApplySecurityGroupsToClientVpnTargetNetworkResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ApplySecurityGroupsToClientVpnTargetNetworkResult_SecurityGroupIds:
+			return deserializeClientVpnSecurityGroupIdSet(d, schemas.ApplySecurityGroupsToClientVpnTargetNetworkResult_SecurityGroupIds, &v.SecurityGroupIds)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationApplySecurityGroupsToClientVpnTargetNetworkMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpApplySecurityGroupsToClientVpnTargetNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ApplySecurityGroupsToClientVpnTargetNetwork, schemas.ApplySecurityGroupsToClientVpnTargetNetworkRequest, schemas.ApplySecurityGroupsToClientVpnTargetNetworkResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpApplySecurityGroupsToClientVpnTargetNetwork{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ApplySecurityGroupsToClientVpnTargetNetwork, schemas.ApplySecurityGroupsToClientVpnTargetNetworkRequest, schemas.ApplySecurityGroupsToClientVpnTargetNetworkResult), output: &ApplySecurityGroupsToClientVpnTargetNetworkOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

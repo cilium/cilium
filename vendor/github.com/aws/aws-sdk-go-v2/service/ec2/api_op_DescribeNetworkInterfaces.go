@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
@@ -186,6 +187,33 @@ type DescribeNetworkInterfacesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfacesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfacesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfacesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNetworkInterfacesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeNetworkInterfacesRequest_Filters, v.Filters)
+	}
+	if v.IncludeManagedResources != nil {
+		s.WriteBool(schemas.DescribeNetworkInterfacesRequest_IncludeManagedResources, *v.IncludeManagedResources)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNetworkInterfacesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NetworkInterfaceIds != nil {
+		serializeNetworkInterfaceIdList(s, schemas.DescribeNetworkInterfacesRequest_NetworkInterfaceIds, v.NetworkInterfaceIds)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInterfacesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNetworkInterfacesOutput struct {
 
 	// Information about the network interfaces.
@@ -201,13 +229,37 @@ type DescribeNetworkInterfacesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfacesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfacesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfacesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInterfaces != nil {
+		serializeNetworkInterfaceList(s, schemas.DescribeNetworkInterfacesResult_NetworkInterfaces, v.NetworkInterfaces)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkInterfacesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNetworkInterfacesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkInterfacesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkInterfacesResult_NetworkInterfaces:
+			return deserializeNetworkInterfaceList(d, schemas.DescribeNetworkInterfacesResult_NetworkInterfaces, &v.NetworkInterfaces)
+		case schemas.DescribeNetworkInterfacesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNetworkInterfacesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkInterfacesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkInterfaces{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfaces, schemas.DescribeNetworkInterfacesRequest, schemas.DescribeNetworkInterfacesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkInterfaces{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfaces, schemas.DescribeNetworkInterfacesRequest, schemas.DescribeNetworkInterfacesResult), output: &DescribeNetworkInterfacesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -61,6 +63,30 @@ type DescribeNetworkingFlexCostAllocationPolicyAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkingFlexCostAllocationPolicyAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkingFlexCostAllocationPolicyAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.FcaPolicyAssociationIds != nil {
+		serializeFlexCostAllocationPolicyAssociationIdList(s, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest_FcaPolicyAssociationIds, v.FcaPolicyAssociationIds)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeNetworkingFlexCostAllocationPolicyAssociationsOutput struct {
 
 	// Information about the policy associations.
@@ -76,13 +102,37 @@ type DescribeNetworkingFlexCostAllocationPolicyAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkingFlexCostAllocationPolicyAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkingFlexCostAllocationPolicyAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FcaPolicyAssociations != nil {
+		serializeFlexCostAllocationPolicyAssociationSet(s, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult_FcaPolicyAssociations, v.FcaPolicyAssociations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeNetworkingFlexCostAllocationPolicyAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult_FcaPolicyAssociations:
+			return deserializeFlexCostAllocationPolicyAssociationSet(d, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult_FcaPolicyAssociations, &v.FcaPolicyAssociations)
+		case schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkingFlexCostAllocationPolicyAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkingFlexCostAllocationPolicyAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociations, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkingFlexCostAllocationPolicyAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkingFlexCostAllocationPolicyAssociations, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsRequest, schemas.DescribeNetworkingFlexCostAllocationPolicyAssociationsResult), output: &DescribeNetworkingFlexCostAllocationPolicyAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -167,6 +169,42 @@ type CreateImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BlockDeviceMappings != nil {
+		serializeBlockDeviceMappingRequestList(s, schemas.CreateImageRequest_BlockDeviceMappings, v.BlockDeviceMappings)
+	}
+	if v.BootModeOverride != "" {
+		s.WriteString(schemas.CreateImageRequest_BootModeOverride, string(v.BootModeOverride))
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateImageRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateImageRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.CreateImageRequest_InstanceId, *v.InstanceId)
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.CreateImageRequest_Name, *v.Name)
+	}
+	if v.NoReboot != nil {
+		s.WriteBool(schemas.CreateImageRequest_NoReboot, *v.NoReboot)
+	}
+	if v.SnapshotLocation != "" {
+		s.WriteString(schemas.CreateImageRequest_SnapshotLocation, string(v.SnapshotLocation))
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateImageRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateImageOutput struct {
 
 	// The ID of the new AMI.
@@ -178,13 +216,32 @@ type CreateImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageId != nil {
+		s.WriteString(schemas.CreateImageResult_ImageId, *v.ImageId)
+	}
+}
+func (v *CreateImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateImageResult_ImageId:
+			v.ImageId = new(string)
+			return d.ReadString(schemas.CreateImageResult_ImageId, v.ImageId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateImage, schemas.CreateImageRequest, schemas.CreateImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateImage, schemas.CreateImageRequest, schemas.CreateImageResult), output: &CreateImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

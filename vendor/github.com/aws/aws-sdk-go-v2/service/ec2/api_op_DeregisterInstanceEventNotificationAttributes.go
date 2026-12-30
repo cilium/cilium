@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,23 @@ type DeregisterInstanceEventNotificationAttributesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeregisterInstanceEventNotificationAttributesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeregisterInstanceEventNotificationAttributesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeregisterInstanceEventNotificationAttributesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeregisterInstanceEventNotificationAttributesRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceTagAttribute != nil {
+		s.WriteStruct(schemas.DeregisterInstanceEventNotificationAttributesRequest_InstanceTagAttribute)
+		v.InstanceTagAttribute.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 type DeregisterInstanceEventNotificationAttributesOutput struct {
 
 	// The resulting set of tag keys.
@@ -52,13 +71,34 @@ type DeregisterInstanceEventNotificationAttributesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeregisterInstanceEventNotificationAttributesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeregisterInstanceEventNotificationAttributesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeregisterInstanceEventNotificationAttributesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceTagAttribute != nil {
+		s.WriteStruct(schemas.DeregisterInstanceEventNotificationAttributesResult_InstanceTagAttribute)
+		v.InstanceTagAttribute.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeregisterInstanceEventNotificationAttributesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeregisterInstanceEventNotificationAttributesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeregisterInstanceEventNotificationAttributesResult_InstanceTagAttribute:
+			v.InstanceTagAttribute = &types.InstanceTagNotificationAttribute{}
+			return v.InstanceTagAttribute.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeregisterInstanceEventNotificationAttributesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeregisterInstanceEventNotificationAttributes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeregisterInstanceEventNotificationAttributes, schemas.DeregisterInstanceEventNotificationAttributesRequest, schemas.DeregisterInstanceEventNotificationAttributesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeregisterInstanceEventNotificationAttributes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeregisterInstanceEventNotificationAttributes, schemas.DeregisterInstanceEventNotificationAttributesRequest, schemas.DeregisterInstanceEventNotificationAttributesResult), output: &DeregisterInstanceEventNotificationAttributesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

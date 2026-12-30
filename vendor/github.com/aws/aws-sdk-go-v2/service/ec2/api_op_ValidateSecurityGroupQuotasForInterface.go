@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,21 @@ type ValidateSecurityGroupQuotasForInterfaceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ValidateSecurityGroupQuotasForInterfaceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ValidateSecurityGroupQuotasForInterfaceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ValidateSecurityGroupQuotasForInterfaceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ValidateSecurityGroupQuotasForInterfaceRequest_DryRun, *v.DryRun)
+	}
+	if v.SecurityGroupIds != nil {
+		serializeSecurityGroupIdList(s, schemas.ValidateSecurityGroupQuotasForInterfaceRequest_SecurityGroupIds, v.SecurityGroupIds)
+	}
+}
+
 type ValidateSecurityGroupQuotasForInterfaceOutput struct {
 
 	// Specifies whether the specified security groups can be associated with a single
@@ -64,13 +81,32 @@ type ValidateSecurityGroupQuotasForInterfaceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ValidateSecurityGroupQuotasForInterfaceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ValidateSecurityGroupQuotasForInterfaceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ValidateSecurityGroupQuotasForInterfaceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Valid != nil {
+		s.WriteBool(schemas.ValidateSecurityGroupQuotasForInterfaceResult_Valid, *v.Valid)
+	}
+}
+func (v *ValidateSecurityGroupQuotasForInterfaceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ValidateSecurityGroupQuotasForInterfaceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ValidateSecurityGroupQuotasForInterfaceResult_Valid:
+			v.Valid = new(bool)
+			return d.ReadBool(schemas.ValidateSecurityGroupQuotasForInterfaceResult_Valid, v.Valid)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationValidateSecurityGroupQuotasForInterfaceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpValidateSecurityGroupQuotasForInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ValidateSecurityGroupQuotasForInterface, schemas.ValidateSecurityGroupQuotasForInterfaceRequest, schemas.ValidateSecurityGroupQuotasForInterfaceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpValidateSecurityGroupQuotasForInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ValidateSecurityGroupQuotasForInterface, schemas.ValidateSecurityGroupQuotasForInterfaceRequest, schemas.ValidateSecurityGroupQuotasForInterfaceResult), output: &ValidateSecurityGroupQuotasForInterfaceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

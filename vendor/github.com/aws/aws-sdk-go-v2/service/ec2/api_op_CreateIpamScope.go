@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -76,6 +78,35 @@ type CreateIpamScopeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamScopeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamScopeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamScopeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateIpamScopeRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateIpamScopeRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateIpamScopeRequest_DryRun, *v.DryRun)
+	}
+	if v.ExternalAuthorityConfiguration != nil {
+		s.WriteStruct(schemas.CreateIpamScopeRequest_ExternalAuthorityConfiguration)
+		v.ExternalAuthorityConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.IpamId != nil {
+		s.WriteString(schemas.CreateIpamScopeRequest_IpamId, *v.IpamId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateIpamScopeRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateIpamScopeOutput struct {
 
 	// Information about the created scope.
@@ -87,13 +118,34 @@ type CreateIpamScopeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateIpamScopeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateIpamScopeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateIpamScopeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamScope != nil {
+		s.WriteStruct(schemas.CreateIpamScopeResult_IpamScope)
+		v.IpamScope.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateIpamScopeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateIpamScopeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateIpamScopeResult_IpamScope:
+			v.IpamScope = &types.IpamScope{}
+			return v.IpamScope.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateIpamScopeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateIpamScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamScope, schemas.CreateIpamScopeRequest, schemas.CreateIpamScopeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateIpamScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateIpamScope, schemas.CreateIpamScopeRequest, schemas.CreateIpamScopeResult), output: &CreateIpamScopeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

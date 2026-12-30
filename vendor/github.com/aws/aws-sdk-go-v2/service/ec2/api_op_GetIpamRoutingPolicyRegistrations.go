@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,30 @@ type GetIpamRoutingPolicyRegistrationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRoutingPolicyRegistrationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRoutingPolicyRegistrationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRoutingPolicyRegistrationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationsRequest_Cidr, *v.Cidr)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamRoutingPolicyRegistrationsRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationsRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamRoutingPolicyRegistrationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamRoutingPolicyRegistrationsOutput struct {
 
 	// The routing policy registrations.
@@ -68,13 +94,37 @@ type GetIpamRoutingPolicyRegistrationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRoutingPolicyRegistrationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRoutingPolicyRegistrationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRoutingPolicyRegistrationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamRoutingPolicyRegistrations != nil {
+		serializeIpamRoutingPolicyRegistrationSet(s, schemas.GetIpamRoutingPolicyRegistrationsResult_IpamRoutingPolicyRegistrations, v.IpamRoutingPolicyRegistrations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRoutingPolicyRegistrationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamRoutingPolicyRegistrationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamRoutingPolicyRegistrationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamRoutingPolicyRegistrationsResult_IpamRoutingPolicyRegistrations:
+			return deserializeIpamRoutingPolicyRegistrationSet(d, schemas.GetIpamRoutingPolicyRegistrationsResult_IpamRoutingPolicyRegistrations, &v.IpamRoutingPolicyRegistrations)
+		case schemas.GetIpamRoutingPolicyRegistrationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamRoutingPolicyRegistrationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamRoutingPolicyRegistrationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamRoutingPolicyRegistrations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRoutingPolicyRegistrations, schemas.GetIpamRoutingPolicyRegistrationsRequest, schemas.GetIpamRoutingPolicyRegistrationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamRoutingPolicyRegistrations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRoutingPolicyRegistrations, schemas.GetIpamRoutingPolicyRegistrationsRequest, schemas.GetIpamRoutingPolicyRegistrationsResult), output: &GetIpamRoutingPolicyRegistrationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type EnableVolumeIOInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableVolumeIOInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableVolumeIORequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableVolumeIOInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableVolumeIORequest_DryRun, *v.DryRun)
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.EnableVolumeIORequest_VolumeId, *v.VolumeId)
+	}
+}
+
 type EnableVolumeIOOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -47,13 +64,26 @@ type EnableVolumeIOOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableVolumeIOOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableVolumeIOOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *EnableVolumeIOOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableVolumeIOMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableVolumeIO{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableVolumeIO, schemas.EnableVolumeIORequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableVolumeIO{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableVolumeIO, schemas.EnableVolumeIORequest, nil), output: &EnableVolumeIOOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

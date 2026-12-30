@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,21 @@ type StartVpcEndpointServicePrivateDnsVerificationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *StartVpcEndpointServicePrivateDnsVerificationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.StartVpcEndpointServicePrivateDnsVerificationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *StartVpcEndpointServicePrivateDnsVerificationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.StartVpcEndpointServicePrivateDnsVerificationRequest_DryRun, *v.DryRun)
+	}
+	if v.ServiceId != nil {
+		s.WriteString(schemas.StartVpcEndpointServicePrivateDnsVerificationRequest_ServiceId, *v.ServiceId)
+	}
+}
+
 type StartVpcEndpointServicePrivateDnsVerificationOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -57,13 +74,32 @@ type StartVpcEndpointServicePrivateDnsVerificationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *StartVpcEndpointServicePrivateDnsVerificationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.StartVpcEndpointServicePrivateDnsVerificationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *StartVpcEndpointServicePrivateDnsVerificationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnValue != nil {
+		s.WriteBool(schemas.StartVpcEndpointServicePrivateDnsVerificationResult_ReturnValue, *v.ReturnValue)
+	}
+}
+func (v *StartVpcEndpointServicePrivateDnsVerificationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.StartVpcEndpointServicePrivateDnsVerificationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.StartVpcEndpointServicePrivateDnsVerificationResult_ReturnValue:
+			v.ReturnValue = new(bool)
+			return d.ReadBool(schemas.StartVpcEndpointServicePrivateDnsVerificationResult_ReturnValue, v.ReturnValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationStartVpcEndpointServicePrivateDnsVerificationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpStartVpcEndpointServicePrivateDnsVerification{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.StartVpcEndpointServicePrivateDnsVerification, schemas.StartVpcEndpointServicePrivateDnsVerificationRequest, schemas.StartVpcEndpointServicePrivateDnsVerificationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpStartVpcEndpointServicePrivateDnsVerification{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.StartVpcEndpointServicePrivateDnsVerification, schemas.StartVpcEndpointServicePrivateDnsVerificationRequest, schemas.StartVpcEndpointServicePrivateDnsVerificationResult), output: &StartVpcEndpointServicePrivateDnsVerificationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

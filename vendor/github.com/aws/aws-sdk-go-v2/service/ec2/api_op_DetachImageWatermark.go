@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,24 @@ type DetachImageWatermarkInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DetachImageWatermarkInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DetachImageWatermarkRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DetachImageWatermarkInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DetachImageWatermarkRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.DetachImageWatermarkRequest_ImageId, *v.ImageId)
+	}
+	if v.WatermarkKey != nil {
+		s.WriteString(schemas.DetachImageWatermarkRequest_WatermarkKey, *v.WatermarkKey)
+	}
+}
+
 type DetachImageWatermarkOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -62,13 +82,32 @@ type DetachImageWatermarkOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DetachImageWatermarkOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DetachImageWatermarkResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DetachImageWatermarkOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DetachImageWatermarkResult_Return, *v.Return)
+	}
+}
+func (v *DetachImageWatermarkOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DetachImageWatermarkResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DetachImageWatermarkResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DetachImageWatermarkResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDetachImageWatermarkMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDetachImageWatermark{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DetachImageWatermark, schemas.DetachImageWatermarkRequest, schemas.DetachImageWatermarkResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDetachImageWatermark{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DetachImageWatermark, schemas.DetachImageWatermarkRequest, schemas.DetachImageWatermarkResult), output: &DetachImageWatermarkOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

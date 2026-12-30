@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,27 @@ type ListSnapshotsInRecycleBinInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListSnapshotsInRecycleBinInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListSnapshotsInRecycleBinRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListSnapshotsInRecycleBinInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ListSnapshotsInRecycleBinRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.ListSnapshotsInRecycleBinRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.ListSnapshotsInRecycleBinRequest_NextToken, *v.NextToken)
+	}
+	if v.SnapshotIds != nil {
+		serializeSnapshotIdStringList(s, schemas.ListSnapshotsInRecycleBinRequest_SnapshotIds, v.SnapshotIds)
+	}
+}
+
 type ListSnapshotsInRecycleBinOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -66,13 +89,37 @@ type ListSnapshotsInRecycleBinOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListSnapshotsInRecycleBinOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListSnapshotsInRecycleBinResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListSnapshotsInRecycleBinOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.ListSnapshotsInRecycleBinResult_NextToken, *v.NextToken)
+	}
+	if v.Snapshots != nil {
+		serializeSnapshotRecycleBinInfoList(s, schemas.ListSnapshotsInRecycleBinResult_Snapshots, v.Snapshots)
+	}
+}
+func (v *ListSnapshotsInRecycleBinOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ListSnapshotsInRecycleBinResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ListSnapshotsInRecycleBinResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.ListSnapshotsInRecycleBinResult_NextToken, v.NextToken)
+		case schemas.ListSnapshotsInRecycleBinResult_Snapshots:
+			return deserializeSnapshotRecycleBinInfoList(d, schemas.ListSnapshotsInRecycleBinResult_Snapshots, &v.Snapshots)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationListSnapshotsInRecycleBinMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpListSnapshotsInRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListSnapshotsInRecycleBin, schemas.ListSnapshotsInRecycleBinRequest, schemas.ListSnapshotsInRecycleBinResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpListSnapshotsInRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListSnapshotsInRecycleBin, schemas.ListSnapshotsInRecycleBinRequest, schemas.ListSnapshotsInRecycleBinResult), output: &ListSnapshotsInRecycleBinOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

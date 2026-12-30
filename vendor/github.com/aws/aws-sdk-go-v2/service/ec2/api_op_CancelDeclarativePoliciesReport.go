@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,21 @@ type CancelDeclarativePoliciesReportInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelDeclarativePoliciesReportInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelDeclarativePoliciesReportRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelDeclarativePoliciesReportInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CancelDeclarativePoliciesReportRequest_DryRun, *v.DryRun)
+	}
+	if v.ReportId != nil {
+		s.WriteString(schemas.CancelDeclarativePoliciesReportRequest_ReportId, *v.ReportId)
+	}
+}
+
 type CancelDeclarativePoliciesReportOutput struct {
 
 	// Is true if the request succeeds, and an error otherwise.
@@ -57,13 +74,32 @@ type CancelDeclarativePoliciesReportOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CancelDeclarativePoliciesReportOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CancelDeclarativePoliciesReportResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CancelDeclarativePoliciesReportOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.CancelDeclarativePoliciesReportResult_Return, *v.Return)
+	}
+}
+func (v *CancelDeclarativePoliciesReportOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CancelDeclarativePoliciesReportResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CancelDeclarativePoliciesReportResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.CancelDeclarativePoliciesReportResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCancelDeclarativePoliciesReportMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCancelDeclarativePoliciesReport{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelDeclarativePoliciesReport, schemas.CancelDeclarativePoliciesReportRequest, schemas.CancelDeclarativePoliciesReportResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCancelDeclarativePoliciesReport{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CancelDeclarativePoliciesReport, schemas.CancelDeclarativePoliciesReportRequest, schemas.CancelDeclarativePoliciesReportResult), output: &CancelDeclarativePoliciesReportOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

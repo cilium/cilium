@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,24 @@ type AttachVpnGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AttachVpnGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AttachVpnGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachVpnGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AttachVpnGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.AttachVpnGatewayRequest_VpcId, *v.VpcId)
+	}
+	if v.VpnGatewayId != nil {
+		s.WriteString(schemas.AttachVpnGatewayRequest_VpnGatewayId, *v.VpnGatewayId)
+	}
+}
+
 // Contains the output of AttachVpnGateway.
 type AttachVpnGatewayOutput struct {
 
@@ -64,13 +84,34 @@ type AttachVpnGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AttachVpnGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AttachVpnGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachVpnGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpcAttachment != nil {
+		s.WriteStruct(schemas.AttachVpnGatewayResult_VpcAttachment)
+		v.VpcAttachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *AttachVpnGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AttachVpnGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AttachVpnGatewayResult_VpcAttachment:
+			v.VpcAttachment = &types.VpcAttachment{}
+			return v.VpcAttachment.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAttachVpnGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAttachVpnGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachVpnGateway, schemas.AttachVpnGatewayRequest, schemas.AttachVpnGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAttachVpnGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachVpnGateway, schemas.AttachVpnGatewayRequest, schemas.AttachVpnGatewayResult), output: &AttachVpnGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

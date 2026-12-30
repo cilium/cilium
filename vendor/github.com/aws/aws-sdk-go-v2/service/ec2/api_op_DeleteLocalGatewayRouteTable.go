@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteLocalGatewayRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteLocalGatewayRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.LocalGatewayRouteTableId != nil {
+		s.WriteString(schemas.DeleteLocalGatewayRouteTableRequest_LocalGatewayRouteTableId, *v.LocalGatewayRouteTableId)
+	}
+}
+
 type DeleteLocalGatewayRouteTableOutput struct {
 
 	// Information about the local gateway route table.
@@ -51,13 +68,34 @@ type DeleteLocalGatewayRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteLocalGatewayRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteLocalGatewayRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteLocalGatewayRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LocalGatewayRouteTable != nil {
+		s.WriteStruct(schemas.DeleteLocalGatewayRouteTableResult_LocalGatewayRouteTable)
+		v.LocalGatewayRouteTable.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteLocalGatewayRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteLocalGatewayRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteLocalGatewayRouteTableResult_LocalGatewayRouteTable:
+			v.LocalGatewayRouteTable = &types.LocalGatewayRouteTable{}
+			return v.LocalGatewayRouteTable.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteLocalGatewayRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteLocalGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayRouteTable, schemas.DeleteLocalGatewayRouteTableRequest, schemas.DeleteLocalGatewayRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteLocalGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteLocalGatewayRouteTable, schemas.DeleteLocalGatewayRouteTableRequest, schemas.DeleteLocalGatewayRouteTableResult), output: &DeleteLocalGatewayRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

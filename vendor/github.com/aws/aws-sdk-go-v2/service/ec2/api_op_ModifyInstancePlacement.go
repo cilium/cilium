@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -93,6 +95,39 @@ type ModifyInstancePlacementInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstancePlacementInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstancePlacementRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstancePlacementInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Affinity != "" {
+		s.WriteString(schemas.ModifyInstancePlacementRequest_Affinity, string(v.Affinity))
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.ModifyInstancePlacementRequest_GroupId, *v.GroupId)
+	}
+	if v.GroupName != nil {
+		s.WriteString(schemas.ModifyInstancePlacementRequest_GroupName, *v.GroupName)
+	}
+	if v.HostId != nil {
+		s.WriteString(schemas.ModifyInstancePlacementRequest_HostId, *v.HostId)
+	}
+	if v.HostResourceGroupArn != nil {
+		s.WriteString(schemas.ModifyInstancePlacementRequest_HostResourceGroupArn, *v.HostResourceGroupArn)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.ModifyInstancePlacementRequest_InstanceId, *v.InstanceId)
+	}
+	if v.PartitionNumber != nil {
+		s.WriteInt32(schemas.ModifyInstancePlacementRequest_PartitionNumber, *v.PartitionNumber)
+	}
+	if v.Tenancy != "" {
+		s.WriteString(schemas.ModifyInstancePlacementRequest_Tenancy, string(v.Tenancy))
+	}
+}
+
 type ModifyInstancePlacementOutput struct {
 
 	// Is true if the request succeeds, and an error otherwise.
@@ -104,13 +139,32 @@ type ModifyInstancePlacementOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyInstancePlacementOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyInstancePlacementResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyInstancePlacementOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.ModifyInstancePlacementResult_Return, *v.Return)
+	}
+}
+func (v *ModifyInstancePlacementOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyInstancePlacementResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyInstancePlacementResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.ModifyInstancePlacementResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyInstancePlacementMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyInstancePlacement{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstancePlacement, schemas.ModifyInstancePlacementRequest, schemas.ModifyInstancePlacementResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyInstancePlacement{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyInstancePlacement, schemas.ModifyInstancePlacementRequest, schemas.ModifyInstancePlacementResult), output: &ModifyInstancePlacementOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type DescribeNetworkInterfaceAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfaceAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfaceAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfaceAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeNetworkInterfaceAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeNetworkInterfaceAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.DescribeNetworkInterfaceAttributeRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+}
+
 // Contains the output of DescribeNetworkInterfaceAttribute.
 type DescribeNetworkInterfaceAttributeOutput struct {
 
@@ -74,13 +94,67 @@ type DescribeNetworkInterfaceAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeNetworkInterfaceAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeNetworkInterfaceAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeNetworkInterfaceAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociatePublicIpAddress != nil {
+		s.WriteBool(schemas.DescribeNetworkInterfaceAttributeResult_AssociatePublicIpAddress, *v.AssociatePublicIpAddress)
+	}
+	if v.Attachment != nil {
+		s.WriteStruct(schemas.DescribeNetworkInterfaceAttributeResult_Attachment)
+		v.Attachment.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Description != nil {
+		s.WriteStruct(schemas.DescribeNetworkInterfaceAttributeResult_Description)
+		v.Description.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Groups != nil {
+		serializeGroupIdentifierList(s, schemas.DescribeNetworkInterfaceAttributeResult_Groups, v.Groups)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.DescribeNetworkInterfaceAttributeResult_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+	if v.SourceDestCheck != nil {
+		s.WriteStruct(schemas.DescribeNetworkInterfaceAttributeResult_SourceDestCheck)
+		v.SourceDestCheck.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeNetworkInterfaceAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeNetworkInterfaceAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeNetworkInterfaceAttributeResult_AssociatePublicIpAddress:
+			v.AssociatePublicIpAddress = new(bool)
+			return d.ReadBool(schemas.DescribeNetworkInterfaceAttributeResult_AssociatePublicIpAddress, v.AssociatePublicIpAddress)
+		case schemas.DescribeNetworkInterfaceAttributeResult_Attachment:
+			v.Attachment = &types.NetworkInterfaceAttachment{}
+			return v.Attachment.Deserialize(d)
+		case schemas.DescribeNetworkInterfaceAttributeResult_Description:
+			v.Description = &types.AttributeValue{}
+			return v.Description.Deserialize(d)
+		case schemas.DescribeNetworkInterfaceAttributeResult_Groups:
+			return deserializeGroupIdentifierList(d, schemas.DescribeNetworkInterfaceAttributeResult_Groups, &v.Groups)
+		case schemas.DescribeNetworkInterfaceAttributeResult_NetworkInterfaceId:
+			v.NetworkInterfaceId = new(string)
+			return d.ReadString(schemas.DescribeNetworkInterfaceAttributeResult_NetworkInterfaceId, v.NetworkInterfaceId)
+		case schemas.DescribeNetworkInterfaceAttributeResult_SourceDestCheck:
+			v.SourceDestCheck = &types.AttributeBooleanValue{}
+			return v.SourceDestCheck.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeNetworkInterfaceAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeNetworkInterfaceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfaceAttribute, schemas.DescribeNetworkInterfaceAttributeRequest, schemas.DescribeNetworkInterfaceAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeNetworkInterfaceAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeNetworkInterfaceAttribute, schemas.DescribeNetworkInterfaceAttributeRequest, schemas.DescribeNetworkInterfaceAttributeResult), output: &DescribeNetworkInterfaceAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,30 @@ type GetVpnConnectionDeviceSampleConfigurationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVpnConnectionDeviceSampleConfigurationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVpnConnectionDeviceSampleConfigurationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVpnConnectionDeviceSampleConfigurationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetVpnConnectionDeviceSampleConfigurationRequest_DryRun, *v.DryRun)
+	}
+	if v.InternetKeyExchangeVersion != nil {
+		s.WriteString(schemas.GetVpnConnectionDeviceSampleConfigurationRequest_InternetKeyExchangeVersion, *v.InternetKeyExchangeVersion)
+	}
+	if v.SampleType != nil {
+		s.WriteString(schemas.GetVpnConnectionDeviceSampleConfigurationRequest_SampleType, *v.SampleType)
+	}
+	if v.VpnConnectionDeviceTypeId != nil {
+		s.WriteString(schemas.GetVpnConnectionDeviceSampleConfigurationRequest_VpnConnectionDeviceTypeId, *v.VpnConnectionDeviceTypeId)
+	}
+	if v.VpnConnectionId != nil {
+		s.WriteString(schemas.GetVpnConnectionDeviceSampleConfigurationRequest_VpnConnectionId, *v.VpnConnectionId)
+	}
+}
+
 type GetVpnConnectionDeviceSampleConfigurationOutput struct {
 
 	// Sample configuration file for the specified customer gateway device.
@@ -66,13 +92,32 @@ type GetVpnConnectionDeviceSampleConfigurationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetVpnConnectionDeviceSampleConfigurationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetVpnConnectionDeviceSampleConfigurationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetVpnConnectionDeviceSampleConfigurationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpnConnectionDeviceSampleConfiguration != nil {
+		s.WriteString(schemas.GetVpnConnectionDeviceSampleConfigurationResult_VpnConnectionDeviceSampleConfiguration, *v.VpnConnectionDeviceSampleConfiguration)
+	}
+}
+func (v *GetVpnConnectionDeviceSampleConfigurationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetVpnConnectionDeviceSampleConfigurationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetVpnConnectionDeviceSampleConfigurationResult_VpnConnectionDeviceSampleConfiguration:
+			v.VpnConnectionDeviceSampleConfiguration = new(string)
+			return d.ReadString(schemas.GetVpnConnectionDeviceSampleConfigurationResult_VpnConnectionDeviceSampleConfiguration, v.VpnConnectionDeviceSampleConfiguration)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetVpnConnectionDeviceSampleConfigurationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetVpnConnectionDeviceSampleConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVpnConnectionDeviceSampleConfiguration, schemas.GetVpnConnectionDeviceSampleConfigurationRequest, schemas.GetVpnConnectionDeviceSampleConfigurationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetVpnConnectionDeviceSampleConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetVpnConnectionDeviceSampleConfiguration, schemas.GetVpnConnectionDeviceSampleConfigurationRequest, schemas.GetVpnConnectionDeviceSampleConfigurationResult), output: &GetVpnConnectionDeviceSampleConfigurationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -69,6 +71,31 @@ type ModifyVpcPeeringConnectionOptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcPeeringConnectionOptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcPeeringConnectionOptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcPeeringConnectionOptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AccepterPeeringConnectionOptions != nil {
+		s.WriteStruct(schemas.ModifyVpcPeeringConnectionOptionsRequest_AccepterPeeringConnectionOptions)
+		v.AccepterPeeringConnectionOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVpcPeeringConnectionOptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.RequesterPeeringConnectionOptions != nil {
+		s.WriteStruct(schemas.ModifyVpcPeeringConnectionOptionsRequest_RequesterPeeringConnectionOptions)
+		v.RequesterPeeringConnectionOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VpcPeeringConnectionId != nil {
+		s.WriteString(schemas.ModifyVpcPeeringConnectionOptionsRequest_VpcPeeringConnectionId, *v.VpcPeeringConnectionId)
+	}
+}
+
 type ModifyVpcPeeringConnectionOptionsOutput struct {
 
 	// Information about the VPC peering connection options for the accepter VPC.
@@ -83,13 +110,42 @@ type ModifyVpcPeeringConnectionOptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcPeeringConnectionOptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcPeeringConnectionOptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcPeeringConnectionOptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AccepterPeeringConnectionOptions != nil {
+		s.WriteStruct(schemas.ModifyVpcPeeringConnectionOptionsResult_AccepterPeeringConnectionOptions)
+		v.AccepterPeeringConnectionOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.RequesterPeeringConnectionOptions != nil {
+		s.WriteStruct(schemas.ModifyVpcPeeringConnectionOptionsResult_RequesterPeeringConnectionOptions)
+		v.RequesterPeeringConnectionOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVpcPeeringConnectionOptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVpcPeeringConnectionOptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVpcPeeringConnectionOptionsResult_AccepterPeeringConnectionOptions:
+			v.AccepterPeeringConnectionOptions = &types.PeeringConnectionOptions{}
+			return v.AccepterPeeringConnectionOptions.Deserialize(d)
+		case schemas.ModifyVpcPeeringConnectionOptionsResult_RequesterPeeringConnectionOptions:
+			v.RequesterPeeringConnectionOptions = &types.PeeringConnectionOptions{}
+			return v.RequesterPeeringConnectionOptions.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpcPeeringConnectionOptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpcPeeringConnectionOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcPeeringConnectionOptions, schemas.ModifyVpcPeeringConnectionOptionsRequest, schemas.ModifyVpcPeeringConnectionOptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpcPeeringConnectionOptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcPeeringConnectionOptions, schemas.ModifyVpcPeeringConnectionOptionsRequest, schemas.ModifyVpcPeeringConnectionOptionsResult), output: &ModifyVpcPeeringConnectionOptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

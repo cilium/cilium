@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,33 @@ type ModifyVpcAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVpcAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.EnableDnsHostnames != nil {
+		s.WriteStruct(schemas.ModifyVpcAttributeRequest_EnableDnsHostnames)
+		v.EnableDnsHostnames.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnableDnsSupport != nil {
+		s.WriteStruct(schemas.ModifyVpcAttributeRequest_EnableDnsSupport)
+		v.EnableDnsSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.EnableNetworkAddressUsageMetrics != nil {
+		s.WriteStruct(schemas.ModifyVpcAttributeRequest_EnableNetworkAddressUsageMetrics)
+		v.EnableNetworkAddressUsageMetrics.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.ModifyVpcAttributeRequest_VpcId, *v.VpcId)
+	}
+}
+
 type ModifyVpcAttributeOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -62,13 +91,26 @@ type ModifyVpcAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVpcAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVpcAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ModifyVpcAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVpcAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVpcAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcAttribute, schemas.ModifyVpcAttributeRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVpcAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVpcAttribute, schemas.ModifyVpcAttributeRequest, nil), output: &ModifyVpcAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

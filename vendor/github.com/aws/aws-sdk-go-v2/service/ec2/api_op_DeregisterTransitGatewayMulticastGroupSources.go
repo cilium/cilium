@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,27 @@ type DeregisterTransitGatewayMulticastGroupSourcesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeregisterTransitGatewayMulticastGroupSourcesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeregisterTransitGatewayMulticastGroupSourcesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeregisterTransitGatewayMulticastGroupSourcesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeregisterTransitGatewayMulticastGroupSourcesRequest_DryRun, *v.DryRun)
+	}
+	if v.GroupIpAddress != nil {
+		s.WriteString(schemas.DeregisterTransitGatewayMulticastGroupSourcesRequest_GroupIpAddress, *v.GroupIpAddress)
+	}
+	if v.NetworkInterfaceIds != nil {
+		serializeTransitGatewayNetworkInterfaceIdList(s, schemas.DeregisterTransitGatewayMulticastGroupSourcesRequest_NetworkInterfaceIds, v.NetworkInterfaceIds)
+	}
+	if v.TransitGatewayMulticastDomainId != nil {
+		s.WriteString(schemas.DeregisterTransitGatewayMulticastGroupSourcesRequest_TransitGatewayMulticastDomainId, *v.TransitGatewayMulticastDomainId)
+	}
+}
+
 type DeregisterTransitGatewayMulticastGroupSourcesOutput struct {
 
 	// Information about the deregistered group sources.
@@ -56,13 +79,34 @@ type DeregisterTransitGatewayMulticastGroupSourcesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeregisterTransitGatewayMulticastGroupSourcesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeregisterTransitGatewayMulticastGroupSourcesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeregisterTransitGatewayMulticastGroupSourcesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DeregisteredMulticastGroupSources != nil {
+		s.WriteStruct(schemas.DeregisterTransitGatewayMulticastGroupSourcesResult_DeregisteredMulticastGroupSources)
+		v.DeregisteredMulticastGroupSources.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeregisterTransitGatewayMulticastGroupSourcesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeregisterTransitGatewayMulticastGroupSourcesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeregisterTransitGatewayMulticastGroupSourcesResult_DeregisteredMulticastGroupSources:
+			v.DeregisteredMulticastGroupSources = &types.TransitGatewayMulticastDeregisteredGroupSources{}
+			return v.DeregisteredMulticastGroupSources.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeregisterTransitGatewayMulticastGroupSourcesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeregisterTransitGatewayMulticastGroupSources{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeregisterTransitGatewayMulticastGroupSources, schemas.DeregisterTransitGatewayMulticastGroupSourcesRequest, schemas.DeregisterTransitGatewayMulticastGroupSourcesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeregisterTransitGatewayMulticastGroupSources{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeregisterTransitGatewayMulticastGroupSources, schemas.DeregisterTransitGatewayMulticastGroupSourcesRequest, schemas.DeregisterTransitGatewayMulticastGroupSourcesResult), output: &DeregisterTransitGatewayMulticastGroupSourcesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

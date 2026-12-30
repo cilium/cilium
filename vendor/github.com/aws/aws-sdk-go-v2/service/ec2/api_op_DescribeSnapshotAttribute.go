@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,24 @@ type DescribeSnapshotAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSnapshotAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSnapshotAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSnapshotAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeSnapshotAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSnapshotAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.DescribeSnapshotAttributeRequest_SnapshotId, *v.SnapshotId)
+	}
+}
+
 type DescribeSnapshotAttributeOutput struct {
 
 	// The users and groups that have the permissions for creating volumes from the
@@ -68,13 +88,42 @@ type DescribeSnapshotAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSnapshotAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSnapshotAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSnapshotAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CreateVolumePermissions != nil {
+		serializeCreateVolumePermissionList(s, schemas.DescribeSnapshotAttributeResult_CreateVolumePermissions, v.CreateVolumePermissions)
+	}
+	if v.ProductCodes != nil {
+		serializeProductCodeList(s, schemas.DescribeSnapshotAttributeResult_ProductCodes, v.ProductCodes)
+	}
+	if v.SnapshotId != nil {
+		s.WriteString(schemas.DescribeSnapshotAttributeResult_SnapshotId, *v.SnapshotId)
+	}
+}
+func (v *DescribeSnapshotAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSnapshotAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSnapshotAttributeResult_CreateVolumePermissions:
+			return deserializeCreateVolumePermissionList(d, schemas.DescribeSnapshotAttributeResult_CreateVolumePermissions, &v.CreateVolumePermissions)
+		case schemas.DescribeSnapshotAttributeResult_ProductCodes:
+			return deserializeProductCodeList(d, schemas.DescribeSnapshotAttributeResult_ProductCodes, &v.ProductCodes)
+		case schemas.DescribeSnapshotAttributeResult_SnapshotId:
+			v.SnapshotId = new(string)
+			return d.ReadString(schemas.DescribeSnapshotAttributeResult_SnapshotId, v.SnapshotId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSnapshotAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSnapshotAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSnapshotAttribute, schemas.DescribeSnapshotAttributeRequest, schemas.DescribeSnapshotAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSnapshotAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSnapshotAttribute, schemas.DescribeSnapshotAttributeRequest, schemas.DescribeSnapshotAttributeResult), output: &DescribeSnapshotAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -51,6 +53,24 @@ type ReplaceNetworkAclAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceNetworkAclAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceNetworkAclAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceNetworkAclAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.ReplaceNetworkAclAssociationRequest_AssociationId, *v.AssociationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReplaceNetworkAclAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkAclId != nil {
+		s.WriteString(schemas.ReplaceNetworkAclAssociationRequest_NetworkAclId, *v.NetworkAclId)
+	}
+}
+
 type ReplaceNetworkAclAssociationOutput struct {
 
 	// The ID of the new association.
@@ -62,13 +82,32 @@ type ReplaceNetworkAclAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceNetworkAclAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceNetworkAclAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceNetworkAclAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NewAssociationId != nil {
+		s.WriteString(schemas.ReplaceNetworkAclAssociationResult_NewAssociationId, *v.NewAssociationId)
+	}
+}
+func (v *ReplaceNetworkAclAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ReplaceNetworkAclAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ReplaceNetworkAclAssociationResult_NewAssociationId:
+			v.NewAssociationId = new(string)
+			return d.ReadString(schemas.ReplaceNetworkAclAssociationResult_NewAssociationId, v.NewAssociationId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReplaceNetworkAclAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReplaceNetworkAclAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceNetworkAclAssociation, schemas.ReplaceNetworkAclAssociationRequest, schemas.ReplaceNetworkAclAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReplaceNetworkAclAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceNetworkAclAssociation, schemas.ReplaceNetworkAclAssociationRequest, schemas.ReplaceNetworkAclAssociationResult), output: &ReplaceNetworkAclAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

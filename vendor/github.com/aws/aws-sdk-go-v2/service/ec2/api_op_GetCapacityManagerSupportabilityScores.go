@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -84,6 +86,38 @@ type GetCapacityManagerSupportabilityScoresInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetCapacityManagerSupportabilityScoresInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetCapacityManagerSupportabilityScoresRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetCapacityManagerSupportabilityScoresInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityAmount != nil {
+		s.WriteInt32(schemas.GetCapacityManagerSupportabilityScoresRequest_CapacityAmount, *v.CapacityAmount)
+	}
+	if v.CapacityAvailabilityZoneIds != nil {
+		serializeCapacityAvailabilityZoneIdList(s, schemas.GetCapacityManagerSupportabilityScoresRequest_CapacityAvailabilityZoneIds, v.CapacityAvailabilityZoneIds)
+	}
+	if v.CapacityUnit != "" {
+		s.WriteString(schemas.GetCapacityManagerSupportabilityScoresRequest_CapacityUnit, string(v.CapacityUnit))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetCapacityManagerSupportabilityScoresRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceRequirementsWithMetadata != nil {
+		s.WriteStruct(schemas.GetCapacityManagerSupportabilityScoresRequest_InstanceRequirementsWithMetadata)
+		v.InstanceRequirementsWithMetadata.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceTypes != nil {
+		serializeSupportabilityInstanceTypeList(s, schemas.GetCapacityManagerSupportabilityScoresRequest_InstanceTypes, v.InstanceTypes)
+	}
+	if v.MarketType != "" {
+		s.WriteString(schemas.GetCapacityManagerSupportabilityScoresRequest_MarketType, string(v.MarketType))
+	}
+}
+
 type GetCapacityManagerSupportabilityScoresOutput struct {
 
 	//  The score for all instance type and Availability Zone combinations in the
@@ -102,13 +136,41 @@ type GetCapacityManagerSupportabilityScoresOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetCapacityManagerSupportabilityScoresOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetCapacityManagerSupportabilityScoresResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetCapacityManagerSupportabilityScoresOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AggregateScore != "" {
+		s.WriteString(schemas.GetCapacityManagerSupportabilityScoresResult_AggregateScore, string(v.AggregateScore))
+	}
+	if v.CapacityManagerSupportabilityScores != nil {
+		serializeCapacityManagerSupportabilityScoreSet(s, schemas.GetCapacityManagerSupportabilityScoresResult_CapacityManagerSupportabilityScores, v.CapacityManagerSupportabilityScores)
+	}
+}
+func (v *GetCapacityManagerSupportabilityScoresOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetCapacityManagerSupportabilityScoresResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetCapacityManagerSupportabilityScoresResult_AggregateScore:
+			var ev string
+			if err := d.ReadString(schemas.GetCapacityManagerSupportabilityScoresResult_AggregateScore, &ev); err != nil {
+				return err
+			}
+			v.AggregateScore = types.SupportabilityScore(ev)
+			return nil
+		case schemas.GetCapacityManagerSupportabilityScoresResult_CapacityManagerSupportabilityScores:
+			return deserializeCapacityManagerSupportabilityScoreSet(d, schemas.GetCapacityManagerSupportabilityScoresResult_CapacityManagerSupportabilityScores, &v.CapacityManagerSupportabilityScores)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetCapacityManagerSupportabilityScoresMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetCapacityManagerSupportabilityScores{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetCapacityManagerSupportabilityScores, schemas.GetCapacityManagerSupportabilityScoresRequest, schemas.GetCapacityManagerSupportabilityScoresResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetCapacityManagerSupportabilityScores{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetCapacityManagerSupportabilityScores, schemas.GetCapacityManagerSupportabilityScoresRequest, schemas.GetCapacityManagerSupportabilityScoresResult), output: &GetCapacityManagerSupportabilityScoresOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

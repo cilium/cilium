@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -77,6 +79,30 @@ type DescribeInstanceConnectEndpointsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceConnectEndpointsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceConnectEndpointsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceConnectEndpointsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeInstanceConnectEndpointsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeInstanceConnectEndpointsRequest_Filters, v.Filters)
+	}
+	if v.InstanceConnectEndpointIds != nil {
+		serializeValueStringList(s, schemas.DescribeInstanceConnectEndpointsRequest_InstanceConnectEndpointIds, v.InstanceConnectEndpointIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeInstanceConnectEndpointsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceConnectEndpointsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeInstanceConnectEndpointsOutput struct {
 
 	// Information about the EC2 Instance Connect Endpoints.
@@ -92,13 +118,37 @@ type DescribeInstanceConnectEndpointsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeInstanceConnectEndpointsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeInstanceConnectEndpointsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeInstanceConnectEndpointsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InstanceConnectEndpoints != nil {
+		serializeInstanceConnectEndpointSet(s, schemas.DescribeInstanceConnectEndpointsResult_InstanceConnectEndpoints, v.InstanceConnectEndpoints)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeInstanceConnectEndpointsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeInstanceConnectEndpointsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeInstanceConnectEndpointsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeInstanceConnectEndpointsResult_InstanceConnectEndpoints:
+			return deserializeInstanceConnectEndpointSet(d, schemas.DescribeInstanceConnectEndpointsResult_InstanceConnectEndpoints, &v.InstanceConnectEndpoints)
+		case schemas.DescribeInstanceConnectEndpointsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeInstanceConnectEndpointsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeInstanceConnectEndpointsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeInstanceConnectEndpoints{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceConnectEndpoints, schemas.DescribeInstanceConnectEndpointsRequest, schemas.DescribeInstanceConnectEndpointsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeInstanceConnectEndpoints{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeInstanceConnectEndpoints, schemas.DescribeInstanceConnectEndpointsRequest, schemas.DescribeInstanceConnectEndpointsResult), output: &DescribeInstanceConnectEndpointsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

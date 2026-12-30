@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,29 @@ type ModifyVerifiedAccessInstanceLoggingConfigurationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessInstanceLoggingConfigurationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessInstanceLoggingConfigurationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessInstanceLoggingConfigurationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AccessLogs != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessInstanceLoggingConfigurationRequest_AccessLogs)
+		v.AccessLogs.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessInstanceLoggingConfigurationRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessInstanceLoggingConfigurationRequest_DryRun, *v.DryRun)
+	}
+	if v.VerifiedAccessInstanceId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessInstanceLoggingConfigurationRequest_VerifiedAccessInstanceId, *v.VerifiedAccessInstanceId)
+	}
+}
+
 type ModifyVerifiedAccessInstanceLoggingConfigurationOutput struct {
 
 	// The logging configuration for the Verified Access instance.
@@ -64,13 +89,34 @@ type ModifyVerifiedAccessInstanceLoggingConfigurationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessInstanceLoggingConfigurationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessInstanceLoggingConfigurationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessInstanceLoggingConfigurationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LoggingConfiguration != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessInstanceLoggingConfigurationResult_LoggingConfiguration)
+		v.LoggingConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVerifiedAccessInstanceLoggingConfigurationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVerifiedAccessInstanceLoggingConfigurationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVerifiedAccessInstanceLoggingConfigurationResult_LoggingConfiguration:
+			v.LoggingConfiguration = &types.VerifiedAccessInstanceLoggingConfiguration{}
+			return v.LoggingConfiguration.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVerifiedAccessInstanceLoggingConfigurationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVerifiedAccessInstanceLoggingConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessInstanceLoggingConfiguration, schemas.ModifyVerifiedAccessInstanceLoggingConfigurationRequest, schemas.ModifyVerifiedAccessInstanceLoggingConfigurationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVerifiedAccessInstanceLoggingConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessInstanceLoggingConfiguration, schemas.ModifyVerifiedAccessInstanceLoggingConfigurationRequest, schemas.ModifyVerifiedAccessInstanceLoggingConfigurationResult), output: &ModifyVerifiedAccessInstanceLoggingConfigurationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

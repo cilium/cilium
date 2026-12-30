@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -74,6 +76,36 @@ type ModifyIpamResourceCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamResourceCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamResourceCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamResourceCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CurrentIpamScopeId != nil {
+		s.WriteString(schemas.ModifyIpamResourceCidrRequest_CurrentIpamScopeId, *v.CurrentIpamScopeId)
+	}
+	if v.DestinationIpamScopeId != nil {
+		s.WriteString(schemas.ModifyIpamResourceCidrRequest_DestinationIpamScopeId, *v.DestinationIpamScopeId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyIpamResourceCidrRequest_DryRun, *v.DryRun)
+	}
+	if v.Monitored != nil {
+		s.WriteBool(schemas.ModifyIpamResourceCidrRequest_Monitored, *v.Monitored)
+	}
+	if v.ResourceCidr != nil {
+		s.WriteString(schemas.ModifyIpamResourceCidrRequest_ResourceCidr, *v.ResourceCidr)
+	}
+	if v.ResourceId != nil {
+		s.WriteString(schemas.ModifyIpamResourceCidrRequest_ResourceId, *v.ResourceId)
+	}
+	if v.ResourceRegion != nil {
+		s.WriteString(schemas.ModifyIpamResourceCidrRequest_ResourceRegion, *v.ResourceRegion)
+	}
+}
+
 type ModifyIpamResourceCidrOutput struct {
 
 	// The CIDR of the resource.
@@ -85,13 +117,34 @@ type ModifyIpamResourceCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIpamResourceCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIpamResourceCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIpamResourceCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamResourceCidr != nil {
+		s.WriteStruct(schemas.ModifyIpamResourceCidrResult_IpamResourceCidr)
+		v.IpamResourceCidr.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyIpamResourceCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyIpamResourceCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyIpamResourceCidrResult_IpamResourceCidr:
+			v.IpamResourceCidr = &types.IpamResourceCidr{}
+			return v.IpamResourceCidr.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIpamResourceCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIpamResourceCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamResourceCidr, schemas.ModifyIpamResourceCidrRequest, schemas.ModifyIpamResourceCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIpamResourceCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIpamResourceCidr, schemas.ModifyIpamResourceCidrRequest, schemas.ModifyIpamResourceCidrResult), output: &ModifyIpamResourceCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

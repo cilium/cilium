@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,50 @@ type ModifyVerifiedAccessEndpointInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessEndpointInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessEndpointInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_CidrOptions)
+		v.CidrOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVerifiedAccessEndpointRequest_DryRun, *v.DryRun)
+	}
+	if v.LoadBalancerOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_LoadBalancerOptions)
+		v.LoadBalancerOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NetworkInterfaceOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_NetworkInterfaceOptions)
+		v.NetworkInterfaceOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.RdsOptions != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointRequest_RdsOptions)
+		v.RdsOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VerifiedAccessEndpointId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_VerifiedAccessEndpointId, *v.VerifiedAccessEndpointId)
+	}
+	if v.VerifiedAccessGroupId != nil {
+		s.WriteString(schemas.ModifyVerifiedAccessEndpointRequest_VerifiedAccessGroupId, *v.VerifiedAccessGroupId)
+	}
+}
+
 type ModifyVerifiedAccessEndpointOutput struct {
 
 	// Details about the Verified Access endpoint.
@@ -78,13 +124,34 @@ type ModifyVerifiedAccessEndpointOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVerifiedAccessEndpointOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVerifiedAccessEndpointResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVerifiedAccessEndpointOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessEndpoint != nil {
+		s.WriteStruct(schemas.ModifyVerifiedAccessEndpointResult_VerifiedAccessEndpoint)
+		v.VerifiedAccessEndpoint.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVerifiedAccessEndpointOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVerifiedAccessEndpointResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVerifiedAccessEndpointResult_VerifiedAccessEndpoint:
+			v.VerifiedAccessEndpoint = &types.VerifiedAccessEndpoint{}
+			return v.VerifiedAccessEndpoint.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVerifiedAccessEndpointMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVerifiedAccessEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessEndpoint, schemas.ModifyVerifiedAccessEndpointRequest, schemas.ModifyVerifiedAccessEndpointResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVerifiedAccessEndpoint{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVerifiedAccessEndpoint, schemas.ModifyVerifiedAccessEndpointRequest, schemas.ModifyVerifiedAccessEndpointResult), output: &ModifyVerifiedAccessEndpointOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

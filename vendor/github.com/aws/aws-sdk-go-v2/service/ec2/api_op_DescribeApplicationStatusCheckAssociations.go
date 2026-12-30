@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -62,6 +64,30 @@ type DescribeApplicationStatusCheckAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeApplicationStatusCheckAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeApplicationStatusCheckAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeApplicationStatusCheckAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplicationStatusCheckIds != nil {
+		serializeApplicationStatusCheckIdList(s, schemas.DescribeApplicationStatusCheckAssociationsRequest_ApplicationStatusCheckIds, v.ApplicationStatusCheckIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeApplicationStatusCheckAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeApplicationStatusCheckAssociationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeApplicationStatusCheckAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeApplicationStatusCheckAssociationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeApplicationStatusCheckAssociationsOutput struct {
 
 	// The associations for the specified application status checks.
@@ -80,13 +106,42 @@ type DescribeApplicationStatusCheckAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeApplicationStatusCheckAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeApplicationStatusCheckAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeApplicationStatusCheckAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Associations != nil {
+		serializeApplicationStatusCheckAssociationSet(s, schemas.DescribeApplicationStatusCheckAssociationsResult_Associations, v.Associations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeApplicationStatusCheckAssociationsResult_NextToken, *v.NextToken)
+	}
+	if v.Tags != nil {
+		serializeTagList(s, schemas.DescribeApplicationStatusCheckAssociationsResult_Tags, v.Tags)
+	}
+}
+func (v *DescribeApplicationStatusCheckAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeApplicationStatusCheckAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeApplicationStatusCheckAssociationsResult_Associations:
+			return deserializeApplicationStatusCheckAssociationSet(d, schemas.DescribeApplicationStatusCheckAssociationsResult_Associations, &v.Associations)
+		case schemas.DescribeApplicationStatusCheckAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeApplicationStatusCheckAssociationsResult_NextToken, v.NextToken)
+		case schemas.DescribeApplicationStatusCheckAssociationsResult_Tags:
+			return deserializeTagList(d, schemas.DescribeApplicationStatusCheckAssociationsResult_Tags, &v.Tags)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeApplicationStatusCheckAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeApplicationStatusCheckAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeApplicationStatusCheckAssociations, schemas.DescribeApplicationStatusCheckAssociationsRequest, schemas.DescribeApplicationStatusCheckAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeApplicationStatusCheckAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeApplicationStatusCheckAssociations, schemas.DescribeApplicationStatusCheckAssociationsRequest, schemas.DescribeApplicationStatusCheckAssociationsResult), output: &DescribeApplicationStatusCheckAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

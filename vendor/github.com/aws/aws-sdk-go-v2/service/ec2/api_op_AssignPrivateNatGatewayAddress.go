@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,27 @@ type AssignPrivateNatGatewayAddressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssignPrivateNatGatewayAddressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssignPrivateNatGatewayAddressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssignPrivateNatGatewayAddressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AssignPrivateNatGatewayAddressRequest_DryRun, *v.DryRun)
+	}
+	if v.NatGatewayId != nil {
+		s.WriteString(schemas.AssignPrivateNatGatewayAddressRequest_NatGatewayId, *v.NatGatewayId)
+	}
+	if v.PrivateIpAddressCount != nil {
+		s.WriteInt32(schemas.AssignPrivateNatGatewayAddressRequest_PrivateIpAddressCount, *v.PrivateIpAddressCount)
+	}
+	if v.PrivateIpAddresses != nil {
+		serializeIpList(s, schemas.AssignPrivateNatGatewayAddressRequest_PrivateIpAddresses, v.PrivateIpAddresses)
+	}
+}
+
 type AssignPrivateNatGatewayAddressOutput struct {
 
 	// NAT gateway IP addresses.
@@ -64,13 +87,37 @@ type AssignPrivateNatGatewayAddressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AssignPrivateNatGatewayAddressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AssignPrivateNatGatewayAddressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AssignPrivateNatGatewayAddressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NatGatewayAddresses != nil {
+		serializeNatGatewayAddressList(s, schemas.AssignPrivateNatGatewayAddressResult_NatGatewayAddresses, v.NatGatewayAddresses)
+	}
+	if v.NatGatewayId != nil {
+		s.WriteString(schemas.AssignPrivateNatGatewayAddressResult_NatGatewayId, *v.NatGatewayId)
+	}
+}
+func (v *AssignPrivateNatGatewayAddressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AssignPrivateNatGatewayAddressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AssignPrivateNatGatewayAddressResult_NatGatewayAddresses:
+			return deserializeNatGatewayAddressList(d, schemas.AssignPrivateNatGatewayAddressResult_NatGatewayAddresses, &v.NatGatewayAddresses)
+		case schemas.AssignPrivateNatGatewayAddressResult_NatGatewayId:
+			v.NatGatewayId = new(string)
+			return d.ReadString(schemas.AssignPrivateNatGatewayAddressResult_NatGatewayId, v.NatGatewayId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAssignPrivateNatGatewayAddressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAssignPrivateNatGatewayAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssignPrivateNatGatewayAddress, schemas.AssignPrivateNatGatewayAddressRequest, schemas.AssignPrivateNatGatewayAddressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAssignPrivateNatGatewayAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AssignPrivateNatGatewayAddress, schemas.AssignPrivateNatGatewayAddressRequest, schemas.AssignPrivateNatGatewayAddressResult), output: &AssignPrivateNatGatewayAddressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -59,6 +61,30 @@ type DescribeTransitGatewayNetworkFunctionAttachmentsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayNetworkFunctionAttachmentsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayNetworkFunctionAttachmentsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayAttachmentIds != nil {
+		serializeTransitGatewayNetworkFunctionAttachmentIdList(s, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest_TransitGatewayAttachmentIds, v.TransitGatewayAttachmentIds)
+	}
+}
+
 type DescribeTransitGatewayNetworkFunctionAttachmentsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -74,13 +100,37 @@ type DescribeTransitGatewayNetworkFunctionAttachmentsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayNetworkFunctionAttachmentsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayNetworkFunctionAttachmentsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayNetworkFunctionAttachments != nil {
+		serializeTransitGatewayNetworkFunctionAttachmentList(s, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult_TransitGatewayNetworkFunctionAttachments, v.TransitGatewayNetworkFunctionAttachments)
+	}
+}
+func (v *DescribeTransitGatewayNetworkFunctionAttachmentsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult_NextToken, v.NextToken)
+		case schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult_TransitGatewayNetworkFunctionAttachments:
+			return deserializeTransitGatewayNetworkFunctionAttachmentList(d, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult_TransitGatewayNetworkFunctionAttachments, &v.TransitGatewayNetworkFunctionAttachments)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeTransitGatewayNetworkFunctionAttachmentsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeTransitGatewayNetworkFunctionAttachments{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayNetworkFunctionAttachments, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeTransitGatewayNetworkFunctionAttachments{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayNetworkFunctionAttachments, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsRequest, schemas.DescribeTransitGatewayNetworkFunctionAttachmentsResult), output: &DescribeTransitGatewayNetworkFunctionAttachmentsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

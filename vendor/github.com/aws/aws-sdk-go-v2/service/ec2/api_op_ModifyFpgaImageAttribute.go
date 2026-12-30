@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,47 @@ type ModifyFpgaImageAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyFpgaImageAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyFpgaImageAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyFpgaImageAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.ModifyFpgaImageAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ModifyFpgaImageAttributeRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyFpgaImageAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.FpgaImageId != nil {
+		s.WriteString(schemas.ModifyFpgaImageAttributeRequest_FpgaImageId, *v.FpgaImageId)
+	}
+	if v.LoadPermission != nil {
+		s.WriteStruct(schemas.ModifyFpgaImageAttributeRequest_LoadPermission)
+		v.LoadPermission.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Name != nil {
+		s.WriteString(schemas.ModifyFpgaImageAttributeRequest_Name, *v.Name)
+	}
+	if v.OperationType != "" {
+		s.WriteString(schemas.ModifyFpgaImageAttributeRequest_OperationType, string(v.OperationType))
+	}
+	if v.ProductCodes != nil {
+		serializeProductCodeStringList(s, schemas.ModifyFpgaImageAttributeRequest_ProductCodes, v.ProductCodes)
+	}
+	if v.UserGroups != nil {
+		serializeUserGroupStringList(s, schemas.ModifyFpgaImageAttributeRequest_UserGroups, v.UserGroups)
+	}
+	if v.UserIds != nil {
+		serializeUserIdStringList(s, schemas.ModifyFpgaImageAttributeRequest_UserIds, v.UserIds)
+	}
+}
+
 type ModifyFpgaImageAttributeOutput struct {
 
 	// Information about the attribute.
@@ -78,13 +121,34 @@ type ModifyFpgaImageAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyFpgaImageAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyFpgaImageAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyFpgaImageAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FpgaImageAttribute != nil {
+		s.WriteStruct(schemas.ModifyFpgaImageAttributeResult_FpgaImageAttribute)
+		v.FpgaImageAttribute.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyFpgaImageAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyFpgaImageAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyFpgaImageAttributeResult_FpgaImageAttribute:
+			v.FpgaImageAttribute = &types.FpgaImageAttribute{}
+			return v.FpgaImageAttribute.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyFpgaImageAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyFpgaImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyFpgaImageAttribute, schemas.ModifyFpgaImageAttributeRequest, schemas.ModifyFpgaImageAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyFpgaImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyFpgaImageAttribute, schemas.ModifyFpgaImageAttributeRequest, schemas.ModifyFpgaImageAttributeResult), output: &ModifyFpgaImageAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

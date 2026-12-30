@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -67,6 +69,30 @@ type DescribeCarrierGatewaysInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCarrierGatewaysInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCarrierGatewaysRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCarrierGatewaysInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CarrierGatewayIds != nil {
+		serializeCarrierGatewayIdSet(s, schemas.DescribeCarrierGatewaysRequest_CarrierGatewayIds, v.CarrierGatewayIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCarrierGatewaysRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeCarrierGatewaysRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCarrierGatewaysRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCarrierGatewaysRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeCarrierGatewaysOutput struct {
 
 	// Information about the carrier gateway.
@@ -82,13 +108,37 @@ type DescribeCarrierGatewaysOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCarrierGatewaysOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCarrierGatewaysResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCarrierGatewaysOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CarrierGateways != nil {
+		serializeCarrierGatewaySet(s, schemas.DescribeCarrierGatewaysResult_CarrierGateways, v.CarrierGateways)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCarrierGatewaysResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCarrierGatewaysOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCarrierGatewaysResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCarrierGatewaysResult_CarrierGateways:
+			return deserializeCarrierGatewaySet(d, schemas.DescribeCarrierGatewaysResult_CarrierGateways, &v.CarrierGateways)
+		case schemas.DescribeCarrierGatewaysResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCarrierGatewaysResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCarrierGatewaysMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCarrierGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCarrierGateways, schemas.DescribeCarrierGatewaysRequest, schemas.DescribeCarrierGatewaysResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCarrierGateways{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCarrierGateways, schemas.DescribeCarrierGatewaysRequest, schemas.DescribeCarrierGatewaysResult), output: &DescribeCarrierGatewaysOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

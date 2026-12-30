@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,18 @@ type DescribeAccountVpcEncryptionControlInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAccountVpcEncryptionControlInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAccountVpcEncryptionControlRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAccountVpcEncryptionControlInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAccountVpcEncryptionControlRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DescribeAccountVpcEncryptionControlOutput struct {
 
 	// Information about the account-level VPC Encryption Control configuration.
@@ -52,13 +66,34 @@ type DescribeAccountVpcEncryptionControlOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAccountVpcEncryptionControlOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAccountVpcEncryptionControlResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAccountVpcEncryptionControlOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AccountVpcEncryptionControl != nil {
+		s.WriteStruct(schemas.DescribeAccountVpcEncryptionControlResult_AccountVpcEncryptionControl)
+		v.AccountVpcEncryptionControl.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeAccountVpcEncryptionControlOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAccountVpcEncryptionControlResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAccountVpcEncryptionControlResult_AccountVpcEncryptionControl:
+			v.AccountVpcEncryptionControl = &types.AccountVpcEncryptionControl{}
+			return v.AccountVpcEncryptionControl.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAccountVpcEncryptionControlMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAccountVpcEncryptionControl{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAccountVpcEncryptionControl, schemas.DescribeAccountVpcEncryptionControlRequest, schemas.DescribeAccountVpcEncryptionControlResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAccountVpcEncryptionControl{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAccountVpcEncryptionControl, schemas.DescribeAccountVpcEncryptionControlRequest, schemas.DescribeAccountVpcEncryptionControlResult), output: &DescribeAccountVpcEncryptionControlOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

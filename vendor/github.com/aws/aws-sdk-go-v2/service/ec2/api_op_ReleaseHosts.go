@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,18 @@ type ReleaseHostsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReleaseHostsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReleaseHostsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReleaseHostsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.HostIds != nil {
+		serializeRequestHostIdList(s, schemas.ReleaseHostsRequest_HostIds, v.HostIds)
+	}
+}
+
 type ReleaseHostsOutput struct {
 
 	// The IDs of the Dedicated Hosts that were successfully released.
@@ -59,13 +73,36 @@ type ReleaseHostsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReleaseHostsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReleaseHostsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReleaseHostsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Successful != nil {
+		serializeResponseHostIdList(s, schemas.ReleaseHostsResult_Successful, v.Successful)
+	}
+	if v.Unsuccessful != nil {
+		serializeUnsuccessfulItemList(s, schemas.ReleaseHostsResult_Unsuccessful, v.Unsuccessful)
+	}
+}
+func (v *ReleaseHostsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ReleaseHostsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ReleaseHostsResult_Successful:
+			return deserializeResponseHostIdList(d, schemas.ReleaseHostsResult_Successful, &v.Successful)
+		case schemas.ReleaseHostsResult_Unsuccessful:
+			return deserializeUnsuccessfulItemList(d, schemas.ReleaseHostsResult_Unsuccessful, &v.Unsuccessful)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReleaseHostsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReleaseHosts{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReleaseHosts, schemas.ReleaseHostsRequest, schemas.ReleaseHostsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReleaseHosts{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReleaseHosts, schemas.ReleaseHostsRequest, schemas.ReleaseHostsResult), output: &ReleaseHostsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

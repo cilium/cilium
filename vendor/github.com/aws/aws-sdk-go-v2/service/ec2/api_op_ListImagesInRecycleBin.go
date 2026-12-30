@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -54,6 +56,27 @@ type ListImagesInRecycleBinInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListImagesInRecycleBinInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListImagesInRecycleBinRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListImagesInRecycleBinInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ListImagesInRecycleBinRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageIds != nil {
+		serializeImageIdStringList(s, schemas.ListImagesInRecycleBinRequest_ImageIds, v.ImageIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.ListImagesInRecycleBinRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.ListImagesInRecycleBinRequest_NextToken, *v.NextToken)
+	}
+}
+
 type ListImagesInRecycleBinOutput struct {
 
 	// Information about the AMIs.
@@ -69,13 +92,37 @@ type ListImagesInRecycleBinOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ListImagesInRecycleBinOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ListImagesInRecycleBinResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ListImagesInRecycleBinOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Images != nil {
+		serializeImageRecycleBinInfoList(s, schemas.ListImagesInRecycleBinResult_Images, v.Images)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.ListImagesInRecycleBinResult_NextToken, *v.NextToken)
+	}
+}
+func (v *ListImagesInRecycleBinOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ListImagesInRecycleBinResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ListImagesInRecycleBinResult_Images:
+			return deserializeImageRecycleBinInfoList(d, schemas.ListImagesInRecycleBinResult_Images, &v.Images)
+		case schemas.ListImagesInRecycleBinResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.ListImagesInRecycleBinResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationListImagesInRecycleBinMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpListImagesInRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListImagesInRecycleBin, schemas.ListImagesInRecycleBinRequest, schemas.ListImagesInRecycleBinResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpListImagesInRecycleBin{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ListImagesInRecycleBin, schemas.ListImagesInRecycleBinRequest, schemas.ListImagesInRecycleBinResult), output: &ListImagesInRecycleBinOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

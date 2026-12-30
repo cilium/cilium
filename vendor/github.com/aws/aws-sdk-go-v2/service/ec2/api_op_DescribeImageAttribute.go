@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,24 @@ type DescribeImageAttributeInput struct {
 	DryRun *bool
 
 	noSmithyDocumentSerde
+}
+
+func (v *DescribeImageAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeImageAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImageAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeImageAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeImageAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.DescribeImageAttributeRequest_ImageId, *v.ImageId)
+	}
 }
 
 // Describes an image attribute.
@@ -125,13 +145,127 @@ type DescribeImageAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeImageAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ImageAttribute)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeImageAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BlockDeviceMappings != nil {
+		serializeBlockDeviceMappingList(s, schemas.ImageAttribute_BlockDeviceMappings, v.BlockDeviceMappings)
+	}
+	if v.BootMode != nil {
+		s.WriteStruct(schemas.ImageAttribute_BootMode)
+		v.BootMode.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DeregistrationProtection != nil {
+		s.WriteStruct(schemas.ImageAttribute_DeregistrationProtection)
+		v.DeregistrationProtection.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Description != nil {
+		s.WriteStruct(schemas.ImageAttribute_Description)
+		v.Description.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.ImageAttribute_ImageId, *v.ImageId)
+	}
+	if v.ImdsSupport != nil {
+		s.WriteStruct(schemas.ImageAttribute_ImdsSupport)
+		v.ImdsSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.KernelId != nil {
+		s.WriteStruct(schemas.ImageAttribute_KernelId)
+		v.KernelId.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.LastLaunchedTime != nil {
+		s.WriteStruct(schemas.ImageAttribute_LastLaunchedTime)
+		v.LastLaunchedTime.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.LaunchPermissions != nil {
+		serializeLaunchPermissionList(s, schemas.ImageAttribute_LaunchPermissions, v.LaunchPermissions)
+	}
+	if v.ProductCodes != nil {
+		serializeProductCodeList(s, schemas.ImageAttribute_ProductCodes, v.ProductCodes)
+	}
+	if v.RamdiskId != nil {
+		s.WriteStruct(schemas.ImageAttribute_RamdiskId)
+		v.RamdiskId.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SriovNetSupport != nil {
+		s.WriteStruct(schemas.ImageAttribute_SriovNetSupport)
+		v.SriovNetSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TpmSupport != nil {
+		s.WriteStruct(schemas.ImageAttribute_TpmSupport)
+		v.TpmSupport.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.UefiData != nil {
+		s.WriteStruct(schemas.ImageAttribute_UefiData)
+		v.UefiData.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeImageAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ImageAttribute, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ImageAttribute_BlockDeviceMappings:
+			return deserializeBlockDeviceMappingList(d, schemas.ImageAttribute_BlockDeviceMappings, &v.BlockDeviceMappings)
+		case schemas.ImageAttribute_BootMode:
+			v.BootMode = &types.AttributeValue{}
+			return v.BootMode.Deserialize(d)
+		case schemas.ImageAttribute_DeregistrationProtection:
+			v.DeregistrationProtection = &types.AttributeValue{}
+			return v.DeregistrationProtection.Deserialize(d)
+		case schemas.ImageAttribute_Description:
+			v.Description = &types.AttributeValue{}
+			return v.Description.Deserialize(d)
+		case schemas.ImageAttribute_ImageId:
+			v.ImageId = new(string)
+			return d.ReadString(schemas.ImageAttribute_ImageId, v.ImageId)
+		case schemas.ImageAttribute_ImdsSupport:
+			v.ImdsSupport = &types.AttributeValue{}
+			return v.ImdsSupport.Deserialize(d)
+		case schemas.ImageAttribute_KernelId:
+			v.KernelId = &types.AttributeValue{}
+			return v.KernelId.Deserialize(d)
+		case schemas.ImageAttribute_LastLaunchedTime:
+			v.LastLaunchedTime = &types.AttributeValue{}
+			return v.LastLaunchedTime.Deserialize(d)
+		case schemas.ImageAttribute_LaunchPermissions:
+			return deserializeLaunchPermissionList(d, schemas.ImageAttribute_LaunchPermissions, &v.LaunchPermissions)
+		case schemas.ImageAttribute_ProductCodes:
+			return deserializeProductCodeList(d, schemas.ImageAttribute_ProductCodes, &v.ProductCodes)
+		case schemas.ImageAttribute_RamdiskId:
+			v.RamdiskId = &types.AttributeValue{}
+			return v.RamdiskId.Deserialize(d)
+		case schemas.ImageAttribute_SriovNetSupport:
+			v.SriovNetSupport = &types.AttributeValue{}
+			return v.SriovNetSupport.Deserialize(d)
+		case schemas.ImageAttribute_TpmSupport:
+			v.TpmSupport = &types.AttributeValue{}
+			return v.TpmSupport.Deserialize(d)
+		case schemas.ImageAttribute_UefiData:
+			v.UefiData = &types.AttributeValue{}
+			return v.UefiData.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeImageAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImageAttribute, schemas.DescribeImageAttributeRequest, schemas.ImageAttribute)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeImageAttribute, schemas.DescribeImageAttributeRequest, schemas.ImageAttribute), output: &DescribeImageAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

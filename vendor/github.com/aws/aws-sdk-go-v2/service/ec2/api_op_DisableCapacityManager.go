@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type DisableCapacityManagerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableCapacityManagerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableCapacityManagerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableCapacityManagerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DisableCapacityManagerRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableCapacityManagerRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DisableCapacityManagerOutput struct {
 
 	//  The current status of Capacity Manager after the disable operation.
@@ -58,13 +75,42 @@ type DisableCapacityManagerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableCapacityManagerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableCapacityManagerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableCapacityManagerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityManagerStatus != "" {
+		s.WriteString(schemas.DisableCapacityManagerResult_CapacityManagerStatus, string(v.CapacityManagerStatus))
+	}
+	if v.OrganizationsAccess != nil {
+		s.WriteBool(schemas.DisableCapacityManagerResult_OrganizationsAccess, *v.OrganizationsAccess)
+	}
+}
+func (v *DisableCapacityManagerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableCapacityManagerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableCapacityManagerResult_CapacityManagerStatus:
+			var ev string
+			if err := d.ReadString(schemas.DisableCapacityManagerResult_CapacityManagerStatus, &ev); err != nil {
+				return err
+			}
+			v.CapacityManagerStatus = types.CapacityManagerStatus(ev)
+			return nil
+		case schemas.DisableCapacityManagerResult_OrganizationsAccess:
+			v.OrganizationsAccess = new(bool)
+			return d.ReadBool(schemas.DisableCapacityManagerResult_OrganizationsAccess, v.OrganizationsAccess)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableCapacityManagerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableCapacityManager{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableCapacityManager, schemas.DisableCapacityManagerRequest, schemas.DisableCapacityManagerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableCapacityManager{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableCapacityManager, schemas.DisableCapacityManagerRequest, schemas.DisableCapacityManagerResult), output: &DisableCapacityManagerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

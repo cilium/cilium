@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,30 @@ type GetIpamPrefixListResolverVersionEntriesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamPrefixListResolverVersionEntriesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamPrefixListResolverVersionEntriesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamPrefixListResolverVersionEntriesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamPrefixListResolverVersionEntriesRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPrefixListResolverId != nil {
+		s.WriteString(schemas.GetIpamPrefixListResolverVersionEntriesRequest_IpamPrefixListResolverId, *v.IpamPrefixListResolverId)
+	}
+	if v.IpamPrefixListResolverVersion != nil {
+		s.WriteInt64(schemas.GetIpamPrefixListResolverVersionEntriesRequest_IpamPrefixListResolverVersion, *v.IpamPrefixListResolverVersion)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamPrefixListResolverVersionEntriesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamPrefixListResolverVersionEntriesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamPrefixListResolverVersionEntriesOutput struct {
 
 	// The CIDR entries for the specified resolver version.
@@ -75,13 +101,37 @@ type GetIpamPrefixListResolverVersionEntriesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamPrefixListResolverVersionEntriesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamPrefixListResolverVersionEntriesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamPrefixListResolverVersionEntriesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Entries != nil {
+		serializeIpamPrefixListResolverVersionEntrySet(s, schemas.GetIpamPrefixListResolverVersionEntriesResult_Entries, v.Entries)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamPrefixListResolverVersionEntriesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamPrefixListResolverVersionEntriesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamPrefixListResolverVersionEntriesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamPrefixListResolverVersionEntriesResult_Entries:
+			return deserializeIpamPrefixListResolverVersionEntrySet(d, schemas.GetIpamPrefixListResolverVersionEntriesResult_Entries, &v.Entries)
+		case schemas.GetIpamPrefixListResolverVersionEntriesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamPrefixListResolverVersionEntriesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamPrefixListResolverVersionEntriesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamPrefixListResolverVersionEntries{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamPrefixListResolverVersionEntries, schemas.GetIpamPrefixListResolverVersionEntriesRequest, schemas.GetIpamPrefixListResolverVersionEntriesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamPrefixListResolverVersionEntries{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamPrefixListResolverVersionEntries, schemas.GetIpamPrefixListResolverVersionEntriesRequest, schemas.GetIpamPrefixListResolverVersionEntriesResult), output: &GetIpamPrefixListResolverVersionEntriesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

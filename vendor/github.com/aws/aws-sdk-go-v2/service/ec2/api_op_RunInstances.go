@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -394,6 +396,177 @@ type RunInstancesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RunInstancesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.RunInstancesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RunInstancesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AdditionalInfo != nil {
+		s.WriteString(schemas.RunInstancesRequest_AdditionalInfo, *v.AdditionalInfo)
+	}
+	if v.BlockDeviceMappings != nil {
+		serializeBlockDeviceMappingRequestList(s, schemas.RunInstancesRequest_BlockDeviceMappings, v.BlockDeviceMappings)
+	}
+	if v.CapacityReservationSpecification != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_CapacityReservationSpecification)
+		v.CapacityReservationSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.RunInstancesRequest_ClientToken, *v.ClientToken)
+	}
+	if v.CpuOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_CpuOptions)
+		v.CpuOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.CreditSpecification != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_CreditSpecification)
+		v.CreditSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DisableApiStop != nil {
+		s.WriteBool(schemas.RunInstancesRequest_DisableApiStop, *v.DisableApiStop)
+	}
+	if v.DisableApiTermination != nil {
+		s.WriteBool(schemas.RunInstancesRequest_DisableApiTermination, *v.DisableApiTermination)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.RunInstancesRequest_DryRun, *v.DryRun)
+	}
+	if v.EbsOptimized != nil {
+		s.WriteBool(schemas.RunInstancesRequest_EbsOptimized, *v.EbsOptimized)
+	}
+	if v.ElasticGpuSpecification != nil {
+		serializeElasticGpuSpecifications(s, schemas.RunInstancesRequest_ElasticGpuSpecification, v.ElasticGpuSpecification)
+	}
+	if v.ElasticInferenceAccelerators != nil {
+		serializeElasticInferenceAccelerators(s, schemas.RunInstancesRequest_ElasticInferenceAccelerators, v.ElasticInferenceAccelerators)
+	}
+	if v.EnablePrimaryIpv6 != nil {
+		s.WriteBool(schemas.RunInstancesRequest_EnablePrimaryIpv6, *v.EnablePrimaryIpv6)
+	}
+	if v.EnclaveOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_EnclaveOptions)
+		v.EnclaveOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.HibernationOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_HibernationOptions)
+		v.HibernationOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.IamInstanceProfile != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_IamInstanceProfile)
+		v.IamInstanceProfile.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.RunInstancesRequest_ImageId, *v.ImageId)
+	}
+	if v.InstanceInitiatedShutdownBehavior != "" {
+		s.WriteString(schemas.RunInstancesRequest_InstanceInitiatedShutdownBehavior, string(v.InstanceInitiatedShutdownBehavior))
+	}
+	if v.InstanceMarketOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_InstanceMarketOptions)
+		v.InstanceMarketOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceType != "" {
+		s.WriteString(schemas.RunInstancesRequest_InstanceType, string(v.InstanceType))
+	}
+	if v.Ipv6AddressCount != nil {
+		s.WriteInt32(schemas.RunInstancesRequest_Ipv6AddressCount, *v.Ipv6AddressCount)
+	}
+	if v.Ipv6Addresses != nil {
+		serializeInstanceIpv6AddressList(s, schemas.RunInstancesRequest_Ipv6Addresses, v.Ipv6Addresses)
+	}
+	if v.KernelId != nil {
+		s.WriteString(schemas.RunInstancesRequest_KernelId, *v.KernelId)
+	}
+	if v.KeyName != nil {
+		s.WriteString(schemas.RunInstancesRequest_KeyName, *v.KeyName)
+	}
+	if v.LaunchTemplate != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_LaunchTemplate)
+		v.LaunchTemplate.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.LicenseSpecifications != nil {
+		serializeLicenseSpecificationListRequest(s, schemas.RunInstancesRequest_LicenseSpecifications, v.LicenseSpecifications)
+	}
+	if v.MaintenanceOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_MaintenanceOptions)
+		v.MaintenanceOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.MaxCount != nil {
+		s.WriteInt32(schemas.RunInstancesRequest_MaxCount, *v.MaxCount)
+	}
+	if v.MetadataOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_MetadataOptions)
+		v.MetadataOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.MinCount != nil {
+		s.WriteInt32(schemas.RunInstancesRequest_MinCount, *v.MinCount)
+	}
+	if v.Monitoring != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_Monitoring)
+		v.Monitoring.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NetworkInterfaces != nil {
+		serializeInstanceNetworkInterfaceSpecificationList(s, schemas.RunInstancesRequest_NetworkInterfaces, v.NetworkInterfaces)
+	}
+	if v.NetworkPerformanceOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_NetworkPerformanceOptions)
+		v.NetworkPerformanceOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Operator != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_Operator)
+		v.Operator.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Placement != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_Placement)
+		v.Placement.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.PrivateDnsNameOptions != nil {
+		s.WriteStruct(schemas.RunInstancesRequest_PrivateDnsNameOptions)
+		v.PrivateDnsNameOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.PrivateIpAddress != nil {
+		s.WriteString(schemas.RunInstancesRequest_PrivateIpAddress, *v.PrivateIpAddress)
+	}
+	if v.RamdiskId != nil {
+		s.WriteString(schemas.RunInstancesRequest_RamdiskId, *v.RamdiskId)
+	}
+	if v.SecondaryInterfaces != nil {
+		serializeInstanceSecondaryInterfaceSpecificationListRequest(s, schemas.RunInstancesRequest_SecondaryInterfaces, v.SecondaryInterfaces)
+	}
+	if v.SecurityGroupIds != nil {
+		serializeSecurityGroupIdStringList(s, schemas.RunInstancesRequest_SecurityGroupIds, v.SecurityGroupIds)
+	}
+	if v.SecurityGroups != nil {
+		serializeSecurityGroupStringList(s, schemas.RunInstancesRequest_SecurityGroups, v.SecurityGroups)
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.RunInstancesRequest_SubnetId, *v.SubnetId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.RunInstancesRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.UserData != nil {
+		s.WriteString(schemas.RunInstancesRequest_UserData, *v.UserData)
+	}
+}
+
 // Describes a launch request for one or more instances, and includes owner,
 // requester, and security group information that applies to all instances in the
 // launch request.
@@ -421,13 +594,54 @@ type RunInstancesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *RunInstancesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.Reservation)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *RunInstancesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Groups != nil {
+		serializeGroupIdentifierList(s, schemas.Reservation_Groups, v.Groups)
+	}
+	if v.Instances != nil {
+		serializeInstanceList(s, schemas.Reservation_Instances, v.Instances)
+	}
+	if v.OwnerId != nil {
+		s.WriteString(schemas.Reservation_OwnerId, *v.OwnerId)
+	}
+	if v.RequesterId != nil {
+		s.WriteString(schemas.Reservation_RequesterId, *v.RequesterId)
+	}
+	if v.ReservationId != nil {
+		s.WriteString(schemas.Reservation_ReservationId, *v.ReservationId)
+	}
+}
+func (v *RunInstancesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.Reservation, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.Reservation_Groups:
+			return deserializeGroupIdentifierList(d, schemas.Reservation_Groups, &v.Groups)
+		case schemas.Reservation_Instances:
+			return deserializeInstanceList(d, schemas.Reservation_Instances, &v.Instances)
+		case schemas.Reservation_OwnerId:
+			v.OwnerId = new(string)
+			return d.ReadString(schemas.Reservation_OwnerId, v.OwnerId)
+		case schemas.Reservation_RequesterId:
+			v.RequesterId = new(string)
+			return d.ReadString(schemas.Reservation_RequesterId, v.RequesterId)
+		case schemas.Reservation_ReservationId:
+			v.ReservationId = new(string)
+			return d.ReadString(schemas.Reservation_ReservationId, v.ReservationId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationRunInstancesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpRunInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RunInstances, schemas.RunInstancesRequest, schemas.Reservation)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpRunInstances{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.RunInstances, schemas.RunInstancesRequest, schemas.Reservation), output: &RunInstancesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

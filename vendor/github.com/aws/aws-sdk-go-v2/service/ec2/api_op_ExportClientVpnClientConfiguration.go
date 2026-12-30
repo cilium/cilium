@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type ExportClientVpnClientConfigurationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportClientVpnClientConfigurationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportClientVpnClientConfigurationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportClientVpnClientConfigurationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientVpnEndpointId != nil {
+		s.WriteString(schemas.ExportClientVpnClientConfigurationRequest_ClientVpnEndpointId, *v.ClientVpnEndpointId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ExportClientVpnClientConfigurationRequest_DryRun, *v.DryRun)
+	}
+}
+
 type ExportClientVpnClientConfigurationOutput struct {
 
 	// The contents of the Client VPN endpoint configuration file.
@@ -53,13 +70,32 @@ type ExportClientVpnClientConfigurationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ExportClientVpnClientConfigurationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ExportClientVpnClientConfigurationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ExportClientVpnClientConfigurationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientConfiguration != nil {
+		s.WriteString(schemas.ExportClientVpnClientConfigurationResult_ClientConfiguration, *v.ClientConfiguration)
+	}
+}
+func (v *ExportClientVpnClientConfigurationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ExportClientVpnClientConfigurationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ExportClientVpnClientConfigurationResult_ClientConfiguration:
+			v.ClientConfiguration = new(string)
+			return d.ReadString(schemas.ExportClientVpnClientConfigurationResult_ClientConfiguration, v.ClientConfiguration)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationExportClientVpnClientConfigurationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpExportClientVpnClientConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportClientVpnClientConfiguration, schemas.ExportClientVpnClientConfigurationRequest, schemas.ExportClientVpnClientConfigurationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpExportClientVpnClientConfiguration{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ExportClientVpnClientConfiguration, schemas.ExportClientVpnClientConfigurationRequest, schemas.ExportClientVpnClientConfigurationResult), output: &ExportClientVpnClientConfigurationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

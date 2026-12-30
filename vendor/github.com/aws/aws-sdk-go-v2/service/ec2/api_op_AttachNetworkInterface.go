@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -63,6 +65,38 @@ type AttachNetworkInterfaceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AttachNetworkInterfaceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AttachNetworkInterfaceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachNetworkInterfaceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DeviceIndex != nil {
+		s.WriteInt32(schemas.AttachNetworkInterfaceRequest_DeviceIndex, *v.DeviceIndex)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AttachNetworkInterfaceRequest_DryRun, *v.DryRun)
+	}
+	if v.EnaQueueCount != nil {
+		s.WriteInt32(schemas.AttachNetworkInterfaceRequest_EnaQueueCount, *v.EnaQueueCount)
+	}
+	if v.EnaSrdSpecification != nil {
+		s.WriteStruct(schemas.AttachNetworkInterfaceRequest_EnaSrdSpecification)
+		v.EnaSrdSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.AttachNetworkInterfaceRequest_InstanceId, *v.InstanceId)
+	}
+	if v.NetworkCardIndex != nil {
+		s.WriteInt32(schemas.AttachNetworkInterfaceRequest_NetworkCardIndex, *v.NetworkCardIndex)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.AttachNetworkInterfaceRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+}
+
 // Contains the output of AttachNetworkInterface.
 type AttachNetworkInterfaceOutput struct {
 
@@ -78,13 +112,38 @@ type AttachNetworkInterfaceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AttachNetworkInterfaceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AttachNetworkInterfaceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AttachNetworkInterfaceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AttachmentId != nil {
+		s.WriteString(schemas.AttachNetworkInterfaceResult_AttachmentId, *v.AttachmentId)
+	}
+	if v.NetworkCardIndex != nil {
+		s.WriteInt32(schemas.AttachNetworkInterfaceResult_NetworkCardIndex, *v.NetworkCardIndex)
+	}
+}
+func (v *AttachNetworkInterfaceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AttachNetworkInterfaceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AttachNetworkInterfaceResult_AttachmentId:
+			v.AttachmentId = new(string)
+			return d.ReadString(schemas.AttachNetworkInterfaceResult_AttachmentId, v.AttachmentId)
+		case schemas.AttachNetworkInterfaceResult_NetworkCardIndex:
+			v.NetworkCardIndex = new(int32)
+			return d.ReadInt32(schemas.AttachNetworkInterfaceResult_NetworkCardIndex, v.NetworkCardIndex)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAttachNetworkInterfaceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAttachNetworkInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachNetworkInterface, schemas.AttachNetworkInterfaceRequest, schemas.AttachNetworkInterfaceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAttachNetworkInterface{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AttachNetworkInterface, schemas.AttachNetworkInterfaceRequest, schemas.AttachNetworkInterfaceResult), output: &AttachNetworkInterfaceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,30 @@ type DescribeIpamInternetRegistryAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamInternetRegistryAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamInternetRegistryAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamInternetRegistryAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeIpamInternetRegistryAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeIpamInternetRegistryAssociationsRequest_Filters, v.Filters)
+	}
+	if v.IpamInternetRegistryAssociationIds != nil {
+		serializeValueStringList(s, schemas.DescribeIpamInternetRegistryAssociationsRequest_IpamInternetRegistryAssociationIds, v.IpamInternetRegistryAssociationIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeIpamInternetRegistryAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamInternetRegistryAssociationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeIpamInternetRegistryAssociationsOutput struct {
 
 	// The internet registry associations.
@@ -64,13 +90,37 @@ type DescribeIpamInternetRegistryAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeIpamInternetRegistryAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeIpamInternetRegistryAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeIpamInternetRegistryAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamInternetRegistryAssociations != nil {
+		serializeIpamInternetRegistryAssociationSet(s, schemas.DescribeIpamInternetRegistryAssociationsResult_IpamInternetRegistryAssociations, v.IpamInternetRegistryAssociations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeIpamInternetRegistryAssociationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeIpamInternetRegistryAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeIpamInternetRegistryAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeIpamInternetRegistryAssociationsResult_IpamInternetRegistryAssociations:
+			return deserializeIpamInternetRegistryAssociationSet(d, schemas.DescribeIpamInternetRegistryAssociationsResult_IpamInternetRegistryAssociations, &v.IpamInternetRegistryAssociations)
+		case schemas.DescribeIpamInternetRegistryAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeIpamInternetRegistryAssociationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeIpamInternetRegistryAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeIpamInternetRegistryAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamInternetRegistryAssociations, schemas.DescribeIpamInternetRegistryAssociationsRequest, schemas.DescribeIpamInternetRegistryAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeIpamInternetRegistryAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeIpamInternetRegistryAssociations, schemas.DescribeIpamInternetRegistryAssociationsRequest, schemas.DescribeIpamInternetRegistryAssociationsResult), output: &DescribeIpamInternetRegistryAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -69,6 +71,32 @@ type CreateRouteServerPeerInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateRouteServerPeerInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateRouteServerPeerRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateRouteServerPeerInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.BgpOptions != nil {
+		s.WriteStruct(schemas.CreateRouteServerPeerRequest_BgpOptions)
+		v.BgpOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateRouteServerPeerRequest_DryRun, *v.DryRun)
+	}
+	if v.PeerAddress != nil {
+		s.WriteString(schemas.CreateRouteServerPeerRequest_PeerAddress, *v.PeerAddress)
+	}
+	if v.RouteServerEndpointId != nil {
+		s.WriteString(schemas.CreateRouteServerPeerRequest_RouteServerEndpointId, *v.RouteServerEndpointId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateRouteServerPeerRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateRouteServerPeerOutput struct {
 
 	// Information about the created route server peer.
@@ -80,13 +108,34 @@ type CreateRouteServerPeerOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateRouteServerPeerOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateRouteServerPeerResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateRouteServerPeerOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.RouteServerPeer != nil {
+		s.WriteStruct(schemas.CreateRouteServerPeerResult_RouteServerPeer)
+		v.RouteServerPeer.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateRouteServerPeerOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateRouteServerPeerResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateRouteServerPeerResult_RouteServerPeer:
+			v.RouteServerPeer = &types.RouteServerPeer{}
+			return v.RouteServerPeer.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateRouteServerPeerMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateRouteServerPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateRouteServerPeer, schemas.CreateRouteServerPeerRequest, schemas.CreateRouteServerPeerResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateRouteServerPeer{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateRouteServerPeer, schemas.CreateRouteServerPeerRequest, schemas.CreateRouteServerPeerResult), output: &CreateRouteServerPeerOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

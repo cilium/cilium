@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,27 @@ type CreateNetworkAclInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkAclInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkAclRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkAclInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateNetworkAclRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateNetworkAclRequest_DryRun, *v.DryRun)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateNetworkAclRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateNetworkAclRequest_VpcId, *v.VpcId)
+	}
+}
+
 type CreateNetworkAclOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -70,13 +93,40 @@ type CreateNetworkAclOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkAclOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkAclResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkAclOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateNetworkAclResult_ClientToken, *v.ClientToken)
+	}
+	if v.NetworkAcl != nil {
+		s.WriteStruct(schemas.CreateNetworkAclResult_NetworkAcl)
+		v.NetworkAcl.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateNetworkAclOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateNetworkAclResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateNetworkAclResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateNetworkAclResult_ClientToken, v.ClientToken)
+		case schemas.CreateNetworkAclResult_NetworkAcl:
+			v.NetworkAcl = &types.NetworkAcl{}
+			return v.NetworkAcl.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateNetworkAclMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateNetworkAcl{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkAcl, schemas.CreateNetworkAclRequest, schemas.CreateNetworkAclResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateNetworkAcl{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkAcl, schemas.CreateNetworkAclRequest, schemas.CreateNetworkAclResult), output: &CreateNetworkAclOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

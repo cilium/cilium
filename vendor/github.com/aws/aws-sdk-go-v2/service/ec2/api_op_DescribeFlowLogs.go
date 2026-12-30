@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -80,6 +82,30 @@ type DescribeFlowLogsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFlowLogsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFlowLogsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFlowLogsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeFlowLogsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filter != nil {
+		serializeFilterList(s, schemas.DescribeFlowLogsRequest_Filter, v.Filter)
+	}
+	if v.FlowLogIds != nil {
+		serializeFlowLogIdList(s, schemas.DescribeFlowLogsRequest_FlowLogIds, v.FlowLogIds)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeFlowLogsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFlowLogsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeFlowLogsOutput struct {
 
 	// Information about the flow logs.
@@ -95,13 +121,37 @@ type DescribeFlowLogsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFlowLogsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFlowLogsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFlowLogsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FlowLogs != nil {
+		serializeFlowLogSet(s, schemas.DescribeFlowLogsResult_FlowLogs, v.FlowLogs)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFlowLogsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeFlowLogsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeFlowLogsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeFlowLogsResult_FlowLogs:
+			return deserializeFlowLogSet(d, schemas.DescribeFlowLogsResult_FlowLogs, &v.FlowLogs)
+		case schemas.DescribeFlowLogsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeFlowLogsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeFlowLogsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeFlowLogs{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFlowLogs, schemas.DescribeFlowLogsRequest, schemas.DescribeFlowLogsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeFlowLogs{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFlowLogs, schemas.DescribeFlowLogsRequest, schemas.DescribeFlowLogsResult), output: &DescribeFlowLogsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

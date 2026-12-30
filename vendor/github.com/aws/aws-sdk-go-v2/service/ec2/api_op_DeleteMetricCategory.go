@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,21 @@ type DeleteMetricCategoryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteMetricCategoryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteMetricCategoryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteMetricCategoryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteMetricCategoryRequest_DryRun, *v.DryRun)
+	}
+	if v.MetricCategoryId != nil {
+		s.WriteString(schemas.DeleteMetricCategoryRequest_MetricCategoryId, *v.MetricCategoryId)
+	}
+}
+
 type DeleteMetricCategoryOutput struct {
 
 	// The ID of the metric category that was deleted.
@@ -55,13 +72,32 @@ type DeleteMetricCategoryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteMetricCategoryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteMetricCategoryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteMetricCategoryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MetricCategoryId != nil {
+		s.WriteString(schemas.DeleteMetricCategoryResult_MetricCategoryId, *v.MetricCategoryId)
+	}
+}
+func (v *DeleteMetricCategoryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteMetricCategoryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteMetricCategoryResult_MetricCategoryId:
+			v.MetricCategoryId = new(string)
+			return d.ReadString(schemas.DeleteMetricCategoryResult_MetricCategoryId, v.MetricCategoryId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteMetricCategoryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteMetricCategory{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteMetricCategory, schemas.DeleteMetricCategoryRequest, schemas.DeleteMetricCategoryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteMetricCategory{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteMetricCategory, schemas.DeleteMetricCategoryRequest, schemas.DeleteMetricCategoryResult), output: &DeleteMetricCategoryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

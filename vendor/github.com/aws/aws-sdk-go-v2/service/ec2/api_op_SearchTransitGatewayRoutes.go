@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -80,6 +82,30 @@ type SearchTransitGatewayRoutesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SearchTransitGatewayRoutesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.SearchTransitGatewayRoutesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SearchTransitGatewayRoutesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.SearchTransitGatewayRoutesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.SearchTransitGatewayRoutesRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.SearchTransitGatewayRoutesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.SearchTransitGatewayRoutesRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayRouteTableId != nil {
+		s.WriteString(schemas.SearchTransitGatewayRoutesRequest_TransitGatewayRouteTableId, *v.TransitGatewayRouteTableId)
+	}
+}
+
 type SearchTransitGatewayRoutesOutput struct {
 
 	// Indicates whether there are additional routes available.
@@ -98,13 +124,43 @@ type SearchTransitGatewayRoutesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SearchTransitGatewayRoutesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.SearchTransitGatewayRoutesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SearchTransitGatewayRoutesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AdditionalRoutesAvailable != nil {
+		s.WriteBool(schemas.SearchTransitGatewayRoutesResult_AdditionalRoutesAvailable, *v.AdditionalRoutesAvailable)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.SearchTransitGatewayRoutesResult_NextToken, *v.NextToken)
+	}
+	if v.Routes != nil {
+		serializeTransitGatewayRouteList(s, schemas.SearchTransitGatewayRoutesResult_Routes, v.Routes)
+	}
+}
+func (v *SearchTransitGatewayRoutesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.SearchTransitGatewayRoutesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.SearchTransitGatewayRoutesResult_AdditionalRoutesAvailable:
+			v.AdditionalRoutesAvailable = new(bool)
+			return d.ReadBool(schemas.SearchTransitGatewayRoutesResult_AdditionalRoutesAvailable, v.AdditionalRoutesAvailable)
+		case schemas.SearchTransitGatewayRoutesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.SearchTransitGatewayRoutesResult_NextToken, v.NextToken)
+		case schemas.SearchTransitGatewayRoutesResult_Routes:
+			return deserializeTransitGatewayRouteList(d, schemas.SearchTransitGatewayRoutesResult_Routes, &v.Routes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationSearchTransitGatewayRoutesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpSearchTransitGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SearchTransitGatewayRoutes, schemas.SearchTransitGatewayRoutesRequest, schemas.SearchTransitGatewayRoutesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpSearchTransitGatewayRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SearchTransitGatewayRoutes, schemas.SearchTransitGatewayRoutesRequest, schemas.SearchTransitGatewayRoutesResult), output: &SearchTransitGatewayRoutesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

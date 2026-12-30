@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type DescribeTrafficMirrorFiltersInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTrafficMirrorFiltersInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTrafficMirrorFiltersRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTrafficMirrorFiltersInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeTrafficMirrorFiltersRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeTrafficMirrorFiltersRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeTrafficMirrorFiltersRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTrafficMirrorFiltersRequest_NextToken, *v.NextToken)
+	}
+	if v.TrafficMirrorFilterIds != nil {
+		serializeTrafficMirrorFilterIdList(s, schemas.DescribeTrafficMirrorFiltersRequest_TrafficMirrorFilterIds, v.TrafficMirrorFilterIds)
+	}
+}
+
 type DescribeTrafficMirrorFiltersOutput struct {
 
 	// The token to use to retrieve the next page of results. The value is null when
@@ -68,13 +94,37 @@ type DescribeTrafficMirrorFiltersOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTrafficMirrorFiltersOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTrafficMirrorFiltersResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTrafficMirrorFiltersOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTrafficMirrorFiltersResult_NextToken, *v.NextToken)
+	}
+	if v.TrafficMirrorFilters != nil {
+		serializeTrafficMirrorFilterSet(s, schemas.DescribeTrafficMirrorFiltersResult_TrafficMirrorFilters, v.TrafficMirrorFilters)
+	}
+}
+func (v *DescribeTrafficMirrorFiltersOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeTrafficMirrorFiltersResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeTrafficMirrorFiltersResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeTrafficMirrorFiltersResult_NextToken, v.NextToken)
+		case schemas.DescribeTrafficMirrorFiltersResult_TrafficMirrorFilters:
+			return deserializeTrafficMirrorFilterSet(d, schemas.DescribeTrafficMirrorFiltersResult_TrafficMirrorFilters, &v.TrafficMirrorFilters)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeTrafficMirrorFiltersMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeTrafficMirrorFilters{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTrafficMirrorFilters, schemas.DescribeTrafficMirrorFiltersRequest, schemas.DescribeTrafficMirrorFiltersResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeTrafficMirrorFilters{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTrafficMirrorFilters, schemas.DescribeTrafficMirrorFiltersRequest, schemas.DescribeTrafficMirrorFiltersResult), output: &DescribeTrafficMirrorFiltersOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

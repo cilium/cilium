@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -47,6 +49,27 @@ type EnableTransitGatewayRouteTablePropagationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableTransitGatewayRouteTablePropagationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableTransitGatewayRouteTablePropagationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableTransitGatewayRouteTablePropagationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.EnableTransitGatewayRouteTablePropagationRequest_DryRun, *v.DryRun)
+	}
+	if v.TransitGatewayAttachmentId != nil {
+		s.WriteString(schemas.EnableTransitGatewayRouteTablePropagationRequest_TransitGatewayAttachmentId, *v.TransitGatewayAttachmentId)
+	}
+	if v.TransitGatewayRouteTableAnnouncementId != nil {
+		s.WriteString(schemas.EnableTransitGatewayRouteTablePropagationRequest_TransitGatewayRouteTableAnnouncementId, *v.TransitGatewayRouteTableAnnouncementId)
+	}
+	if v.TransitGatewayRouteTableId != nil {
+		s.WriteString(schemas.EnableTransitGatewayRouteTablePropagationRequest_TransitGatewayRouteTableId, *v.TransitGatewayRouteTableId)
+	}
+}
+
 type EnableTransitGatewayRouteTablePropagationOutput struct {
 
 	// Information about route propagation.
@@ -58,13 +81,34 @@ type EnableTransitGatewayRouteTablePropagationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *EnableTransitGatewayRouteTablePropagationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.EnableTransitGatewayRouteTablePropagationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *EnableTransitGatewayRouteTablePropagationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Propagation != nil {
+		s.WriteStruct(schemas.EnableTransitGatewayRouteTablePropagationResult_Propagation)
+		v.Propagation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *EnableTransitGatewayRouteTablePropagationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.EnableTransitGatewayRouteTablePropagationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.EnableTransitGatewayRouteTablePropagationResult_Propagation:
+			v.Propagation = &types.TransitGatewayPropagation{}
+			return v.Propagation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationEnableTransitGatewayRouteTablePropagationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpEnableTransitGatewayRouteTablePropagation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableTransitGatewayRouteTablePropagation, schemas.EnableTransitGatewayRouteTablePropagationRequest, schemas.EnableTransitGatewayRouteTablePropagationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpEnableTransitGatewayRouteTablePropagation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.EnableTransitGatewayRouteTablePropagation, schemas.EnableTransitGatewayRouteTablePropagationRequest, schemas.EnableTransitGatewayRouteTablePropagationResult), output: &EnableTransitGatewayRouteTablePropagationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

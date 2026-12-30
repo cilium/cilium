@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -62,6 +64,21 @@ type DescribeAccountAttributesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAccountAttributesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAccountAttributesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAccountAttributesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AttributeNames != nil {
+		serializeAccountAttributeNameStringList(s, schemas.DescribeAccountAttributesRequest_AttributeNames, v.AttributeNames)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAccountAttributesRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DescribeAccountAttributesOutput struct {
 
 	// Information about the account attributes.
@@ -73,13 +90,31 @@ type DescribeAccountAttributesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAccountAttributesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAccountAttributesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAccountAttributesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AccountAttributes != nil {
+		serializeAccountAttributeList(s, schemas.DescribeAccountAttributesResult_AccountAttributes, v.AccountAttributes)
+	}
+}
+func (v *DescribeAccountAttributesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAccountAttributesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAccountAttributesResult_AccountAttributes:
+			return deserializeAccountAttributeList(d, schemas.DescribeAccountAttributesResult_AccountAttributes, &v.AccountAttributes)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAccountAttributesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAccountAttributes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAccountAttributes, schemas.DescribeAccountAttributesRequest, schemas.DescribeAccountAttributesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAccountAttributes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAccountAttributes, schemas.DescribeAccountAttributesRequest, schemas.DescribeAccountAttributesResult), output: &DescribeAccountAttributesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

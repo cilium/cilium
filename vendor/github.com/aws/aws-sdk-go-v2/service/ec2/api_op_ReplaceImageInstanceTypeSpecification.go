@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -73,6 +75,26 @@ type ReplaceImageInstanceTypeSpecificationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceImageInstanceTypeSpecificationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceImageInstanceTypeSpecificationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceImageInstanceTypeSpecificationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ReplaceImageInstanceTypeSpecificationRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.ReplaceImageInstanceTypeSpecificationRequest_ImageId, *v.ImageId)
+	}
+	if v.InstanceTypeSpecification != nil {
+		s.WriteStruct(schemas.ReplaceImageInstanceTypeSpecificationRequest_InstanceTypeSpecification)
+		v.InstanceTypeSpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 type ReplaceImageInstanceTypeSpecificationOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -84,13 +106,32 @@ type ReplaceImageInstanceTypeSpecificationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ReplaceImageInstanceTypeSpecificationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ReplaceImageInstanceTypeSpecificationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ReplaceImageInstanceTypeSpecificationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReturnValue != nil {
+		s.WriteBool(schemas.ReplaceImageInstanceTypeSpecificationResult_ReturnValue, *v.ReturnValue)
+	}
+}
+func (v *ReplaceImageInstanceTypeSpecificationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ReplaceImageInstanceTypeSpecificationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ReplaceImageInstanceTypeSpecificationResult_ReturnValue:
+			v.ReturnValue = new(bool)
+			return d.ReadBool(schemas.ReplaceImageInstanceTypeSpecificationResult_ReturnValue, v.ReturnValue)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationReplaceImageInstanceTypeSpecificationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpReplaceImageInstanceTypeSpecification{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceImageInstanceTypeSpecification, schemas.ReplaceImageInstanceTypeSpecificationRequest, schemas.ReplaceImageInstanceTypeSpecificationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpReplaceImageInstanceTypeSpecification{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ReplaceImageInstanceTypeSpecification, schemas.ReplaceImageInstanceTypeSpecificationRequest, schemas.ReplaceImageInstanceTypeSpecificationResult), output: &ReplaceImageInstanceTypeSpecificationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

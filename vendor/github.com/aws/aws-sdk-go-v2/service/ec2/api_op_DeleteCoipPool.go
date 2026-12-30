@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,21 @@ type DeleteCoipPoolInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteCoipPoolInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteCoipPoolRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteCoipPoolInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CoipPoolId != nil {
+		s.WriteString(schemas.DeleteCoipPoolRequest_CoipPoolId, *v.CoipPoolId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteCoipPoolRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DeleteCoipPoolOutput struct {
 
 	// Information about the CoIP address pool.
@@ -51,13 +68,34 @@ type DeleteCoipPoolOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteCoipPoolOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteCoipPoolResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteCoipPoolOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CoipPool != nil {
+		s.WriteStruct(schemas.DeleteCoipPoolResult_CoipPool)
+		v.CoipPool.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteCoipPoolOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteCoipPoolResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteCoipPoolResult_CoipPool:
+			v.CoipPool = &types.CoipPool{}
+			return v.CoipPool.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteCoipPoolMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteCoipPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteCoipPool, schemas.DeleteCoipPoolRequest, schemas.DeleteCoipPoolResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteCoipPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteCoipPool, schemas.DeleteCoipPoolRequest, schemas.DeleteCoipPoolResult), output: &DeleteCoipPoolOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

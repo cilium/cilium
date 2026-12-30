@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -87,6 +89,45 @@ type AuthorizeSecurityGroupEgressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AuthorizeSecurityGroupEgressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AuthorizeSecurityGroupEgressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AuthorizeSecurityGroupEgressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrIp != nil {
+		s.WriteString(schemas.AuthorizeSecurityGroupEgressRequest_CidrIp, *v.CidrIp)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.AuthorizeSecurityGroupEgressRequest_DryRun, *v.DryRun)
+	}
+	if v.FromPort != nil {
+		s.WriteInt32(schemas.AuthorizeSecurityGroupEgressRequest_FromPort, *v.FromPort)
+	}
+	if v.GroupId != nil {
+		s.WriteString(schemas.AuthorizeSecurityGroupEgressRequest_GroupId, *v.GroupId)
+	}
+	if v.IpPermissions != nil {
+		serializeIpPermissionList(s, schemas.AuthorizeSecurityGroupEgressRequest_IpPermissions, v.IpPermissions)
+	}
+	if v.IpProtocol != nil {
+		s.WriteString(schemas.AuthorizeSecurityGroupEgressRequest_IpProtocol, *v.IpProtocol)
+	}
+	if v.SourceSecurityGroupName != nil {
+		s.WriteString(schemas.AuthorizeSecurityGroupEgressRequest_SourceSecurityGroupName, *v.SourceSecurityGroupName)
+	}
+	if v.SourceSecurityGroupOwnerId != nil {
+		s.WriteString(schemas.AuthorizeSecurityGroupEgressRequest_SourceSecurityGroupOwnerId, *v.SourceSecurityGroupOwnerId)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.AuthorizeSecurityGroupEgressRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.ToPort != nil {
+		s.WriteInt32(schemas.AuthorizeSecurityGroupEgressRequest_ToPort, *v.ToPort)
+	}
+}
+
 type AuthorizeSecurityGroupEgressOutput struct {
 
 	// Returns true if the request succeeds; otherwise, returns an error.
@@ -101,13 +142,37 @@ type AuthorizeSecurityGroupEgressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *AuthorizeSecurityGroupEgressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.AuthorizeSecurityGroupEgressResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *AuthorizeSecurityGroupEgressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.AuthorizeSecurityGroupEgressResult_Return, *v.Return)
+	}
+	if v.SecurityGroupRules != nil {
+		serializeSecurityGroupRuleList(s, schemas.AuthorizeSecurityGroupEgressResult_SecurityGroupRules, v.SecurityGroupRules)
+	}
+}
+func (v *AuthorizeSecurityGroupEgressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.AuthorizeSecurityGroupEgressResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.AuthorizeSecurityGroupEgressResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.AuthorizeSecurityGroupEgressResult_Return, v.Return)
+		case schemas.AuthorizeSecurityGroupEgressResult_SecurityGroupRules:
+			return deserializeSecurityGroupRuleList(d, schemas.AuthorizeSecurityGroupEgressResult_SecurityGroupRules, &v.SecurityGroupRules)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationAuthorizeSecurityGroupEgressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpAuthorizeSecurityGroupEgress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AuthorizeSecurityGroupEgress, schemas.AuthorizeSecurityGroupEgressRequest, schemas.AuthorizeSecurityGroupEgressResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpAuthorizeSecurityGroupEgress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.AuthorizeSecurityGroupEgress, schemas.AuthorizeSecurityGroupEgressRequest, schemas.AuthorizeSecurityGroupEgressResult), output: &AuthorizeSecurityGroupEgressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

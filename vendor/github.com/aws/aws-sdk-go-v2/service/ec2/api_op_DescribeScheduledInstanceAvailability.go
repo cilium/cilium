@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -82,6 +84,43 @@ type DescribeScheduledInstanceAvailabilityInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeScheduledInstanceAvailabilityInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeScheduledInstanceAvailabilityRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeScheduledInstanceAvailabilityInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeScheduledInstanceAvailabilityRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeScheduledInstanceAvailabilityRequest_Filters, v.Filters)
+	}
+	if v.FirstSlotStartTimeRange != nil {
+		s.WriteStruct(schemas.DescribeScheduledInstanceAvailabilityRequest_FirstSlotStartTimeRange)
+		v.FirstSlotStartTimeRange.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeScheduledInstanceAvailabilityRequest_MaxResults, *v.MaxResults)
+	}
+	if v.MaxSlotDurationInHours != nil {
+		s.WriteInt32(schemas.DescribeScheduledInstanceAvailabilityRequest_MaxSlotDurationInHours, *v.MaxSlotDurationInHours)
+	}
+	if v.MinSlotDurationInHours != nil {
+		s.WriteInt32(schemas.DescribeScheduledInstanceAvailabilityRequest_MinSlotDurationInHours, *v.MinSlotDurationInHours)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeScheduledInstanceAvailabilityRequest_NextToken, *v.NextToken)
+	}
+	if v.Recurrence != nil {
+		s.WriteStruct(schemas.DescribeScheduledInstanceAvailabilityRequest_Recurrence)
+		v.Recurrence.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+
 // Contains the output of DescribeScheduledInstanceAvailability.
 type DescribeScheduledInstanceAvailabilityOutput struct {
 
@@ -98,13 +137,37 @@ type DescribeScheduledInstanceAvailabilityOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeScheduledInstanceAvailabilityOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeScheduledInstanceAvailabilityResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeScheduledInstanceAvailabilityOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeScheduledInstanceAvailabilityResult_NextToken, *v.NextToken)
+	}
+	if v.ScheduledInstanceAvailabilitySet != nil {
+		serializeScheduledInstanceAvailabilitySet(s, schemas.DescribeScheduledInstanceAvailabilityResult_ScheduledInstanceAvailabilitySet, v.ScheduledInstanceAvailabilitySet)
+	}
+}
+func (v *DescribeScheduledInstanceAvailabilityOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeScheduledInstanceAvailabilityResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeScheduledInstanceAvailabilityResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeScheduledInstanceAvailabilityResult_NextToken, v.NextToken)
+		case schemas.DescribeScheduledInstanceAvailabilityResult_ScheduledInstanceAvailabilitySet:
+			return deserializeScheduledInstanceAvailabilitySet(d, schemas.DescribeScheduledInstanceAvailabilityResult_ScheduledInstanceAvailabilitySet, &v.ScheduledInstanceAvailabilitySet)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeScheduledInstanceAvailabilityMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeScheduledInstanceAvailability{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeScheduledInstanceAvailability, schemas.DescribeScheduledInstanceAvailabilityRequest, schemas.DescribeScheduledInstanceAvailabilityResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeScheduledInstanceAvailability{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeScheduledInstanceAvailability, schemas.DescribeScheduledInstanceAvailabilityRequest, schemas.DescribeScheduledInstanceAvailabilityResult), output: &DescribeScheduledInstanceAvailabilityOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

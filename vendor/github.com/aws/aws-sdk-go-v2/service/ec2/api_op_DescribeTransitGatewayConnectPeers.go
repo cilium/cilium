@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,30 @@ type DescribeTransitGatewayConnectPeersInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayConnectPeersInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayConnectPeersRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayConnectPeersInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeTransitGatewayConnectPeersRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeTransitGatewayConnectPeersRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeTransitGatewayConnectPeersRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayConnectPeersRequest_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayConnectPeerIds != nil {
+		serializeTransitGatewayConnectPeerIdStringList(s, schemas.DescribeTransitGatewayConnectPeersRequest_TransitGatewayConnectPeerIds, v.TransitGatewayConnectPeerIds)
+	}
+}
+
 type DescribeTransitGatewayConnectPeersOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -71,13 +97,37 @@ type DescribeTransitGatewayConnectPeersOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeTransitGatewayConnectPeersOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeTransitGatewayConnectPeersResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeTransitGatewayConnectPeersOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeTransitGatewayConnectPeersResult_NextToken, *v.NextToken)
+	}
+	if v.TransitGatewayConnectPeers != nil {
+		serializeTransitGatewayConnectPeerList(s, schemas.DescribeTransitGatewayConnectPeersResult_TransitGatewayConnectPeers, v.TransitGatewayConnectPeers)
+	}
+}
+func (v *DescribeTransitGatewayConnectPeersOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeTransitGatewayConnectPeersResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeTransitGatewayConnectPeersResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeTransitGatewayConnectPeersResult_NextToken, v.NextToken)
+		case schemas.DescribeTransitGatewayConnectPeersResult_TransitGatewayConnectPeers:
+			return deserializeTransitGatewayConnectPeerList(d, schemas.DescribeTransitGatewayConnectPeersResult_TransitGatewayConnectPeers, &v.TransitGatewayConnectPeers)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeTransitGatewayConnectPeersMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeTransitGatewayConnectPeers{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayConnectPeers, schemas.DescribeTransitGatewayConnectPeersRequest, schemas.DescribeTransitGatewayConnectPeersResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeTransitGatewayConnectPeers{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeTransitGatewayConnectPeers, schemas.DescribeTransitGatewayConnectPeersRequest, schemas.DescribeTransitGatewayConnectPeersResult), output: &DescribeTransitGatewayConnectPeersOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

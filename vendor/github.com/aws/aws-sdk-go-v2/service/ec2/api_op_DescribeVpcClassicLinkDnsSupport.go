@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -50,6 +52,24 @@ type DescribeVpcClassicLinkDnsSupportInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcClassicLinkDnsSupportInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcClassicLinkDnsSupportRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcClassicLinkDnsSupportInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeVpcClassicLinkDnsSupportRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcClassicLinkDnsSupportRequest_NextToken, *v.NextToken)
+	}
+	if v.VpcIds != nil {
+		serializeVpcClassicLinkIdList(s, schemas.DescribeVpcClassicLinkDnsSupportRequest_VpcIds, v.VpcIds)
+	}
+}
+
 type DescribeVpcClassicLinkDnsSupportOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -65,13 +85,37 @@ type DescribeVpcClassicLinkDnsSupportOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeVpcClassicLinkDnsSupportOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeVpcClassicLinkDnsSupportResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeVpcClassicLinkDnsSupportOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeVpcClassicLinkDnsSupportResult_NextToken, *v.NextToken)
+	}
+	if v.Vpcs != nil {
+		serializeClassicLinkDnsSupportList(s, schemas.DescribeVpcClassicLinkDnsSupportResult_Vpcs, v.Vpcs)
+	}
+}
+func (v *DescribeVpcClassicLinkDnsSupportOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeVpcClassicLinkDnsSupportResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeVpcClassicLinkDnsSupportResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeVpcClassicLinkDnsSupportResult_NextToken, v.NextToken)
+		case schemas.DescribeVpcClassicLinkDnsSupportResult_Vpcs:
+			return deserializeClassicLinkDnsSupportList(d, schemas.DescribeVpcClassicLinkDnsSupportResult_Vpcs, &v.Vpcs)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeVpcClassicLinkDnsSupportMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeVpcClassicLinkDnsSupport{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcClassicLinkDnsSupport, schemas.DescribeVpcClassicLinkDnsSupportRequest, schemas.DescribeVpcClassicLinkDnsSupportResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeVpcClassicLinkDnsSupport{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeVpcClassicLinkDnsSupport, schemas.DescribeVpcClassicLinkDnsSupportRequest, schemas.DescribeVpcClassicLinkDnsSupportResult), output: &DescribeVpcClassicLinkDnsSupportOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,30 @@ type DisableAwsNetworkPerformanceMetricSubscriptionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableAwsNetworkPerformanceMetricSubscriptionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableAwsNetworkPerformanceMetricSubscriptionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Destination != nil {
+		s.WriteString(schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest_Destination, *v.Destination)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest_DryRun, *v.DryRun)
+	}
+	if v.Metric != "" {
+		s.WriteString(schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest_Metric, string(v.Metric))
+	}
+	if v.Source != nil {
+		s.WriteString(schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest_Source, *v.Source)
+	}
+	if v.Statistic != "" {
+		s.WriteString(schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest_Statistic, string(v.Statistic))
+	}
+}
+
 type DisableAwsNetworkPerformanceMetricSubscriptionOutput struct {
 
 	// Indicates whether the unsubscribe action was successful.
@@ -60,13 +86,32 @@ type DisableAwsNetworkPerformanceMetricSubscriptionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableAwsNetworkPerformanceMetricSubscriptionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableAwsNetworkPerformanceMetricSubscriptionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableAwsNetworkPerformanceMetricSubscriptionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Output != nil {
+		s.WriteBool(schemas.DisableAwsNetworkPerformanceMetricSubscriptionResult_Output, *v.Output)
+	}
+}
+func (v *DisableAwsNetworkPerformanceMetricSubscriptionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableAwsNetworkPerformanceMetricSubscriptionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableAwsNetworkPerformanceMetricSubscriptionResult_Output:
+			v.Output = new(bool)
+			return d.ReadBool(schemas.DisableAwsNetworkPerformanceMetricSubscriptionResult_Output, v.Output)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableAwsNetworkPerformanceMetricSubscriptionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableAwsNetworkPerformanceMetricSubscription{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableAwsNetworkPerformanceMetricSubscription, schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest, schemas.DisableAwsNetworkPerformanceMetricSubscriptionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableAwsNetworkPerformanceMetricSubscription{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableAwsNetworkPerformanceMetricSubscription, schemas.DisableAwsNetworkPerformanceMetricSubscriptionRequest, schemas.DisableAwsNetworkPerformanceMetricSubscriptionResult), output: &DisableAwsNetworkPerformanceMetricSubscriptionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

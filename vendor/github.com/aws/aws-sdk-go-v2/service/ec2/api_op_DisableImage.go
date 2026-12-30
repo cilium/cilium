@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,21 @@ type DisableImageInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableImageInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableImageRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableImageInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableImageRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.DisableImageRequest_ImageId, *v.ImageId)
+	}
+}
+
 type DisableImageOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -67,13 +84,32 @@ type DisableImageOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableImageOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableImageResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableImageOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteBool(schemas.DisableImageResult_Return, *v.Return)
+	}
+}
+func (v *DisableImageOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableImageResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableImageResult_Return:
+			v.Return = new(bool)
+			return d.ReadBool(schemas.DisableImageResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableImageMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableImage, schemas.DisableImageRequest, schemas.DisableImageResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableImage{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableImage, schemas.DisableImageRequest, schemas.DisableImageResult), output: &DisableImageOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

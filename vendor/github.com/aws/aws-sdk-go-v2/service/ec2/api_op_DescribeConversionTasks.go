@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
 	smithywaiter "github.com/aws/smithy-go/waiter"
@@ -48,6 +50,21 @@ type DescribeConversionTasksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeConversionTasksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeConversionTasksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeConversionTasksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConversionTaskIds != nil {
+		serializeConversionIdStringList(s, schemas.DescribeConversionTasksRequest_ConversionTaskIds, v.ConversionTaskIds)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeConversionTasksRequest_DryRun, *v.DryRun)
+	}
+}
+
 type DescribeConversionTasksOutput struct {
 
 	// Information about the conversion tasks.
@@ -59,13 +76,31 @@ type DescribeConversionTasksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeConversionTasksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeConversionTasksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeConversionTasksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ConversionTasks != nil {
+		serializeDescribeConversionTaskList(s, schemas.DescribeConversionTasksResult_ConversionTasks, v.ConversionTasks)
+	}
+}
+func (v *DescribeConversionTasksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeConversionTasksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeConversionTasksResult_ConversionTasks:
+			return deserializeDescribeConversionTaskList(d, schemas.DescribeConversionTasksResult_ConversionTasks, &v.ConversionTasks)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeConversionTasksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeConversionTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeConversionTasks, schemas.DescribeConversionTasksRequest, schemas.DescribeConversionTasksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeConversionTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeConversionTasks, schemas.DescribeConversionTasksRequest, schemas.DescribeConversionTasksResult), output: &DescribeConversionTasksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

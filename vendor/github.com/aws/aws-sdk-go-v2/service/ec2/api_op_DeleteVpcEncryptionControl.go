@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,21 @@ type DeleteVpcEncryptionControlInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcEncryptionControlInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcEncryptionControlRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcEncryptionControlInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVpcEncryptionControlRequest_DryRun, *v.DryRun)
+	}
+	if v.VpcEncryptionControlId != nil {
+		s.WriteString(schemas.DeleteVpcEncryptionControlRequest_VpcEncryptionControlId, *v.VpcEncryptionControlId)
+	}
+}
+
 type DeleteVpcEncryptionControlOutput struct {
 
 	// Information about the deleted VPC Encryption Control configuration.
@@ -56,13 +73,34 @@ type DeleteVpcEncryptionControlOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVpcEncryptionControlOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVpcEncryptionControlResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVpcEncryptionControlOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VpcEncryptionControl != nil {
+		s.WriteStruct(schemas.DeleteVpcEncryptionControlResult_VpcEncryptionControl)
+		v.VpcEncryptionControl.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVpcEncryptionControlOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVpcEncryptionControlResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVpcEncryptionControlResult_VpcEncryptionControl:
+			v.VpcEncryptionControl = &types.VpcEncryptionControl{}
+			return v.VpcEncryptionControl.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVpcEncryptionControlMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVpcEncryptionControl{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcEncryptionControl, schemas.DeleteVpcEncryptionControlRequest, schemas.DeleteVpcEncryptionControlResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVpcEncryptionControl{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVpcEncryptionControl, schemas.DeleteVpcEncryptionControlRequest, schemas.DeleteVpcEncryptionControlResult), output: &DeleteVpcEncryptionControlOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

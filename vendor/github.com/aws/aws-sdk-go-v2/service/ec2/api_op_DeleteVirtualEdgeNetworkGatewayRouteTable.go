@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -49,6 +51,24 @@ type DeleteVirtualEdgeNetworkGatewayRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTableId != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableRequest_VirtualEdgeNetworkGatewayRouteTableId, *v.VirtualEdgeNetworkGatewayRouteTableId)
+	}
+}
+
 type DeleteVirtualEdgeNetworkGatewayRouteTableOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -64,13 +84,40 @@ type DeleteVirtualEdgeNetworkGatewayRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult_ClientToken, *v.ClientToken)
+	}
+	if v.VirtualEdgeNetworkGatewayRouteTable != nil {
+		s.WriteStruct(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult_VirtualEdgeNetworkGatewayRouteTable)
+		v.VirtualEdgeNetworkGatewayRouteTable.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteVirtualEdgeNetworkGatewayRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult_ClientToken, v.ClientToken)
+		case schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult_VirtualEdgeNetworkGatewayRouteTable:
+			v.VirtualEdgeNetworkGatewayRouteTable = &types.VirtualEdgeNetworkGatewayRouteTable{}
+			return v.VirtualEdgeNetworkGatewayRouteTable.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteVirtualEdgeNetworkGatewayRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteVirtualEdgeNetworkGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGatewayRouteTable, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableRequest, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteVirtualEdgeNetworkGatewayRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteVirtualEdgeNetworkGatewayRouteTable, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableRequest, schemas.DeleteVirtualEdgeNetworkGatewayRouteTableResult), output: &DeleteVirtualEdgeNetworkGatewayRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

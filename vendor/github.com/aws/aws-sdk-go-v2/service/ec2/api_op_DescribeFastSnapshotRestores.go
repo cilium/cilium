@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -64,6 +66,27 @@ type DescribeFastSnapshotRestoresInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFastSnapshotRestoresInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFastSnapshotRestoresRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFastSnapshotRestoresInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeFastSnapshotRestoresRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeFastSnapshotRestoresRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeFastSnapshotRestoresRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFastSnapshotRestoresRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeFastSnapshotRestoresOutput struct {
 
 	// Information about the state of fast snapshot restores.
@@ -79,13 +102,37 @@ type DescribeFastSnapshotRestoresOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFastSnapshotRestoresOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFastSnapshotRestoresResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFastSnapshotRestoresOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FastSnapshotRestores != nil {
+		serializeDescribeFastSnapshotRestoreSuccessSet(s, schemas.DescribeFastSnapshotRestoresResult_FastSnapshotRestores, v.FastSnapshotRestores)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeFastSnapshotRestoresResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeFastSnapshotRestoresOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeFastSnapshotRestoresResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeFastSnapshotRestoresResult_FastSnapshotRestores:
+			return deserializeDescribeFastSnapshotRestoreSuccessSet(d, schemas.DescribeFastSnapshotRestoresResult_FastSnapshotRestores, &v.FastSnapshotRestores)
+		case schemas.DescribeFastSnapshotRestoresResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeFastSnapshotRestoresResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeFastSnapshotRestoresMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeFastSnapshotRestores{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFastSnapshotRestores, schemas.DescribeFastSnapshotRestoresRequest, schemas.DescribeFastSnapshotRestoresResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeFastSnapshotRestores{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFastSnapshotRestores, schemas.DescribeFastSnapshotRestoresRequest, schemas.DescribeFastSnapshotRestoresResult), output: &DescribeFastSnapshotRestoresOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

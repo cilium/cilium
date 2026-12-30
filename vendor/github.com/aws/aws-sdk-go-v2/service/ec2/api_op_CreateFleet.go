@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -143,6 +145,68 @@ type CreateFleetInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateFleetInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateFleetRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateFleetInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateFleetRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Context != nil {
+		s.WriteString(schemas.CreateFleetRequest_Context, *v.Context)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateFleetRequest_DryRun, *v.DryRun)
+	}
+	if v.ExcessCapacityTerminationPolicy != "" {
+		s.WriteString(schemas.CreateFleetRequest_ExcessCapacityTerminationPolicy, string(v.ExcessCapacityTerminationPolicy))
+	}
+	if v.LaunchTemplateConfigs != nil {
+		serializeFleetLaunchTemplateConfigListRequest(s, schemas.CreateFleetRequest_LaunchTemplateConfigs, v.LaunchTemplateConfigs)
+	}
+	if v.OnDemandOptions != nil {
+		s.WriteStruct(schemas.CreateFleetRequest_OnDemandOptions)
+		v.OnDemandOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.ReplaceUnhealthyInstances != nil {
+		s.WriteBool(schemas.CreateFleetRequest_ReplaceUnhealthyInstances, *v.ReplaceUnhealthyInstances)
+	}
+	if v.ReservedCapacityOptions != nil {
+		s.WriteStruct(schemas.CreateFleetRequest_ReservedCapacityOptions)
+		v.ReservedCapacityOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SpotOptions != nil {
+		s.WriteStruct(schemas.CreateFleetRequest_SpotOptions)
+		v.SpotOptions.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateFleetRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.TargetCapacitySpecification != nil {
+		s.WriteStruct(schemas.CreateFleetRequest_TargetCapacitySpecification)
+		v.TargetCapacitySpecification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TerminateInstancesWithExpiration != nil {
+		s.WriteBool(schemas.CreateFleetRequest_TerminateInstancesWithExpiration, *v.TerminateInstancesWithExpiration)
+	}
+	if v.Type != "" {
+		s.WriteString(schemas.CreateFleetRequest_Type, string(v.Type))
+	}
+	if v.ValidFrom != nil {
+		s.WriteTime(schemas.CreateFleetRequest_ValidFrom, *v.ValidFrom)
+	}
+	if v.ValidUntil != nil {
+		s.WriteTime(schemas.CreateFleetRequest_ValidUntil, *v.ValidUntil)
+	}
+}
+
 type CreateFleetOutput struct {
 
 	// Information about the instances that could not be launched by the fleet.
@@ -162,13 +226,42 @@ type CreateFleetOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateFleetOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateFleetResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateFleetOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Errors != nil {
+		serializeCreateFleetErrorsSet(s, schemas.CreateFleetResult_Errors, v.Errors)
+	}
+	if v.FleetId != nil {
+		s.WriteString(schemas.CreateFleetResult_FleetId, *v.FleetId)
+	}
+	if v.Instances != nil {
+		serializeCreateFleetInstancesSet(s, schemas.CreateFleetResult_Instances, v.Instances)
+	}
+}
+func (v *CreateFleetOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateFleetResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateFleetResult_Errors:
+			return deserializeCreateFleetErrorsSet(d, schemas.CreateFleetResult_Errors, &v.Errors)
+		case schemas.CreateFleetResult_FleetId:
+			v.FleetId = new(string)
+			return d.ReadString(schemas.CreateFleetResult_FleetId, v.FleetId)
+		case schemas.CreateFleetResult_Instances:
+			return deserializeCreateFleetInstancesSet(d, schemas.CreateFleetResult_Instances, &v.Instances)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateFleetMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateFleet, schemas.CreateFleetRequest, schemas.CreateFleetResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateFleet{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateFleet, schemas.CreateFleetRequest, schemas.CreateFleetResult), output: &CreateFleetOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

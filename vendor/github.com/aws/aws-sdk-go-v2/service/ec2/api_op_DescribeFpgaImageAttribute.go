@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,24 @@ type DescribeFpgaImageAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFpgaImageAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFpgaImageAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFpgaImageAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeFpgaImageAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeFpgaImageAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.FpgaImageId != nil {
+		s.WriteString(schemas.DescribeFpgaImageAttributeRequest_FpgaImageId, *v.FpgaImageId)
+	}
+}
+
 type DescribeFpgaImageAttributeOutput struct {
 
 	// Information about the attribute.
@@ -56,13 +76,34 @@ type DescribeFpgaImageAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeFpgaImageAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeFpgaImageAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeFpgaImageAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.FpgaImageAttribute != nil {
+		s.WriteStruct(schemas.DescribeFpgaImageAttributeResult_FpgaImageAttribute)
+		v.FpgaImageAttribute.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DescribeFpgaImageAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeFpgaImageAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeFpgaImageAttributeResult_FpgaImageAttribute:
+			v.FpgaImageAttribute = &types.FpgaImageAttribute{}
+			return v.FpgaImageAttribute.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeFpgaImageAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeFpgaImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFpgaImageAttribute, schemas.DescribeFpgaImageAttributeRequest, schemas.DescribeFpgaImageAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeFpgaImageAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeFpgaImageAttribute, schemas.DescribeFpgaImageAttributeRequest, schemas.DescribeFpgaImageAttributeResult), output: &DescribeFpgaImageAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

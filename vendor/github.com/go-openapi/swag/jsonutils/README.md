@@ -36,8 +36,8 @@ When using `JSONMapSlice`, the ordering of keys is ensured by replacing
 mappings to `map[string]any` by a `JSONMapSlice` which is an (ordered)
 slice of `JSONMapItem`s.
 
-Notice that a similar feature is available for YAML (see [`yamlutils`](../yamlutils)),
-with a `YAMLMapSlice` type based on the `JSONMapSlice`.
+For YAML, use [`codec.MapSlice`](https://pkg.go.dev/github.com/go-openapi/go-yaml/codec#MapSlice).
+It replaces the `YAMLMapSlice` of [`yamlutils`](../yamlutils), which is deprecated.
 
 `JSONMapSlice` is similar to an ordered map, but the keys are not retrieved
 in constant time.

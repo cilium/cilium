@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -72,6 +74,21 @@ type ModifyIdFormatInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIdFormatInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyIdFormatRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIdFormatInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Resource != nil {
+		s.WriteString(schemas.ModifyIdFormatRequest_Resource, *v.Resource)
+	}
+	if v.UseLongIds != nil {
+		s.WriteBool(schemas.ModifyIdFormatRequest_UseLongIds, *v.UseLongIds)
+	}
+}
+
 type ModifyIdFormatOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -79,13 +96,26 @@ type ModifyIdFormatOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyIdFormatOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyIdFormatOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *ModifyIdFormatOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyIdFormatMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyIdFormat{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIdFormat, schemas.ModifyIdFormatRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyIdFormat{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyIdFormat, schemas.ModifyIdFormatRequest, nil), output: &ModifyIdFormatOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -84,6 +86,40 @@ type CreateLaunchTemplateInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLaunchTemplateInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLaunchTemplateRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLaunchTemplateInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateLaunchTemplateRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateLaunchTemplateRequest_DryRun, *v.DryRun)
+	}
+	if v.LaunchTemplateData != nil {
+		s.WriteStruct(schemas.CreateLaunchTemplateRequest_LaunchTemplateData)
+		v.LaunchTemplateData.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.LaunchTemplateName != nil {
+		s.WriteString(schemas.CreateLaunchTemplateRequest_LaunchTemplateName, *v.LaunchTemplateName)
+	}
+	if v.Operator != nil {
+		s.WriteStruct(schemas.CreateLaunchTemplateRequest_Operator)
+		v.Operator.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateLaunchTemplateRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VersionDescription != nil {
+		s.WriteString(schemas.CreateLaunchTemplateRequest_VersionDescription, *v.VersionDescription)
+	}
+}
+
 type CreateLaunchTemplateOutput struct {
 
 	// Information about the launch template.
@@ -100,13 +136,42 @@ type CreateLaunchTemplateOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateLaunchTemplateOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateLaunchTemplateResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateLaunchTemplateOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LaunchTemplate != nil {
+		s.WriteStruct(schemas.CreateLaunchTemplateResult_LaunchTemplate)
+		v.LaunchTemplate.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Warning != nil {
+		s.WriteStruct(schemas.CreateLaunchTemplateResult_Warning)
+		v.Warning.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateLaunchTemplateOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateLaunchTemplateResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateLaunchTemplateResult_LaunchTemplate:
+			v.LaunchTemplate = &types.LaunchTemplate{}
+			return v.LaunchTemplate.Deserialize(d)
+		case schemas.CreateLaunchTemplateResult_Warning:
+			v.Warning = &types.ValidationWarning{}
+			return v.Warning.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateLaunchTemplateMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateLaunchTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLaunchTemplate, schemas.CreateLaunchTemplateRequest, schemas.CreateLaunchTemplateResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateLaunchTemplate{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateLaunchTemplate, schemas.CreateLaunchTemplateRequest, schemas.CreateLaunchTemplateResult), output: &CreateLaunchTemplateOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

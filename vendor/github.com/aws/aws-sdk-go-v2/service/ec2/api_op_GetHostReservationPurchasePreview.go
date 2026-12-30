@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -44,6 +46,21 @@ type GetHostReservationPurchasePreviewInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetHostReservationPurchasePreviewInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetHostReservationPurchasePreviewRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetHostReservationPurchasePreviewInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.HostIdSet != nil {
+		serializeRequestHostIdSet(s, schemas.GetHostReservationPurchasePreviewRequest_HostIdSet, v.HostIdSet)
+	}
+	if v.OfferingId != nil {
+		s.WriteString(schemas.GetHostReservationPurchasePreviewRequest_OfferingId, *v.OfferingId)
+	}
+}
+
 type GetHostReservationPurchasePreviewOutput struct {
 
 	// The currency in which the totalUpfrontPrice and totalHourlyPrice amounts are
@@ -66,13 +83,53 @@ type GetHostReservationPurchasePreviewOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetHostReservationPurchasePreviewOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetHostReservationPurchasePreviewResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetHostReservationPurchasePreviewOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CurrencyCode != "" {
+		s.WriteString(schemas.GetHostReservationPurchasePreviewResult_CurrencyCode, string(v.CurrencyCode))
+	}
+	if v.Purchase != nil {
+		serializePurchaseSet(s, schemas.GetHostReservationPurchasePreviewResult_Purchase, v.Purchase)
+	}
+	if v.TotalHourlyPrice != nil {
+		s.WriteString(schemas.GetHostReservationPurchasePreviewResult_TotalHourlyPrice, *v.TotalHourlyPrice)
+	}
+	if v.TotalUpfrontPrice != nil {
+		s.WriteString(schemas.GetHostReservationPurchasePreviewResult_TotalUpfrontPrice, *v.TotalUpfrontPrice)
+	}
+}
+func (v *GetHostReservationPurchasePreviewOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetHostReservationPurchasePreviewResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetHostReservationPurchasePreviewResult_CurrencyCode:
+			var ev string
+			if err := d.ReadString(schemas.GetHostReservationPurchasePreviewResult_CurrencyCode, &ev); err != nil {
+				return err
+			}
+			v.CurrencyCode = types.CurrencyCodeValues(ev)
+			return nil
+		case schemas.GetHostReservationPurchasePreviewResult_Purchase:
+			return deserializePurchaseSet(d, schemas.GetHostReservationPurchasePreviewResult_Purchase, &v.Purchase)
+		case schemas.GetHostReservationPurchasePreviewResult_TotalHourlyPrice:
+			v.TotalHourlyPrice = new(string)
+			return d.ReadString(schemas.GetHostReservationPurchasePreviewResult_TotalHourlyPrice, v.TotalHourlyPrice)
+		case schemas.GetHostReservationPurchasePreviewResult_TotalUpfrontPrice:
+			v.TotalUpfrontPrice = new(string)
+			return d.ReadString(schemas.GetHostReservationPurchasePreviewResult_TotalUpfrontPrice, v.TotalUpfrontPrice)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetHostReservationPurchasePreviewMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetHostReservationPurchasePreview{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetHostReservationPurchasePreview, schemas.GetHostReservationPurchasePreviewRequest, schemas.GetHostReservationPurchasePreviewResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetHostReservationPurchasePreview{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetHostReservationPurchasePreview, schemas.GetHostReservationPurchasePreviewRequest, schemas.GetHostReservationPurchasePreviewResult), output: &GetHostReservationPurchasePreviewOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

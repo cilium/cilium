@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -61,6 +63,24 @@ type ModifyMetricCategoryInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyMetricCategoryInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyMetricCategoryRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyMetricCategoryInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyMetricCategoryRequest_DryRun, *v.DryRun)
+	}
+	if v.MetricCategoryId != nil {
+		s.WriteString(schemas.ModifyMetricCategoryRequest_MetricCategoryId, *v.MetricCategoryId)
+	}
+	if v.Metrics != nil {
+		serializeMetricCategoryMetricNameList(s, schemas.ModifyMetricCategoryRequest_Metrics, v.Metrics)
+	}
+}
+
 type ModifyMetricCategoryOutput struct {
 
 	// Information about the metric category.
@@ -72,13 +92,34 @@ type ModifyMetricCategoryOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyMetricCategoryOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyMetricCategoryResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyMetricCategoryOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.MetricCategory != nil {
+		s.WriteStruct(schemas.ModifyMetricCategoryResult_MetricCategory)
+		v.MetricCategory.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyMetricCategoryOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyMetricCategoryResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyMetricCategoryResult_MetricCategory:
+			v.MetricCategory = &types.MetricCategory{}
+			return v.MetricCategory.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyMetricCategoryMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyMetricCategory{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyMetricCategory, schemas.ModifyMetricCategoryRequest, schemas.ModifyMetricCategoryResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyMetricCategory{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyMetricCategory, schemas.ModifyMetricCategoryRequest, schemas.ModifyMetricCategoryResult), output: &ModifyMetricCategoryOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

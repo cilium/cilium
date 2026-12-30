@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
 	smithywaiter "github.com/aws/smithy-go/waiter"
@@ -40,6 +42,21 @@ type DescribeExportTasksInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeExportTasksInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeExportTasksRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeExportTasksInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ExportTaskIds != nil {
+		serializeExportTaskIdStringList(s, schemas.DescribeExportTasksRequest_ExportTaskIds, v.ExportTaskIds)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeExportTasksRequest_Filters, v.Filters)
+	}
+}
+
 type DescribeExportTasksOutput struct {
 
 	// Information about the export tasks.
@@ -51,13 +68,31 @@ type DescribeExportTasksOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeExportTasksOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeExportTasksResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeExportTasksOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ExportTasks != nil {
+		serializeExportTaskList(s, schemas.DescribeExportTasksResult_ExportTasks, v.ExportTasks)
+	}
+}
+func (v *DescribeExportTasksOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeExportTasksResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeExportTasksResult_ExportTasks:
+			return deserializeExportTaskList(d, schemas.DescribeExportTasksResult_ExportTasks, &v.ExportTasks)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeExportTasksMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeExportTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeExportTasks, schemas.DescribeExportTasksRequest, schemas.DescribeExportTasksResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeExportTasks{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeExportTasks, schemas.DescribeExportTasksRequest, schemas.DescribeExportTasksResult), output: &DescribeExportTasksOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

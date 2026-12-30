@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -89,6 +91,51 @@ type DescribeCapacityBlockOfferingsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityBlockOfferingsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityBlockOfferingsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityBlockOfferingsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllAvailabilityZones != nil {
+		s.WriteBool(schemas.DescribeCapacityBlockOfferingsRequest_AllAvailabilityZones, *v.AllAvailabilityZones)
+	}
+	if v.CapacityDurationHours != nil {
+		s.WriteInt32(schemas.DescribeCapacityBlockOfferingsRequest_CapacityDurationHours, *v.CapacityDurationHours)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeCapacityBlockOfferingsRequest_DryRun, *v.DryRun)
+	}
+	if v.EndDateRange != nil {
+		s.WriteTime(schemas.DescribeCapacityBlockOfferingsRequest_EndDateRange, *v.EndDateRange)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.DescribeCapacityBlockOfferingsRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.InstanceType != nil {
+		s.WriteString(schemas.DescribeCapacityBlockOfferingsRequest_InstanceType, *v.InstanceType)
+	}
+	if v.InstanceTypePreferences != nil {
+		serializeCapacityBlockInstanceTypePreferenceSet(s, schemas.DescribeCapacityBlockOfferingsRequest_InstanceTypePreferences, v.InstanceTypePreferences)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeCapacityBlockOfferingsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityBlockOfferingsRequest_NextToken, *v.NextToken)
+	}
+	if v.StartDateRange != nil {
+		s.WriteTime(schemas.DescribeCapacityBlockOfferingsRequest_StartDateRange, *v.StartDateRange)
+	}
+	if v.UltraserverCount != nil {
+		s.WriteInt32(schemas.DescribeCapacityBlockOfferingsRequest_UltraserverCount, *v.UltraserverCount)
+	}
+	if v.UltraserverType != nil {
+		s.WriteString(schemas.DescribeCapacityBlockOfferingsRequest_UltraserverType, *v.UltraserverType)
+	}
+}
+
 type DescribeCapacityBlockOfferingsOutput struct {
 
 	// The recommended Capacity Block offering for the dates specified.
@@ -104,13 +151,37 @@ type DescribeCapacityBlockOfferingsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeCapacityBlockOfferingsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeCapacityBlockOfferingsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeCapacityBlockOfferingsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CapacityBlockOfferings != nil {
+		serializeCapacityBlockOfferingSet(s, schemas.DescribeCapacityBlockOfferingsResult_CapacityBlockOfferings, v.CapacityBlockOfferings)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeCapacityBlockOfferingsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeCapacityBlockOfferingsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeCapacityBlockOfferingsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeCapacityBlockOfferingsResult_CapacityBlockOfferings:
+			return deserializeCapacityBlockOfferingSet(d, schemas.DescribeCapacityBlockOfferingsResult_CapacityBlockOfferings, &v.CapacityBlockOfferings)
+		case schemas.DescribeCapacityBlockOfferingsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeCapacityBlockOfferingsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeCapacityBlockOfferingsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeCapacityBlockOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityBlockOfferings, schemas.DescribeCapacityBlockOfferingsRequest, schemas.DescribeCapacityBlockOfferingsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeCapacityBlockOfferings{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeCapacityBlockOfferings, schemas.DescribeCapacityBlockOfferingsRequest, schemas.DescribeCapacityBlockOfferingsResult), output: &DescribeCapacityBlockOfferingsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

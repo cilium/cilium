@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,30 @@ type CreateNetworkInterfacePermissionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkInterfacePermissionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkInterfacePermissionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkInterfacePermissionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AwsAccountId != nil {
+		s.WriteString(schemas.CreateNetworkInterfacePermissionRequest_AwsAccountId, *v.AwsAccountId)
+	}
+	if v.AwsService != nil {
+		s.WriteString(schemas.CreateNetworkInterfacePermissionRequest_AwsService, *v.AwsService)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateNetworkInterfacePermissionRequest_DryRun, *v.DryRun)
+	}
+	if v.NetworkInterfaceId != nil {
+		s.WriteString(schemas.CreateNetworkInterfacePermissionRequest_NetworkInterfaceId, *v.NetworkInterfaceId)
+	}
+	if v.Permission != "" {
+		s.WriteString(schemas.CreateNetworkInterfacePermissionRequest_Permission, string(v.Permission))
+	}
+}
+
 // Contains the output of CreateNetworkInterfacePermission.
 type CreateNetworkInterfacePermissionOutput struct {
 
@@ -68,13 +94,34 @@ type CreateNetworkInterfacePermissionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkInterfacePermissionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkInterfacePermissionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkInterfacePermissionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InterfacePermission != nil {
+		s.WriteStruct(schemas.CreateNetworkInterfacePermissionResult_InterfacePermission)
+		v.InterfacePermission.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateNetworkInterfacePermissionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateNetworkInterfacePermissionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateNetworkInterfacePermissionResult_InterfacePermission:
+			v.InterfacePermission = &types.NetworkInterfacePermission{}
+			return v.InterfacePermission.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateNetworkInterfacePermissionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateNetworkInterfacePermission{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkInterfacePermission, schemas.CreateNetworkInterfacePermissionRequest, schemas.CreateNetworkInterfacePermissionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateNetworkInterfacePermission{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkInterfacePermission, schemas.CreateNetworkInterfacePermissionRequest, schemas.CreateNetworkInterfacePermissionResult), output: &CreateNetworkInterfacePermissionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

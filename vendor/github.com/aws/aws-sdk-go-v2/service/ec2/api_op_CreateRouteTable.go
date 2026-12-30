@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -55,6 +57,27 @@ type CreateRouteTableInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateRouteTableInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateRouteTableRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateRouteTableInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateRouteTableRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateRouteTableRequest_DryRun, *v.DryRun)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateRouteTableRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateRouteTableRequest_VpcId, *v.VpcId)
+	}
+}
+
 type CreateRouteTableOutput struct {
 
 	// Unique, case-sensitive identifier to ensure the idempotency of the request.
@@ -70,13 +93,40 @@ type CreateRouteTableOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateRouteTableOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateRouteTableResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateRouteTableOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateRouteTableResult_ClientToken, *v.ClientToken)
+	}
+	if v.RouteTable != nil {
+		s.WriteStruct(schemas.CreateRouteTableResult_RouteTable)
+		v.RouteTable.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateRouteTableOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateRouteTableResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateRouteTableResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateRouteTableResult_ClientToken, v.ClientToken)
+		case schemas.CreateRouteTableResult_RouteTable:
+			v.RouteTable = &types.RouteTable{}
+			return v.RouteTable.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateRouteTableMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateRouteTable, schemas.CreateRouteTableRequest, schemas.CreateRouteTableResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateRouteTable{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateRouteTable, schemas.CreateRouteTableRequest, schemas.CreateRouteTableResult), output: &CreateRouteTableOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

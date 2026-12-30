@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/document"
+	"github.com/aws/smithy-go/encoding"
 	"github.com/aws/smithy-go/internal/serde"
 	smithytime "github.com/aws/smithy-go/time"
 	"github.com/aws/smithy-go/traits"
@@ -189,8 +190,18 @@ func (s *ShapeSerializer) CloseStruct() {
 
 // WriteUnion implements [smithy.ShapeSerializer].
 func (s *ShapeSerializer) WriteUnion(schema, variant *smithy.Schema) {
-	name := s.ctxEname(schema)
-	s.w.writeStart(name, s.xmlns(schema), nil)
+	name := s.structEname(schema)
+	ns := s.xmlns(schema)
+	if isPayload(schema) {
+		ns, _ = smithy.SchemaTrait[*traits.XMLNamespace](schema)
+		if ns == nil && s.stack.Len() == 0 && s.opts.RootNamespaceURI != "" {
+			ns = &traits.XMLNamespace{
+				URI:    s.opts.RootNamespaceURI,
+				Prefix: s.opts.RootNamespacePrefix,
+			}
+		}
+	}
+	s.w.writeStart(name, ns, nil)
 
 	// the variant must not resolve its element name from an enclosing list or
 	// map, which would name it as another item
@@ -215,7 +226,7 @@ func (s *ShapeSerializer) WriteNil(schema *smithy.Schema) {
 func (s *ShapeSerializer) WriteList(schema *smithy.Schema) {
 	_, flat := smithy.SchemaTrait[*traits.XMLFlattened](schema)
 
-	ename := s.ename(schema)
+	ename := s.ctxEname(schema)
 	iname := ename
 	if !flat {
 		ns, _ := smithy.SchemaDirectTrait[*traits.XMLNamespace](schema)
@@ -246,7 +257,7 @@ func (s *ShapeSerializer) CloseList() {
 func (s *ShapeSerializer) WriteMap(schema *smithy.Schema) {
 	_, flattened := smithy.SchemaTrait[*traits.XMLFlattened](schema)
 
-	wrapperName := s.ename(schema)
+	wrapperName := s.ctxEname(schema)
 	itemName := "entry"
 	if flattened {
 		itemName = wrapperName
@@ -277,7 +288,13 @@ func (s *ShapeSerializer) WriteKey(schema *smithy.Schema, k string) {
 		top.inMapEntry = false
 	}
 
-	s.w.writeStart(top.itemName, nil, nil)
+	// a flattened map has no wrapper, so each entry carries the namespace of
+	// the member holding the map
+	var entryNS *traits.XMLNamespace
+	if top.flat {
+		entryNS, _ = smithy.SchemaDirectTrait[*traits.XMLNamespace](top.schema)
+	}
+	s.w.writeStart(top.itemName, entryNS, nil)
 
 	keyName := s.ename(schema)
 	ns, _ := smithy.SchemaDirectTrait[*traits.XMLNamespace](top.schema.MapKey())
@@ -343,7 +360,7 @@ func formatFloat(v float64, bits int) string {
 	case math.IsInf(v, -1):
 		return "-Infinity"
 	}
-	return strconv.FormatFloat(v, 'g', -1, bits)
+	return string(encoding.EncodeFloat(nil, v, bits))
 }
 
 func isPayload(schema *smithy.Schema) bool {

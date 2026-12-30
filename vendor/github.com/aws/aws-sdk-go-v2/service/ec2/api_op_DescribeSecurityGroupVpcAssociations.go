@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	smithytime "github.com/aws/smithy-go/time"
 	smithywaiter "github.com/aws/smithy-go/waiter"
@@ -66,6 +68,27 @@ type DescribeSecurityGroupVpcAssociationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecurityGroupVpcAssociationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecurityGroupVpcAssociationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecurityGroupVpcAssociationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeSecurityGroupVpcAssociationsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeSecurityGroupVpcAssociationsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeSecurityGroupVpcAssociationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSecurityGroupVpcAssociationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeSecurityGroupVpcAssociationsOutput struct {
 
 	// The token to include in another request to get the next page of items. This
@@ -81,13 +104,37 @@ type DescribeSecurityGroupVpcAssociationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeSecurityGroupVpcAssociationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeSecurityGroupVpcAssociationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeSecurityGroupVpcAssociationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeSecurityGroupVpcAssociationsResult_NextToken, *v.NextToken)
+	}
+	if v.SecurityGroupVpcAssociations != nil {
+		serializeSecurityGroupVpcAssociationList(s, schemas.DescribeSecurityGroupVpcAssociationsResult_SecurityGroupVpcAssociations, v.SecurityGroupVpcAssociations)
+	}
+}
+func (v *DescribeSecurityGroupVpcAssociationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeSecurityGroupVpcAssociationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeSecurityGroupVpcAssociationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeSecurityGroupVpcAssociationsResult_NextToken, v.NextToken)
+		case schemas.DescribeSecurityGroupVpcAssociationsResult_SecurityGroupVpcAssociations:
+			return deserializeSecurityGroupVpcAssociationList(d, schemas.DescribeSecurityGroupVpcAssociationsResult_SecurityGroupVpcAssociations, &v.SecurityGroupVpcAssociations)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeSecurityGroupVpcAssociationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeSecurityGroupVpcAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecurityGroupVpcAssociations, schemas.DescribeSecurityGroupVpcAssociationsRequest, schemas.DescribeSecurityGroupVpcAssociationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeSecurityGroupVpcAssociations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeSecurityGroupVpcAssociations, schemas.DescribeSecurityGroupVpcAssociationsRequest, schemas.DescribeSecurityGroupVpcAssociationsResult), output: &DescribeSecurityGroupVpcAssociationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,30 @@ type DescribeAddressesAttributeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressesAttributeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressesAttributeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressesAttributeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AllocationIds != nil {
+		serializeAllocationIds(s, schemas.DescribeAddressesAttributeRequest_AllocationIds, v.AllocationIds)
+	}
+	if v.Attribute != "" {
+		s.WriteString(schemas.DescribeAddressesAttributeRequest_Attribute, string(v.Attribute))
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAddressesAttributeRequest_DryRun, *v.DryRun)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeAddressesAttributeRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAddressesAttributeRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeAddressesAttributeOutput struct {
 
 	// Information about the IP addresses.
@@ -67,13 +93,37 @@ type DescribeAddressesAttributeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAddressesAttributeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAddressesAttributeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAddressesAttributeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Addresses != nil {
+		serializeAddressSet(s, schemas.DescribeAddressesAttributeResult_Addresses, v.Addresses)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAddressesAttributeResult_NextToken, *v.NextToken)
+	}
+}
+func (v *DescribeAddressesAttributeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAddressesAttributeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAddressesAttributeResult_Addresses:
+			return deserializeAddressSet(d, schemas.DescribeAddressesAttributeResult_Addresses, &v.Addresses)
+		case schemas.DescribeAddressesAttributeResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeAddressesAttributeResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAddressesAttributeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAddressesAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddressesAttribute, schemas.DescribeAddressesAttributeRequest, schemas.DescribeAddressesAttributeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAddressesAttribute{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAddressesAttribute, schemas.DescribeAddressesAttributeRequest, schemas.DescribeAddressesAttributeResult), output: &DescribeAddressesAttributeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

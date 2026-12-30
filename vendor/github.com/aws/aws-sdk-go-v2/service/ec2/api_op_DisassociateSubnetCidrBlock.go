@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -36,6 +38,18 @@ type DisassociateSubnetCidrBlockInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateSubnetCidrBlockInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateSubnetCidrBlockRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateSubnetCidrBlockInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.DisassociateSubnetCidrBlockRequest_AssociationId, *v.AssociationId)
+	}
+}
+
 type DisassociateSubnetCidrBlockOutput struct {
 
 	// Information about the IPv6 CIDR block association.
@@ -50,13 +64,40 @@ type DisassociateSubnetCidrBlockOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateSubnetCidrBlockOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateSubnetCidrBlockResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateSubnetCidrBlockOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Ipv6CidrBlockAssociation != nil {
+		s.WriteStruct(schemas.DisassociateSubnetCidrBlockResult_Ipv6CidrBlockAssociation)
+		v.Ipv6CidrBlockAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.SubnetId != nil {
+		s.WriteString(schemas.DisassociateSubnetCidrBlockResult_SubnetId, *v.SubnetId)
+	}
+}
+func (v *DisassociateSubnetCidrBlockOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateSubnetCidrBlockResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateSubnetCidrBlockResult_Ipv6CidrBlockAssociation:
+			v.Ipv6CidrBlockAssociation = &types.SubnetIpv6CidrBlockAssociation{}
+			return v.Ipv6CidrBlockAssociation.Deserialize(d)
+		case schemas.DisassociateSubnetCidrBlockResult_SubnetId:
+			v.SubnetId = new(string)
+			return d.ReadString(schemas.DisassociateSubnetCidrBlockResult_SubnetId, v.SubnetId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateSubnetCidrBlockMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateSubnetCidrBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateSubnetCidrBlock, schemas.DisassociateSubnetCidrBlockRequest, schemas.DisassociateSubnetCidrBlockResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateSubnetCidrBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateSubnetCidrBlock, schemas.DisassociateSubnetCidrBlockRequest, schemas.DisassociateSubnetCidrBlockResult), output: &DisassociateSubnetCidrBlockOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

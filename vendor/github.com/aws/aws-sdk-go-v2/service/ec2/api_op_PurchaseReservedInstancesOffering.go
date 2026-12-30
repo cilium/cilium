@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -68,6 +70,32 @@ type PurchaseReservedInstancesOfferingInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PurchaseReservedInstancesOfferingInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PurchaseReservedInstancesOfferingRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PurchaseReservedInstancesOfferingInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.PurchaseReservedInstancesOfferingRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceCount != nil {
+		s.WriteInt32(schemas.PurchaseReservedInstancesOfferingRequest_InstanceCount, *v.InstanceCount)
+	}
+	if v.LimitPrice != nil {
+		s.WriteStruct(schemas.PurchaseReservedInstancesOfferingRequest_LimitPrice)
+		v.LimitPrice.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.PurchaseTime != nil {
+		s.WriteTime(schemas.PurchaseReservedInstancesOfferingRequest_PurchaseTime, *v.PurchaseTime)
+	}
+	if v.ReservedInstancesOfferingId != nil {
+		s.WriteString(schemas.PurchaseReservedInstancesOfferingRequest_ReservedInstancesOfferingId, *v.ReservedInstancesOfferingId)
+	}
+}
+
 // Contains the output of PurchaseReservedInstancesOffering.
 type PurchaseReservedInstancesOfferingOutput struct {
 
@@ -84,13 +112,32 @@ type PurchaseReservedInstancesOfferingOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PurchaseReservedInstancesOfferingOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PurchaseReservedInstancesOfferingResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PurchaseReservedInstancesOfferingOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ReservedInstancesId != nil {
+		s.WriteString(schemas.PurchaseReservedInstancesOfferingResult_ReservedInstancesId, *v.ReservedInstancesId)
+	}
+}
+func (v *PurchaseReservedInstancesOfferingOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.PurchaseReservedInstancesOfferingResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.PurchaseReservedInstancesOfferingResult_ReservedInstancesId:
+			v.ReservedInstancesId = new(string)
+			return d.ReadString(schemas.PurchaseReservedInstancesOfferingResult_ReservedInstancesId, v.ReservedInstancesId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationPurchaseReservedInstancesOfferingMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpPurchaseReservedInstancesOffering{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PurchaseReservedInstancesOffering, schemas.PurchaseReservedInstancesOfferingRequest, schemas.PurchaseReservedInstancesOfferingResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpPurchaseReservedInstancesOffering{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PurchaseReservedInstancesOffering, schemas.PurchaseReservedInstancesOfferingRequest, schemas.PurchaseReservedInstancesOfferingResult), output: &PurchaseReservedInstancesOfferingOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

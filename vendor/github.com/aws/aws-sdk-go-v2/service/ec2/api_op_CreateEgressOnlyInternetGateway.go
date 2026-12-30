@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -52,6 +54,27 @@ type CreateEgressOnlyInternetGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateEgressOnlyInternetGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateEgressOnlyInternetGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateEgressOnlyInternetGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateEgressOnlyInternetGatewayRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateEgressOnlyInternetGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateEgressOnlyInternetGatewayRequest_TagSpecifications, v.TagSpecifications)
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.CreateEgressOnlyInternetGatewayRequest_VpcId, *v.VpcId)
+	}
+}
+
 type CreateEgressOnlyInternetGatewayOutput struct {
 
 	// Unique, case-sensitive identifier that you provide to ensure the idempotency of
@@ -67,13 +90,40 @@ type CreateEgressOnlyInternetGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateEgressOnlyInternetGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateEgressOnlyInternetGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateEgressOnlyInternetGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateEgressOnlyInternetGatewayResult_ClientToken, *v.ClientToken)
+	}
+	if v.EgressOnlyInternetGateway != nil {
+		s.WriteStruct(schemas.CreateEgressOnlyInternetGatewayResult_EgressOnlyInternetGateway)
+		v.EgressOnlyInternetGateway.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateEgressOnlyInternetGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateEgressOnlyInternetGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateEgressOnlyInternetGatewayResult_ClientToken:
+			v.ClientToken = new(string)
+			return d.ReadString(schemas.CreateEgressOnlyInternetGatewayResult_ClientToken, v.ClientToken)
+		case schemas.CreateEgressOnlyInternetGatewayResult_EgressOnlyInternetGateway:
+			v.EgressOnlyInternetGateway = &types.EgressOnlyInternetGateway{}
+			return v.EgressOnlyInternetGateway.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateEgressOnlyInternetGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateEgressOnlyInternetGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateEgressOnlyInternetGateway, schemas.CreateEgressOnlyInternetGatewayRequest, schemas.CreateEgressOnlyInternetGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateEgressOnlyInternetGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateEgressOnlyInternetGateway, schemas.CreateEgressOnlyInternetGatewayRequest, schemas.CreateEgressOnlyInternetGatewayResult), output: &CreateEgressOnlyInternetGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

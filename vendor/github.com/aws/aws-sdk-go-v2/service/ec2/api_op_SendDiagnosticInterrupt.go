@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -56,6 +58,21 @@ type SendDiagnosticInterruptInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SendDiagnosticInterruptInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.SendDiagnosticInterruptRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SendDiagnosticInterruptInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.SendDiagnosticInterruptRequest_DryRun, *v.DryRun)
+	}
+	if v.InstanceId != nil {
+		s.WriteString(schemas.SendDiagnosticInterruptRequest_InstanceId, *v.InstanceId)
+	}
+}
+
 type SendDiagnosticInterruptOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -63,13 +80,26 @@ type SendDiagnosticInterruptOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *SendDiagnosticInterruptOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *SendDiagnosticInterruptOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *SendDiagnosticInterruptOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationSendDiagnosticInterruptMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpSendDiagnosticInterrupt{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SendDiagnosticInterrupt, schemas.SendDiagnosticInterruptRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpSendDiagnosticInterrupt{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.SendDiagnosticInterrupt, schemas.SendDiagnosticInterruptRequest, nil), output: &SendDiagnosticInterruptOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

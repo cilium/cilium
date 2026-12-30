@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -164,6 +166,44 @@ type ModifyVolumeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVolumeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVolumeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVolumeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyVolumeRequest_DryRun, *v.DryRun)
+	}
+	if v.Iops != nil {
+		s.WriteInt32(schemas.ModifyVolumeRequest_Iops, *v.Iops)
+	}
+	if v.MultiAttachEnabled != nil {
+		s.WriteBool(schemas.ModifyVolumeRequest_MultiAttachEnabled, *v.MultiAttachEnabled)
+	}
+	if v.MultiAvailabilityZoneConfiguration != nil {
+		s.WriteStruct(schemas.ModifyVolumeRequest_MultiAvailabilityZoneConfiguration)
+		v.MultiAvailabilityZoneConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Size != nil {
+		s.WriteInt32(schemas.ModifyVolumeRequest_Size, *v.Size)
+	}
+	if v.Throughput != nil {
+		s.WriteInt32(schemas.ModifyVolumeRequest_Throughput, *v.Throughput)
+	}
+	if v.TrimOnAttach != "" {
+		s.WriteString(schemas.ModifyVolumeRequest_TrimOnAttach, string(v.TrimOnAttach))
+	}
+	if v.VolumeId != nil {
+		s.WriteString(schemas.ModifyVolumeRequest_VolumeId, *v.VolumeId)
+	}
+	if v.VolumeType != "" {
+		s.WriteString(schemas.ModifyVolumeRequest_VolumeType, string(v.VolumeType))
+	}
+}
+
 type ModifyVolumeOutput struct {
 
 	// Information about the volume modification.
@@ -175,13 +215,34 @@ type ModifyVolumeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyVolumeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyVolumeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyVolumeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VolumeModification != nil {
+		s.WriteStruct(schemas.ModifyVolumeResult_VolumeModification)
+		v.VolumeModification.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyVolumeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyVolumeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyVolumeResult_VolumeModification:
+			v.VolumeModification = &types.VolumeModification{}
+			return v.VolumeModification.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyVolumeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyVolume{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVolume, schemas.ModifyVolumeRequest, schemas.ModifyVolumeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyVolume{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyVolume, schemas.ModifyVolumeRequest, schemas.ModifyVolumeResult), output: &ModifyVolumeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

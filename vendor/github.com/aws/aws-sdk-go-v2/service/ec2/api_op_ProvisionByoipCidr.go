@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -18,8 +20,8 @@ import (
 // that you created an RPKI ROA to authorize Amazon ASNs 16509 and 14618 to
 // advertise the address range. For the Amazon Web Services GovCloud (US) Regions,
 // authorize only ASN 8987. For the Amazon Web Services European Sovereign Cloud,
-// authorize ASNs 16509 and 214101. For more information, see [Bring your own IP addresses (BYOIP)]in the Amazon EC2
-// User Guide.
+// authorize only ASN 214101. For more information, see [Bring your own IP addresses (BYOIP)]in the Amazon EC2 User
+// Guide.
 //
 // Provisioning an address range is an asynchronous operation, so the call returns
 // immediately, but the address range is not ready to use until its status changes
@@ -101,6 +103,41 @@ type ProvisionByoipCidrInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ProvisionByoipCidrInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ProvisionByoipCidrRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ProvisionByoipCidrInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.ProvisionByoipCidrRequest_Cidr, *v.Cidr)
+	}
+	if v.CidrAuthorizationContext != nil {
+		s.WriteStruct(schemas.ProvisionByoipCidrRequest_CidrAuthorizationContext)
+		v.CidrAuthorizationContext.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.ProvisionByoipCidrRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ProvisionByoipCidrRequest_DryRun, *v.DryRun)
+	}
+	if v.MultiRegion != nil {
+		s.WriteBool(schemas.ProvisionByoipCidrRequest_MultiRegion, *v.MultiRegion)
+	}
+	if v.NetworkBorderGroup != nil {
+		s.WriteString(schemas.ProvisionByoipCidrRequest_NetworkBorderGroup, *v.NetworkBorderGroup)
+	}
+	if v.PoolTagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.ProvisionByoipCidrRequest_PoolTagSpecifications, v.PoolTagSpecifications)
+	}
+	if v.PubliclyAdvertisable != nil {
+		s.WriteBool(schemas.ProvisionByoipCidrRequest_PubliclyAdvertisable, *v.PubliclyAdvertisable)
+	}
+}
+
 type ProvisionByoipCidrOutput struct {
 
 	// Information about the address range.
@@ -112,13 +149,34 @@ type ProvisionByoipCidrOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ProvisionByoipCidrOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ProvisionByoipCidrResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ProvisionByoipCidrOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ByoipCidr != nil {
+		s.WriteStruct(schemas.ProvisionByoipCidrResult_ByoipCidr)
+		v.ByoipCidr.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ProvisionByoipCidrOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ProvisionByoipCidrResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ProvisionByoipCidrResult_ByoipCidr:
+			v.ByoipCidr = &types.ByoipCidr{}
+			return v.ByoipCidr.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationProvisionByoipCidrMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpProvisionByoipCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ProvisionByoipCidr, schemas.ProvisionByoipCidrRequest, schemas.ProvisionByoipCidrResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpProvisionByoipCidr{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ProvisionByoipCidr, schemas.ProvisionByoipCidrRequest, schemas.ProvisionByoipCidrResult), output: &ProvisionByoipCidrOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -43,6 +45,21 @@ type CreateInternetGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInternetGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInternetGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInternetGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateInternetGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateInternetGatewayRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateInternetGatewayOutput struct {
 
 	// Information about the internet gateway.
@@ -54,13 +71,34 @@ type CreateInternetGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateInternetGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateInternetGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateInternetGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.InternetGateway != nil {
+		s.WriteStruct(schemas.CreateInternetGatewayResult_InternetGateway)
+		v.InternetGateway.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateInternetGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateInternetGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateInternetGatewayResult_InternetGateway:
+			v.InternetGateway = &types.InternetGateway{}
+			return v.InternetGateway.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateInternetGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateInternetGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInternetGateway, schemas.CreateInternetGatewayRequest, schemas.CreateInternetGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateInternetGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateInternetGateway, schemas.CreateInternetGatewayRequest, schemas.CreateInternetGatewayResult), output: &CreateInternetGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,24 @@ type DisassociateAddressInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateAddressInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateAddressRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateAddressInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.DisassociateAddressRequest_AssociationId, *v.AssociationId)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisassociateAddressRequest_DryRun, *v.DryRun)
+	}
+	if v.PublicIp != nil {
+		s.WriteString(schemas.DisassociateAddressRequest_PublicIp, *v.PublicIp)
+	}
+}
+
 type DisassociateAddressOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -60,13 +80,26 @@ type DisassociateAddressOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateAddressOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateAddressOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *DisassociateAddressOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateAddressMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateAddress, schemas.DisassociateAddressRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateAddress{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateAddress, schemas.DisassociateAddressRequest, nil), output: &DisassociateAddressOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

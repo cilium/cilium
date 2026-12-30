@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -57,6 +59,33 @@ type CreateVerifiedAccessInstanceInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessInstanceInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessInstanceRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessInstanceInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrEndpointsCustomSubDomain != nil {
+		s.WriteString(schemas.CreateVerifiedAccessInstanceRequest_CidrEndpointsCustomSubDomain, *v.CidrEndpointsCustomSubDomain)
+	}
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateVerifiedAccessInstanceRequest_ClientToken, *v.ClientToken)
+	}
+	if v.Description != nil {
+		s.WriteString(schemas.CreateVerifiedAccessInstanceRequest_Description, *v.Description)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateVerifiedAccessInstanceRequest_DryRun, *v.DryRun)
+	}
+	if v.FIPSEnabled != nil {
+		s.WriteBool(schemas.CreateVerifiedAccessInstanceRequest_FIPSEnabled, *v.FIPSEnabled)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateVerifiedAccessInstanceRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateVerifiedAccessInstanceOutput struct {
 
 	// Details about the Verified Access instance.
@@ -68,13 +97,34 @@ type CreateVerifiedAccessInstanceOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateVerifiedAccessInstanceOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateVerifiedAccessInstanceResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateVerifiedAccessInstanceOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.VerifiedAccessInstance != nil {
+		s.WriteStruct(schemas.CreateVerifiedAccessInstanceResult_VerifiedAccessInstance)
+		v.VerifiedAccessInstance.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateVerifiedAccessInstanceOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateVerifiedAccessInstanceResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateVerifiedAccessInstanceResult_VerifiedAccessInstance:
+			v.VerifiedAccessInstance = &types.VerifiedAccessInstance{}
+			return v.VerifiedAccessInstance.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateVerifiedAccessInstanceMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateVerifiedAccessInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessInstance, schemas.CreateVerifiedAccessInstanceRequest, schemas.CreateVerifiedAccessInstanceResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateVerifiedAccessInstance{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateVerifiedAccessInstance, schemas.CreateVerifiedAccessInstanceRequest, schemas.CreateVerifiedAccessInstanceResult), output: &CreateVerifiedAccessInstanceOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -42,6 +44,21 @@ type DeleteNatGatewayInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNatGatewayInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNatGatewayRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNatGatewayInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteNatGatewayRequest_DryRun, *v.DryRun)
+	}
+	if v.NatGatewayId != nil {
+		s.WriteString(schemas.DeleteNatGatewayRequest_NatGatewayId, *v.NatGatewayId)
+	}
+}
+
 type DeleteNatGatewayOutput struct {
 
 	// The ID of the NAT gateway.
@@ -53,13 +70,32 @@ type DeleteNatGatewayOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteNatGatewayOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteNatGatewayResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteNatGatewayOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NatGatewayId != nil {
+		s.WriteString(schemas.DeleteNatGatewayResult_NatGatewayId, *v.NatGatewayId)
+	}
+}
+func (v *DeleteNatGatewayOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteNatGatewayResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteNatGatewayResult_NatGatewayId:
+			v.NatGatewayId = new(string)
+			return d.ReadString(schemas.DeleteNatGatewayResult_NatGatewayId, v.NatGatewayId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteNatGatewayMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteNatGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNatGateway, schemas.DeleteNatGatewayRequest, schemas.DeleteNatGatewayResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteNatGateway{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteNatGateway, schemas.DeleteNatGatewayRequest, schemas.DeleteNatGatewayResult), output: &DeleteNatGatewayOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

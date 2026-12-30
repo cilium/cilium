@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -41,6 +43,21 @@ type DeleteIpamInternetRegistryAssociationInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamInternetRegistryAssociationInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamInternetRegistryAssociationRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamInternetRegistryAssociationInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteIpamInternetRegistryAssociationRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.DeleteIpamInternetRegistryAssociationRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+}
+
 type DeleteIpamInternetRegistryAssociationOutput struct {
 
 	// Information about the deleted internet registry association.
@@ -52,13 +69,34 @@ type DeleteIpamInternetRegistryAssociationOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamInternetRegistryAssociationOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamInternetRegistryAssociationResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamInternetRegistryAssociationOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamInternetRegistryAssociation != nil {
+		s.WriteStruct(schemas.DeleteIpamInternetRegistryAssociationResult_IpamInternetRegistryAssociation)
+		v.IpamInternetRegistryAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteIpamInternetRegistryAssociationOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteIpamInternetRegistryAssociationResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteIpamInternetRegistryAssociationResult_IpamInternetRegistryAssociation:
+			v.IpamInternetRegistryAssociation = &types.IpamInternetRegistryAssociation{}
+			return v.IpamInternetRegistryAssociation.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteIpamInternetRegistryAssociationMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteIpamInternetRegistryAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamInternetRegistryAssociation, schemas.DeleteIpamInternetRegistryAssociationRequest, schemas.DeleteIpamInternetRegistryAssociationResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteIpamInternetRegistryAssociation{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamInternetRegistryAssociation, schemas.DeleteIpamInternetRegistryAssociationRequest, schemas.DeleteIpamInternetRegistryAssociationResult), output: &DeleteIpamInternetRegistryAssociationOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

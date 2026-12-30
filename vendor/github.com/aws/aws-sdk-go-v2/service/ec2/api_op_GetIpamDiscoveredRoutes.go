@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,33 @@ type GetIpamDiscoveredRoutesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamDiscoveredRoutesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamDiscoveredRoutesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamDiscoveredRoutesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamDiscoveredRoutesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamDiscoveredRoutesRequest_Filters, v.Filters)
+	}
+	if v.IpamResourceDiscoveryId != nil {
+		s.WriteString(schemas.GetIpamDiscoveredRoutesRequest_IpamResourceDiscoveryId, *v.IpamResourceDiscoveryId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamDiscoveredRoutesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamDiscoveredRoutesRequest_NextToken, *v.NextToken)
+	}
+	if v.ResourceRegion != nil {
+		s.WriteString(schemas.GetIpamDiscoveredRoutesRequest_ResourceRegion, *v.ResourceRegion)
+	}
+}
+
 type GetIpamDiscoveredRoutesOutput struct {
 
 	// The discovered BGP routes.
@@ -74,13 +103,37 @@ type GetIpamDiscoveredRoutesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamDiscoveredRoutesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamDiscoveredRoutesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamDiscoveredRoutesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamDiscoveredRoutes != nil {
+		serializeIpamDiscoveredRouteSet(s, schemas.GetIpamDiscoveredRoutesResult_IpamDiscoveredRoutes, v.IpamDiscoveredRoutes)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamDiscoveredRoutesResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamDiscoveredRoutesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamDiscoveredRoutesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamDiscoveredRoutesResult_IpamDiscoveredRoutes:
+			return deserializeIpamDiscoveredRouteSet(d, schemas.GetIpamDiscoveredRoutesResult_IpamDiscoveredRoutes, &v.IpamDiscoveredRoutes)
+		case schemas.GetIpamDiscoveredRoutesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamDiscoveredRoutesResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamDiscoveredRoutesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamDiscoveredRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamDiscoveredRoutes, schemas.GetIpamDiscoveredRoutesRequest, schemas.GetIpamDiscoveredRoutesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamDiscoveredRoutes{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamDiscoveredRoutes, schemas.GetIpamDiscoveredRoutesRequest, schemas.GetIpamDiscoveredRoutesResult), output: &GetIpamDiscoveredRoutesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

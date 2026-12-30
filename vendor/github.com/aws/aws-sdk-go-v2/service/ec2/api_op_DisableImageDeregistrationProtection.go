@@ -4,6 +4,8 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -48,6 +50,21 @@ type DisableImageDeregistrationProtectionInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableImageDeregistrationProtectionInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableImageDeregistrationProtectionRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableImageDeregistrationProtectionInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableImageDeregistrationProtectionRequest_DryRun, *v.DryRun)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.DisableImageDeregistrationProtectionRequest_ImageId, *v.ImageId)
+	}
+}
+
 type DisableImageDeregistrationProtectionOutput struct {
 
 	// Returns true if the request succeeds; otherwise, it returns an error.
@@ -59,13 +76,32 @@ type DisableImageDeregistrationProtectionOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableImageDeregistrationProtectionOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableImageDeregistrationProtectionResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableImageDeregistrationProtectionOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Return != nil {
+		s.WriteString(schemas.DisableImageDeregistrationProtectionResult_Return, *v.Return)
+	}
+}
+func (v *DisableImageDeregistrationProtectionOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableImageDeregistrationProtectionResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableImageDeregistrationProtectionResult_Return:
+			v.Return = new(string)
+			return d.ReadString(schemas.DisableImageDeregistrationProtectionResult_Return, v.Return)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableImageDeregistrationProtectionMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableImageDeregistrationProtection{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableImageDeregistrationProtection, schemas.DisableImageDeregistrationProtectionRequest, schemas.DisableImageDeregistrationProtectionResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableImageDeregistrationProtection{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableImageDeregistrationProtection, schemas.DisableImageDeregistrationProtectionRequest, schemas.DisableImageDeregistrationProtectionResult), output: &DisableImageDeregistrationProtectionOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

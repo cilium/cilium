@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,30 @@ type GetIpamRouteOriginAuthorizationsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRouteOriginAuthorizationsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRouteOriginAuthorizationsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRouteOriginAuthorizationsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cidr != nil {
+		s.WriteString(schemas.GetIpamRouteOriginAuthorizationsRequest_Cidr, *v.Cidr)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamRouteOriginAuthorizationsRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamInternetRegistryAssociationId != nil {
+		s.WriteString(schemas.GetIpamRouteOriginAuthorizationsRequest_IpamInternetRegistryAssociationId, *v.IpamInternetRegistryAssociationId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamRouteOriginAuthorizationsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRouteOriginAuthorizationsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamRouteOriginAuthorizationsOutput struct {
 
 	// The Route Origin Authorizations published to the RPKI.
@@ -67,13 +93,37 @@ type GetIpamRouteOriginAuthorizationsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamRouteOriginAuthorizationsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamRouteOriginAuthorizationsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamRouteOriginAuthorizationsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamRouteOriginAuthorizations != nil {
+		serializeIpamRouteOriginAuthorizationInfoSet(s, schemas.GetIpamRouteOriginAuthorizationsResult_IpamRouteOriginAuthorizations, v.IpamRouteOriginAuthorizations)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamRouteOriginAuthorizationsResult_NextToken, *v.NextToken)
+	}
+}
+func (v *GetIpamRouteOriginAuthorizationsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamRouteOriginAuthorizationsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamRouteOriginAuthorizationsResult_IpamRouteOriginAuthorizations:
+			return deserializeIpamRouteOriginAuthorizationInfoSet(d, schemas.GetIpamRouteOriginAuthorizationsResult_IpamRouteOriginAuthorizations, &v.IpamRouteOriginAuthorizations)
+		case schemas.GetIpamRouteOriginAuthorizationsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamRouteOriginAuthorizationsResult_NextToken, v.NextToken)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamRouteOriginAuthorizationsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamRouteOriginAuthorizations{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRouteOriginAuthorizations, schemas.GetIpamRouteOriginAuthorizationsRequest, schemas.GetIpamRouteOriginAuthorizationsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamRouteOriginAuthorizations{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamRouteOriginAuthorizations, schemas.GetIpamRouteOriginAuthorizationsRequest, schemas.GetIpamRouteOriginAuthorizationsResult), output: &GetIpamRouteOriginAuthorizationsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

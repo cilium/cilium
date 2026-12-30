@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -56,6 +58,33 @@ type GetIpamDiscoveredPublicAddressesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamDiscoveredPublicAddressesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamDiscoveredPublicAddressesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamDiscoveredPublicAddressesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddressRegion != nil {
+		s.WriteString(schemas.GetIpamDiscoveredPublicAddressesRequest_AddressRegion, *v.AddressRegion)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetIpamDiscoveredPublicAddressesRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.GetIpamDiscoveredPublicAddressesRequest_Filters, v.Filters)
+	}
+	if v.IpamResourceDiscoveryId != nil {
+		s.WriteString(schemas.GetIpamDiscoveredPublicAddressesRequest_IpamResourceDiscoveryId, *v.IpamResourceDiscoveryId)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.GetIpamDiscoveredPublicAddressesRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamDiscoveredPublicAddressesRequest_NextToken, *v.NextToken)
+	}
+}
+
 type GetIpamDiscoveredPublicAddressesOutput struct {
 
 	// IPAM discovered public addresses.
@@ -74,13 +103,43 @@ type GetIpamDiscoveredPublicAddressesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetIpamDiscoveredPublicAddressesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetIpamDiscoveredPublicAddressesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetIpamDiscoveredPublicAddressesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamDiscoveredPublicAddresses != nil {
+		serializeIpamDiscoveredPublicAddressSet(s, schemas.GetIpamDiscoveredPublicAddressesResult_IpamDiscoveredPublicAddresses, v.IpamDiscoveredPublicAddresses)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.GetIpamDiscoveredPublicAddressesResult_NextToken, *v.NextToken)
+	}
+	if v.OldestSampleTime != nil {
+		s.WriteTime(schemas.GetIpamDiscoveredPublicAddressesResult_OldestSampleTime, *v.OldestSampleTime)
+	}
+}
+func (v *GetIpamDiscoveredPublicAddressesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetIpamDiscoveredPublicAddressesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetIpamDiscoveredPublicAddressesResult_IpamDiscoveredPublicAddresses:
+			return deserializeIpamDiscoveredPublicAddressSet(d, schemas.GetIpamDiscoveredPublicAddressesResult_IpamDiscoveredPublicAddresses, &v.IpamDiscoveredPublicAddresses)
+		case schemas.GetIpamDiscoveredPublicAddressesResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.GetIpamDiscoveredPublicAddressesResult_NextToken, v.NextToken)
+		case schemas.GetIpamDiscoveredPublicAddressesResult_OldestSampleTime:
+			v.OldestSampleTime = new(time.Time)
+			return d.ReadTime(schemas.GetIpamDiscoveredPublicAddressesResult_OldestSampleTime, v.OldestSampleTime)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetIpamDiscoveredPublicAddressesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetIpamDiscoveredPublicAddresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamDiscoveredPublicAddresses, schemas.GetIpamDiscoveredPublicAddressesRequest, schemas.GetIpamDiscoveredPublicAddressesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetIpamDiscoveredPublicAddresses{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetIpamDiscoveredPublicAddresses, schemas.GetIpamDiscoveredPublicAddressesRequest, schemas.GetIpamDiscoveredPublicAddressesResult), output: &GetIpamDiscoveredPublicAddressesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

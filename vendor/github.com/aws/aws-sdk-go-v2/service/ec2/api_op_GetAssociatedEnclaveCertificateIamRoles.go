@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -45,6 +47,21 @@ type GetAssociatedEnclaveCertificateIamRolesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAssociatedEnclaveCertificateIamRolesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAssociatedEnclaveCertificateIamRolesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAssociatedEnclaveCertificateIamRolesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CertificateArn != nil {
+		s.WriteString(schemas.GetAssociatedEnclaveCertificateIamRolesRequest_CertificateArn, *v.CertificateArn)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.GetAssociatedEnclaveCertificateIamRolesRequest_DryRun, *v.DryRun)
+	}
+}
+
 type GetAssociatedEnclaveCertificateIamRolesOutput struct {
 
 	// Information about the associated IAM roles.
@@ -56,13 +73,31 @@ type GetAssociatedEnclaveCertificateIamRolesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *GetAssociatedEnclaveCertificateIamRolesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.GetAssociatedEnclaveCertificateIamRolesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *GetAssociatedEnclaveCertificateIamRolesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociatedRoles != nil {
+		serializeAssociatedRolesList(s, schemas.GetAssociatedEnclaveCertificateIamRolesResult_AssociatedRoles, v.AssociatedRoles)
+	}
+}
+func (v *GetAssociatedEnclaveCertificateIamRolesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.GetAssociatedEnclaveCertificateIamRolesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.GetAssociatedEnclaveCertificateIamRolesResult_AssociatedRoles:
+			return deserializeAssociatedRolesList(d, schemas.GetAssociatedEnclaveCertificateIamRolesResult_AssociatedRoles, &v.AssociatedRoles)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationGetAssociatedEnclaveCertificateIamRolesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpGetAssociatedEnclaveCertificateIamRoles{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAssociatedEnclaveCertificateIamRoles, schemas.GetAssociatedEnclaveCertificateIamRolesRequest, schemas.GetAssociatedEnclaveCertificateIamRolesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpGetAssociatedEnclaveCertificateIamRoles{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.GetAssociatedEnclaveCertificateIamRoles, schemas.GetAssociatedEnclaveCertificateIamRolesRequest, schemas.GetAssociatedEnclaveCertificateIamRolesResult), output: &GetAssociatedEnclaveCertificateIamRolesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

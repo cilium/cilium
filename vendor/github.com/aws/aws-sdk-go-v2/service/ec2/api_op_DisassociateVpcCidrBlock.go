@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -40,6 +42,18 @@ type DisassociateVpcCidrBlockInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateVpcCidrBlockInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateVpcCidrBlockRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateVpcCidrBlockInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AssociationId != nil {
+		s.WriteString(schemas.DisassociateVpcCidrBlockRequest_AssociationId, *v.AssociationId)
+	}
+}
+
 type DisassociateVpcCidrBlockOutput struct {
 
 	// Information about the IPv4 CIDR block association.
@@ -57,13 +71,48 @@ type DisassociateVpcCidrBlockOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisassociateVpcCidrBlockOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisassociateVpcCidrBlockResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisassociateVpcCidrBlockOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.CidrBlockAssociation != nil {
+		s.WriteStruct(schemas.DisassociateVpcCidrBlockResult_CidrBlockAssociation)
+		v.CidrBlockAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.Ipv6CidrBlockAssociation != nil {
+		s.WriteStruct(schemas.DisassociateVpcCidrBlockResult_Ipv6CidrBlockAssociation)
+		v.Ipv6CidrBlockAssociation.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.VpcId != nil {
+		s.WriteString(schemas.DisassociateVpcCidrBlockResult_VpcId, *v.VpcId)
+	}
+}
+func (v *DisassociateVpcCidrBlockOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisassociateVpcCidrBlockResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisassociateVpcCidrBlockResult_CidrBlockAssociation:
+			v.CidrBlockAssociation = &types.VpcCidrBlockAssociation{}
+			return v.CidrBlockAssociation.Deserialize(d)
+		case schemas.DisassociateVpcCidrBlockResult_Ipv6CidrBlockAssociation:
+			v.Ipv6CidrBlockAssociation = &types.VpcIpv6CidrBlockAssociation{}
+			return v.Ipv6CidrBlockAssociation.Deserialize(d)
+		case schemas.DisassociateVpcCidrBlockResult_VpcId:
+			v.VpcId = new(string)
+			return d.ReadString(schemas.DisassociateVpcCidrBlockResult_VpcId, v.VpcId)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisassociateVpcCidrBlockMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisassociateVpcCidrBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateVpcCidrBlock, schemas.DisassociateVpcCidrBlockRequest, schemas.DisassociateVpcCidrBlockResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisassociateVpcCidrBlock{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisassociateVpcCidrBlock, schemas.DisassociateVpcCidrBlockRequest, schemas.DisassociateVpcCidrBlockResult), output: &DisassociateVpcCidrBlockOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -58,6 +60,24 @@ type DeleteIpamPoolInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamPoolInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamPoolRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamPoolInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Cascade != nil {
+		s.WriteBool(schemas.DeleteIpamPoolRequest_Cascade, *v.Cascade)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DeleteIpamPoolRequest_DryRun, *v.DryRun)
+	}
+	if v.IpamPoolId != nil {
+		s.WriteString(schemas.DeleteIpamPoolRequest_IpamPoolId, *v.IpamPoolId)
+	}
+}
+
 type DeleteIpamPoolOutput struct {
 
 	// Information about the results of the deletion.
@@ -69,13 +89,34 @@ type DeleteIpamPoolOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DeleteIpamPoolOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DeleteIpamPoolResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DeleteIpamPoolOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.IpamPool != nil {
+		s.WriteStruct(schemas.DeleteIpamPoolResult_IpamPool)
+		v.IpamPool.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *DeleteIpamPoolOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DeleteIpamPoolResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DeleteIpamPoolResult_IpamPool:
+			v.IpamPool = &types.IpamPool{}
+			return v.IpamPool.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDeleteIpamPoolMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDeleteIpamPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamPool, schemas.DeleteIpamPoolRequest, schemas.DeleteIpamPoolResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDeleteIpamPool{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DeleteIpamPool, schemas.DeleteIpamPoolRequest, schemas.DeleteIpamPoolResult), output: &DeleteIpamPoolOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

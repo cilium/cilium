@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -46,6 +48,27 @@ type DescribeAwsNetworkPerformanceMetricSubscriptionsInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAwsNetworkPerformanceMetricSubscriptionsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAwsNetworkPerformanceMetricSubscriptionsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsRequest_DryRun, *v.DryRun)
+	}
+	if v.Filters != nil {
+		serializeFilterList(s, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsRequest_Filters, v.Filters)
+	}
+	if v.MaxResults != nil {
+		s.WriteInt32(schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsRequest_MaxResults, *v.MaxResults)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsRequest_NextToken, *v.NextToken)
+	}
+}
+
 type DescribeAwsNetworkPerformanceMetricSubscriptionsOutput struct {
 
 	// The token to use to retrieve the next page of results. This value is null when
@@ -61,13 +84,37 @@ type DescribeAwsNetworkPerformanceMetricSubscriptionsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DescribeAwsNetworkPerformanceMetricSubscriptionsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DescribeAwsNetworkPerformanceMetricSubscriptionsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NextToken != nil {
+		s.WriteString(schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult_NextToken, *v.NextToken)
+	}
+	if v.Subscriptions != nil {
+		serializeSubscriptionList(s, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult_Subscriptions, v.Subscriptions)
+	}
+}
+func (v *DescribeAwsNetworkPerformanceMetricSubscriptionsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult_NextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult_NextToken, v.NextToken)
+		case schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult_Subscriptions:
+			return deserializeSubscriptionList(d, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult_Subscriptions, &v.Subscriptions)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDescribeAwsNetworkPerformanceMetricSubscriptionsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDescribeAwsNetworkPerformanceMetricSubscriptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAwsNetworkPerformanceMetricSubscriptions, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsRequest, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDescribeAwsNetworkPerformanceMetricSubscriptions{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DescribeAwsNetworkPerformanceMetricSubscriptions, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsRequest, schemas.DescribeAwsNetworkPerformanceMetricSubscriptionsResult), output: &DescribeAwsNetworkPerformanceMetricSubscriptionsOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

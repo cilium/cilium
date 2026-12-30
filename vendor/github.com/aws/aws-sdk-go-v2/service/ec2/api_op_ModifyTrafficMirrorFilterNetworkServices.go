@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -53,6 +55,27 @@ type ModifyTrafficMirrorFilterNetworkServicesInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTrafficMirrorFilterNetworkServicesInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTrafficMirrorFilterNetworkServicesRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTrafficMirrorFilterNetworkServicesInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.AddNetworkServices != nil {
+		serializeTrafficMirrorNetworkServiceList(s, schemas.ModifyTrafficMirrorFilterNetworkServicesRequest_AddNetworkServices, v.AddNetworkServices)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.ModifyTrafficMirrorFilterNetworkServicesRequest_DryRun, *v.DryRun)
+	}
+	if v.RemoveNetworkServices != nil {
+		serializeTrafficMirrorNetworkServiceList(s, schemas.ModifyTrafficMirrorFilterNetworkServicesRequest_RemoveNetworkServices, v.RemoveNetworkServices)
+	}
+	if v.TrafficMirrorFilterId != nil {
+		s.WriteString(schemas.ModifyTrafficMirrorFilterNetworkServicesRequest_TrafficMirrorFilterId, *v.TrafficMirrorFilterId)
+	}
+}
+
 type ModifyTrafficMirrorFilterNetworkServicesOutput struct {
 
 	// The Traffic Mirror filter that the network service is associated with.
@@ -64,13 +87,34 @@ type ModifyTrafficMirrorFilterNetworkServicesOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *ModifyTrafficMirrorFilterNetworkServicesOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.ModifyTrafficMirrorFilterNetworkServicesResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *ModifyTrafficMirrorFilterNetworkServicesOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.TrafficMirrorFilter != nil {
+		s.WriteStruct(schemas.ModifyTrafficMirrorFilterNetworkServicesResult_TrafficMirrorFilter)
+		v.TrafficMirrorFilter.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *ModifyTrafficMirrorFilterNetworkServicesOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.ModifyTrafficMirrorFilterNetworkServicesResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.ModifyTrafficMirrorFilterNetworkServicesResult_TrafficMirrorFilter:
+			v.TrafficMirrorFilter = &types.TrafficMirrorFilter{}
+			return v.TrafficMirrorFilter.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationModifyTrafficMirrorFilterNetworkServicesMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpModifyTrafficMirrorFilterNetworkServices{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTrafficMirrorFilterNetworkServices, schemas.ModifyTrafficMirrorFilterNetworkServicesRequest, schemas.ModifyTrafficMirrorFilterNetworkServicesResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpModifyTrafficMirrorFilterNetworkServices{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.ModifyTrafficMirrorFilterNetworkServices, schemas.ModifyTrafficMirrorFilterNetworkServicesRequest, schemas.ModifyTrafficMirrorFilterNetworkServicesResult), output: &ModifyTrafficMirrorFilterNetworkServicesOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

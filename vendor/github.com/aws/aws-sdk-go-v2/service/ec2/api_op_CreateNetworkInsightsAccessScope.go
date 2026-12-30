@@ -5,7 +5,9 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -60,6 +62,30 @@ type CreateNetworkInsightsAccessScopeInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkInsightsAccessScopeInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkInsightsAccessScopeRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkInsightsAccessScopeInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ClientToken != nil {
+		s.WriteString(schemas.CreateNetworkInsightsAccessScopeRequest_ClientToken, *v.ClientToken)
+	}
+	if v.DryRun != nil {
+		s.WriteBool(schemas.CreateNetworkInsightsAccessScopeRequest_DryRun, *v.DryRun)
+	}
+	if v.ExcludePaths != nil {
+		serializeAccessScopePathListRequest(s, schemas.CreateNetworkInsightsAccessScopeRequest_ExcludePaths, v.ExcludePaths)
+	}
+	if v.MatchPaths != nil {
+		serializeAccessScopePathListRequest(s, schemas.CreateNetworkInsightsAccessScopeRequest_MatchPaths, v.MatchPaths)
+	}
+	if v.TagSpecifications != nil {
+		serializeTagSpecificationList(s, schemas.CreateNetworkInsightsAccessScopeRequest_TagSpecifications, v.TagSpecifications)
+	}
+}
+
 type CreateNetworkInsightsAccessScopeOutput struct {
 
 	// The Network Access Scope.
@@ -74,13 +100,42 @@ type CreateNetworkInsightsAccessScopeOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *CreateNetworkInsightsAccessScopeOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.CreateNetworkInsightsAccessScopeResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *CreateNetworkInsightsAccessScopeOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.NetworkInsightsAccessScope != nil {
+		s.WriteStruct(schemas.CreateNetworkInsightsAccessScopeResult_NetworkInsightsAccessScope)
+		v.NetworkInsightsAccessScope.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.NetworkInsightsAccessScopeContent != nil {
+		s.WriteStruct(schemas.CreateNetworkInsightsAccessScopeResult_NetworkInsightsAccessScopeContent)
+		v.NetworkInsightsAccessScopeContent.SerializeMembers(s)
+		s.CloseStruct()
+	}
+}
+func (v *CreateNetworkInsightsAccessScopeOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.CreateNetworkInsightsAccessScopeResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.CreateNetworkInsightsAccessScopeResult_NetworkInsightsAccessScope:
+			v.NetworkInsightsAccessScope = &types.NetworkInsightsAccessScope{}
+			return v.NetworkInsightsAccessScope.Deserialize(d)
+		case schemas.CreateNetworkInsightsAccessScopeResult_NetworkInsightsAccessScopeContent:
+			v.NetworkInsightsAccessScopeContent = &types.NetworkInsightsAccessScopeContent{}
+			return v.NetworkInsightsAccessScopeContent.Deserialize(d)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationCreateNetworkInsightsAccessScopeMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpCreateNetworkInsightsAccessScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkInsightsAccessScope, schemas.CreateNetworkInsightsAccessScopeRequest, schemas.CreateNetworkInsightsAccessScopeResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpCreateNetworkInsightsAccessScope{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.CreateNetworkInsightsAccessScope, schemas.CreateNetworkInsightsAccessScopeRequest, schemas.CreateNetworkInsightsAccessScopeResult), output: &CreateNetworkInsightsAccessScopeOutput{}}, middleware.After); err != nil {
 		return err
 	}
 

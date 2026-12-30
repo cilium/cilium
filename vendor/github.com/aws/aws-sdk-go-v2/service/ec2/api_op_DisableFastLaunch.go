@@ -4,7 +4,9 @@ package ec2
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/service/ec2/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
 	"time"
 )
@@ -52,6 +54,24 @@ type DisableFastLaunchInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableFastLaunchInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableFastLaunchRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableFastLaunchInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.DryRun != nil {
+		s.WriteBool(schemas.DisableFastLaunchRequest_DryRun, *v.DryRun)
+	}
+	if v.Force != nil {
+		s.WriteBool(schemas.DisableFastLaunchRequest_Force, *v.Force)
+	}
+	if v.ImageId != nil {
+		s.WriteString(schemas.DisableFastLaunchRequest_ImageId, *v.ImageId)
+	}
+}
+
 type DisableFastLaunchOutput struct {
 
 	// The ID of the image for which Windows fast launch was disabled.
@@ -91,13 +111,92 @@ type DisableFastLaunchOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *DisableFastLaunchOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.DisableFastLaunchResult)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *DisableFastLaunchOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ImageId != nil {
+		s.WriteString(schemas.DisableFastLaunchResult_ImageId, *v.ImageId)
+	}
+	if v.LaunchTemplate != nil {
+		s.WriteStruct(schemas.DisableFastLaunchResult_LaunchTemplate)
+		v.LaunchTemplate.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.MaxParallelLaunches != nil {
+		s.WriteInt32(schemas.DisableFastLaunchResult_MaxParallelLaunches, *v.MaxParallelLaunches)
+	}
+	if v.OwnerId != nil {
+		s.WriteString(schemas.DisableFastLaunchResult_OwnerId, *v.OwnerId)
+	}
+	if v.ResourceType != "" {
+		s.WriteString(schemas.DisableFastLaunchResult_ResourceType, string(v.ResourceType))
+	}
+	if v.SnapshotConfiguration != nil {
+		s.WriteStruct(schemas.DisableFastLaunchResult_SnapshotConfiguration)
+		v.SnapshotConfiguration.SerializeMembers(s)
+		s.CloseStruct()
+	}
+	if v.State != "" {
+		s.WriteString(schemas.DisableFastLaunchResult_State, string(v.State))
+	}
+	if v.StateTransitionReason != nil {
+		s.WriteString(schemas.DisableFastLaunchResult_StateTransitionReason, *v.StateTransitionReason)
+	}
+	if v.StateTransitionTime != nil {
+		s.WriteTime(schemas.DisableFastLaunchResult_StateTransitionTime, *v.StateTransitionTime)
+	}
+}
+func (v *DisableFastLaunchOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.DisableFastLaunchResult, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.DisableFastLaunchResult_ImageId:
+			v.ImageId = new(string)
+			return d.ReadString(schemas.DisableFastLaunchResult_ImageId, v.ImageId)
+		case schemas.DisableFastLaunchResult_LaunchTemplate:
+			v.LaunchTemplate = &types.FastLaunchLaunchTemplateSpecificationResponse{}
+			return v.LaunchTemplate.Deserialize(d)
+		case schemas.DisableFastLaunchResult_MaxParallelLaunches:
+			v.MaxParallelLaunches = new(int32)
+			return d.ReadInt32(schemas.DisableFastLaunchResult_MaxParallelLaunches, v.MaxParallelLaunches)
+		case schemas.DisableFastLaunchResult_OwnerId:
+			v.OwnerId = new(string)
+			return d.ReadString(schemas.DisableFastLaunchResult_OwnerId, v.OwnerId)
+		case schemas.DisableFastLaunchResult_ResourceType:
+			var ev string
+			if err := d.ReadString(schemas.DisableFastLaunchResult_ResourceType, &ev); err != nil {
+				return err
+			}
+			v.ResourceType = types.FastLaunchResourceType(ev)
+			return nil
+		case schemas.DisableFastLaunchResult_SnapshotConfiguration:
+			v.SnapshotConfiguration = &types.FastLaunchSnapshotConfigurationResponse{}
+			return v.SnapshotConfiguration.Deserialize(d)
+		case schemas.DisableFastLaunchResult_State:
+			var ev string
+			if err := d.ReadString(schemas.DisableFastLaunchResult_State, &ev); err != nil {
+				return err
+			}
+			v.State = types.FastLaunchStateCode(ev)
+			return nil
+		case schemas.DisableFastLaunchResult_StateTransitionReason:
+			v.StateTransitionReason = new(string)
+			return d.ReadString(schemas.DisableFastLaunchResult_StateTransitionReason, v.StateTransitionReason)
+		case schemas.DisableFastLaunchResult_StateTransitionTime:
+			v.StateTransitionTime = new(time.Time)
+			return d.ReadTime(schemas.DisableFastLaunchResult_StateTransitionTime, v.StateTransitionTime)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationDisableFastLaunchMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsEc2query_serializeOpDisableFastLaunch{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableFastLaunch, schemas.DisableFastLaunchRequest, schemas.DisableFastLaunchResult)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsEc2query_deserializeOpDisableFastLaunch{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.DisableFastLaunch, schemas.DisableFastLaunchRequest, schemas.DisableFastLaunchResult), output: &DisableFastLaunchOutput{}}, middleware.After); err != nil {
 		return err
 	}
 
