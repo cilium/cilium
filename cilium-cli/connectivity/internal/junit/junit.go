@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // TestSuites represents collection of test suites.
@@ -115,4 +116,22 @@ type Failure struct {
 	Type            string   `xml:"type,attr"`
 
 	Value string `xml:",chardata"`
+}
+
+// MarshalXML encodes Failure with a single failureMessage attribute so the
+// resulting XML stays well-formed when multiple failure messages are present.
+func (f Failure) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type failureXML struct {
+		Message        string `xml:"message,attr,omitempty"`
+		FailureMessage string `xml:"failureMessage,attr,omitempty"`
+		Type           string `xml:"type,attr"`
+		Value          string `xml:",chardata"`
+	}
+	start.Name = xml.Name{Local: "failure"}
+	return e.EncodeElement(failureXML{
+		Message:        f.Message,
+		FailureMessage: strings.Join(f.FailureMessages, "\n"),
+		Type:           f.Type,
+		Value:          f.Value,
+	}, start)
 }

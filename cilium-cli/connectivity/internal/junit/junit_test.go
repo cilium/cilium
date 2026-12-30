@@ -5,6 +5,8 @@ package junit
 
 import (
 	"bytes"
+	"encoding/xml"
+	"io"
 	"testing"
 	"time"
 
@@ -19,7 +21,7 @@ var suitesText = `<?xml version="1.0" encoding="UTF-8"?>
               <skipped message="test2 skipped"></skipped>
           </testcase>
           <testcase name="test3" classname="test" status="failed" time="7">
-              <failure message="test3 failed" failureMessage="failure message 1" failureMessage="failure message 2" type="failure">failure &gt; expected</failure>
+              <failure message="test3 failed" failureMessage="failure message 1&#xA;failure message 2" type="failure">failure &gt; expected</failure>
           </testcase>
       </testsuite>
   </testsuites>`
@@ -53,4 +55,26 @@ func TestWriteReport(t *testing.T) {
 	buf := &bytes.Buffer{}
 	assert.NoError(t, suites.WriteReport(buf))
 	assert.Equal(t, suitesText, buf.String())
+}
+
+func TestWriteReportValidXML(t *testing.T) {
+	buf := &bytes.Buffer{}
+	assert.NoError(t, suites.WriteReport(buf))
+
+	dec := xml.NewDecoder(bytes.NewReader(buf.Bytes()))
+	dec.Strict = true
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		assert.NoError(t, err, "JUnit XML must be well-formed")
+		if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "failure" {
+			seen := map[string]int{}
+			for _, attr := range se.Attr {
+				seen[attr.Name.Local]++
+				assert.Equal(t, 1, seen[attr.Name.Local], "duplicate XML attribute %q", attr.Name.Local)
+			}
+		}
+	}
 }
