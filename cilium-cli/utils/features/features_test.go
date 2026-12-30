@@ -136,6 +136,7 @@ func TestFeatureSet_extractFromConfigMap(t *testing.T) {
 		"enable-network-driver":          "true",
 		"enable-bpf-masquerade":          "true",
 		"only-masquerade-default-pool":   "true",
+		"enable-l7-proxy":                "true",
 	}
 	fs.ExtractFromConfigMap(&cm)
 	assert.True(t, fs[IPv4].Enabled)
@@ -150,4 +151,5 @@ func TestFeatureSet_extractFromConfigMap(t *testing.T) {
 	assert.Equal(t, "eni", fs[CiliumIPAMMode].Mode)
 	assert.True(t, fs[BPFMasquerade].Enabled)
 	assert.True(t, fs[OnlyMasqueradeDefaultPool].Enabled)
+	assert.True(t, fs[L7Proxy].Enabled)
 }
