@@ -16,6 +16,7 @@ import (
 
 	"github.com/cilium/cilium/pkg/annotation"
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
+	fqdnconfig "github.com/cilium/cilium/pkg/fqdn/config"
 	k8sConst "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	k8sCiliumUtils "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/utils"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
@@ -68,21 +69,6 @@ func kcnpProcessNamespaceSelector(namespaces *metav1.LabelSelector) *slim_metav1
 // clusters must use a pods peer with an explicit cluster selector.
 func kcnpProcessNamespacePeer(clusterName string, namespaces *metav1.LabelSelector) types.Selectors {
 	es := api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, kcnpProcessNamespaceSelector(namespaces))
-	if clusterName != cmtypes.PolicyAnyCluster {
-		es.AddMatch(clusterPrefixLbl, clusterName)
-	}
-	return types.ToSelectors(es)
-}
-
-// kcnpDNSSelector returns the selector for the cluster DNS workload trusted by
-// the DNS-proxy rule generated for domainNames peers. It is pinned to the
-// kube-system namespace and the local cluster, so pods in other namespaces or
-// clusters that carry the k8s-app=kube-dns label are not trusted as resolvers.
-func kcnpDNSSelector(clusterName string) types.Selectors {
-	es := api.NewESFromLabels(
-		labels.NewLabel("k8s-app", "kube-dns", labels.LabelSourceK8s),
-		labels.NewLabel(k8sConst.PodNamespaceLabel, metav1.NamespaceSystem, labels.LabelSourceK8s),
-	)
 	if clusterName != cmtypes.PolicyAnyCluster {
 		es.AddMatch(clusterPrefixLbl, clusterName)
 	}
@@ -257,12 +243,52 @@ func actionToVerdict(action policyv1beta1.ClusterNetworkPolicyRuleAction) types.
 	}
 }
 
+type parseCNPConfig struct {
+	fqdn             fqdnconfig.FQDNPolicyDNSServerConfig
+	serviceResolver  fqdnconfig.ServiceResolver
+	localClusterName string
+}
+
+type ParseClusterNetworkPolicyOption func(*parseCNPConfig)
+
+func WithFQDNPolicyDNSServerConfig(cfg fqdnconfig.FQDNPolicyDNSServerConfig) ParseClusterNetworkPolicyOption {
+	return func(c *parseCNPConfig) {
+		c.fqdn = cfg
+	}
+}
+
+func WithServiceResolver(resolver fqdnconfig.ServiceResolver) ParseClusterNetworkPolicyOption {
+	return func(c *parseCNPConfig) {
+		c.serviceResolver = resolver
+	}
+}
+
+// WithLocalClusterName sets the local cluster name used to scope the generated
+// DNS server pod selector. Unlike the clusterName parameter (which may be empty
+// when policy-default-local-cluster is disabled), non-global DNS server services
+// remain pinned to the local cluster.
+func WithLocalClusterName(name string) ParseClusterNetworkPolicyOption {
+	return func(c *parseCNPConfig) {
+		if name != "" {
+			c.localClusterName = name
+		}
+	}
+}
+
 // ParseClusterNetworkPolicy parses a k8s ClusterNetworkPolicy. Returns a list of
 // Cilium policy rules that can be added, along with an error if there was an
 // error sanitizing the rules.
-func ParseClusterNetworkPolicy(logger *slog.Logger, clusterName string, cnp *policyv1beta1.ClusterNetworkPolicy) (types.PolicyEntries, error) {
+func ParseClusterNetworkPolicy(logger *slog.Logger, clusterName string, cnp *policyv1beta1.ClusterNetworkPolicy, opts ...ParseClusterNetworkPolicyOption) (types.PolicyEntries, error) {
 	if cnp == nil {
 		return nil, errors.New("cannot parse ClusterNetworkPolicy because it is nil")
+	}
+
+	cfg := &parseCNPConfig{
+		fqdn:             fqdnconfig.DefaultFQDNPolicyDNSServerConfig,
+		localClusterName: clusterName,
+	}
+	for _, opt := range opts {
+		opt(cfg)
 	}
 
 	ingresses := types.PolicyEntries{}
@@ -354,22 +380,16 @@ func ParseClusterNetworkPolicy(logger *slog.Logger, clusterName string, cnp *pol
 					egress.L3 = l3
 					// To allow FQDNs, we need to explicitly add an additional L3 and L4 selector
 					// that allows DNS requests for the specified FQDNs.
-					dnsEgress := &types.PolicyEntry{
-						Ingress: false,
-						Verdict: types.Allow,
-						// TODO: Make this configurable
-						L3: kcnpDNSSelector(clusterName),
-						L4: api.PortRules{{
-							Ports: []api.PortProtocol{
-								{Port: "dns"},
-								{Port: "dns-tcp"},
-							},
-							Rules: &api.L7Rules{DNS: dnsL4},
-						}},
-						Priority: priority,
-						Tier:     tier,
+					for _, dnsRule := range cfg.fqdn.DNSServerRules(cfg.serviceResolver, dnsL4, cfg.localClusterName) {
+						toRules = append(toRules, &types.PolicyEntry{
+							Ingress:  false,
+							Verdict:  types.Allow,
+							L3:       dnsRule.L3,
+							L4:       dnsRule.L4,
+							Priority: priority,
+							Tier:     tier,
+						})
 					}
-					toRules = append(toRules, dnsEgress)
 				default:
 					// If no destination endpoint can be identified, fail closed.
 					// For "Accept" rules, "fail closed" means: "treat the rule as matching no
