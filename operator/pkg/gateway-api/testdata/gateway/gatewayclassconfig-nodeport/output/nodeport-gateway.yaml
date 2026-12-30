@@ -20,7 +20,7 @@ status:
     - type: IPAddress
       value: 172.18.0.4
     - type: IPAddress
-      value: 172.18.0.5
+      value: 203.0.113.5
   conditions:
     - lastTransitionTime: "2026-05-05T19:06:19Z"
       message: Gateway successfully scheduled

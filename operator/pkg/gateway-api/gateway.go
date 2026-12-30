@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/netip"
 
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
@@ -65,6 +66,7 @@ func newGatewayReconciler(
 	hostNetworkEnabled bool,
 	hostNetworkLabel metav1.LabelSelector,
 	gatewayAPIInferenceExtensionEnabled bool,
+	nodePortAddresses []netip.Prefix,
 	translationExtensions []TranslationExtension,
 	additionalResources []resource.Resource,
 ) *gatewayReconciler {
@@ -81,12 +83,17 @@ func newGatewayReconciler(
 		OwningGatewayLabel:      owningGatewayLabel,
 	}
 
+	var nodePortAddrs []netip.Prefix
+	if !hostNetworkEnabled { // Envoy binds 0.0.0.0 in host-network mode
+		nodePortAddrs = nodePortAddresses
+	}
+
 	return &gatewayReconciler{
 		client:               mgr.GetClient(),
 		scheme:               mgr.GetScheme(),
 		translator:           translator,
 		inputLoader:          loading.NewTranslationInputLoader(mgr.GetClient(), scopedLog, controllerName, resourceConfig),
-		gatewayStatusManager: NewGatewayStatusManager(mgr.GetClient(), scopedLog, hostNetworkLabel),
+		gatewayStatusManager: NewGatewayStatusManager(mgr.GetClient(), scopedLog, nodePortAddrs, hostNetworkLabel),
 		listenerStatusManager: NewListenerStatusManager(
 			mgr.GetClient(),
 			scopedLog,
