@@ -207,6 +207,154 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		assert(monitor == TRACE_PAYLOAD_LEN);
 	});
 
+	TEST("ct_lookup_rst", {
+		struct __ctx_buff ctx = {};
+		int res;
+		struct ipv4_ct_tuple tuple = {};
+		struct ct_entry ct_entry_new = {};
+		union tcp_flags seen_flags = {0};
+		__u32 monitor = 0;
+		const __u8 syn = tcp_flags_to_u8(TCP_FLAG_SYN);
+
+		tuple.nexthdr = IPPROTO_TCP;
+		tuple.saddr = 234;
+
+		res = map_update_elem(get_ct_map4(&tuple), &tuple, &ct_entry_new, BPF_ANY);
+		if (IS_ERR(res))
+			test_fatal("map_update_elem: %lld", res);
+
+		struct ct_entry *entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+
+		if (!entry)
+			test_fatal("ct entry lookup failed");
+
+		/* SYN in ingress direction only records the RX SYN. */
+		seen_flags.value = TCP_FLAG_SYN;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_INGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_flags_seen & syn);
+		assert(!(entry->tx_flags_seen & syn));
+		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
+
+		/* SYN-ACK in egress direction records the TX SYN. */
+		advance_time();
+		seen_flags.value = TCP_FLAG_SYN | TCP_FLAG_ACK;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_EGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_flags_seen & syn);
+		assert(entry->tx_flags_seen & syn);
+		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
+
+		/* ACK completes the handshake and sets the established TCP lifetime. */
+		advance_time();
+		seen_flags.value = TCP_FLAG_ACK;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_INGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_flags_seen & syn);
+		assert(entry->tx_flags_seen & syn);
+		assert(timeout_in(entry, CONFIG(ct_timeouts).connection_lifetime_tcp));
+
+		/* RST on an established connection in ingress direction closes
+		 * both directions and lowers the lifetime to close_timeout.
+		 */
+		advance_time();
+		seen_flags.value = TCP_FLAG_RST;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_INGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_closing == 1);
+		assert(entry->tx_closing == 1);
+		assert(!ct_entry_alive(entry));
+		assert(timeout_in(entry, CONFIG(ct_timeouts).close_timeout));
+
+		/* Reopen the closed connection and establish it again. */
+		advance_time();
+		seen_flags.value = TCP_FLAG_SYN;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_INGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_NEW);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_flags_seen & syn);
+		assert(!(entry->tx_flags_seen & syn));
+		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
+
+		advance_time();
+		seen_flags.value = TCP_FLAG_SYN | TCP_FLAG_ACK;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_EGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_flags_seen & syn);
+		assert(entry->tx_flags_seen & syn);
+		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
+
+		advance_time();
+		seen_flags.value = TCP_FLAG_ACK;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_INGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_flags_seen & syn);
+		assert(entry->tx_flags_seen & syn);
+		assert(timeout_in(entry, CONFIG(ct_timeouts).connection_lifetime_tcp));
+
+		/* RST on an established connection in egress direction also
+		 * closes both directions and lowers the lifetime to
+		 * close_timeout.
+		 */
+		advance_time();
+		seen_flags.value = TCP_FLAG_RST;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_EGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_closing == 1);
+		assert(entry->tx_closing == 1);
+		assert(!ct_entry_alive(entry));
+		assert(timeout_in(entry, CONFIG(ct_timeouts).close_timeout));
+
+		/* Reopen with a SYN in ingress direction only. An RST on this
+		 * unestablished connection closes both directions as well.
+		 */
+		advance_time();
+		seen_flags.value = TCP_FLAG_SYN;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_INGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_NEW);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_flags_seen & syn);
+		assert(!(entry->tx_flags_seen & syn));
+		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
+
+		advance_time();
+		seen_flags.value = TCP_FLAG_RST;
+		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
+				  ct_tcp_select_action(seen_flags), CT_INGRESS,
+				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+		assert(res == CT_ESTABLISHED);
+		assert(monitor == TRACE_PAYLOAD_LEN);
+		assert(entry->rx_closing == 1);
+		assert(entry->tx_closing == 1);
+		assert(!ct_entry_alive(entry));
+		assert(timeout_in(entry, CONFIG(ct_timeouts).close_timeout));
+	});
+
 	TEST("ct_has_nodeport_egress_entry", {
 		struct ct_entry entry = {};
 		__u16 rev_nat_index = 0;
