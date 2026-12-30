@@ -16,6 +16,9 @@ load-balancing. Once enabled, the traffic to a Kubernetes service will be
 redirected to a Cilium-managed Envoy proxy for load balancing. This feature
 is independent of the :ref:`gs_ingress` feature.
 
+For Services that use ``ClientIP`` affinity, see :ref:`session-affinity` for how
+Envoy redirection affects each frontend.
+
 .. include:: /beta.rst
 
 Deploy Test Applications

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -1826,6 +1827,60 @@ func TestBPFOpsLeakRegressions(t *testing.T) {
 		require.Error(t, fixture.ops.Update(context.TODO(), fixture.db.ReadTxn(), 0, &frontend), "failed Maglev Update")
 		require.NoError(t, fixture.ops.Prune(context.TODO(), nil, nil), "Prune")
 		require.Equal(t, 1, maglevEntryCount(t, lbmaps), "Maglev entries after failed startup Update")
+	})
+
+	t.Run("proxy redirect retries affinity cleanup", func(t *testing.T) {
+		lbmaps := maps.NewFakeLBMaps()
+		faultMaps := &faultyLBMaps{LBMaps: lbmaps}
+		fixture := newBPFOpsLeakTestFixture(t, faultMaps, nil, nil)
+		frontend := newLeakTestFrontend(extraFrontend, ClusterIP,
+			baseBackend, newTestBackend(backend2, loadbalancer.BackendStateActive))
+		frontend.ServicePort = frontend.Address.Port()
+		frontend.Service.SessionAffinity = true
+		frontend.Service.SessionAffinityTimeout = time.Second
+		redirects := loadbalancer.ProxyRedirects{{ProxyPort: 2570, Ports: []uint16{frontend.ServicePort}}}
+
+		var records []slog.Record
+		fixture.ops.log = newRateLimitingLogger(slog.New(recordedLogs{
+			Handler: slog.DiscardHandler,
+			records: &records,
+		}))
+		for _, step := range []struct {
+			name         string
+			redirects    loadbalancer.ProxyRedirects
+			expectErr    bool
+			matches      int
+			wantWarnings int
+		}{
+			{name: "enable affinity", matches: 2},
+			// Failure writing the first backend slot leaves the second match in place.
+			{name: "redirect update fails partway", redirects: redirects, expectErr: true, matches: 1},
+			{name: "retry removes remaining match", redirects: redirects, wantWarnings: 1},
+			{name: "refresh keeps one warning", redirects: redirects, wantWarnings: 1},
+			{name: "redirect removal fails partway", expectErr: true, matches: 1, wantWarnings: 1},
+			{name: "retry restores affinity after redirect removal", matches: 2, wantWarnings: 1},
+			{name: "adding redirect again emits a new warning", redirects: redirects, wantWarnings: 2},
+		} {
+			t.Run(step.name, func(t *testing.T) {
+				frontend.Service.ProxyRedirects = step.redirects
+				faultMaps.fail = step.expectErr
+				err := fixture.ops.Update(t.Context(), fixture.db.ReadTxn(), 0, &frontend)
+				if step.expectErr {
+					require.ErrorContains(t, err, "update service failed")
+				} else {
+					require.NoError(t, err)
+				}
+				require.Equal(t, step.matches, affinityEntryCount(t, lbmaps), "affinity matches")
+
+				warnings := 0
+				for _, record := range records {
+					if record.Level == slog.LevelWarn && record.Message == "Proxy redirect takes precedence over ClientIP session affinity" {
+						warnings++
+					}
+				}
+				require.Equal(t, step.wantWarnings, warnings, "affinity suppression warnings")
+			})
+		}
 	})
 
 	t.Run("startup prune removes stale session affinity", func(t *testing.T) {

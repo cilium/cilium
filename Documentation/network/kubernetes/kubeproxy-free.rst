@@ -1786,8 +1786,9 @@ Session Affinity
 ****************
 
 Cilium's eBPF kube-proxy replacement supports Kubernetes service session affinity.
-Each connection from the same pod or host to a service configured with
-``sessionAffinity: ClientIP`` will always select the same service endpoint.
+With ``sessionAffinity: ClientIP``, connections from the same pod or host to
+a frontend with affinity enabled select the same service endpoint while the
+affinity entry is valid.
 The default timeout for the affinity is three hours (updated by each request to
 the service), but it can be configured through Kubernetes' ``sessionAffinityConfig``
 if needed.
@@ -1804,11 +1805,14 @@ kernel). If the socket-LB is not used (i.e. the loadbalancing is done
 at the pod network interface, on a per-packet basis), then the request's source
 IP address is used as the source.
 
-The session affinity of a service with multiple ports is per service IP and port.
-Meaning that all requests for a given service sent from the same source and to the
-same service port will be routed to the same service endpoints; but two requests
-for the same service, sent from the same source but to different service ports may
-be routed to distinct service endpoints.
+For services with multiple ports, Cilium tracks session affinity separately for
+each service IP and port. Requests from the same source to different ports can
+select different endpoints.
+
+An Envoy proxy redirect takes precedence over ``ClientIP`` affinity on each
+frontend it selects. Frontends without a redirect continue to use the service's
+configured affinity. If a redirect is removed, the service's affinity setting
+takes effect again on that frontend. See :ref:`gs_l7_traffic_management`.
 
 Note that if the session affinity feature is used in combination with Maglev
 consistent hashing to select backends, then Maglev will not take the source
