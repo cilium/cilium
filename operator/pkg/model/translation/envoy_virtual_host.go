@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/http"
 	"regexp"
 	"slices"
 	"sort"
@@ -432,6 +433,15 @@ func envoyHTTPRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostNameS
 			continue
 		}
 
+		if hRoutes[0].RequestRedirect == nil && len(backends) > 0 && !hasPositiveBackendWeight(backends) {
+			syntheticRoute := hRoutes[0]
+			syntheticRoute.DirectResponse = &model.DirectResponse{StatusCode: http.StatusInternalServerError}
+			noTrafficRoute := envoyHTTPRouteDirectResponse(syntheticRoute, hostnames, hostNameSuffixMatch, allAuthFilters, allEPPs, statefulSessionFilterEnabled)
+			routes = append(routes, noTrafficRoute)
+			delete(matchBackendMap, key)
+			continue
+		}
+
 		if hRoutes[0].RequestRedirect != nil {
 			// redirects don't select an upstream backend.
 			r.SessionPersistence = nil
@@ -743,6 +753,15 @@ func getRouteRedirectMatch(match string) *envoy_config_route_v3.HeaderMatcher {
 		},
 		InvertMatch: true,
 	}
+}
+
+func hasPositiveBackendWeight(backends []model.Backend) bool {
+	for _, be := range backends {
+		if be.Weight == nil || *be.Weight > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func envoyHTTPRouteDirectResponse(route model.HTTPRoute, hostnames []string, hostNameSuffixMatch bool, allAuthFilters []*model.HTTPExternalAuthFilter, allEPPs []*model.EndpointPicker, statefulSessionFilterEnabled bool) *envoy_config_route_v3.Route {

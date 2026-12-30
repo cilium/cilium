@@ -1575,3 +1575,53 @@ func Test_getRouteAction_inferencePool(t *testing.T) {
 		require.Equal(t, getClusterName("default", "svc", "8080"), action.Route.GetCluster())
 	})
 }
+
+func Test_envoyHTTPRoutes_zeroWeightBackends(t *testing.T) {
+	zero := int32(0)
+	ten := int32(10)
+
+	t.Run("single backend with weight 0 returns HTTP 500 direct response", func(t *testing.T) {
+		httpRoutes := []model.HTTPRoute{{
+			PathMatch: model.StringMatch{Prefix: "/"},
+			Backends: []model.Backend{{
+				Name: "backend-a", Namespace: "default", Port: &model.BackendPort{Port: 80}, Weight: &zero,
+			}},
+		}}
+		res := envoyHTTPRoutes(httpRoutes, []string{"single.example.com"}, false, 80, nil, nil, false)
+		require.Len(t, res, 1)
+		require.Nil(t, res[0].GetRoute())
+		require.NotNil(t, res[0].GetDirectResponse())
+		require.Equal(t, uint32(500), res[0].GetDirectResponse().GetStatus())
+	})
+
+	t.Run("multiple backends all with weight 0 return HTTP 500 direct response", func(t *testing.T) {
+		httpRoutes := []model.HTTPRoute{{
+			PathMatch: model.StringMatch{Prefix: "/"},
+			Backends: []model.Backend{
+				{Name: "backend-a", Namespace: "default", Port: &model.BackendPort{Port: 80}, Weight: &zero},
+				{Name: "backend-b", Namespace: "default", Port: &model.BackendPort{Port: 80}, Weight: &zero},
+			},
+		}}
+		res := envoyHTTPRoutes(httpRoutes, []string{"multi.example.com"}, false, 80, nil, nil, false)
+		require.Len(t, res, 1)
+		require.Nil(t, res[0].GetRoute())
+		require.NotNil(t, res[0].GetDirectResponse())
+		require.Equal(t, uint32(500), res[0].GetDirectResponse().GetStatus())
+	})
+
+	t.Run("mixed zero and positive weights keep weighted clusters", func(t *testing.T) {
+		httpRoutes := []model.HTTPRoute{{
+			PathMatch: model.StringMatch{Prefix: "/"},
+			Backends: []model.Backend{
+				{Name: "backend-a", Namespace: "default", Port: &model.BackendPort{Port: 80}, Weight: &zero},
+				{Name: "backend-b", Namespace: "default", Port: &model.BackendPort{Port: 80}, Weight: &ten},
+			},
+		}}
+		res := envoyHTTPRoutes(httpRoutes, []string{"mixed.example.com"}, false, 80, nil, nil, false)
+		require.Len(t, res, 1)
+		require.NotNil(t, res[0].GetRoute())
+		require.NotNil(t, res[0].GetRoute().GetWeightedClusters())
+		require.Equal(t, uint32(0), res[0].GetRoute().GetWeightedClusters().GetClusters()[0].GetWeight().GetValue())
+		require.Equal(t, uint32(10), res[0].GetRoute().GetWeightedClusters().GetClusters()[1].GetWeight().GetValue())
+	})
+}
