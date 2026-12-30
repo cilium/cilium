@@ -23,6 +23,12 @@ static __always_inline __maybe_unused long
 mock_fib_lookup(void *ctx __maybe_unused, const struct bpf_fib_lookup *params __maybe_unused,
 		int plen __maybe_unused, __u32 flags __maybe_unused);
 
+#define skb_set_tunnel_key mock_skb_set_tunnel_key
+static __always_inline __maybe_unused int
+mock_skb_set_tunnel_key(struct __sk_buff *skb __maybe_unused,
+			const struct bpf_tunnel_key *key,
+			__u32 size __maybe_unused, __u32 flags);
+
 #include "lib/bpf_host.h"
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)
@@ -64,6 +70,36 @@ mock_redirect_neigh(int ifindex, struct bpf_redir_neigh *params __maybe_unused,
 		return CTX_ACT_REDIRECT;
 
 	return CTX_ACT_DROP;
+}
+
+struct tunnel_key_state {
+	struct bpf_tunnel_key key;
+	__u32 flags;
+	bool called;
+};
+
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(key_size, sizeof(__u32));
+	__uint(value_size, sizeof(struct tunnel_key_state));
+	__uint(max_entries, 1);
+} tunnel_key_map __section_maps_btf;
+
+static __always_inline __maybe_unused int
+mock_skb_set_tunnel_key(struct __sk_buff *skb __maybe_unused,
+			const struct bpf_tunnel_key *key,
+			__u32 size __maybe_unused, __u32 flags)
+{
+	__u32 map_key = 0;
+	struct tunnel_key_state *state = map_lookup_elem(&tunnel_key_map, &map_key);
+
+	if (state) {
+		memcpy(&state->key, key, sizeof(*key));
+		state->flags = flags;
+		state->called = true;
+	}
+
+	return 0;
 }
 
 static __always_inline __maybe_unused long
@@ -783,5 +819,234 @@ int egressgw_snat_no_snat_ep_check_v6(const struct __ctx_buff *ctx)
 	if (memcmp(&l3->saddr, &egress_ip, sizeof(union v6addr)) != 0)
 		test_fatal("src IP hasn't been NATed to the egress IP");
 
+	test_finish();
+}
+
+/* Test IPv4 SNAT and IPv6-underlay reply tunnel redirect on the gateway node. */
+PKTGEN(PROG_TYPE, "tc_egressgw_snat_v6_underlay")
+int egressgw_snat_v6_underlay_pktgen(struct __ctx_buff *ctx)
+{
+	return egressgw_pktgen(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+		});
+}
+
+SETUP(PROG_TYPE, "tc_egressgw_snat_v6_underlay")
+int egressgw_snat_v6_underlay_setup(struct __ctx_buff *ctx)
+{
+	union v6addr gw_ip = GATEWAY_NODE_IP_V6;
+
+	add_egressgw_policy_entry_v6_gw(CLIENT_IP, EXTERNAL_SVC_IP & 0xffffff, 24,
+					&gw_ip, EGRESS_IP, 0);
+	ipcache_v4_add_entry(EGRESS_IP, 0, HOST_ID, 0, 0);
+
+	set_identity_mark(ctx, CLIENT_IDENTITY, MARK_MAGIC_EGW_DONE);
+
+	return netdev_send_packet(ctx);
+}
+
+CHECK(PROG_TYPE, "tc_egressgw_snat_v6_underlay")
+int egressgw_snat_v6_underlay_check(const struct __ctx_buff *ctx)
+{
+	return egressgw_snat_check(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.packets = 1,
+			.status_code = CTX_ACT_OK,
+		});
+}
+
+PKTGEN(PROG_TYPE, "tc_egressgw_snat_v6_underlay_reply")
+int egressgw_snat_v6_underlay_reply_pktgen(struct __ctx_buff *ctx)
+{
+	return egressgw_pktgen(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.dir = CT_INGRESS,
+		});
+}
+
+SETUP(PROG_TYPE, "tc_egressgw_snat_v6_underlay_reply")
+int egressgw_snat_v6_underlay_reply_setup(struct __ctx_buff *ctx)
+{
+	union v6addr client_node_ip = CLIENT_NODE_IP_V6;
+	__u32 key = 0;
+	struct tunnel_key_state *state = map_lookup_elem(&tunnel_key_map, &key);
+
+	if (!state)
+		return TEST_ERROR;
+	memset(state, 0, sizeof(*state));
+
+	ipcache_v4_add_entry_ipv6_underlay(CLIENT_IP, 0, 0, &client_node_ip, 0);
+
+	return netdev_receive_packet(ctx);
+}
+
+CHECK(PROG_TYPE, "tc_egressgw_snat_v6_underlay_reply")
+int egressgw_snat_v6_underlay_reply_check(const struct __ctx_buff *ctx)
+{
+	union v6addr client_node_ip = CLIENT_NODE_IP_V6;
+	__u32 key = 0;
+	struct tunnel_key_state *state;
+	int ret;
+
+	ret = egressgw_snat_check(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.dir = CT_INGRESS,
+			.packets = 2,
+			.status_code = CTX_ACT_REDIRECT,
+		});
+	del_egressgw_policy_entry(CLIENT_IP, EXTERNAL_SVC_IP & 0xffffff, 24);
+	if (ret != TEST_PASS)
+		return ret;
+
+	test_init();
+	state = map_lookup_elem(&tunnel_key_map, &key);
+	if (!state || !state->called)
+		test_fatal("tunnel key was not set");
+	assert(state->flags == BPF_F_TUNINFO_IPV6);
+	assert(memcmp(state->key.remote_ipv6, &client_node_ip, sizeof(client_node_ip)) == 0);
+	test_finish();
+}
+
+/* Test IPv6 SNAT and IPv6-underlay reply tunnel redirect on the gateway node. */
+PKTGEN(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay")
+int egressgw_snat_v6_underlay_pktgen_v6(struct __ctx_buff *ctx)
+{
+	return egressgw_pktgen_v6(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+		});
+}
+
+SETUP(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay")
+int egressgw_snat_v6_underlay_setup_v6(struct __ctx_buff *ctx)
+{
+	union v6addr ext_svc_ip = EXTERNAL_SVC_IP_V6;
+	union v6addr client_ip = CLIENT_IP_V6;
+	union v6addr egress_ip = EGRESS_IP_V6;
+	union v6addr gw_ip = GATEWAY_NODE_IP_V6;
+
+	add_egressgw_policy_entry_v6_v6_gw(&client_ip, &ext_svc_ip, IPV6_SUBNET_PREFIX,
+					   &gw_ip, &egress_ip, 0);
+	ipcache_v6_add_entry(&egress_ip, 0, HOST_ID, 0, 0);
+
+	set_identity_mark(ctx, CLIENT_IDENTITY, MARK_MAGIC_EGW_DONE);
+
+	return netdev_send_packet(ctx);
+}
+
+CHECK(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay")
+int egressgw_snat_v6_underlay_check_v6(const struct __ctx_buff *ctx)
+{
+	return egressgw_snat_check_v6(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.packets = 1,
+			.status_code = CTX_ACT_OK,
+		});
+}
+
+PKTGEN(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay_reply")
+int egressgw_snat_v6_underlay_reply_pktgen_v6(struct __ctx_buff *ctx)
+{
+	return egressgw_pktgen_v6(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.dir = CT_INGRESS,
+		});
+}
+
+SETUP(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay_reply")
+int egressgw_snat_v6_underlay_reply_setup_v6(struct __ctx_buff *ctx)
+{
+	union v6addr client_ip = CLIENT_IP_V6;
+	union v6addr client_node_ip = CLIENT_NODE_IP_V6;
+	__u32 key = 0;
+	struct tunnel_key_state *state = map_lookup_elem(&tunnel_key_map, &key);
+
+	if (!state)
+		return TEST_ERROR;
+	memset(state, 0, sizeof(*state));
+
+	ipcache_v6_add_entry_ipv6_underlay(&client_ip, 0, 0, &client_node_ip, 0);
+
+	return netdev_receive_packet(ctx);
+}
+
+CHECK(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay_reply")
+int egressgw_snat_v6_underlay_reply_check_v6(const struct __ctx_buff *ctx)
+{
+	union v6addr client_node_ip = CLIENT_NODE_IP_V6;
+	__u32 key = 0;
+	struct tunnel_key_state *state;
+	int ret;
+
+	ret = egressgw_snat_check_v6(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.dir = CT_INGRESS,
+			.packets = 2,
+			.status_code = CTX_ACT_REDIRECT,
+		});
+	if (ret != TEST_PASS)
+		return ret;
+
+	test_init();
+	state = map_lookup_elem(&tunnel_key_map, &key);
+	if (!state || !state->called)
+		test_fatal("tunnel key was not set");
+	assert(state->flags == BPF_F_TUNINFO_IPV6);
+	assert(memcmp(state->key.remote_ipv6, &client_node_ip, sizeof(client_node_ip)) == 0);
+	test_finish();
+}
+
+/* Test IPv6 reply redirect when the IPv6 tunnel endpoint has zero leading bytes. */
+PKTGEN(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay_reply_leading_zero")
+int egressgw_snat_v6_underlay_reply_leading_zero_pktgen_v6(struct __ctx_buff *ctx)
+{
+	return egressgw_pktgen_v6(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.dir = CT_INGRESS,
+		});
+}
+
+SETUP(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay_reply_leading_zero")
+int egressgw_snat_v6_underlay_reply_leading_zero_setup_v6(struct __ctx_buff *ctx)
+{
+	union v6addr client_ip = CLIENT_IP_V6;
+	union v6addr client_node_ip = { .addr = { [15] = 1 } };
+	__u32 key = 0;
+	struct tunnel_key_state *state = map_lookup_elem(&tunnel_key_map, &key);
+
+	if (!state)
+		return TEST_ERROR;
+	memset(state, 0, sizeof(*state));
+
+	ipcache_v6_add_entry_ipv6_underlay(&client_ip, 0, 0, &client_node_ip, 0);
+
+	return netdev_receive_packet(ctx);
+}
+
+CHECK(PROG_TYPE, "tc_v6_egressgw_snat_v6_underlay_reply_leading_zero")
+int egressgw_snat_v6_underlay_reply_leading_zero_check_v6(const struct __ctx_buff *ctx)
+{
+	union v6addr ext_svc_ip = EXTERNAL_SVC_IP_V6;
+	union v6addr client_ip = CLIENT_IP_V6;
+	union v6addr client_node_ip = { .addr = { [15] = 1 } };
+	__u32 key = 0;
+	struct tunnel_key_state *state;
+	int ret;
+
+	ret = egressgw_snat_check_v6(ctx, (struct egressgw_test_ctx) {
+			.test = TEST_SNAT_V6_UNDERLAY,
+			.dir = CT_INGRESS,
+			.packets = 3,
+			.status_code = CTX_ACT_REDIRECT,
+		});
+	del_egressgw_policy_entry_v6(&client_ip, &ext_svc_ip, IPV6_SUBNET_PREFIX);
+	if (ret != TEST_PASS)
+		return ret;
+
+	test_init();
+	state = map_lookup_elem(&tunnel_key_map, &key);
+	if (!state || !state->called)
+		test_fatal("tunnel key was not set");
+	assert(state->flags == BPF_F_TUNINFO_IPV6);
+	assert(memcmp(state->key.remote_ipv6, &client_node_ip, sizeof(client_node_ip)) == 0);
 	test_finish();
 }

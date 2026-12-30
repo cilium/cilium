@@ -19,7 +19,8 @@ ipcache_add_entry(struct ipcache_key *key, __u32 sec_identity,
 	value.key = spi;
 	value.flag_skip_tunnel = flag_skip_tunnel;
 	value.flag_remote_cluster = flag_remote_cluster;
-	if (tunnel_ep->p1)
+	if (ipv6_underlay ? (tunnel_ep->p1 || tunnel_ep->p2 || tunnel_ep->p3 || tunnel_ep->p4) :
+			    tunnel_ep->p1)
 		value.flag_has_tunnel_ep = true;
 
 	map_update_elem(&cilium_ipcache_v2, key, &value, BPF_ANY);

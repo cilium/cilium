@@ -34,16 +34,10 @@ func (m *fakePolicyMap4V2) Lookup(sourceIP netip.Addr, destCIDR netip.Prefix) (*
 
 func (m *fakePolicyMap4V2) Update(sourceIP netip.Addr, destCIDR netip.Prefix, egressIP netip.Addr, gatewayIP netip.Addr, egressIfindex uint32) error {
 	// Implement the update logic here
-	var (
-		key egressmap.EgressPolicyKey4
-		val egressmap.EgressPolicyVal4V2
-	)
+	var key egressmap.EgressPolicyKey4
 	key.SourceIP.FromAddr(sourceIP)
 	key.DestCIDR.FromAddr(destCIDR.Addr())
-	val.EgressIP.FromAddr(egressIP)
-	val.GatewayIP.FromAddr(gatewayIP)
-	val.EgressIfindex = egressIfindex
-	m.entries[key] = val
+	m.entries[key] = egressmap.NewEgressPolicyVal4V2(egressIP, gatewayIP, egressIfindex)
 	return nil
 }
 
@@ -87,16 +81,10 @@ func (m *fakePolicyMap6) Lookup(sourceIP netip.Addr, destCIDR netip.Prefix) (*eg
 }
 
 func (m *fakePolicyMap6) Update(sourceIP netip.Addr, destCIDR netip.Prefix, egressIP netip.Addr, gatewayIP netip.Addr, egressIfindex uint32) error {
-	var (
-		key egressmap.EgressPolicyKey6
-		val egressmap.EgressPolicyVal6
-	)
+	var key egressmap.EgressPolicyKey6
 	key.SourceIP.FromAddr(sourceIP)
 	key.DestCIDR.FromAddr(destCIDR.Addr())
-	val.EgressIP.FromAddr(egressIP)
-	val.GatewayIP.FromAddr(gatewayIP)
-	val.EgressIfindex = egressIfindex
-	m.entries[key] = val
+	m.entries[key] = egressmap.NewEgressPolicyVal6(egressIP, gatewayIP, egressIfindex)
 	return nil
 }
 

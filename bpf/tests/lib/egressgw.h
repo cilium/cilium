@@ -17,6 +17,8 @@
 
 /* IPv6 definitions */
 #define CLIENT_IP_V6		{ .addr = { 0x1, 0x0, 0x0, 0x0, 0x0, 0x0 } }
+#define CLIENT_NODE_IP_V6	{ .addr = v6_node_one_addr }
+#define GATEWAY_NODE_IP_V6	{ .addr = v6_node_two_addr }
 #define EXTERNAL_SVC_IP_V6	{ .addr = { 0x2, 0x0, 0x0, 0x0, 0x0, 0x0 } }
 
 #define EGRESS_IP_V6		{ .addr = { 0x3, 0x0, 0x0, 0x0, 0x0, 0x0 } }
@@ -42,6 +44,7 @@ enum egressgw_test {
 	TEST_XDP_REPLY                = 7,
 	TEST_DROP_NO_EGRESS_IP        = 8,
 	TEST_SNAT_NO_SNAT_EP          = 9,
+	TEST_SNAT_V6_UNDERLAY         = 10,
 };
 
 struct egressgw_test_ctx {

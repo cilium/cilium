@@ -20,12 +20,18 @@ struct egress_gw_policy_key {
 	__be32 daddr;
 };
 
+#define EGRESS_GW_FLAG_IPV6_GATEWAY (1 << 0)
+
+union egress_gw_addr {
+	union v4addr ip4;
+	union v6addr ip6;
+};
+
 struct egress_gw_policy_entry_v2 {
 	__be32 egress_ip;
-	__be32 gateway_ip;
-	__u32 reserved[3]; /* reserved for future extension, e.g. v6 gateway_ip */
+	union egress_gw_addr gateway_ip;
 	__u32 egress_ifindex;
-	__u32 reserved2; /* for even more future extension */
+	__u32 flags;
 };
 
 struct egress_gw_policy_key6 {
@@ -36,10 +42,9 @@ struct egress_gw_policy_key6 {
 
 struct egress_gw_policy_entry6 {
 	union v6addr egress_ip;
-	__be32 gateway_ip;
-	__u32 reserved[3]; /* reserved for future extension, e.g. v6 gateway_ip */
+	union egress_gw_addr gateway_ip;
 	__u32 egress_ifindex;
-	__u32 reserved2; /* for even more future extension */
+	__u32 flags;
 };
 
 struct {
@@ -74,13 +79,27 @@ struct {
  * case for in the egress gateway policies handling.
  */
 
-/* Special values in the policy_entry->gateway_ip: */
+/* Special values in the policy_entry->gateway_ip.ip4: */
 #define EGRESS_GATEWAY_NO_GATEWAY (0)
 #define EGRESS_GATEWAY_EXCLUDED_CIDR bpf_htonl(1)
 
 /* Special values in the policy_entry->egress_ip: */
 #define EGRESS_GATEWAY_NO_EGRESS_IP (0)
 #define EGRESS_GATEWAY_NO_EGRESS_IP_V6 ((union v6addr){{0, 0, 0, 0}})
+
+static __always_inline bool
+egress_gw_has_no_gateway(const union egress_gw_addr *gateway_ip, __u32 flags)
+{
+	return !(flags & EGRESS_GW_FLAG_IPV6_GATEWAY) &&
+	       gateway_ip->ip4.be32 == EGRESS_GATEWAY_NO_GATEWAY;
+}
+
+static __always_inline bool
+egress_gw_is_excluded_cidr(const union egress_gw_addr *gateway_ip, __u32 flags)
+{
+	return !(flags & EGRESS_GW_FLAG_IPV6_GATEWAY) &&
+	       gateway_ip->ip4.be32 == EGRESS_GATEWAY_EXCLUDED_CIDR;
+}
 
 static __always_inline
 int egress_gw_fib_lookup_and_redirect(struct __ctx_buff *ctx, __be32 egress_ip, __be32 daddr,
@@ -142,7 +161,8 @@ lookup_ip4_egress_gw_policy(__be32 saddr, __be32 daddr)
 
 static __always_inline int
 egress_gw_request_needs_redirect(struct ipv4_ct_tuple *tuple __maybe_unused,
-				 __be32 *gateway_ip __maybe_unused)
+				 union egress_gw_addr *gateway_ip,
+				 bool *is_ipv6)
 {
 	if (!CONFIG(enable_egress_gateway))
 		return CTX_ACT_OK;
@@ -153,15 +173,14 @@ egress_gw_request_needs_redirect(struct ipv4_ct_tuple *tuple __maybe_unused,
 	if (!egress_gw_policy)
 		return CTX_ACT_OK;
 
-	switch (egress_gw_policy->gateway_ip) {
-	case EGRESS_GATEWAY_NO_GATEWAY:
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		/* If no gateway is found, drop the packet. */
 		return DROP_NO_EGRESS_GATEWAY;
-	case EGRESS_GATEWAY_EXCLUDED_CIDR:
+	if (egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return CTX_ACT_OK;
-	}
 
 	*gateway_ip = egress_gw_policy->gateway_ip;
+	*is_ipv6 = egress_gw_policy->flags & EGRESS_GW_FLAG_IPV6_GATEWAY;
 	return CTX_ACT_REDIRECT;
 }
 
@@ -185,8 +204,8 @@ bool egress_gw_snat_needed(const struct __ctx_buff *ctx __maybe_unused,
 	if (!egress_gw_policy)
 		return false;
 
-	if (egress_gw_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_gw_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return false;
 
 	*egress_ifindex = egress_gw_policy->egress_ifindex;
@@ -208,8 +227,8 @@ bool egress_gw_reply_matches_policy(struct iphdr *ip4 __maybe_unused)
 	if (!egress_policy)
 		return false;
 
-	if (egress_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_policy->gateway_ip, egress_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_policy->gateway_ip, egress_policy->flags))
 		return false;
 
 	return true;
@@ -218,6 +237,7 @@ bool egress_gw_reply_matches_policy(struct iphdr *ip4 __maybe_unused)
 /** Match a packet against EGW policy map, and return the gateway's IP.
  * @arg tuple		CT tuple for the packet
  * @arg gateway_ip	returns the gateway node's IP
+ * @arg is_ipv6		returns whether gateway_ip is IPv6
  *
  * Returns
  * * CTX_ACT_REDIRECT if a matching policy entry was found,
@@ -226,9 +246,10 @@ bool egress_gw_reply_matches_policy(struct iphdr *ip4 __maybe_unused)
  */
 static __always_inline int
 egress_gw_request_needs_redirect_hook(struct ipv4_ct_tuple *tuple,
-				      __be32 *gateway_ip)
+				      union egress_gw_addr *gateway_ip,
+				      bool *is_ipv6)
 {
-	return egress_gw_request_needs_redirect(tuple, gateway_ip);
+	return egress_gw_request_needs_redirect(tuple, gateway_ip, is_ipv6);
 }
 
 static __always_inline
@@ -252,19 +273,17 @@ bool egress_gw_snat_needed_hook(struct __ctx_buff *ctx, __be32 saddr,
 }
 
 static __always_inline
-bool egress_gw_reply_needs_redirect_hook(struct iphdr *ip4, __u32 *tunnel_endpoint,
-					 __u32 *dst_sec_identity)
+bool egress_gw_reply_needs_redirect_hook(struct iphdr *ip4,
+					 const struct remote_endpoint_info **info)
 {
 	if (egress_gw_reply_matches_policy(ip4)) {
-		const struct remote_endpoint_info *info;
+		const struct remote_endpoint_info *egw_info;
 
-		info = lookup_ip4_remote_endpoint(ip4->daddr, 0);
-		if (!info || !info->flag_has_tunnel_ep)
+		egw_info = lookup_ip4_remote_endpoint(ip4->daddr, 0);
+		if (!egw_info || !egw_info->flag_has_tunnel_ep)
 			return false;
 
-		*tunnel_endpoint = info->tunnel_endpoint.ip4.be32;
-		*dst_sec_identity = info->sec_identity;
-
+		*info = egw_info;
 		return true;
 	}
 
@@ -273,7 +292,9 @@ bool egress_gw_reply_needs_redirect_hook(struct iphdr *ip4, __u32 *tunnel_endpoi
 
 static __always_inline
 int egress_gw_handle_packet(struct ipv4_ct_tuple *tuple,
-			    __u32 dst_sec_identity, __be32 *gateway_ip)
+			    __u32 dst_sec_identity,
+			    union egress_gw_addr *gateway_ip,
+			    bool *is_ipv6)
 {
 	/* If the packet is destined to an entity inside the cluster,
 	 * either EP or node, it should not be forwarded to an egress
@@ -283,7 +304,7 @@ int egress_gw_handle_packet(struct ipv4_ct_tuple *tuple,
 	if (identity_is_cluster(dst_sec_identity))
 		return CTX_ACT_OK;
 
-	return egress_gw_request_needs_redirect_hook(tuple, gateway_ip);
+	return egress_gw_request_needs_redirect_hook(tuple, gateway_ip, is_ipv6);
 }
 
 static __always_inline const struct egress_gw_policy_entry6 *
@@ -299,7 +320,8 @@ lookup_ip6_egress_gw_policy(const union v6addr *saddr, const union v6addr *daddr
 
 static __always_inline int
 egress_gw_request_needs_redirect_v6(struct ipv6_ct_tuple *tuple __maybe_unused,
-				    __be32 *gateway_ip __maybe_unused)
+				    union egress_gw_addr *gateway_ip,
+				    bool *is_ipv6)
 {
 	if (!CONFIG(enable_egress_gateway))
 		return CTX_ACT_OK;
@@ -310,15 +332,14 @@ egress_gw_request_needs_redirect_v6(struct ipv6_ct_tuple *tuple __maybe_unused,
 	if (!egress_gw_policy)
 		return CTX_ACT_OK;
 
-	switch (egress_gw_policy->gateway_ip) {
-	case EGRESS_GATEWAY_NO_GATEWAY:
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		/* If no gateway is found, drop the packet. */
 		return DROP_NO_EGRESS_GATEWAY;
-	case EGRESS_GATEWAY_EXCLUDED_CIDR:
+	if (egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return CTX_ACT_OK;
-	}
 
 	*gateway_ip = egress_gw_policy->gateway_ip;
+	*is_ipv6 = egress_gw_policy->flags & EGRESS_GW_FLAG_IPV6_GATEWAY;
 	return CTX_ACT_REDIRECT;
 }
 
@@ -337,8 +358,8 @@ bool egress_gw_snat_needed_v6(union v6addr *saddr __maybe_unused,
 	if (!egress_gw_policy)
 		return false;
 
-	if (egress_gw_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_gw_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_gw_policy->gateway_ip, egress_gw_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_gw_policy->gateway_ip, egress_gw_policy->flags))
 		return false;
 
 	*snat_addr = egress_gw_policy->egress_ip;
@@ -360,8 +381,8 @@ bool egress_gw_reply_matches_policy_v6(struct ipv6hdr *ip6 __maybe_unused)
 	if (!egress_policy)
 		return false;
 
-	if (egress_policy->gateway_ip == EGRESS_GATEWAY_NO_GATEWAY ||
-	    egress_policy->gateway_ip == EGRESS_GATEWAY_EXCLUDED_CIDR)
+	if (egress_gw_has_no_gateway(&egress_policy->gateway_ip, egress_policy->flags) ||
+	    egress_gw_is_excluded_cidr(&egress_policy->gateway_ip, egress_policy->flags))
 		return false;
 
 	return true;
@@ -369,9 +390,10 @@ bool egress_gw_reply_matches_policy_v6(struct ipv6hdr *ip6 __maybe_unused)
 
 static __always_inline int
 egress_gw_request_needs_redirect_hook_v6(struct ipv6_ct_tuple *tuple,
-					 __be32 *gateway_ip)
+					 union egress_gw_addr *gateway_ip,
+					 bool *is_ipv6)
 {
-	return egress_gw_request_needs_redirect_v6(tuple, gateway_ip);
+	return egress_gw_request_needs_redirect_v6(tuple, gateway_ip, is_ipv6);
 }
 
 static __always_inline
@@ -448,7 +470,7 @@ bool egress_gw_reply_needs_redirect_hook_v6(struct ipv6hdr *ip6,
 		const struct remote_endpoint_info *egw_info;
 
 		egw_info = lookup_ip6_remote_endpoint((union v6addr *)&ip6->daddr, 0);
-		if (!egw_info || egw_info->tunnel_endpoint.ip4.be32 == 0)
+		if (!egw_info || !egw_info->flag_has_tunnel_ep)
 			return false;
 
 		*info = egw_info;
@@ -460,7 +482,9 @@ bool egress_gw_reply_needs_redirect_hook_v6(struct ipv6hdr *ip6,
 
 static __always_inline
 int egress_gw_handle_packet_v6(struct ipv6_ct_tuple *tuple,
-			       __u32 dst_sec_identity, __be32 *gateway_ip)
+			       __u32 dst_sec_identity,
+			       union egress_gw_addr *gateway_ip,
+			       bool *is_ipv6)
 {
 	/* If the packet is destined to an entity inside the cluster,
 	 * either EP or node, it should not be forwarded to an egress
@@ -470,7 +494,7 @@ int egress_gw_handle_packet_v6(struct ipv6_ct_tuple *tuple,
 	if (identity_is_cluster(dst_sec_identity))
 		return CTX_ACT_OK;
 
-	return egress_gw_request_needs_redirect_hook_v6(tuple, gateway_ip);
+	return egress_gw_request_needs_redirect_hook_v6(tuple, gateway_ip, is_ipv6);
 }
 
 static __always_inline
@@ -480,7 +504,8 @@ int egress_gw_handle_request(struct __ctx_buff *ctx, __be16 proto,
 {
 	struct remote_endpoint_info fake_info = {0};
 	const struct endpoint_info *gateway_node_ep;
-	__be32 gateway_ip = 0;
+	union egress_gw_addr gateway_ip = {};
+	bool is_ipv6_gateway = false;
 	void *data, *data_end;
 	struct iphdr *ip4;
 	struct ipv6hdr *ip6;
@@ -498,6 +523,9 @@ int egress_gw_handle_request(struct __ctx_buff *ctx, __be16 proto,
 
 	switch (proto) {
 	case bpf_htons(ETH_P_IP):
+		if (!CONFIG(enable_ipv4))
+			return CTX_ACT_OK;
+
 		if (!revalidate_data(ctx, &data, &data_end, &ip4))
 			return DROP_INVALID;
 
@@ -531,7 +559,7 @@ int egress_gw_handle_request(struct __ctx_buff *ctx, __be16 proto,
 			dst_sec_identity = info->sec_identity;
 
 		ret = egress_gw_handle_packet(&tuple4, dst_sec_identity,
-					      &gateway_ip);
+					      &gateway_ip, &is_ipv6_gateway);
 		break;
 	case bpf_htons(ETH_P_IPV6):
 		if (!CONFIG(enable_ipv6))
@@ -572,7 +600,7 @@ int egress_gw_handle_request(struct __ctx_buff *ctx, __be16 proto,
 			dst_sec_identity = info->sec_identity;
 
 		ret = egress_gw_handle_packet_v6(&tuple6, dst_sec_identity,
-						 &gateway_ip);
+						 &gateway_ip, &is_ipv6_gateway);
 		break;
 	default:
 		return CTX_ACT_OK;
@@ -584,12 +612,23 @@ int egress_gw_handle_request(struct __ctx_buff *ctx, __be16 proto,
 	/* If the selected gateway node is the local node, then we don't
 	 * need to redirect the packet.
 	 */
-	gateway_node_ep = __lookup_ip4_endpoint(gateway_ip);
-	if (gateway_node_ep && (gateway_node_ep->flags & ENDPOINT_F_HOST))
-		return CTX_ACT_OK;
+	if (CONFIG(enable_ipv6) && is_ipv6_gateway) {
+		gateway_node_ep = __lookup_ip6_endpoint(&gateway_ip.ip6);
+		if (gateway_node_ep && (gateway_node_ep->flags & ENDPOINT_F_HOST))
+			return CTX_ACT_OK;
 
-	/* Send the packet to egress gateway node through a tunnel. */
-	fake_info.tunnel_endpoint.ip4.be32 = gateway_ip;
+		/* Send the packet to egress gateway node through a tunnel. */
+		fake_info.tunnel_endpoint.ip6 = gateway_ip.ip6;
+		fake_info.flag_ipv6_tunnel_ep = true;
+	} else {
+		gateway_node_ep = __lookup_ip4_endpoint(gateway_ip.ip4.be32);
+		if (gateway_node_ep && (gateway_node_ep->flags & ENDPOINT_F_HOST))
+			return CTX_ACT_OK;
+
+		/* Send the packet to egress gateway node through a tunnel. */
+		fake_info.tunnel_endpoint.ip4 = gateway_ip.ip4;
+	}
+
 	fake_info.flag_has_tunnel_ep = true;
 	return encap_and_redirect_with_nodeid(ctx, &fake_info,
 					      src_sec_identity, dst_sec_identity,
