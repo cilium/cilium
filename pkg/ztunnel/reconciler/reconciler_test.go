@@ -622,6 +622,25 @@ func TestEnrollmentReconciler_Delete(t *testing.T) {
 	}
 }
 
+func TestNamespaceUnenrollmentRemovesWorkloadAfterEndpointObjectIsGone(t *testing.T) {
+	originalEnableCES := option.Config.EnableCiliumEndpointSlice
+	t.Cleanup(func() { option.Config.EnableCiliumEndpointSlice = originalEnableCES })
+
+	for _, enableCES := range []bool{false, true} {
+		option.Config.EnableCiliumEndpointSlice = enableCES
+		db, _, epMgr, _, ops, events := setupTest(t)
+		ep := createTestEndpoint(1, "test-ns", "test-pod", "/var/run/netns/test")
+		ep.K8sUID = "old-pod-uid"
+		epMgr.Endpoints = []*endpoint.Endpoint{ep}
+
+		ns := &table.EnrolledNamespace{Name: "test-ns"}
+		require.NoError(t, ops.Delete(t.Context(), db.ReadTxn(), 1, ns))
+		require.Len(t, events, 1, "CiliumEndpointSlice enabled: %t", enableCES)
+		removed := xds.EndpointEventCollection{<-events}.ToDeltaDiscoveryResponse().RemovedResources
+		require.Equal(t, []string{"old-pod-uid"}, removed)
+	}
+}
+
 // TestEnrollmentReconciler_EndpointCreated tests the EndpointCreated event handler,
 // which enrolls newly created endpoints if their namespace is enrolled.
 func TestEnrollmentReconciler_EndpointCreated(t *testing.T) {

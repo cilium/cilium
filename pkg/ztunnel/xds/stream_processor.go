@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
+// This file was not reviewed by a human before submission
 
 package xds
 
@@ -472,8 +473,8 @@ func (sp *StreamProcessor) Start() {
 				sp.log.Error("Failed to handle EndpointEvent",
 					logfields.Error,
 					err,
-					logfields.EndpointID,
-					epEvent.UID)
+					logfields.PodUID,
+					epEvent.getPodUID())
 			}
 		}
 	}
