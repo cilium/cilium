@@ -2009,6 +2009,11 @@ hubble:
       # Defaults to 365 days (1 year) because MacOS does not accept
       # self-signed certificates with expirations > 825 days.
       certValidityDuration: 365
+      # -- Regenerate the Hubble server and Relay client certificates on each
+      # upgrade with the "helm" method. By default, Helm reuses complete pairs
+      # with the same CA without checking expiration. To renew once, set this
+      # to true for one upgrade and back to false for the next.
+      forceRegenerate: false
       # -- Schedule for certificates regeneration (regardless of their expiration date).
       # Only used if method is "cronJob". If nil, then no recurring job will be created.
       # Instead, only the one-shot job is deployed to generate the certificates at

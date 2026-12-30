@@ -4566,6 +4566,9 @@
                 "enabled": {
                   "type": "boolean"
                 },
+                "forceRegenerate": {
+                  "type": "boolean"
+                },
                 "method": {
                   "type": "string"
                 },
