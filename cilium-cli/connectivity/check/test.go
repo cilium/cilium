@@ -300,20 +300,21 @@ func (t *Test) checkConditions() (bool, string) {
 // ordered to return the least-obvious reason first. If the user is explicitly
 // excluding tests, they're most likely interested in other reasons why their
 // test is not being executed.
-func (t *Test) willRun() (bool, string) {
+// Also returns how many scenarios are skipped.
+func (t *Test) willRun() (bool, string, int) {
 	if run, reason := t.checkConditions(); !run {
-		return false, reason
+		return false, reason, len(t.scenarios)
 	}
 
 	// Check if the running Cilium version is within range of the value specified
 	// in WithCiliumVersion.
 	if ver, reason := t.versionInRange(t.Context().CiliumVersion); !ver {
-		return false, reason
+		return false, reason, len(t.scenarios)
 	}
 
 	// Check the Test's specified feature requirements.
 	if req, reason := t.Context().Features.MatchRequirements(t.requirements...); !req {
-		return false, reason
+		return false, reason, len(t.scenarios)
 	}
 
 	// Skip the whole Test if all of its Scenarios are excluded by the user's
@@ -325,10 +326,10 @@ func (t *Test) willRun() (bool, string) {
 		}
 	}
 	if skipped == len(t.scenarios) {
-		return false, "skipped by user"
+		return false, "skipped by user", skipped
 	}
 
-	return true, ""
+	return true, "", skipped
 }
 
 // finalize runs all the Test's registered finalizers.
@@ -368,7 +369,8 @@ func (t *Test) Run(ctx context.Context, index int) error {
 	}
 
 	// Skip the Test if all of its Scenarios are skipped.
-	if run, reason := t.willRun(); !run {
+	run, reason, skipped := t.willRun()
+	if !run {
 		t.Context().skip(t, index, reason)
 		return nil
 	}
@@ -380,7 +382,12 @@ func (t *Test) Run(ctx context.Context, index int) error {
 		t.completionTime = time.Now()
 	}()
 
-	t.ctx.logger.Printf(t, "[=] [%s] Test [%s] [%d/%d]\n", t.ctx.params.TestNamespace, t.Name(), index, len(t.ctx.tests))
+	t.ctx.logger.Printf(
+		t, "[=] [%s] Test [%s] [%d/%d]. (%d scenario(s) / %d active)\n",
+		t.ctx.params.TestNamespace, t.Name(),
+		index, len(t.ctx.tests), len(t.scenarios),
+		len(t.scenarios)-skipped,
+	)
 
 	if err := t.setup(ctx); err != nil {
 		return fmt.Errorf("setting up test: %w", err)
