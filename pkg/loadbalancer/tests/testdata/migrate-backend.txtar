@@ -9,6 +9,14 @@ k8s/add service.yaml endpointslice1.yaml
 db/cmp services services.table
 db/cmp frontends frontends.table
 
+# Both slices share 10.244.1.1. Wait for 10.244.1.2 to appear and disappear
+# so the deletion is processed without an update to the surviving slice.
+k8s/add endpointslice2.yaml
+db/cmp frontends frontends2.table
+k8s/delete endpointslice2.yaml
+db/cmp frontends frontends.table
+db/cmp backends backends.table
+
 # "migrate" the 10.244.1.1 backend to another endpoint slice.
 # 10.244.1.2 is added additionally to distingquish when the changes
 # have been processed.
@@ -21,6 +29,10 @@ db/cmp frontends frontends2.table
 -- services.table --
 Name
 bar/foo
+
+-- backends.table --
+Service  Address
+bar/foo  10.244.1.1:80/TCP
 
 -- frontends.table --
 Address              ServiceName  Backends

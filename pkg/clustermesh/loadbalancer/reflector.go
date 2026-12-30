@@ -58,7 +58,7 @@ func registerEndpointSliceReflector(p reflectorParams, observer *endpointSliceOb
 }
 
 func runEndpointSliceReflector(ctx context.Context, p reflectorParams, observer *endpointSliceObserver, initComplete func(writer.WriteTxn)) error {
-	currentEndpointsByCluster := map[uint32]reflectorEndpoints.Cache{}
+	currentEndpointsByCluster := map[uint32]*reflectorEndpoints.Cache{}
 
 	processEndpointsEvent := func(txn writer.WriteTxn, key bufferKey, val bufferValue) error {
 		if val.synced {
@@ -69,7 +69,7 @@ func runEndpointSliceReflector(ctx context.Context, p reflectorParams, observer 
 		allEps := val.allEndpoints
 		currentEndpoints := currentEndpointsByCluster[key.clusterID]
 		if currentEndpoints == nil {
-			currentEndpoints = reflectorEndpoints.Cache{}
+			currentEndpoints = &reflectorEndpoints.Cache{}
 			currentEndpointsByCluster[key.clusterID] = currentEndpoints
 		}
 
@@ -81,7 +81,7 @@ func runEndpointSliceReflector(ctx context.Context, p reflectorParams, observer 
 		}
 
 		currentEndpoints.UpdateMany(allEps.All())
-		if len(currentEndpoints) == 0 {
+		if currentEndpoints.IsEmpty() {
 			delete(currentEndpointsByCluster, key.clusterID)
 		}
 
