@@ -1336,6 +1336,7 @@ struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
 	__type(key, __u32);
 	__type(value, __u32);
+	__uint(pinning, LIBBPF_PIN_BY_NAME);
 	__uint(max_entries, SNAT_COLLISION_RETRIES_MAX + 1);
 } cilium_snat_v6_alloc_retries __section_maps_btf;
 

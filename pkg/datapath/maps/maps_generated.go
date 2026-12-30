@@ -113,6 +113,7 @@ const (
 	CiliumSkipLB6                       = "cilium_skip_lb6"
 	CiliumSNATV4AllocRetries            = "cilium_snat_v4_alloc_retries"
 	CiliumSNATV4External                = "cilium_snat_v4_external"
+	CiliumSNATV6AllocRetries            = "cilium_snat_v6_alloc_retries"
 	CiliumSNATV6External                = "cilium_snat_v6_external"
 	CiliumSRv6PolicyV4                  = "cilium_srv6_policy_v4"
 	CiliumSRv6PolicyV6                  = "cilium_srv6_policy_v6"
@@ -1171,6 +1172,20 @@ func newCiliumSNATV4ExternalSpec(btf *btf.Spec) *ebpf.MapSpec {
 	}
 }
 
+func newCiliumSNATV6AllocRetriesSpec(btf *btf.Spec) *ebpf.MapSpec {
+	return &ebpf.MapSpec{
+		Name:       CiliumSNATV6AllocRetries,
+		Type:       ebpf.PerCPUArray,
+		KeySize:    4,
+		Key:        anyTypeByName(btf, "__u32"),
+		ValueSize:  4,
+		Value:      anyTypeByName(btf, "__u32"),
+		MaxEntries: 33,
+		Flags:      0,
+		Pinning:    ebpf.PinByName,
+	}
+}
+
 func newCiliumSNATV6ExternalSpec(btf *btf.Spec) *ebpf.MapSpec {
 	return &ebpf.MapSpec{
 		Name:       CiliumSNATV6External,
@@ -1364,6 +1379,7 @@ var _outer []newMapFn = []newMapFn{
 	newCiliumSkipLB6Spec,
 	newCiliumSNATV4AllocRetriesSpec,
 	newCiliumSNATV4ExternalSpec,
+	newCiliumSNATV6AllocRetriesSpec,
 	newCiliumSNATV6ExternalSpec,
 	newCiliumSRv6PolicyV4Spec,
 	newCiliumSRv6PolicyV6Spec,
