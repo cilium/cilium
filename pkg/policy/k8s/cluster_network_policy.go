@@ -10,6 +10,7 @@ import (
 
 	ipcacheTypes "github.com/cilium/cilium/pkg/ipcache/types"
 	"github.com/cilium/cilium/pkg/k8s"
+	"github.com/cilium/cilium/pkg/k8s/resource"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/metrics"
 	policytypes "github.com/cilium/cilium/pkg/policy/types"
@@ -38,6 +39,15 @@ func (p *policyWatcher) addK8sClusterNetworkPolicy(k8sCNP *policyv1beta1.Cluster
 			logfields.K8sClusterNetworkPolicy, k8sCNP,
 		)
 		return err
+	}
+
+	// Remember policies with domainNames peers, so that they can be recomputed
+	// when the backends of the DNS server service change.
+	key := resource.Key{Name: k8sCNP.ObjectMeta.Name, Namespace: k8sCNP.ObjectMeta.Namespace}
+	if kcnpHasDomainNames(k8sCNP) {
+		p.fqdnKCNPs[key] = k8sCNP
+	} else {
+		delete(p.fqdnKCNPs, key)
 	}
 
 	if dc != nil {
@@ -77,6 +87,9 @@ func (p *policyWatcher) deleteK8sClusterNetworkPolicy(k8sCNP *policyv1beta1.Clus
 		return errors.New("provided ClusterNetworkPolicy is nil, so cannot delete it")
 	}
 
+	key := resource.Key{Name: k8sCNP.ObjectMeta.Name, Namespace: k8sCNP.ObjectMeta.Namespace}
+	delete(p.fqdnKCNPs, key)
+
 	if dc != nil {
 		p.kcnpSyncPending.Add(1)
 	}
@@ -99,4 +112,16 @@ func (p *policyWatcher) deleteK8sClusterNetworkPolicy(k8sCNP *policyv1beta1.Clus
 		logfields.Labels, labels,
 	)
 	return nil
+}
+
+// kcnpHasDomainNames returns true if any egress peer of the policy selects domain names.
+func kcnpHasDomainNames(kcnp *policyv1beta1.ClusterNetworkPolicy) bool {
+	for _, rule := range kcnp.Spec.Egress {
+		for _, peer := range rule.To {
+			if len(peer.DomainNames) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
