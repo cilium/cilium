@@ -123,25 +123,97 @@ func (k *K8sCiliumEndpointsWatcher) ciliumEndpointsInit(ctx context.Context) {
 		events := k.ciliumSlimEndpoint.Events(ctx)
 		cache := make(map[resource.Key]*types.CiliumEndpoint)
 		for event := range events {
-			switch event.Kind {
-			case resource.Sync:
-				synced.Store(true)
-			case resource.Upsert:
-				oldObj, ok := cache[event.Key]
-				if !ok || !oldObj.DeepEqual(event.Object) {
-					k.endpointUpdated(oldObj, event.Object)
-					cache[event.Key] = event.Object
-				}
-			case resource.Delete:
-				k.endpointDeleted(event.Object)
-				delete(cache, event.Key)
-			}
-			event.Done(nil)
+			k.handleCiliumEndpointEvent(cache, event, &synced)
 		}
 	}()
 }
 
-func (k *K8sCiliumEndpointsWatcher) endpointUpdated(oldEndpoint, endpoint *types.CiliumEndpoint) {
+func (k *K8sCiliumEndpointsWatcher) handleCiliumEndpointEvent(
+	cache map[resource.Key]*types.CiliumEndpoint,
+	event resource.Event[*types.CiliumEndpoint],
+	synced *atomic.Bool,
+) {
+	switch event.Kind {
+	case resource.Sync:
+		synced.Store(true)
+	case resource.Upsert:
+		oldObj, ok := cache[event.Key]
+		if !ok || !oldObj.DeepEqual(event.Object) {
+			if k.endpointUpdated(oldObj, event.Object) {
+				cache[event.Key] = event.Object
+			}
+		}
+	case resource.Delete:
+		if oldObj, ok := cache[event.Key]; ok {
+			k.endpointDeleted(oldObj)
+			delete(cache, event.Key)
+		}
+	}
+	event.Done(nil)
+}
+
+func (k *K8sCiliumEndpointsWatcher) endpointUpdated(oldEndpoint, endpoint *types.CiliumEndpoint) bool {
+	ln, err := k.localNodeStore.Get(context.TODO())
+	if err != nil {
+		logging.Fatal(k.logger, "getLocalNode: unexpected error", logfields.Error, err)
+	}
+
+	// default to the standard key
+	encryptionKey := node.GetEndpointEncryptKeyIndex(ln, k.wgConfig.Enabled(), k.ipsecConfig.Enabled())
+
+	if endpoint.Encryption != nil {
+		encryptionKey = uint8(endpoint.Encryption.Key)
+	}
+
+	id := identity.ReservedIdentityUnmanaged
+	if endpoint.Identity != nil {
+		id = identity.NumericIdentity(endpoint.Identity.ID)
+	}
+
+	if endpoint.Networking == nil || endpoint.Networking.NodeIP == "" {
+		k.logger.Warn("NodeIP not available", logfields.Identity, id)
+		// When upgrading from an older version, the nodeIP may
+		// not be available yet in the CiliumEndpoint and we
+		// have to wait for it to be propagated
+		return false
+	}
+
+	nodeIP := net.ParseIP(endpoint.Networking.NodeIP)
+	if nodeIP == nil {
+		k.logger.Warn(
+			"Unable to parse node IP while processing CiliumEndpoint update",
+			logfields.NodeIP, endpoint.Networking.NodeIP,
+		)
+		return false
+	}
+
+	k8sMeta := &ipcache.K8sMetadata{
+		Namespace:  endpoint.Namespace,
+		PodName:    endpoint.Name,
+		PodUID:     endpoint.GetPodUID(),
+		NamedPorts: make(ciliumTypes.NamedPortMap, len(endpoint.NamedPorts)),
+	}
+	if endpoint.Workload != nil {
+		k8sMeta.Workload = &ipcache.K8sWorkload{
+			Name: endpoint.Workload.Name,
+			Kind: endpoint.Workload.Kind,
+		}
+	}
+	for _, port := range endpoint.NamedPorts {
+		if err := k8sMeta.NamedPorts.AddPort(port.Name, int(port.Port), port.Protocol); err != nil {
+			k.logger.Error(
+				"Parsing named port failed",
+				logfields.Error, err,
+				logfields.CEPName, endpoint.GetName(),
+			)
+			continue
+		}
+	}
+
+	// Register the deferred cleanup only after all validation checks above
+	// have passed. Otherwise, an early return (e.g. missing or invalid NodeIP)
+	// would run the deferred cleanup with an empty ipsAdded and silently
+	// delete the still-valid old IPs from the ipcache.
 	var namedPortsChanged bool
 	defer func() {
 		if namedPortsChanged {
@@ -178,63 +250,6 @@ func (k *K8sCiliumEndpointsWatcher) endpointUpdated(oldEndpoint, endpoint *types
 		}()
 	}
 
-	ln, err := k.localNodeStore.Get(context.TODO())
-	if err != nil {
-		logging.Fatal(k.logger, "getLocalNode: unexpected error", logfields.Error, err)
-	}
-
-	// default to the standard key
-	encryptionKey := node.GetEndpointEncryptKeyIndex(ln, k.wgConfig.Enabled(), k.ipsecConfig.Enabled())
-
-	if endpoint.Encryption != nil {
-		encryptionKey = uint8(endpoint.Encryption.Key)
-	}
-
-	id := identity.ReservedIdentityUnmanaged
-	if endpoint.Identity != nil {
-		id = identity.NumericIdentity(endpoint.Identity.ID)
-	}
-
-	if endpoint.Networking == nil || endpoint.Networking.NodeIP == "" {
-		k.logger.Warn("NodeIP not available", logfields.Identity, id)
-		// When upgrading from an older version, the nodeIP may
-		// not be available yet in the CiliumEndpoint and we
-		// have to wait for it to be propagated
-		return
-	}
-
-	nodeIP := net.ParseIP(endpoint.Networking.NodeIP)
-	if nodeIP == nil {
-		k.logger.Warn(
-			"Unable to parse node IP while processing CiliumEndpoint update",
-			logfields.NodeIP, endpoint.Networking.NodeIP,
-		)
-		return
-	}
-
-	k8sMeta := &ipcache.K8sMetadata{
-		Namespace:  endpoint.Namespace,
-		PodName:    endpoint.Name,
-		PodUID:     endpoint.GetPodUID(),
-		NamedPorts: make(ciliumTypes.NamedPortMap, len(endpoint.NamedPorts)),
-	}
-	if endpoint.Workload != nil {
-		k8sMeta.Workload = &ipcache.K8sWorkload{
-			Name: endpoint.Workload.Name,
-			Kind: endpoint.Workload.Kind,
-		}
-	}
-	for _, port := range endpoint.NamedPorts {
-		if err := k8sMeta.NamedPorts.AddPort(port.Name, int(port.Port), port.Protocol); err != nil {
-			k.logger.Error(
-				"Parsing named port failed",
-				logfields.Error, err,
-				logfields.CEPName, endpoint.GetName(),
-			)
-			continue
-		}
-	}
-
 	for _, pair := range endpoint.Networking.Addressing {
 		if pair.IPV4 != "" {
 			ipsAdded = append(ipsAdded, pair.IPV4)
@@ -254,6 +269,8 @@ func (k *K8sCiliumEndpointsWatcher) endpointUpdated(oldEndpoint, endpoint *types
 			}
 		}
 	}
+
+	return true
 }
 
 func (k *K8sCiliumEndpointsWatcher) endpointDeleted(endpoint *types.CiliumEndpoint) {
