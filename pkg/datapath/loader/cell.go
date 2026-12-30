@@ -18,6 +18,6 @@ var Cell = cell.Module(
 )
 
 // NewLoader returns a new loader.
-func NewLoader(p Params) types.Loader {
+func NewLoader(p Params) (types.Loader, error) {
 	return newLoader(p)
 }

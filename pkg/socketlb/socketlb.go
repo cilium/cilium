@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,7 +14,6 @@ import (
 	"github.com/cilium/ebpf"
 
 	"github.com/cilium/cilium/api/v1/datapathplugins"
-	dpbpf "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/byteorder"
 	"github.com/cilium/cilium/pkg/cgroups"
@@ -44,7 +42,6 @@ const (
 	SockRelease  = "cil_sock_release"
 
 	socketPrefix = "bpf_sock"
-	socketObj    = socketPrefix + ".o"
 	socketConfig = socketPrefix + ".json"
 )
 
@@ -85,20 +82,9 @@ type collectionLoader interface {
 // On restart, Enable can also detach unnecessary programs if specific configuration
 // options have changed.
 func Enable(ctx context.Context, logger *slog.Logger, reg *registry.MapRegistry,
-	collLoader collectionLoader, sysctl sysctl.Sysctl, lnc *config.Config) error {
+	collLoader collectionLoader, sysctl sysctl.Sysctl, lnc *config.Config, spec *ebpf.CollectionSpec) error {
 	if err := os.MkdirAll(cgroupLinkPath(), 0777); err != nil {
 		return fmt.Errorf("create bpffs link directory: %w", err)
-	}
-
-	objFile, err := dpbpf.Collections.Open(socketObj)
-	if err != nil {
-		return fmt.Errorf("opening eBPF ELF %s: %w", socketObj, err)
-	}
-	defer objFile.Close()
-
-	spec, err := ebpf.LoadCollectionSpecFromReader(objFile.(io.ReaderAt))
-	if err != nil {
-		return fmt.Errorf("load CollectionSpec: %w", err)
 	}
 
 	cfg := config.NewBPFSock(config.NodeConfig(lnc))
