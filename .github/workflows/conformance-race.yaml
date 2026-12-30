@@ -21,10 +21,6 @@ on:
         required: false
         default: '{}'
 
-  # Run daily at midnight UTC
-  schedule:
-    - cron: '0 0 * * *'
-
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
 permissions:
@@ -45,7 +41,6 @@ concurrency:
   # - Workflow name
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
   #   - workflow_dispatch: PR number
   #
   # This structure ensures a unique concurrency group name is generated for each
@@ -55,14 +50,12 @@ concurrency:
     ${{ github.workflow }}
     ${{ github.event_name }}
     ${{
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
   cancel-in-progress: true
 
 jobs:
   echo-inputs:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
     name: Echo Workflow Dispatch Inputs
     runs-on: ubuntu-26.04
     steps:
@@ -77,7 +70,7 @@ jobs:
       - name: Set initial commit status
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
   prepare-extra-args:
     name: Prepare extra-args
@@ -101,8 +94,8 @@ jobs:
     secrets: inherit
     with:
       PR-number: ${{ inputs.PR-number || github.ref_name }}
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      SHA: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      SHA: ${{ inputs.SHA }}
       extra-args: ${{ needs.prepare-extra-args.outputs.extra-args }}
 
   merge-upload-and-status:
@@ -112,6 +105,6 @@ jobs:
     uses: ./.github/workflows/common-post-jobs.yaml
     secrets: inherit
     with:
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      sha: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      sha: ${{ inputs.SHA }}
       success: ${{ needs.conformance-ginkgo-race.result == 'success' }}

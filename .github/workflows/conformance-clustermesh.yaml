@@ -21,9 +21,6 @@ on:
         required: false
         default: '{}'
 
-  schedule:
-    - cron: '30 5/8 * * *'
-
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
 permissions:
@@ -43,8 +40,6 @@ concurrency:
   # - Workflow name
   # - Event type
   # - A unique identifier depending on event type:
-  #   - push: SHA
-  #   - schedule: SHA
   #   - workflow_dispatch: PR number
   #
   # This structure ensures a unique concurrency group name is generated for each
@@ -53,8 +48,6 @@ concurrency:
     ${{ github.workflow }}
     ${{ github.event_name }}
     ${{
-      (github.event_name == 'push' && github.sha) ||
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
   cancel-in-progress: true
@@ -72,7 +65,6 @@ env:
 
 jobs:
   echo-inputs:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
     name: Echo Workflow Dispatch Inputs
     runs-on: ${{ vars.UBUNTU_2604_AMD64_2CPU_1GB || 'ubuntu-26.04' }}
     steps:
@@ -87,7 +79,7 @@ jobs:
       - name: Set initial commit status
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
   wait-for-images:
     name: Wait for images
@@ -97,12 +89,12 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
       - name: Wait for images
         uses: ./.github/actions/wait-for-images
         with:
-          SHA: ${{ inputs.SHA || github.sha }}
+          SHA: ${{ inputs.SHA }}
           images: cilium-ci operator-generic-ci hubble-relay-ci clustermesh-apiserver-ci cilium-cli-ci
           login-host: ${{ vars.DOCKER_READ_HOST }}
           login-username: ${{ vars.DOCKER_READ_USERNAME }}
@@ -277,7 +269,7 @@ jobs:
         continue-on-error: true
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
       - name: Collect Workflow Telemetry
         uses: cilium/workflow-telemetry-action@b1a318f80a08acede58027afe1455d037379966f # v2.2.0
@@ -287,7 +279,7 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
 
       - name: Set Environment Variables
@@ -297,7 +289,7 @@ jobs:
         id: default_vars
         uses: ./.github/actions/helm-default
         with:
-          image-tag: ${{ inputs.SHA || github.sha }}
+          image-tag: ${{ inputs.SHA }}
           chart-dir: ./untrusted/install/kubernetes/cilium
           registry_host: ${{ vars.DOCKER_READ_HOST }}
           registry_organization: ${{ vars.DOCKER_READ_ORG }}
@@ -820,6 +812,6 @@ jobs:
     uses: ./.github/workflows/common-post-jobs.yaml
     secrets: inherit
     with:
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      sha: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      sha: ${{ inputs.SHA }}
       success: ${{ needs.installation-and-connectivity.result == 'success' }}

@@ -62,10 +62,6 @@ on:
         required: false
         default: '{}'
 
-  # Run every 8 hours
-  schedule:
-    - cron:  '0 5/8 * * *'
-
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
 permissions:
@@ -86,7 +82,6 @@ concurrency:
   #   For workflow_call events, this is the name of the *parent* workflow.
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
   #   - workflow_dispatch: PR number
   # The 'tests-e2e-upgrade' suffix added to schedule ensures that for workflow_call
   # events it doesn't conflict with other potential parallel workflow_call done to
@@ -100,7 +95,6 @@ concurrency:
     tests-e2e-upgrade
     ${{ github.event_name }}
     ${{
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
     ${{ inputs.UID }}
@@ -110,6 +104,14 @@ env:
   test_concurrency: 5
 
 jobs:
+  echo-inputs:
+    name: Echo Workflow Dispatch Inputs
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Echo Workflow Dispatch Inputs
+        run: |
+          echo '${{ tojson(inputs) }}'
+
   commit-status-start:
     name: Commit Status Start
     runs-on: ubuntu-26.04
@@ -117,7 +119,7 @@ jobs:
       - name: Set initial commit status
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
   generate-matrix:
     name: Generate Matrix
@@ -129,7 +131,7 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
 
       - name: Convert YAML to JSON
@@ -144,6 +146,9 @@ jobs:
 
       - name: Generate Matrix
         id: generate-matrix
+        env:
+          PR_NUMBER: ${{ inputs.PR-number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           cd /tmp/generated/e2e
 
@@ -159,30 +164,35 @@ jobs:
 
           # When test-l7-only is true: filter to only test-l7: true configs
           # When test-l7-only is false (default):
-          #   - On schedule (direct trigger, not workflow_call): include all configs (with L3/L4 AND L7)
-          #   - On workflow_dispatch on stable branches (acts as scheduled run by ariane): include all configs (with L3/L4 AND L7)
+          #   - Ariane-triggered workflow_dispatch runs targeting the default or a stable
+          #     branch: include all configs (L3/L4 and L7).
+          #   - Other workflow_dispatch runs on stable branches (e.g., for backported
+          #     PRs): include all configs (L3/L4 and L7).
           #   - Otherwise: include only test-l7: false configs (L3/L4 only)
-          if [ "${{ inputs.test-l7-only }}" = "true" ]; then
+          if [[ "${{ inputs.test-l7-only }}" == "true" ]]; then
             jq --argjson modes "$MODES" '[.[] | select(.["test-l7"] == "true") | del(."key-two", ."test-l7") | . as $entry | [$modes[] | . as $m | $entry + {mode: $m}]] | flatten' configs.json > matrix.json
             CONFIG_COUNT=$(jq 'length' matrix.json)
             echo "::notice::Filtering matrix to test-l7: true configurations only (${CONFIG_COUNT} configs for L7-only testing)"
-            echo "timeout=90" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" = "schedule" ] && [ "${{ inputs.is-workflow-call }}" != "true" ]; then
+            echo "timeout=90" >> "$GITHUB_OUTPUT"
+          elif [[ "${PR_NUMBER}" == v* || "${PR_NUMBER}" == "${DEFAULT_BRANCH}" ]] && [[ "${{ inputs.is-workflow-call }}" != "true" ]]; then
+            # For Ariane-triggered runs targeting the default or a stable branch,
+            # include all configurations.
             jq --argjson modes "$MODES" '[.[] | del(."key-two", ."test-l7") | . as $entry | [$modes[] | . as $m | $entry + {mode: $m}]] | flatten' configs.json > matrix.json
             CONFIG_COUNT=$(jq 'length' matrix.json)
             echo "::notice::Including all configurations in matrix (${CONFIG_COUNT} configs - scheduled run with full test suite)"
-            echo "timeout=110" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && ! grep -q '\-dev$' "$GITHUB_WORKSPACE/VERSION"; then
-            # On stable branches, workflow_dispatch acts as a scheduled run (triggered by ariane)
+            echo "timeout=110" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]] && ! grep -q -- '-dev$' "$GITHUB_WORKSPACE/VERSION"; then
+            # For other workflow_dispatch runs on stable branches, such as backported
+            # PRs, include all configurations.
             jq --argjson modes "$MODES" '[.[] | del(."key-two", ."test-l7") | . as $entry | [$modes[] | . as $m | $entry + {mode: $m}]] | flatten' configs.json > matrix.json
             CONFIG_COUNT=$(jq 'length' matrix.json)
             echo "::notice::Including all configurations in matrix (${CONFIG_COUNT} configs - workflow_dispatch run with full test suite)"
-            echo "timeout=110" >> $GITHUB_OUTPUT
+            echo "timeout=110" >> "$GITHUB_OUTPUT"
           else
             jq --argjson modes "$MODES" '[.[] | select(.["test-l7"] != "true") | del(."key-two", ."test-l7") | . as $entry | [$modes[] | . as $m | $entry + {mode: $m}]] | flatten' configs.json > matrix.json
             CONFIG_COUNT=$(jq 'length' matrix.json)
             echo "::notice::Including only test-l7: false configurations (${CONFIG_COUNT} configs - L3/L4 testing only)"
-            echo "timeout=90" >> $GITHUB_OUTPUT
+            echo "timeout=90" >> "$GITHUB_OUTPUT"
           fi
           echo "Generated matrix:"
           cat /tmp/generated/e2e/matrix.json
@@ -196,12 +206,12 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
       - name: Wait for images
         uses: ./.github/actions/wait-for-images
         with:
-          SHA: ${{ inputs.SHA || github.sha }}
+          SHA: ${{ inputs.SHA }}
           login-host: ${{ vars.DOCKER_READ_HOST }}
           login-username: ${{ vars.DOCKER_READ_USERNAME }}
           login-password: ${{ secrets.DOCKER_READ_PASSWORD }}
@@ -249,7 +259,7 @@ jobs:
         continue-on-error: true
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
       - name: Collect Workflow Telemetry
         uses: cilium/workflow-telemetry-action@b1a318f80a08acede58027afe1455d037379966f # v2.2.0
@@ -259,7 +269,7 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
 
       - name: Set Environment Variables
@@ -848,6 +858,6 @@ jobs:
     uses: ./.github/workflows/common-post-jobs.yaml
     secrets: inherit
     with:
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      sha: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      sha: ${{ inputs.SHA }}
       success: ${{ needs.setup-and-test.result == 'success' }}

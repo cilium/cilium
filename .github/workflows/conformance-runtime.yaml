@@ -26,10 +26,6 @@ on:
       - ft/main/**
     paths-ignore:
       - 'Documentation/**'
-  # Run every 8 hours
-  schedule:
-    - cron:  '0 3/8 * * *'
-
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
 permissions:
@@ -49,7 +45,7 @@ concurrency:
   # - Workflow name
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
+  #   - push: SHA
   #   - workflow_dispatch: PR number
   #
   # This structure ensures a unique concurrency group name is generated for each
@@ -109,9 +105,9 @@ jobs:
           login-password: ${{ secrets.DOCKER_READ_PASSWORD }}
           auth-required: ${{ vars.DOCKER_AUTH_REQUIRED }}
 
-  # Push and schedule runs write the caches here, and other runs read them in setup-and-test-dispatch.
+  # Push runs write the caches here, and other runs read them in setup-and-test-dispatch.
   setup-and-test:
-    if: github.event_name == 'push' || github.event_name == 'schedule'
+    if: github.event_name == 'push'
     cache-mode: write
     needs: wait-for-images
     runs-on: ${{ vars.UBUNTU_2604_AMD64_NV_4CPU_16GB || 'ubuntu-26.04' }}
@@ -381,7 +377,7 @@ jobs:
           junit-directory: "cilium-junits"
 
   setup-and-test-dispatch:
-    if: github.event_name != 'push' && github.event_name != 'schedule'
+    if: github.event_name != 'push'
     needs: wait-for-images
     runs-on: ${{ vars.UBUNTU_2604_AMD64_NV_4CPU_16GB || 'ubuntu-26.04' }}
     name: "Runtime Test (${{matrix.focus}})"

@@ -58,9 +58,6 @@ on:
         description: "[JSON object] Arbitrary arguments passed from the trigger comment via regex capture group. Parse with 'fromJson(inputs.extra-args).argName' in workflow."
         required: false
         default: '{}'
-  # Run every 12 hours
-  schedule:
-    - cron:  '0 0/12 * * *'
 
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
@@ -84,9 +81,8 @@ concurrency:
   #   For workflow_call events, this is the name of the *parent* workflow.
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
   #   - workflow_dispatch: PR number.
-  # The 'aks' suffix added to both schedule and workflow_dispatch ensures
+  # The 'aks' suffix added to workflow_dispatch ensures
   # that for workflow_call events it doesn't conflict with other potential
   # parallel workflow_call done to other workflows from the same parent
   # workflow. As otherwise the group name would be identical.
@@ -98,7 +94,6 @@ concurrency:
     aks
     ${{ github.event_name }}
     ${{
-      (github.event_name == 'schedule' && github.sha) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.PR-number)
     }}
     ${{ inputs.UID }}
@@ -114,7 +109,6 @@ env:
 
 jobs:
   echo-inputs:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
     name: Echo Workflow Dispatch Inputs
     runs-on: ubuntu-26.04
     steps:
@@ -129,7 +123,7 @@ jobs:
       - name: Set initial commit status
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
   generate-matrix:
     name: Generate Matrix
@@ -141,7 +135,7 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
 
       - name: Convert YAML to JSON
@@ -155,14 +149,14 @@ jobs:
       - name: Generate Matrix
         env:
           PR_NUMBER: ${{ inputs.PR-number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           cd /tmp/generated/azure
 
-          # Use complete matrix in case of scheduled run
-          # main -> event_name = schedule
-          # other stable branches -> PR-number starting with v (e.g. v1.14)
+          # Use the complete matrix for the repository's default branch and stable branches.
+          # Stable branches are identified by a PR-number starting with v (e.g. v1.14).
           # shellcheck disable=SC2193
-          if [[ "${{ github.event_name }}" == "schedule" || "${PR_NUMBER}" == v* ]];then
+          if [[ "${PR_NUMBER}" == v* || "${PR_NUMBER}" == "${DEFAULT_BRANCH}" ]];then
             jq '{ "include": [ .include[] | select(.disabled==null) ] }' azure.json > /tmp/matrix.json
           else
             jq '{ "include": [ .include[] | select(.default) ] }' azure.json > /tmp/matrix.json
@@ -206,13 +200,13 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
 
       - name: Wait for images
         uses: ./.github/actions/wait-for-images
         with:
-          SHA: ${{ inputs.SHA || github.sha }}
+          SHA: ${{ inputs.SHA }}
           images: cilium-ci operator-azure-ci hubble-relay-ci cilium-cli-ci
           login-host: ${{ vars.DOCKER_READ_HOST }}
           login-username: ${{ vars.DOCKER_READ_USERNAME }}
@@ -239,7 +233,7 @@ jobs:
         continue-on-error: true
         uses: cilium/actions/set-commit-status@079219db27301da70306eb5c0a038dc21c59781b # main
         with:
-          sha: ${{ inputs.SHA || github.sha }}
+          sha: ${{ inputs.SHA }}
 
       - name: Collect Workflow Telemetry
         uses: cilium/workflow-telemetry-action@b1a318f80a08acede58027afe1455d037379966f # v2.2.0
@@ -249,7 +243,7 @@ jobs:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.context-ref || github.sha }}
+          ref: ${{ inputs.context-ref }}
           persist-credentials: false
 
       - name: Set Environment Variables
@@ -267,7 +261,7 @@ jobs:
         id: default_vars
         uses: ./.github/actions/helm-default
         with:
-          image-tag: ${{ inputs.SHA || github.sha }}
+          image-tag: ${{ inputs.SHA }}
           registry_host: ${{ vars.DOCKER_READ_HOST }}
           registry_organization: ${{ vars.DOCKER_READ_ORG }}
           chart-dir: ./untrusted/install/kubernetes/cilium
@@ -637,8 +631,8 @@ jobs:
     uses: ./.github/workflows/common-post-jobs.yaml
     secrets: inherit
     with:
-      context-ref: ${{ inputs.context-ref || github.sha }}
-      sha: ${{ inputs.SHA || github.sha }}
+      context-ref: ${{ inputs.context-ref }}
+      sha: ${{ inputs.SHA }}
       # The generate-matrix can be legitimately empty on older branches, so we
       # consider that as success. On older branches the generated matrix will
       # get fewer entries since the k8s versions will reach EOL and get removed

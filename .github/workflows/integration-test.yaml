@@ -26,9 +26,6 @@ on:
     - ft/main/**
     paths-ignore:
     - 'Documentation/**'
-  # Run every 8 hours
-  schedule:
-    - cron:  '0 3/8 * * *'
 
 # By specifying the access of one of the scopes, all of those that are not
 # specified are set to 'none'.
@@ -49,7 +46,7 @@ concurrency:
   # - Workflow name
   # - Event type
   # - A unique identifier depending on event type:
-  #   - schedule: SHA
+  #   - push: SHA
   #   - workflow_dispatch: PR number
   #
   # This structure ensures a unique concurrency group name is generated for each
@@ -82,9 +79,9 @@ jobs:
         with:
           sha: ${{ inputs.SHA || github.sha }}
 
-  # Push and schedule runs write the cache here, and other runs read it in integration-test-dispatch.
+  # Push runs write the cache here, and other runs read it in integration-test-dispatch.
   integration-test:
-    if: github.event_name == 'push' || github.event_name == 'schedule'
+    if: github.event_name == 'push'
     name: Integration Test
     cache-mode: write
     env: &integration-test-env
@@ -226,7 +223,7 @@ jobs:
           junit-directory: "cilium-junits"
 
   integration-test-dispatch:
-    if: github.event_name != 'push' && github.event_name != 'schedule'
+    if: github.event_name != 'push'
     name: Integration Test
     env: *integration-test-env
     strategy: *integration-test-strategy
