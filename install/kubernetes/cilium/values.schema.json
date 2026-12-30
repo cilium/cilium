@@ -482,6 +482,11 @@
           "required": [],
           "type": "object"
         },
+        "keyAlgorithm": {
+          "type": "string",
+          "enum": ["ecdsa-256", "ecdsa-384", "ecdsa-521", "rsa-2048", "rsa-3072", "rsa-4096", "ed25519", "mldsa44", "mldsa65", "mldsa87"],
+          "default": "ecdsa-256"
+        },
         "enforceCAValidityThroughoutLeavesDuration": {
           "type": "boolean"
         },

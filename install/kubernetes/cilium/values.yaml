@@ -1672,6 +1672,9 @@ certgen:
   # situations in which the CA certificates need to be manually regenerated, before
   # they actually expire.
   enforceCAValidityThroughoutLeavesDuration: true
+  # -- Key algorithm for CA and leaf certificates. Supported values:
+  # ecdsa-256, ecdsa-384, ecdsa-521, rsa-2048, rsa-3072, rsa-4096
+  keyAlgorithm: "ecdsa-256"
   image:
     # @schema
     # type: [null, string]
