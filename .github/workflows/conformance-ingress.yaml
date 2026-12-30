@@ -253,7 +253,7 @@ jobs:
           # Please refer to https://github.com/kubernetes-sigs/ingress-controller-conformance/pull/101 for more details.
           repository: cilium/ingress-controller-conformance
           path: ingress-controller-conformance
-          ref: d3c6887c5dd0f5243cd7d622bb5ed82906ee94f9
+          ref: f334c56c701cd8bcd8375e19156219eab62779a6
           persist-credentials: false
 
       - name: Install Ingress conformance test tool
