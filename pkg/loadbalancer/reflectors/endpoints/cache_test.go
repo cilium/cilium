@@ -41,6 +41,21 @@ func TestCacheOrphans(t *testing.T) {
 		return orphans
 	}
 
+	t.Run("single slice releases only removed ports", func(t *testing.T) {
+		cache := Cache{}
+		require.Empty(t, applyBatch(&cache, newSlice("a", tcp80, udp80)))
+		got := applyBatch(&cache, newSlice("a", tcp80, tcp443))
+		require.Equal(t, []loadbalancer.L3n4Addr{addr(udp80)}, got)
+	})
+
+	t.Run("only cached slice moves a backend to a new slice in the same batch", func(t *testing.T) {
+		cache := Cache{}
+		cache.Update(newSlice("a", tcp80, tcp443))
+
+		got := applyBatch(&cache, newSlice("a"), newSlice("b", tcp80))
+		require.Equal(t, []loadbalancer.L3n4Addr{addr(tcp443)}, got)
+	})
+
 	t.Run("only the last slice releases a shared backend", func(t *testing.T) {
 		cache := Cache{}
 		cache.Update(newSlice("a", tcp80))

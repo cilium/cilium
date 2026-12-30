@@ -87,45 +87,101 @@ func (cache *Cache) UpdateMany(endpoints iter.Seq[Endpoints]) {
 	}
 }
 
-// Orphans returns backend addresses no longer referenced after applying a batch
-// of changes. All slices in newEndpoints must belong to the same service.
+// Keep the state captured by the input iterator in a single allocation.
+type orphanCheck struct {
+	first   Endpoints
+	cached  sets.Set[EndpointsNamespacedName]
+	changed sets.Set[EndpointsNamespacedName]
+	present sets.Set[loadbalancer.L3n4Addr]
+}
+
+func (c *orphanCheck) add(ep Endpoints) {
+	if c.changed == nil {
+		c.changed = sets.New[EndpointsNamespacedName]()
+		c.present = sets.New[loadbalancer.L3n4Addr]()
+	}
+	c.changed.Insert(ep.Name)
+	for addr := range ep.backendAddrs() {
+		c.present.Insert(addr)
+	}
+}
+
+// Orphans returns the backend addresses a service stops referencing.
+// All slices in newEndpoints must belong to the same service.
+//
+// If a slice moves, callers must process its removal from the old service
+// before caching it for the new one to avoid stale backend mappings.
 func (cache *Cache) Orphans(newEndpoints iter.Seq[Endpoints]) iter.Seq[loadbalancer.L3n4Addr] {
 	return func(yield func(loadbalancer.L3n4Addr) bool) {
-		var svc loadbalancer.ServiceName
-		changed := sets.New[EndpointsNamespacedName]()
-		present := sets.New[loadbalancer.L3n4Addr]()
-		for ep := range newEndpoints {
-			svc = ep.ServiceName
-			changed.Insert(ep.Name)
-			for addr := range ep.backendAddrs() {
-				present.Insert(addr)
+		// Keep the first slice separate to avoid allocating temporary sets
+		// on two fast paths:
+		//   - The service has no cached slices.
+		//   - The service has one cached slice and the batch contains one slice.
+		var check orphanCheck
+		newEndpoints(func(ep Endpoints) bool {
+			if check.cached == nil {
+				check.cached = cache.byService[ep.ServiceName]
+				check.first = ep
+				return len(check.cached) > 0
 			}
+			check.add(ep)
+			return true
+		})
+		if len(check.cached) == 0 {
+			return
 		}
 
-		// Unchanged slices are absent from the batch but may still share a backend.
-		for name := range cache.byService[svc] {
-			if changed.Has(name) {
+		// check.changed stays nil for a single-slice batch.
+		// If the names differ, the sole cached slice is unchanged.
+		if check.changed == nil && len(check.cached) == 1 {
+			if check.cached.Has(check.first.Name) {
+				yieldRemovedBackends(cache.byName[check.first.Name], check.first, yield)
+			}
+			return
+		}
+		check.add(check.first)
+
+		// Unchanged slices may still reference backends removed elsewhere.
+		for name := range check.cached {
+			if check.changed.Has(name) {
 				continue
 			}
 			for addr := range cache.byName[name].backendAddrs() {
-				present.Insert(addr)
+				check.present.Insert(addr)
 			}
 		}
 
-		// Only changed slices can lose backends. Report each address at most once.
-		for name := range changed {
+		for name := range check.changed {
 			old, found := cache.byName[name]
-			if !found || old.ServiceName != svc {
+			// A reassigned slice is new to this service.
+			if !found || old.ServiceName != check.first.ServiceName {
 				continue
 			}
 			for addr := range old.backendAddrs() {
-				if present.Has(addr) {
+				if check.present.Has(addr) {
 					continue
 				}
-				present.Insert(addr)
+				check.present.Insert(addr)
 				if !yield(addr) {
 					return
 				}
+			}
+		}
+	}
+}
+
+// yieldRemovedBackends yields the backend addresses orphaned when current replaces old.
+func yieldRemovedBackends(old, current Endpoints, yield func(loadbalancer.L3n4Addr) bool) {
+	for addr, be := range old.Backends {
+		next := current.Backends[addr]
+		for port := range be.Ports {
+			if next != nil {
+				if _, found := next.Ports[port]; found {
+					continue
+				}
+			}
+			if !yield(loadbalancer.NewL3n4Addr(port.Protocol, addr, port.Port, loadbalancer.ScopeExternal)) {
+				return
 			}
 		}
 	}
