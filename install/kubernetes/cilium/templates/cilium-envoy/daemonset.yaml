@@ -266,6 +266,10 @@ spec:
           mountPropagation: {{ .mountPropagation }}
           {{- end }}
         {{- end }}
+        {{- if .Values.gops.enabled }}
+        - name: gops-tmp
+          mountPath: /tmp/gops
+        {{- end }}
         {{- with .Values.envoy.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -330,6 +334,10 @@ spec:
           {{- if .hostPathType }}
           type: {{ .hostPathType }}
           {{- end }}
+      {{- end }}
+      {{- if .Values.gops.enabled }}
+      - name: gops-tmp
+        emptyDir: {}
       {{- end }}
       {{- with .Values.envoy.extraVolumes }}
       {{- toYaml . | nindent 6 }}
