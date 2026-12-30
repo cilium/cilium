@@ -43,6 +43,7 @@ multi-pool IPAM. To migrate, see
    cluster-pool
    kubernetes
    multi-pool
+   multi-pool-skip-masquerade
    cluster-pool-to-multi-pool
    azure
    azure-delegated-ipam
