@@ -295,3 +295,32 @@ func TestPrivilegedOpsBondNoSlaves(t *testing.T) {
 	})
 	require.NoError(t, err, "Update bond with no slaves should succeed")
 }
+
+func TestIsFQUpToDate(t *testing.T) {
+	desired := &tables.BandwidthQDisc{
+		FqHorizon: FqDefaultHorizon,
+		FqBuckets: FqDefaultBuckets,
+	}
+	matchingFQ := func(parent uint32) *netlink.Fq {
+		return &netlink.Fq{
+			QdiscAttrs: netlink.QdiscAttrs{Parent: parent},
+			Horizon:    uint32(FqDefaultHorizon.Microseconds()),
+			Buckets:    FqDefaultBuckets,
+		}
+	}
+	clsact := &netlink.GenericQdisc{
+		QdiscAttrs: netlink.QdiscAttrs{Parent: netlink.HANDLE_CLSACT},
+		QdiscType:  "clsact",
+	}
+	mq := &netlink.GenericQdisc{
+		QdiscAttrs: netlink.QdiscAttrs{Parent: netlink.HANDLE_ROOT},
+		QdiscType:  "mq",
+	}
+
+	require.True(t, isFQUpToDate([]netlink.Qdisc{matchingFQ(netlink.HANDLE_ROOT), clsact}, desired))
+	require.True(t, isFQUpToDate([]netlink.Qdisc{mq, matchingFQ(1), clsact}, desired))
+
+	mismatchFQ := matchingFQ(netlink.HANDLE_ROOT)
+	mismatchFQ.Buckets = FqDefaultBuckets + 1
+	require.False(t, isFQUpToDate([]netlink.Qdisc{mismatchFQ, clsact}, desired))
+}
