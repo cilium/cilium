@@ -682,7 +682,7 @@ func (r *BPFLBMaps) UpdateSockRevNat(cookie uint64, addr netip.Addr, port uint16
 		value := SockRevNat4Value{
 			Address:     key.Address,
 			Port:        key.Port,
-			RevNatIndex: revNatIndex,
+			RevNatIndex: byteorder.HostToNetwork16(revNatIndex),
 		}
 		return r.sockRevNat4Map.Update(key, &value)
 	} else if r.sockRevNat6Map != nil {
@@ -690,7 +690,7 @@ func (r *BPFLBMaps) UpdateSockRevNat(cookie uint64, addr netip.Addr, port uint16
 		value := SockRevNat6Value{
 			Address:     key.Address,
 			Port:        key.Port,
-			RevNatIndex: revNatIndex,
+			RevNatIndex: byteorder.HostToNetwork16(revNatIndex),
 		}
 		return r.sockRevNat6Map.Update(key, &value)
 	}
@@ -1189,7 +1189,7 @@ func (f *FakeLBMaps) UpdateSockRevNat(cookie uint64, addr netip.Addr, port uint1
 		value = &SockRevNat4Value{
 			Address:     key4.Address,
 			Port:        key4.Port,
-			RevNatIndex: revNatIndex,
+			RevNatIndex: byteorder.HostToNetwork16(revNatIndex),
 		}
 	} else {
 		key6 := NewSockRevNat6Key(cookie, addr, port)
@@ -1197,7 +1197,7 @@ func (f *FakeLBMaps) UpdateSockRevNat(cookie uint64, addr netip.Addr, port uint1
 		value = &SockRevNat6Value{
 			Address:     key6.Address,
 			Port:        key6.Port,
-			RevNatIndex: revNatIndex,
+			RevNatIndex: byteorder.HostToNetwork16(revNatIndex),
 		}
 	}
 	f.sockRevNat.update(key, value)

@@ -1002,7 +1002,8 @@ type SockRevNat4Key struct {
 // SockRevNat4Value is an entry in the reverse NAT sock map.
 type SockRevNat4Value struct {
 	Address types.IPv4 `align:"address"`
-	// port is Network Byte Order, it is simply binary unmarshalled from ebpf map
+	// port and rev_nat_index are Network Byte Order, they are simply binary
+	// unmarshalled from ebpf map
 	Port        uint16 `align:"port"`
 	RevNatIndex uint16 `align:"rev_nat_index"`
 }
@@ -1025,7 +1026,7 @@ func (k *SockRevNat4Key) New() bpf.MapKey { return &SockRevNat4Key{} }
 
 // String converts the value into a human readable string format.
 func (v *SockRevNat4Value) String() string {
-	return fmt.Sprintf("[%s]:%d, %d", v.Address, byteorder.NetworkToHost16(v.Port), v.RevNatIndex)
+	return fmt.Sprintf("[%s]:%d, %d", v.Address, byteorder.NetworkToHost16(v.Port), byteorder.NetworkToHost16(v.RevNatIndex))
 }
 
 func (v *SockRevNat4Value) New() bpf.MapValue { return &SockRevNat4Value{} }
@@ -1047,7 +1048,8 @@ const SizeofSockRevNat6Key = int(unsafe.Sizeof(SockRevNat6Key{}))
 // SockRevNat6Value is an entry in the reverse NAT sock map.
 type SockRevNat6Value struct {
 	Address types.IPv6 `align:"address"`
-	// port is Network Byte Order, it is simply binary unmarshalled from ebpf map
+	// port and rev_nat_index are Network Byte Order, they are simply binary
+	// unmarshalled from ebpf map
 	Port        uint16 `align:"port"`
 	RevNatIndex uint16 `align:"rev_nat_index"`
 }
@@ -1074,7 +1076,7 @@ func (k *SockRevNat6Key) New() bpf.MapKey { return &SockRevNat6Key{} }
 
 // String converts the value into a human readable string format.
 func (v *SockRevNat6Value) String() string {
-	return fmt.Sprintf("[%s]:%d, %d", v.Address, byteorder.NetworkToHost16(v.Port), v.RevNatIndex)
+	return fmt.Sprintf("[%s]:%d, %d", v.Address, byteorder.NetworkToHost16(v.Port), byteorder.NetworkToHost16(v.RevNatIndex))
 }
 
 func (v *SockRevNat6Value) New() bpf.MapValue { return &SockRevNat6Value{} }
