@@ -14,14 +14,11 @@ include ${ROOT_DIR}/../Makefile.defs
 TARGET := cilium-dbg
 TARGET_OLD := cilium
 
-.PHONY: all bpf $(TARGET) clean install
+.PHONY: all $(TARGET) clean install
 
 all: $(TARGET)
 
-bpf:
-	$(QUIET)$(MAKE) $(SUBMAKEOPTS) -C ${ROOT_DIR}/bpf all
-
-$(TARGET): bpf
+$(TARGET):
 	@$(ECHO_GO)
 	$(QUIET)$(GO_BUILD) -o $@
 

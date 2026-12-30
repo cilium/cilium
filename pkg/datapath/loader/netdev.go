@@ -16,6 +16,7 @@ import (
 	"github.com/cilium/cilium/pkg/bpf"
 	"github.com/cilium/cilium/pkg/datapath/config"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
+	"github.com/cilium/cilium/pkg/datapath/linux/tc"
 	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/logging/logfields"
@@ -112,7 +113,7 @@ func removeObsoleteNetdevPrograms(logger *slog.Logger, devices []string) error {
 		for _, filter := range ingressFilters {
 			if bpfFilter, ok := filter.(*netlink.BpfFilter); ok {
 				if strings.HasPrefix(bpfFilter.Name, symbolFromHostNetdevEp) {
-					err = removeTCFilters(l, directionToParent(dirIngress))
+					err = tc.RemoveFilters(l, directionToParent(dirIngress))
 					if err != nil {
 						logger.Error(
 							"couldn't remove ingress tc filters",
@@ -132,7 +133,7 @@ func removeObsoleteNetdevPrograms(logger *slog.Logger, devices []string) error {
 		for _, filter := range egressFilters {
 			if bpfFilter, ok := filter.(*netlink.BpfFilter); ok {
 				if strings.HasPrefix(bpfFilter.Name, symbolToHostNetdevEp) {
-					err = removeTCFilters(l, directionToParent(dirEgress))
+					err = tc.RemoveFilters(l, directionToParent(dirEgress))
 					if err != nil {
 						logger.Error(
 							"couldn't remove egress tc filters",

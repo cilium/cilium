@@ -14,11 +14,10 @@ import (
 	"github.com/cilium/cilium/pkg/datapath/linux/device"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
+	"github.com/cilium/cilium/pkg/datapath/linux/tc"
 	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/mac"
 )
-
-const qdiscClsact = "clsact"
 
 func directionToParent(dir string) uint32 {
 	switch dir {
@@ -158,7 +157,7 @@ func DeviceHasSKBProgramLoaded(device string, checkEgress bool) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("failed to check for cilium tcx links on ingress: %w", err)
 	}
-	itc, err := hasCiliumTCFilters(link, netlink.HANDLE_MIN_INGRESS)
+	itc, err := tc.HasCiliumFilters(link, netlink.HANDLE_MIN_INGRESS)
 	if err != nil {
 		return false, fmt.Errorf("failed to check for cilium tc filters on ingress: %w", err)
 	}
@@ -180,7 +179,7 @@ func DeviceHasSKBProgramLoaded(device string, checkEgress bool) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("failed to check for cilium tcx links on egress: %w", err)
 	}
-	etc, err := hasCiliumTCFilters(link, netlink.HANDLE_MIN_EGRESS)
+	etc, err := tc.HasCiliumFilters(link, netlink.HANDLE_MIN_EGRESS)
 	if err != nil {
 		return false, fmt.Errorf("failed to check for cilium tc filters on egress: %w", err)
 	}

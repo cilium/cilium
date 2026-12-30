@@ -21,7 +21,7 @@ import (
 	statstypes "github.com/cilium/cilium/pkg/bpf/stats/types"
 	"github.com/cilium/cilium/pkg/cgroups"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
-	"github.com/cilium/cilium/pkg/datapath/loader"
+	"github.com/cilium/cilium/pkg/datapath/linux/tc"
 	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/defaults"
 	"github.com/cilium/cilium/pkg/endpoint"
@@ -176,12 +176,12 @@ func collectDevicePrograms(device netlink.Link) ([]ebpf.ProgramID, error) {
 	}
 
 	// Legacy TC filters
-	ingressFilters, err := loader.ListCiliumTCFilters(device, netlink.HANDLE_MIN_INGRESS)
+	ingressFilters, err := tc.ListCiliumTCFilters(device, netlink.HANDLE_MIN_INGRESS)
 	if err != nil {
 		return nil, fmt.Errorf("collecting legacy TC ingress filters: %w", err)
 	}
 
-	egressFilters, err := loader.ListCiliumTCFilters(device, netlink.HANDLE_MIN_EGRESS)
+	egressFilters, err := tc.ListCiliumTCFilters(device, netlink.HANDLE_MIN_EGRESS)
 	if err != nil {
 		return nil, fmt.Errorf("collecting legacy TC egress filters: %w", err)
 	}
