@@ -20,7 +20,7 @@ func rotateIPsecKey(key ipsecKey, algo string) (ipsecKey, error) {
 }
 
 func newGcmAesKey(key ipsecKey) (ipsecKey, error) {
-	authKey, err := generateRandomHex(40)
+	authKey, err := generateRandomHex(72)
 	if err != nil {
 		return ipsecKey{}, err
 	}

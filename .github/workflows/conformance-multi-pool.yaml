@@ -395,7 +395,7 @@ jobs:
       - name: Create the IPSec secret
         if: matrix.encryption == 'ipsec'
         run: |
-          SECRET="3+ rfc4106(gcm(aes)) $(openssl rand -hex 20) 128"
+          SECRET="3+ rfc4106(gcm(aes)) $(openssl rand -hex 36) 128"
           kubectl create -n kube-system secret generic cilium-ipsec-keys --from-literal=keys="${SECRET}"
 
       - name: Install Cilium

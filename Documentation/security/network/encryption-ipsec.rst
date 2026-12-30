@@ -30,14 +30,14 @@ A Kubernetes secret should consist of one key-value pair where the key is the
 name of the file to be mounted as a volume in cilium-agent pods, and the
 value is an IPsec configuration in the following format::
 
-    key-id encryption-algorithms PSK-in-hex-format key-size
+    key-id encryption-algorithms PSK-in-hex-format icv-length
 
 .. note::
 
     ``Secret`` resources need to be deployed in the same namespace as Cilium!
     In our example, we use ``kube-system``.
 
-In the example below, GCM-128-AES is used. However, any of the algorithms
+In the example below, GCM-256-AES is used. However, any of the algorithms
 supported by Linux may be used. To generate the secret, you may use the
 following command:
 
@@ -54,17 +54,7 @@ following command:
        .. parsed-literal::
 
           $ kubectl create -n kube-system secret generic cilium-ipsec-keys \\
-              --from-literal=keys="3+ rfc4106(gcm(aes)) $(dd if=/dev/urandom count=20 bs=1 2> /dev/null | xxd -p -c 64) 128"
-
-       .. attention::
-
-           The ``+`` sign in the secret is strongly recommended. It will force the use
-           of per-tunnel IPsec keys. The former global IPsec keys are considered
-           insecure (cf. `GHSA-pwqm-x5x6-5586`_) and were deprecated in v1.16. When
-           using ``+``, the per-tunnel keys will be derived from the secret you
-           generated.
-
-.. _GHSA-pwqm-x5x6-5586: https://github.com/cilium/cilium/security/advisories/GHSA-pwqm-x5x6-5586
+              --from-literal=keys="3+ rfc4106(gcm(aes)) $(dd if=/dev/urandom count=36 bs=1 2> /dev/null | xxd -p -c 64) 128"
 
 The secret can be seen with ``kubectl -n kube-system get secrets`` and will be
 listed as ``cilium-ipsec-keys``.
@@ -193,10 +183,12 @@ Key Rotation
 
 .. attention::
 
-   It is not recommended to change algorithms that involve different authentication
-   key lengths during key rotations. If this is attempted, Cilium will delay the
-   application of the new key until the agent restarts and will continue using the
-   previous key. This is designed to maintain uninterrupted IPv6 pod-to-pod connectivity.
+   It is not recommended to change algorithms that involve different ICV lengths
+   (AEAD algorithms) or authentication key lengths (other algorithms) during key
+   rotations as it impacts the length of encrypted packets on the wire. If a
+   different length is attempted, Cilium will delay the application of the new
+   key until the agent restarts and will continue using the previous key. This
+   is designed to maintain uninterrupted IPv6 pod-to-pod connectivity.
 
 To replace cilium-ipsec-keys secret with a new key:
 
@@ -204,7 +196,7 @@ To replace cilium-ipsec-keys secret with a new key:
 
     KEYID=$(kubectl get secret -n kube-system cilium-ipsec-keys -o go-template --template={{.data.keys}} | base64 -d | grep -oP "^\d+")
     if [[ $KEYID -ge 15 ]]; then KEYID=0; fi
-    data=$(echo "{\"stringData\":{\"keys\":\"$((($KEYID+1)))+ "rfc4106\(gcm\(aes\)\)" $(dd if=/dev/urandom count=20 bs=1 2> /dev/null | xxd -p -c 64) 128\"}}")
+    data=$(echo "{\"stringData\":{\"keys\":\"$((($KEYID+1)))+ "rfc4106\(gcm\(aes\)\)" $(dd if=/dev/urandom count=36 bs=1 2> /dev/null | xxd -p -c 64) 128\"}}")
     kubectl patch secret -n kube-system cilium-ipsec-keys -p="${data}" -v=1
 
 During transition the new and old keys will be in use. The Cilium agent keeps
@@ -225,7 +217,7 @@ which you can do with the agent flag ``ipsec-key-rotation-duration``.
 
 In large clusters, key rotation can cause a "thundering herd" effect where all
 agents detect the key change simultaneously and update their CiliumNode resources
-at once, potentially overwhelming the Kubernetes API server. To mitigate this, 
+at once, potentially overwhelming the Kubernetes API server. To mitigate this,
 Cilium applies a random jitter delay before loading new keys. The jitter is
 randomly selected from ``[0, keyRotationDuration/10]``, ensuring agents have
 sufficient time to load new keys before the old keys are removed while spreading

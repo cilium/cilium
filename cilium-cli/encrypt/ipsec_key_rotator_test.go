@@ -122,7 +122,7 @@ func Test_rotateIPsecKey(t *testing.T) {
 			expected: ipsecKey{
 				spi:  1,
 				algo: "rfc4106(gcm(aes))",
-				key:  "41049390e1e2b5d6543901daab6435f4042155fe",
+				key:  "41049390e1e2b5d6543901daab6435f4042155fe41049390e1e2b5d6543901daab6435f4",
 				size: 128,
 			},
 		},
