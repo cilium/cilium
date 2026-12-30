@@ -123,6 +123,9 @@ connect:
 			}
 		}
 		m.peerServiceConnected.Store(true)
+		// names of the peers that exist according to the current stream, only
+		// kept until PEER_LIST_DONE has been handled
+		current := make(map[string]struct{})
 		for {
 			select {
 			case <-m.stop:
@@ -153,11 +156,23 @@ connect:
 			p := peerTypes.FromChangeNotification(cn)
 			switch cn.GetType() {
 			case peerpb.ChangeNotificationType_PEER_ADDED:
+				if current != nil {
+					current[p.Name] = struct{}{}
+				}
 				m.upsert(p)
 			case peerpb.ChangeNotificationType_PEER_DELETED:
+				delete(current, p.Name) // no-op once current is nil
 				m.remove(p)
 			case peerpb.ChangeNotificationType_PEER_UPDATED:
+				if current != nil {
+					current[p.Name] = struct{}{}
+				}
 				m.upsert(p)
+			case peerpb.ChangeNotificationType_PEER_LIST_DONE:
+				if current != nil {
+					m.removeStale(current)
+					current = nil
+				}
 			}
 		}
 	}
@@ -306,6 +321,21 @@ func (m *PeerManager) remove(hp *peerTypes.Peer) {
 		delete(m.peers, hp.Name)
 	}
 	m.mu.Unlock()
+}
+
+// removeStale removes the peers that are not in current. Their PEER_DELETED
+// notification was missed, e.g. because the peer service was disconnected.
+func (m *PeerManager) removeStale(current map[string]struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for name, p := range m.peers {
+		if _, ok := current[name]; ok {
+			continue
+		}
+		m.opts.log.Info("Removing stale peer", logfields.Peer, name)
+		m.disconnect(p)
+		delete(m.peers, name)
+	}
 }
 
 func (m *PeerManager) connect(p *peer, ignoreBackoff bool) {

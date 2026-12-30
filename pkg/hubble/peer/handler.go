@@ -81,6 +81,15 @@ func (h *handler) nodeDeleted(n types.Node) {
 	}
 }
 
+// peerListDone notifies that all the existing peers have been sent.
+func (h *handler) peerListDone() {
+	cn := &peerpb.ChangeNotification{Type: peerpb.ChangeNotificationType_PEER_LIST_DONE}
+	select {
+	case h.C <- cn:
+	case <-h.stop:
+	}
+}
+
 // Close frees handler resources.
 func (h *handler) Close() {
 	close(h.stop)

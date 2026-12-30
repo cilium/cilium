@@ -6,6 +6,7 @@ package peer
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -739,7 +740,10 @@ func TestService_Notify(t *testing.T) {
 				},
 			}
 			fixture := newNodeTableFixture(t, tt.args.init)
-			wg.Add(len(tt.args.init))
+			// The initial nodes are followed by PEER_LIST_DONE.
+			wg.Add(len(tt.args.init) + 1)
+			want := slices.Insert(slices.Clone(tt.want), len(tt.args.init),
+				&peerpb.ChangeNotification{Type: peerpb.ChangeNotificationType_PEER_LIST_DONE})
 			svc := NewService(fixture.db, fixture.nodes, tt.svcOptions...)
 			done := make(chan struct{})
 			go func() {
@@ -785,11 +789,67 @@ func TestService_Notify(t *testing.T) {
 			}
 			wg.Wait()
 			svc.Close()
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, want, got)
 			// wait for the notify call routine to finish
 			<-done
 		})
 	}
+}
+
+func TestService_NotifyPeerListDoneAfterInitialization(t *testing.T) {
+	fixture := newNodeTableFixture(t, []types.Node{{Name: "one"}})
+	txn := fixture.db.WriteTxn(fixture.nodes)
+	initDone := fixture.nodes.RegisterInitializer(txn, "test")
+	txn.Commit()
+
+	sent := make(chan *peerpb.ChangeNotification, 10)
+	fakeServer := &testutils.FakePeerNotifyServer{
+		FakeGRPCServerStream: &testutils.FakeGRPCServerStream{
+			OnContext: t.Context,
+		},
+		OnSend: func(resp *peerpb.ChangeNotification) error {
+			sent <- resp
+			return nil
+		},
+	}
+	svc := NewService(fixture.db, fixture.nodes, serviceoption.WithoutTLSInfo())
+	done := make(chan error, 1)
+	go func() {
+		done <- svc.Notify(&peerpb.NotifyRequest{}, fakeServer)
+	}()
+
+	requireNext := func(name string, typ peerpb.ChangeNotificationType) {
+		t.Helper()
+		select {
+		case cn := <-sent:
+			require.Equal(t, &peerpb.ChangeNotification{Name: name, Type: typ}, cn)
+		case <-time.After(10 * time.Second):
+			t.Fatalf("timed out waiting for %s %q", typ, name)
+		}
+	}
+
+	// The table is still being filled: nodes are sent, but the list isn't done.
+	requireNext("one", peerpb.ChangeNotificationType_PEER_ADDED)
+	fixture.notifyAdd(t, types.Node{Name: "two"})
+	requireNext("two", peerpb.ChangeNotificationType_PEER_ADDED)
+
+	// A node added by the commit that completes the initialization is still
+	// part of the list.
+	txn = fixture.db.WriteTxn(fixture.nodes)
+	_, _, err := fixture.nodes.Insert(txn, &node.Node{Node: types.Node{Name: "three"}})
+	require.NoError(t, err)
+	initDone(txn)
+	txn.Commit()
+	requireNext("three", peerpb.ChangeNotificationType_PEER_ADDED)
+	requireNext("", peerpb.ChangeNotificationType_PEER_LIST_DONE)
+
+	// PEER_LIST_DONE is sent only once.
+	fixture.notifyAdd(t, types.Node{Name: "four"})
+	requireNext("four", peerpb.ChangeNotificationType_PEER_ADDED)
+
+	svc.Close()
+	require.NoError(t, <-done)
+	require.Empty(t, sent)
 }
 
 func TestService_NotifyWithBlockedSend(t *testing.T) {

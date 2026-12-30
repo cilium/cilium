@@ -32,6 +32,10 @@ const (
 	ChangeNotificationType_PEER_ADDED   ChangeNotificationType = 1
 	ChangeNotificationType_PEER_DELETED ChangeNotificationType = 2
 	ChangeNotificationType_PEER_UPDATED ChangeNotificationType = 3
+	// PEER_LIST_DONE is sent once per stream, when all the peers that are
+	// already part of the cluster have been sent. Peers known from a previous
+	// stream that were not sent by then no longer exist. Only the type is set.
+	ChangeNotificationType_PEER_LIST_DONE ChangeNotificationType = 4
 )
 
 // Enum value maps for ChangeNotificationType.
@@ -41,12 +45,14 @@ var (
 		1: "PEER_ADDED",
 		2: "PEER_DELETED",
 		3: "PEER_UPDATED",
+		4: "PEER_LIST_DONE",
 	}
 	ChangeNotificationType_value = map[string]int32{
-		"UNKNOWN":      0,
-		"PEER_ADDED":   1,
-		"PEER_DELETED": 2,
-		"PEER_UPDATED": 3,
+		"UNKNOWN":        0,
+		"PEER_ADDED":     1,
+		"PEER_DELETED":   2,
+		"PEER_UPDATED":   3,
+		"PEER_LIST_DONE": 4,
 	}
 )
 
@@ -255,13 +261,14 @@ const file_peer_peer_proto_rawDesc = "" +
 	"\x03tls\x18\x04 \x01(\v2\t.peer.TLSR\x03tls\"&\n" +
 	"\x03TLS\x12\x1f\n" +
 	"\vserver_name\x18\x01 \x01(\tR\n" +
-	"serverName*Y\n" +
+	"serverName*m\n" +
 	"\x16ChangeNotificationType\x12\v\n" +
 	"\aUNKNOWN\x10\x00\x12\x0e\n" +
 	"\n" +
 	"PEER_ADDED\x10\x01\x12\x10\n" +
 	"\fPEER_DELETED\x10\x02\x12\x10\n" +
-	"\fPEER_UPDATED\x10\x032C\n" +
+	"\fPEER_UPDATED\x10\x03\x12\x12\n" +
+	"\x0ePEER_LIST_DONE\x10\x042C\n" +
 	"\x04Peer\x12;\n" +
 	"\x06Notify\x12\x13.peer.NotifyRequest\x1a\x18.peer.ChangeNotification\"\x000\x01B&Z$github.com/cilium/cilium/api/v1/peerb\x06proto3"
 

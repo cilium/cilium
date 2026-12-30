@@ -24,6 +24,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/connectivity"
 
@@ -32,6 +33,7 @@ import (
 	peerTypes "github.com/cilium/cilium/pkg/hubble/peer/types"
 	poolTypes "github.com/cilium/cilium/pkg/hubble/relay/pool/types"
 	"github.com/cilium/cilium/pkg/hubble/testutils"
+	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging"
 )
 
@@ -821,6 +823,122 @@ func TestPeerManager_PeerClientReconnect(t *testing.T) {
 	close(pcChan)
 	mgr.Stop()
 
+}
+
+func TestPeerManager_RemoveStalePeersOnReconnect(t *testing.T) {
+	type recv struct {
+		cn  *peerpb.ChangeNotification
+		err error
+	}
+	recvChan := make(chan recv)
+	pc := testutils.FakePeerClientBuilder{
+		OnClient: func(string) (peerTypes.Client, error) {
+			return &testutils.FakePeerClient{
+				OnNotify: func(context.Context, *peerpb.NotifyRequest, ...grpc.CallOption) (peerpb.Peer_NotifyClient, error) {
+					return &testutils.FakePeerNotifyClient{
+						OnRecv: func() (*peerpb.ChangeNotification, error) {
+							r, ok := <-recvChan
+							if !ok {
+								return nil, io.EOF
+							}
+							return r.cn, r.err
+						},
+					}, nil
+				},
+				OnClose: func() error { return nil },
+			}, nil
+		},
+	}
+	var closed lock.Map[string, int]
+	cc := FakeClientConnBuilder{
+		OnClientConn: func(target, _ string) (poolTypes.ClientConn, error) {
+			return testutils.FakeClientConn{
+				OnGetState: func() connectivity.State { return connectivity.Ready },
+				OnClose: func() error {
+					n, _ := closed.Load(target)
+					closed.Store(target, n+1)
+					return nil
+				},
+			}, nil
+		},
+	}
+	mgr, err := NewPeerManager(
+		prometheus.NewPedanticRegistry(),
+		WithPeerClientBuilder(pc),
+		WithClientConnBuilder(cc),
+		WithConnCheckInterval(100*time.Second),
+		WithRetryTimeout(time.Millisecond),
+		WithLogger(hivetest.Logger(t)),
+	)
+	require.NoError(t, err)
+	mgr.Start()
+	defer func() {
+		close(recvChan)
+		mgr.Stop()
+	}()
+
+	addrs := map[string]string{"deleted": "192.0.1.1", "early": "192.0.1.2", "late": "192.0.1.3"}
+	add := func(name string) {
+		recvChan <- recv{cn: &peerpb.ChangeNotification{
+			Name:    name,
+			Address: addrs[name],
+			Type:    peerpb.ChangeNotificationType_PEER_ADDED,
+		}}
+	}
+	listDone := func() {
+		recvChan <- recv{cn: &peerpb.ChangeNotification{Type: peerpb.ChangeNotificationType_PEER_LIST_DONE}}
+	}
+	// As recvChan is unbuffered, a notification was fully processed once the
+	// next one is received. An unknown type is ignored by the manager.
+	waitProcessed := func() {
+		recvChan <- recv{cn: &peerpb.ChangeNotification{}}
+	}
+	requirePeers := func(want ...string) {
+		t.Helper()
+		waitProcessed()
+		var got []string
+		for _, p := range mgr.List() {
+			got = append(got, p.Name)
+		}
+		require.ElementsMatch(t, want, got)
+	}
+
+	add("deleted")
+	add("early")
+	add("late")
+	listDone()
+	requirePeers("deleted", "early", "late")
+	require.Eventually(t, func() bool {
+		for _, p := range mgr.List() {
+			if p.Conn == nil {
+				return false
+			}
+		}
+		return true
+	}, 10*time.Second, 10*time.Millisecond)
+
+	// The stream breaks and the deletion of a peer is missed. Nothing is removed
+	// until the new stream has sent the full list.
+	recvChan <- recv{err: errors.New("connection failed")}
+	add("early")
+	requirePeers("deleted", "early", "late")
+	add("late")
+	listDone()
+	requirePeers("early", "late")
+
+	// A duplicate PEER_LIST_DONE is ignored.
+	listDone()
+	requirePeers("early", "late")
+
+	// Only the connection to the removed peer was closed.
+	for name, addr := range addrs {
+		n, _ := closed.Load(addr + ":4244")
+		if name == "deleted" {
+			require.Equal(t, 1, n, name)
+		} else {
+			require.Zero(t, n, name)
+		}
+	}
 }
 
 func TestPeerManager_CheckMetrics(t *testing.T) {
