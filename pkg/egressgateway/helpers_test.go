@@ -122,13 +122,13 @@ func newCEGP(params *policyParams) (*v2.CiliumEgressGatewayPolicy, *PolicyConfig
 		},
 		dstCIDRs:      parsedDestinationCIDRs,
 		excludedCIDRs: parsedExcludedCIDRs,
-		endpointSelectors: []*policyTypes.LabelSelector{
-			policyTypes.NewLabelSelector(api.EndpointSelector{
+		selectors: []policySelector{{
+			endpointSelector: policyTypes.NewLabelSelector(api.EndpointSelector{
 				LabelSelector: &slimv1.LabelSelector{
 					MatchLabels: params.endpointLabels,
 				},
 			}),
-		},
+		}},
 	}
 	for _, gwParams := range params.policyGwParams {
 		addr, _ := netip.ParseAddr(gwParams.egressIP)
@@ -146,22 +146,11 @@ func newCEGP(params *policyParams) (*v2.CiliumEgressGatewayPolicy, *PolicyConfig
 		policy.policyGwConfigs = append(policy.policyGwConfigs, pwc)
 	}
 	if len(params.nodeSelectors) != 0 {
-		policy.nodeSelectors = []*policyTypes.LabelSelector{
-			policyTypes.NewLabelSelector(api.EndpointSelector{
-				LabelSelector: &slimv1.LabelSelector{
-					MatchLabels: params.nodeSelectors,
-				},
-			}),
-		}
-	}
-	if len(params.endpointLabels) != 0 {
-		policy.endpointSelectors = []*policyTypes.LabelSelector{
-			policyTypes.NewLabelSelector(api.EndpointSelector{
-				LabelSelector: &slimv1.LabelSelector{
-					MatchLabels: params.endpointLabels,
-				},
-			}),
-		}
+		policy.selectors[0].nodeSelector = policyTypes.NewLabelSelector(api.EndpointSelector{
+			LabelSelector: &slimv1.LabelSelector{
+				MatchLabels: params.nodeSelectors,
+			},
+		})
 	}
 
 	cegp := &v2.CiliumEgressGatewayPolicy{

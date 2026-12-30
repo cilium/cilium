@@ -58,49 +58,42 @@ type gatewayConfig struct {
 	localNodeConfiguredAsGateway bool
 }
 
+// policySelector keeps the endpoint and node conditions of one EgressRule together.
+type policySelector struct {
+	endpointSelector *policyTypes.LabelSelector
+	nodeSelector     *policyTypes.LabelSelector
+}
+
 // PolicyConfig is the internal representation of CiliumEgressGatewayPolicy.
 type PolicyConfig struct {
 	// id is the parsed config name and namespace
 	id types.NamespacedName
 
-	endpointSelectors []*policyTypes.LabelSelector
-	nodeSelectors     []*policyTypes.LabelSelector
-	dstCIDRs          []netip.Prefix
-	excludedCIDRs     []netip.Prefix
-	policyGwConfigs   []policyGatewayConfig
-	gatewayConfigs    []gatewayConfig
-	matchedEndpoints  map[endpointID]*endpointMetadata
-	v4Needed          bool
-	v6Needed          bool
+	selectors        []policySelector
+	dstCIDRs         []netip.Prefix
+	excludedCIDRs    []netip.Prefix
+	policyGwConfigs  []policyGatewayConfig
+	gatewayConfigs   []gatewayConfig
+	matchedEndpoints map[endpointID]*endpointMetadata
+	v4Needed         bool
+	v6Needed         bool
 }
 
 // PolicyID includes policy name and namespace
 type policyID = types.NamespacedName
 
-// matchesEndpointLabels determines if the given endpoint is a match for the
-// policy config based on matching labels.
-func (config *PolicyConfig) matchesEndpointLabels(endpointInfo *endpointMetadata) bool {
-	labelsToMatch := labels.K8sSet(endpointInfo.labels)
-
-	for i := range config.endpointSelectors {
-		if policyTypes.Matches(config.endpointSelectors[i], labelsToMatch) {
-			return true
+// matchesEndpoint determines if the endpoint and its node match the same rule.
+func (config *PolicyConfig) matchesEndpoint(endpointInfo *endpointMetadata, nodeLabels map[string]string) bool {
+	endpointLabelsToMatch := labels.K8sSet(endpointInfo.labels)
+	nodeLabelsToMatch := labels.K8sSet(nodeLabels)
+	for _, selector := range config.selectors {
+		if !policyTypes.Matches(selector.endpointSelector, endpointLabelsToMatch) {
+			continue
 		}
-	}
-	return false
-}
-
-// matchesNodeLabels determines if the given node lables is a match for the
-// policy config based on matching labels.
-func (config *PolicyConfig) matchesNodeLabels(nodeLabels map[string]string) bool {
-	if len(config.nodeSelectors) == 0 {
+		if selector.nodeSelector != nil && !policyTypes.Matches(selector.nodeSelector, nodeLabelsToMatch) {
+			continue
+		}
 		return true
-	}
-	labelsToMatch := labels.K8sSet(nodeLabels)
-	for i := range config.nodeSelectors {
-		if policyTypes.Matches(config.nodeSelectors[i], labelsToMatch) {
-			return true
-		}
 	}
 	return false
 }
@@ -109,7 +102,7 @@ func (config *PolicyConfig) matchesNodeLabels(nodeLabels map[string]string) bool
 func (config *PolicyConfig) updateMatchedEndpointIDs(epDataStore map[endpointID]*endpointMetadata, nodesAddresses2Labels map[string]map[string]string) {
 	config.matchedEndpoints = make(map[endpointID]*endpointMetadata)
 	for _, endpoint := range epDataStore {
-		if config.matchesEndpointLabels(endpoint) && config.matchesNodeLabels(nodesAddresses2Labels[endpoint.nodeIP]) {
+		if config.matchesEndpoint(endpoint, nodesAddresses2Labels[endpoint.nodeIP]) {
 			config.matchedEndpoints[endpoint.id] = endpoint
 		}
 	}
@@ -435,8 +428,7 @@ func parseEgressGateway(egressGateway *v2.EgressGateway) (*policyGatewayConfig, 
 // ParseCEGP takes a CiliumEgressGatewayPolicy CR and converts to PolicyConfig,
 // the internal representation of the egress gateway policy
 func ParseCEGP(cegp *v2.CiliumEgressGatewayPolicy) (*PolicyConfig, error) {
-	var endpointSelectorList []*policyTypes.LabelSelector
-	var nodeSelectorList []*policyTypes.LabelSelector
+	var selectors []policySelector
 	var dstCidrList []netip.Prefix
 	var excludedCIDRs []netip.Prefix
 	var policyGwConfigs []policyGatewayConfig
@@ -489,10 +481,9 @@ func ParseCEGP(cegp *v2.CiliumEgressGatewayPolicy) (*PolicyConfig, error) {
 	}
 
 	for _, egressRule := range cegp.Spec.Selectors {
+		var selector policySelector
 		if egressRule.NodeSelector != nil {
-			nodeSelectorList = append(
-				nodeSelectorList,
-				policyTypes.NewLabelSelector(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, egressRule.NodeSelector)))
+			selector.nodeSelector = policyTypes.NewLabelSelector(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, egressRule.NodeSelector))
 		}
 		if egressRule.NamespaceSelector != nil {
 			prefixedNsSelector := egressRule.NamespaceSelector.DeepCopy()
@@ -518,27 +509,23 @@ func ParseCEGP(cegp *v2.CiliumEgressGatewayPolicy) (*PolicyConfig, error) {
 				prefixedNsSelector.MatchExpressions = []slim_metav1.LabelSelectorRequirement{allowAllNamespacesRequirement}
 			}
 
-			endpointSelectorList = append(
-				endpointSelectorList,
-				policyTypes.NewLabelSelector(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, prefixedNsSelector, egressRule.PodSelector)))
+			selector.endpointSelector = policyTypes.NewLabelSelector(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, prefixedNsSelector, egressRule.PodSelector))
 		} else if egressRule.PodSelector != nil {
-			endpointSelectorList = append(
-				endpointSelectorList,
-				policyTypes.NewLabelSelector(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, egressRule.PodSelector)))
+			selector.endpointSelector = policyTypes.NewLabelSelector(api.NewESFromK8sLabelSelector(labels.LabelSourceK8sKeyPrefix, egressRule.PodSelector))
 		} else {
 			return nil, fmt.Errorf("cannot have both nil namespace selector and nil pod selector")
 		}
+		selectors = append(selectors, selector)
 	}
 
 	return &PolicyConfig{
-		endpointSelectors: endpointSelectorList,
-		nodeSelectors:     nodeSelectorList,
-		dstCIDRs:          dstCidrList,
-		excludedCIDRs:     excludedCIDRs,
-		matchedEndpoints:  make(map[endpointID]*endpointMetadata),
-		policyGwConfigs:   policyGwConfigs,
-		v4Needed:          v4Needed,
-		v6Needed:          v6Needed,
+		selectors:        selectors,
+		dstCIDRs:         dstCidrList,
+		excludedCIDRs:    excludedCIDRs,
+		matchedEndpoints: make(map[endpointID]*endpointMetadata),
+		policyGwConfigs:  policyGwConfigs,
+		v4Needed:         v4Needed,
+		v6Needed:         v6Needed,
 		id: types.NamespacedName{
 			Name: name,
 		},
