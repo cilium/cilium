@@ -4,6 +4,7 @@
 package zds
 
 import (
+	"crypto/rand"
 	"fmt"
 	"io"
 	"net"
@@ -28,11 +29,7 @@ import (
 	"github.com/cilium/cilium/pkg/ztunnel/pb"
 )
 
-var (
-	zdsTestUnixAddress = "@zds-test-socket"
-
-	testUID = "test-uid"
-)
+var testUID = "test-uid"
 
 func setupZDSTestSuite(t *testing.T) *Server {
 	testutils.PrivilegedTest(t)
@@ -40,7 +37,7 @@ func setupZDSTestSuite(t *testing.T) *Server {
 
 	server := newZDSServer(serverParams{
 		Config:      config.Config{EnableZTunnel: true},
-		ZDSUnixAddr: zdsTestUnixAddress,
+		ZDSUnixAddr: "@zds-test-" + rand.Text(),
 		Lifecycle:   hivetest.Lifecycle(t),
 		Logger:      logger,
 		IPTables:    &fakeiptables.Runner{},
@@ -51,16 +48,13 @@ func setupZDSTestSuite(t *testing.T) *Server {
 	return server.Server
 }
 
-func dialZDSClient(t *testing.T) (net.Conn, *ztunnelConn) {
+func dialZDSClient(t *testing.T, server *Server) (net.Conn, *ztunnelConn) {
 	t.Helper()
 
-	conn, err := net.Dial("unixpacket", zdsTestUnixAddress)
+	conn, err := net.DialUnix("unixpacket", nil, server.l.Addr().(*net.UnixAddr))
 	require.NoError(t, err)
 
-	uc, ok := conn.(*net.UnixConn)
-	require.True(t, ok)
-
-	return conn, &ztunnelConn{conn: uc}
+	return conn, &ztunnelConn{conn: conn}
 }
 
 func sendHello(t *testing.T, conn net.Conn) {
@@ -97,7 +91,7 @@ func TestPrivilegedZDSConnHandler(t *testing.T) {
 
 	server.SeedInitialSnapshot()
 
-	conn, clientZC := dialZDSClient(t)
+	conn, clientZC := dialZDSClient(t, server)
 	defer conn.Close()
 
 	sendHello(t, conn)
@@ -110,7 +104,7 @@ func TestPrivilegedZDSConnHandlerAckError(t *testing.T) {
 
 	server.SeedInitialSnapshot()
 
-	conn, clientZC := dialZDSClient(t)
+	conn, clientZC := dialZDSClient(t, server)
 	defer conn.Close()
 
 	sendHello(t, conn)
@@ -178,7 +172,7 @@ func TestPrivilegedZDSConnHandlerEndpointUpdate(t *testing.T) {
 	// Seed the initial snapshot
 	server.SeedInitialSnapshot()
 
-	conn, clientZC := dialZDSClient(t)
+	conn, clientZC := dialZDSClient(t, server)
 	defer conn.Close()
 
 	sendHello(t, conn)
@@ -257,7 +251,7 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	server.SeedInitialSnapshot()
 
 	// First ztunnel connects (old version)
-	oldConn, oldClientZC := dialZDSClient(t)
+	oldConn, oldClientZC := dialZDSClient(t, server)
 	defer oldConn.Close()
 
 	sendHello(t, oldConn)
@@ -313,7 +307,7 @@ func TestPrivilegedZDSRollingUpdate(t *testing.T) {
 	require.NoError(t, err)
 
 	// Now simulate a rolling update: new ztunnel connects
-	newConn, newClientZC := dialZDSClient(t)
+	newConn, newClientZC := dialZDSClient(t, server)
 	defer newConn.Close()
 
 	sendHello(t, newConn)
@@ -379,7 +373,7 @@ func TestPrivilegedZDSDisenrollMissingNetns(t *testing.T) {
 	server := setupZDSTestSuite(t)
 	server.SeedInitialSnapshot()
 
-	conn, clientZC := dialZDSClient(t)
+	conn, clientZC := dialZDSClient(t, server)
 	defer conn.Close()
 
 	sendHello(t, conn)
@@ -433,7 +427,7 @@ func TestPrivilegedZDSDisenrollNetnsOpenError(t *testing.T) {
 	server := setupZDSTestSuite(t)
 	server.SeedInitialSnapshot()
 
-	conn, clientZC := dialZDSClient(t)
+	conn, clientZC := dialZDSClient(t, server)
 	defer conn.Close()
 
 	sendHello(t, conn)
@@ -502,7 +496,7 @@ func TestPrivilegedZDSSnapshotSkipsMissingNetns(t *testing.T) {
 	// Make ep2's netns disappear so OpenPinned returns ENOENT during the snapshot.
 	ep2.SetContainerNetnsPath(filepath.Join(t.TempDir(), "missing-netns"))
 
-	conn, clientZC := dialZDSClient(t)
+	conn, clientZC := dialZDSClient(t, server)
 	defer conn.Close()
 	sendHello(t, conn)
 
@@ -554,7 +548,7 @@ func TestPrivilegedZDSSnapshotAbortsOnNetnsError(t *testing.T) {
 	require.NoError(t, os.WriteFile(notDir, nil, 0o600))
 	ep.SetContainerNetnsPath(filepath.Join(notDir, "netns"))
 
-	conn, clientZC := dialZDSClient(t)
+	conn, clientZC := dialZDSClient(t, server)
 	defer conn.Close()
 	sendHello(t, conn)
 
