@@ -112,3 +112,73 @@ func TestSetResourceGroups(t *testing.T) {
 	set1(groups12)
 	set2(groups12)
 }
+
+func TestExternalGroupMaxGroupSize(t *testing.T) {
+	o1 := Owner{
+		Group:     "blee.com",
+		Kind:      "policy",
+		Namespace: "ns-1",
+		Name:      "owner1",
+	}
+
+	o2 := Owner{
+		Group:     "fred.com",
+		Kind:      "policy",
+		Namespace: "ns-2",
+		Name:      "owner2",
+	}
+
+	uu := map[string]struct {
+		max              int
+		o1, o2           Owner
+		groups1, groups2 []*api.Groups
+		ec1, ec2         int
+	}{
+		"no-limit": {
+			max: 0,
+			o1:  o1,
+			groups1: []*api.Groups{
+				{AWS: &api.AWSGroup{SecurityGroupsNames: []string{"grp1.1"}}},
+				{AWS: &api.AWSGroup{SecurityGroupsNames: []string{"grp1.2"}}},
+			},
+			o2: o2,
+			groups2: []*api.Groups{
+				{AWS: &api.AWSGroup{SecurityGroupsNames: []string{"grp2.1"}}},
+			},
+			ec1: 2,
+			ec2: 1,
+		},
+
+		"limited": {
+			max: 1,
+			groups1: []*api.Groups{
+				{AWS: &api.AWSGroup{SecurityGroupsNames: []string{"grp1.1"}}},
+				{AWS: &api.AWSGroup{SecurityGroupsNames: []string{"grp1.2"}}},
+			},
+			o2: o2,
+			groups2: []*api.Groups{
+				{AWS: &api.AWSGroup{SecurityGroupsNames: []string{"grp2.1"}}},
+			},
+			ec1: 1,
+			ec2: 1,
+		},
+	}
+
+	for k, u := range uu {
+		t.Run(k, func(t *testing.T) {
+			egm := newEGM(t)
+			egm.cfg.ExternalGroupMaxGroupSizePerNS = u.max
+
+			gk1 := schema.GroupKind{Group: u.o1.Group, Kind: u.o1.Kind}
+			egm.SetResourceGroups(gk1, o1.Namespace, o1.Name, u.groups1)
+			require.NotContains(t, egm.emptyResources, o1)
+			require.Equal(t, u.ec1, egm.externalGroupSizeForNS(o1.Namespace))
+
+			gk2 := schema.GroupKind{Group: u.o2.Group, Kind: u.o2.Kind}
+			egm.SetResourceGroups(gk2, o2.Namespace, o2.Name, u.groups2)
+			require.NotContains(t, egm.emptyResources, o2)
+			require.Equal(t, u.ec1, egm.externalGroupSizeForNS(o1.Namespace))
+			require.Equal(t, u.ec2, egm.externalGroupSizeForNS(o2.Namespace))
+		})
+	}
+}
