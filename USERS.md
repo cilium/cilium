@@ -951,6 +951,11 @@ Users (Alphabetically)
       U: Networking (dual-stack), kube-proxy replacement, WireGuard transparent encryption, Host Firewall, L3/L4/L7 network policies (incl. FQDN and DNS-aware policies), Hubble for observability
       L: https://www.tgbyte.de
 
+    * N: Todea
+      D: Todea runs its internal portal on a K3s cluster with Cilium as the CNI.
+      U: CNI, native routing, NetworkPolicy, Prometheus metrics
+      L: https://todea.co.kr
+
     * N: Trendyol
       D: Trendyol.com has recently implemented Cilium as the default CNI for its production Kubernetes clusters starting from version 1.26.
       U: Networking, kube-proxy replacement, eBPF, Network Visibility with Hubble and Grafana, Local Redirect Policy
