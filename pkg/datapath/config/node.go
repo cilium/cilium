@@ -196,9 +196,10 @@ func NodeConfig(lnc *Config) Node {
 	node.EnableSCTP = option.Config.EnableSCTP
 
 	node.DSRCfg = types.DSRConfig{
-		Enable:           lnc.LBConfig.DSRConfig.Enable,
-		EnableICMPErrors: lnc.LBConfig.DSRConfig.EnableICMPErrors,
-		EnableByUser:     lnc.LBConfig.DSRConfig.EnableByUser,
+		Enable:                   lnc.LBConfig.DSRConfig.Enable,
+		EnableICMPErrors:         lnc.LBConfig.DSRConfig.EnableICMPErrors,
+		EnablePMTUDiscoveryRelay: lnc.LBConfig.DSRConfig.EnablePMTUDiscoveryRelay,
+		EnableByUser:             lnc.LBConfig.DSRConfig.EnableByUser,
 	}
 
 	if lnc.KPRConfig.KubeProxyReplacement && lnc.LBConfig.LoadBalancerUsesDSR() {
