@@ -111,6 +111,18 @@ func CheckHasInferencePoolSupport(input Input, parentRef gatewayv1.ParentReferen
 				continue
 			}
 
+			if !input.GetResourceConfig().InferenceExtensionEnabled {
+				input.SetParentCondition(parentRef, metav1.Condition{
+					Type:   string(gatewayv1.RouteConditionResolvedRefs),
+					Status: metav1.ConditionFalse,
+					Reason: string(gatewayv1.RouteReasonBackendNotFound),
+					Message: "Attempt to reference an InferencePool backend while " +
+						"Gateway API Inference Extension is not enabled, " +
+						"please enable Gateway API Inference Extension to use InferencePool backends",
+				})
+				return false, nil
+			}
+
 			if !helpers.HasInferencePoolSupport(input.GetClient().Scheme()) {
 				input.SetParentCondition(parentRef, metav1.Condition{
 					Type:   string(gatewayv1.RouteConditionResolvedRefs),
