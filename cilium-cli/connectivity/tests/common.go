@@ -22,6 +22,7 @@ type labelsOption struct {
 	method            string
 	path              string
 	retryCondition    []RetryOption
+	ipFamilies        []features.IPFamily
 }
 
 func WithMethod(method string) Option {
@@ -45,6 +46,15 @@ func WithDestinationLabelsOption(destinationLabels map[string]string) Option {
 func WithPath(path string) Option {
 	return func(option *labelsOption) {
 		option.path = path
+	}
+}
+
+// WithIPFamilies restricts a scenario to the given IP families. Families that
+// are not enabled in the cluster are still skipped. Scenarios that don't
+// support this option ignore it.
+func WithIPFamilies(families ...features.IPFamily) Option {
+	return func(option *labelsOption) {
+		option.ipFamilies = families
 	}
 }
 

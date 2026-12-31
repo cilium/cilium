@@ -98,6 +98,9 @@ var Cell = cell.Module(
 	// Provides access to the encryption map.
 	encrypt.Cell,
 
+	// Provides the strict egress encryption CIDR maps.
+	encrypt.StrictEgressCell,
+
 	// Provides access to the lxc / endpoints map.
 	lxcmap.Cell,
 

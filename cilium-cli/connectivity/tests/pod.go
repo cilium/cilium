@@ -4,8 +4,8 @@
 package tests
 
 import (
-	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/cilium-cli/connectivity/check"
 	"github.com/cilium/cilium/cilium-cli/defaults"
 	"github.com/cilium/cilium/cilium-cli/utils/features"
@@ -307,6 +308,7 @@ type podToPodMissingIPCache struct {
 	sourceLabels      map[string]string
 	destinationLabels map[string]string
 	method            string
+	ipFamilies        []features.IPFamily
 
 	removePodCIDREntries bool
 	useExactMatch        bool
@@ -322,6 +324,7 @@ func newPodToPodMissingIPCache(opts ...Option) *podToPodMissingIPCache {
 		sourceLabels:      options.sourceLabels,
 		destinationLabels: options.destinationLabels,
 		method:            options.method,
+		ipFamilies:        options.ipFamilies,
 	}
 }
 
@@ -333,29 +336,41 @@ func (s *podToPodMissingIPCache) Run(ctx context.Context, t *check.Test) {
 	var i int
 	ct := t.Context()
 
+	var families []features.IPFamily
+	t.ForEachIPFamily(func(ipFam features.IPFamily) {
+		if len(s.ipFamilies) == 0 || slices.Contains(s.ipFamilies, ipFam) {
+			families = append(families, ipFam)
+		}
+	})
+
 	// Temporarily delete echo pods entries from ipcache
 	for _, echo := range ct.EchoPods() {
-		echoIP := echo.Address(features.IPFamilyV4)
-		for _, ciliumPod := range ct.CiliumPods() {
+		for _, ipFam := range families {
+			echoIP := echo.Address(ipFam)
+			if echoIP == "" {
+				continue
+			}
 			addr, err := netip.ParseAddr(echoIP)
 			if err != nil {
 				ct.Warnf("invalid pod IP address: %s", err)
 				continue
 			}
 
-			restore, err := ipcacheDeleteAndRestore(ctx, ct, ciliumPod, netip.PrefixFrom(addr, addr.BitLen()), s.useExactMatch)
-			if err != nil {
-				ct.Warnf("ipcache ip entries delete and restore failed: %s", err)
-				continue
+			for _, ciliumPod := range ct.CiliumPods() {
+				restore, err := ipcacheDeleteAndRestore(ctx, ct, ciliumPod, netip.PrefixFrom(addr, addr.BitLen()), s.useExactMatch)
+				if err != nil {
+					ct.Warnf("ipcache ip entries delete and restore failed: %s", err)
+					continue
+				}
+				defer restore()
 			}
-			defer restore()
 		}
 	}
 
 	// Temporarily delete pod CIDRs entries from ipcache
 	if s.removePodCIDREntries {
 		for _, ciliumPod := range ct.CiliumPods() {
-			prefixes, err := remoteNodesPodCIDRs(ctx, ciliumPod)
+			prefixes, err := remoteNodesPodCIDRs(ctx, ciliumPod, families)
 			if err != nil {
 				ct.Warnf("unable to get remote nodes pod CIDRs: %s", err)
 				continue
@@ -386,11 +401,7 @@ func (s *podToPodMissingIPCache) Run(ctx context.Context, t *check.Test) {
 				continue
 			}
 
-			t.ForEachIPFamily(func(ipFam features.IPFamily) {
-				if ipFam == features.IPFamilyV6 {
-					// encryption-strict-egress-cidr only accepts an IPv4 CIDR
-					return
-				}
+			for _, ipFam := range families {
 				t.NewAction(s, fmt.Sprintf("curl-%s-%d", ipFam, i), &client, echo, ipFam).Run(func(a *check.Action) {
 					a.ExecInPod(ctx, a.CurlCommand(echo))
 
@@ -400,63 +411,46 @@ func (s *podToPodMissingIPCache) Run(ctx context.Context, t *check.Test) {
 					a.ValidateMetrics(ctx, echo, a.GetIngressMetricsRequirements())
 					a.ValidateMetrics(ctx, echo, a.GetEgressMetricsRequirements())
 				})
-			})
+			}
 
 			i++
 		}
 	}
 }
 
-func remoteNodesPodCIDRs(ctx context.Context, ciliumPod check.Pod) ([]netip.Prefix, error) {
-	var prefixes []netip.Prefix
-
-	nodeListCmd := []string{"cilium", "node", "list"}
+func remoteNodesPodCIDRs(ctx context.Context, ciliumPod check.Pod, families []features.IPFamily) ([]netip.Prefix, error) {
+	nodeListCmd := []string{"cilium", "node", "list", "-o", "json"}
 	output, err := ciliumPod.K8sClient.ExecInPod(ctx, ciliumPod.Pod.Namespace, ciliumPod.Pod.Name, defaults.AgentContainerName, nodeListCmd)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list nodes: %q, %w, %q", nodeListCmd, err, output.String())
 	}
 
-	// Parse "cilium node list" output
-	//
-	// Expected format:
-	//
-	// Name                           IPv4 Address   Endpoint CIDR   IPv6 Address   Endpoint CIDR   Source
-	// kind-kind/kind-control-plane   172.18.0.3     10.244.0.0/24   fc00:c111::3                   local
-	// kind-kind/kind-worker          172.18.0.2     10.244.1.0/24   fc00:c111::2                   custom-resource
-	// kind-kind/kind-worker2         172.18.0.4     10.244.3.0/24   fc00:c111::4                   custom-resource
-	// kind-kind/kind-worker3         172.18.0.5     10.244.2.0/24   fc00:c111::5                   custom-resource
-	//
-	// see cilium-dbg/cmd/node_list.go for more details
-	scanner := bufio.NewScanner(&output)
-	nLine := 0
-	for scanner.Scan() {
-		nLine++
+	var nodes []*models.NodeElement
+	if err := json.Unmarshal(output.Bytes(), &nodes); err != nil {
+		return nil, fmt.Errorf("failed to parse %q output: %w", nodeListCmd, err)
+	}
 
-		// discard "cilium node list" header
-		if nLine == 1 {
+	return podCIDRsFromNodes(nodes, families), nil
+}
+
+func podCIDRsFromNodes(nodes []*models.NodeElement, families []features.IPFamily) []netip.Prefix {
+	var prefixes []netip.Prefix
+	for _, node := range nodes {
+		if node == nil || node.Source == "local" || node.PrimaryAddress == nil {
 			continue
 		}
 
-		fields := strings.Fields(scanner.Text())
-
-		// discard local node CIDR
-		if source := fields[len(fields)-1]; source == "local" {
-			continue
+		for _, family := range families {
+			addressing := node.PrimaryAddress.IPv4
+			if family == features.IPFamilyV6 {
+				addressing = node.PrimaryAddress.IPv6
+			}
+			if addressing != nil && addressing.AllocRange.IsValid() {
+				prefixes = append(prefixes, addressing.AllocRange.Unwrap())
+			}
 		}
-
-		endpointCIDR := fields[2]
-		prefix, err := netip.ParsePrefix(endpointCIDR)
-		if err != nil {
-			return nil, fmt.Errorf(`failed to get "Endpoint CIDR" from "cilium node list" output: %q, %w`, endpointCIDR, err)
-		}
-
-		prefixes = append(prefixes, prefix)
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("failed to scan nodes list: %w", err)
-	}
-
-	return prefixes, nil
+	return prefixes
 }
 
 var ipcacheGetPat = regexp.MustCompile(`identity=(\d+)\s+encryptkey=(\d+)\s+tunnelendpoint=([^\s]+)`)
