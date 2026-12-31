@@ -851,6 +851,33 @@ func TestPrepareIPAllocationENAQueueBudget(t *testing.T) {
 	}
 }
 
+func TestPrepareIPAllocationHyperPodUsesExistingENI(t *testing.T) {
+	const (
+		instanceID = "i-hyperpod"
+		eniID      = "eni-hyperpod"
+	)
+	enis := map[string]types.ENI{
+		eniID: {
+			ID:        eniID,
+			Number:    1,
+			IP:        iputil.AddrFrom(netip.MustParseAddr("10.10.0.10")),
+			Addresses: []iputil.Addr{iputil.AddrFrom(netip.MustParseAddr("10.10.0.11"))},
+			Subnet:    types.AwsSubnet{ID: testSubnet.ID},
+		},
+	}
+	n := enaQueueTestNode(t, "", enis)
+	n.k8sObj.Name = hyperPodNodePrefix + instanceID
+	n.k8sObj.Labels = map[string]string{hyperPodComputeTypeLabel: hyperPodComputeType}
+	n.k8sObj.Spec.InstanceID = instanceID
+	n.manager.subnets = ipamTypes.SubnetMap{testSubnet.ID: testSubnet}
+
+	a, err := n.PrepareIPAllocation(hivetest.Logger(t))
+	require.NoError(t, err)
+	require.Equal(t, eniID, a.InterfaceID)
+	require.Positive(t, a.IPv4.AvailableForAllocation)
+	require.Zero(t, a.EmptyInterfaceSlots)
+}
+
 func TestGrantENAQueueCount(t *testing.T) {
 	tests := []struct {
 		name        string

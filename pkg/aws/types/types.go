@@ -276,6 +276,33 @@ func (e *ENI) InterfaceID() string {
 	return e.ID
 }
 
+// ENIIdentity joins an ENI to a CiliumNode when EC2 omits the attachment's
+// instance ID. The CiliumNode does not know the ENI ID before discovery, so
+// the first match uses the VPC, subnet, and primary IP. Later resyncs use the
+// ENI ID directly.
+//
+// +k8s:deepcopy-gen=false
+// +deepequal-gen=false
+type ENIIdentity struct {
+	VpcID     string
+	SubnetID  string
+	PrimaryIP netip.Addr
+}
+
+// Identity returns the network identity of the ENI.
+func (e *ENI) Identity() ENIIdentity {
+	return ENIIdentity{
+		VpcID:     e.VPC.ID,
+		SubnetID:  e.Subnet.ID,
+		PrimaryIP: e.IP.Addr,
+	}
+}
+
+// IsValid returns whether all fields required to identify an ENI are present.
+func (i ENIIdentity) IsValid() bool {
+	return i.VpcID != "" && i.SubnetID != "" && i.PrimaryIP.IsValid()
+}
+
 // DeriveIPv6FromPrefixes returns an IPv6 address carved out of the ENI's
 // delegated prefixes, or the zero Addr if the ENI has none.
 func (e *ENI) DeriveIPv6FromPrefixes() netip.Addr {

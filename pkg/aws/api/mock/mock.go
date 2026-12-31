@@ -767,7 +767,7 @@ func (e *API) AssociateEIP(ctx context.Context, eniID string, eipTags ipamTypes.
 	return netip.Addr{}, fmt.Errorf("unable to find ENI %s", eniID)
 }
 
-func (e *API) GetInstances(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap) (*ipamTypes.InstanceMap, error) {
+func (e *API) GetInstances(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap, _ bool) (api.InstanceInventory, error) {
 	instances := ipamTypes.NewInstanceMap()
 
 	e.mutex.RLock()
@@ -795,7 +795,7 @@ func (e *API) GetInstances(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap
 		}
 	}
 
-	return instances, nil
+	return api.InstanceInventory{Instances: instances}, nil
 }
 
 func (e *API) GetVpcs(ctx context.Context, vpcID string) (ipamTypes.VirtualNetworkMap, error) {

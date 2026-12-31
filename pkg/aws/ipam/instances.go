@@ -28,10 +28,16 @@ import (
 	"github.com/cilium/cilium/pkg/time"
 )
 
+const (
+	hyperPodNodePrefix       = "hyperpod-"
+	hyperPodComputeTypeLabel = "sagemaker.amazonaws.com/compute-type"
+	hyperPodComputeType      = "hyperpod"
+)
+
 // EC2API is the API surface used of the EC2 API
 type EC2API interface {
 	GetInstance(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap, instanceID string) (*ipamTypes.Instance, error)
-	GetInstances(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap) (*ipamTypes.InstanceMap, error)
+	GetInstances(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap, discoverHiddenAttachments bool) (api.InstanceInventory, error)
 	GetSubnets(ctx context.Context, vpcID string) (ipamTypes.SubnetMap, error)
 	GetVpcs(ctx context.Context, vpcID string) (ipamTypes.VirtualNetworkMap, error)
 	GetRouteTables(ctx context.Context, vpcID string) (ipamTypes.RouteTableMap, error)
@@ -65,15 +71,21 @@ type InstancesManager struct {
 	// vpcID is the VPC ID current operator running on, we will use it to filter other AWS resources only within this VPC
 	vpcID string
 	// mutex protects the fields below
-	mutex          lock.RWMutex
-	instances      *ipamTypes.InstanceMap
-	subnets        ipamTypes.SubnetMap
-	vpcs           ipamTypes.VirtualNetworkMap
-	routeTables    ipamTypes.RouteTableMap
-	securityGroups types.SecurityGroupMap
-	ec2api         EC2API
-	metadataapi    MetadataAPI
-	limitsGetter   *limits.LimitsGetter
+	mutex     lock.RWMutex
+	instances *ipamTypes.InstanceMap
+	// instanceIDsByENI preserves a hidden ENI's owner after its first match.
+	instanceIDsByENI map[string]string
+	// instanceIDsByIdentity associates a hidden ENI on its first inventory scan.
+	instanceIDsByIdentity map[types.ENIIdentity]string
+	// identityByInstance is the reverse index used by updates, syncs, and deletes.
+	identityByInstance map[string]types.ENIIdentity
+	subnets            ipamTypes.SubnetMap
+	vpcs               ipamTypes.VirtualNetworkMap
+	routeTables        ipamTypes.RouteTableMap
+	securityGroups     types.SecurityGroupMap
+	ec2api             EC2API
+	metadataapi        MetadataAPI
+	limitsGetter       *limits.LimitsGetter
 }
 
 // NewInstancesManager returns a new instances manager
@@ -108,7 +120,74 @@ func NewInstancesManager(ctx context.Context, logger *slog.Logger, ec2api EC2API
 // CreateNode is called on discovery of a new node and returns the ENI node
 // allocation implementation for the new node
 func (m *InstancesManager) CreateNode(obj *v2.CiliumNode, n *nodemanager.Node) nodemanager.NodeOperations {
+	m.registerNodeIdentity(obj)
 	return NewNode(n, obj, m)
+}
+
+// HyperPod is SageMaker's managed cluster service for ML workloads. Its EKS
+// nodes run on SageMaker-managed instances. HyperPod pre-attaches customer-owned
+// ENIs to every network card slot to provide maximum network bandwidth, then
+// reuses those ENIs and their IP addresses during automatic instance replacement.
+// EC2 does not return the attached instance ID across that account boundary, so
+// Cilium identifies these nodes from the CiliumNode metadata and associates their
+// existing ENIs by network identity.
+func isHyperPodNode(obj *v2.CiliumNode) bool {
+	return obj != nil &&
+		obj.InstanceID() != "" &&
+		obj.Name == hyperPodNodePrefix+obj.InstanceID() &&
+		obj.Labels[hyperPodComputeTypeLabel] == hyperPodComputeType
+}
+
+func (m *InstancesManager) deleteInstanceLocked(instanceID string) {
+	m.instances.Delete(instanceID)
+	for eniID, mappedInstanceID := range m.instanceIDsByENI {
+		if mappedInstanceID == instanceID {
+			delete(m.instanceIDsByENI, eniID)
+		}
+	}
+	if identity, ok := m.identityByInstance[instanceID]; ok {
+		if m.instanceIDsByIdentity[identity] == instanceID {
+			delete(m.instanceIDsByIdentity, identity)
+		}
+		delete(m.identityByInstance, instanceID)
+	}
+}
+
+// registerNodeIdentity records the fields shared by a HyperPod CiliumNode and
+// its pre-attached ENI. EC2 omits the attachment instance ID for these ENIs.
+func (m *InstancesManager) registerNodeIdentity(obj *v2.CiliumNode) {
+	if !isHyperPodNode(obj) {
+		return
+	}
+	identity := types.ENIIdentity{
+		VpcID:     obj.Spec.ENI.VpcID,
+		SubnetID:  obj.Spec.ENI.NodeSubnetID,
+		PrimaryIP: obj.GetIP(false).Unmap(),
+	}
+	if !identity.IsValid() {
+		return
+	}
+	instanceID := obj.InstanceID()
+
+	m.resyncLock.RLock()
+	defer m.resyncLock.RUnlock()
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+
+	if m.instanceIDsByIdentity == nil {
+		m.instanceIDsByIdentity = map[types.ENIIdentity]string{}
+		m.identityByInstance = map[string]types.ENIIdentity{}
+	}
+
+	if previousIdentity, ok := m.identityByInstance[instanceID]; ok && previousIdentity != identity {
+		m.deleteInstanceLocked(instanceID)
+	}
+	if previousInstanceID := m.instanceIDsByIdentity[identity]; previousInstanceID != "" && previousInstanceID != instanceID {
+		m.deleteInstanceLocked(previousInstanceID)
+	}
+
+	m.instanceIDsByIdentity[identity] = instanceID
+	m.identityByInstance[instanceID] = identity
 }
 
 // HasInstance returns whether the instance is in instances
@@ -240,10 +319,32 @@ func (m *InstancesManager) resync(ctx context.Context, instanceID string) (time.
 		subnets := m.subnets
 		routeTables := m.routeTables
 		securityGroups := m.securityGroups
+		instanceIDsByENI := maps.Clone(m.instanceIDsByENI)
+		instanceIDsByIdentity := maps.Clone(m.instanceIDsByIdentity)
 		m.mutex.RUnlock()
-		instances, err := m.ec2api.GetInstances(ctx, vpcs, subnets)
+
+		// Preserve the filtered inventory path for regular clusters. A full ENI
+		// scan is only needed when an active node may have a hidden attachment.
+		discoverHiddenAttachments := len(instanceIDsByIdentity) > 0
+		inventory, err := m.ec2api.GetInstances(ctx, vpcs, subnets, discoverHiddenAttachments)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("synchronize EC2 interface list: %w", err)
+		}
+		instances := inventory.Instances
+		var refreshedInstanceIDsByENI map[string]string
+
+		for _, eni := range inventory.HiddenENIs {
+			instanceID := instanceIDsByENI[eni.ID]
+			if instanceID == "" {
+				instanceID = instanceIDsByIdentity[eni.Identity()]
+			}
+			if instanceID != "" {
+				instances.Update(instanceID, eni)
+				if refreshedInstanceIDsByENI == nil {
+					refreshedInstanceIDsByENI = map[string]string{}
+				}
+				refreshedInstanceIDsByENI[eni.ID] = instanceID
+			}
 		}
 
 		m.logger.Info(
@@ -257,6 +358,7 @@ func (m *InstancesManager) resync(ctx context.Context, instanceID string) (time.
 		m.mutex.Lock()
 		defer m.mutex.Unlock()
 		m.instances = instances
+		m.instanceIDsByENI = refreshedInstanceIDsByENI
 	} else {
 		m.mutex.RLock()
 		vpcs := m.vpcs
@@ -283,6 +385,15 @@ func (m *InstancesManager) resync(ctx context.Context, instanceID string) (time.
 func (m *InstancesManager) InstanceSync(ctx context.Context, instanceID string) (time.Time, error) {
 	unlock := m.lockInstance(instanceID)
 	defer unlock()
+
+	m.mutex.RLock()
+	_, isHyperPod := m.identityByInstance[instanceID]
+	m.mutex.RUnlock()
+	if isHyperPod {
+		// EC2 cannot return these ENIs through an instance-ID filter. The full
+		// inventory sync resolves them, so keep its result in the cache.
+		return time.Now(), nil
+	}
 	return m.resync(ctx, instanceID)
 }
 
@@ -397,7 +508,7 @@ func (m *InstancesManager) DeleteInstance(instanceID string) {
 
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
-	m.instances.Delete(instanceID)
+	m.deleteInstanceLocked(instanceID)
 }
 
 func (m *InstancesManager) syncInfrastructure(ctx context.Context) error {
