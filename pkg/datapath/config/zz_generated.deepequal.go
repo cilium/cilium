@@ -166,6 +166,9 @@ func (in *Config) deepEqual(other *Config) bool {
 	if in.EnableBandwidthManager != other.EnableBandwidthManager {
 		return false
 	}
+	if in.EnableQoS != other.EnableQoS {
+		return false
+	}
 	if in.EphemeralMin != other.EphemeralMin {
 		return false
 	}

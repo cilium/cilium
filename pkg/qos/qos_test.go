@@ -472,6 +472,77 @@ func TestTableLookup(t *testing.T) {
 	}
 }
 
+// TestTableDefault checks that only rules without toCIDR and toPorts contribute
+// to the marking that applies to all flows of a pod.
+func TestTableDefault(t *testing.T) {
+	classes := testClasses(t)
+
+	dscp := func(value uint8) *uint8 { return &value }
+	nodePrio := func(level v2alpha1.NodePriorityLevel) *v2alpha1.NodePriorityLevel { return &level }
+
+	tests := []struct {
+		name     string
+		policies []*v2alpha1.CiliumQoSPolicy
+		want     Marking
+	}{
+		{
+			name: "no rules leaves the endpoint unmarked",
+		},
+		{
+			name: "a rule without selectors applies",
+			policies: []*v2alpha1.CiliumQoSPolicy{
+				policy("prod", "all", v2alpha1.QoSEgressRule{QoSClassRefs: classRefs("voice", "guaranteed")}),
+			},
+			want: Marking{DSCP: dscp(46), NodePriority: nodePrio(v2alpha1.NodePriorityGuaranteed)},
+		},
+		{
+			name: "rules with toCIDR are ignored",
+			policies: []*v2alpha1.CiliumQoSPolicy{
+				policy("prod", "cidr", v2alpha1.QoSEgressRule{
+					ToCIDR:       prefixes("0.0.0.0/0"),
+					QoSClassRefs: classRefs("voice"),
+				}),
+			},
+		},
+		{
+			name: "rules with toPorts are ignored",
+			policies: []*v2alpha1.CiliumQoSPolicy{
+				policy("prod", "ports", v2alpha1.QoSEgressRule{
+					ToPorts:      ports(v2alpha1.QoSPortProtocol{Port: "0", Protocol: api.ProtoAny}),
+					QoSClassRefs: classRefs("voice"),
+				}),
+			},
+		},
+		{
+			name: "a constrained rule does not override an unconstrained one",
+			policies: []*v2alpha1.CiliumQoSPolicy{
+				policy("prod", "all", v2alpha1.QoSEgressRule{QoSClassRefs: classRefs("bulk")}),
+				policy("prod", "ports", v2alpha1.QoSEgressRule{
+					ToPorts:      ports(v2alpha1.QoSPortProtocol{Port: "5060", Protocol: api.ProtoUDP}),
+					QoSClassRefs: classRefs("voice"),
+				}),
+			},
+			want: Marking{DSCP: dscp(8)},
+		},
+		{
+			name: "between unconstrained rules the higher class priority wins",
+			policies: []*v2alpha1.CiliumQoSPolicy{
+				policy("prod", "a", v2alpha1.QoSEgressRule{QoSClassRefs: classRefs("bulk")}),
+				policy("prod", "b", v2alpha1.QoSEgressRule{QoSClassRefs: classRefs("voice")}),
+			},
+			want: Marking{DSCP: dscp(46)},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			table, errs := NewTable(tt.policies, classes, prodNamespace)
+			require.Empty(t, errs)
+			assert.Equal(t, tt.want, table.Default())
+		})
+	}
+}
+
 // TestTableLookupIsOrderIndependent checks that two classes that tie on both
 // specificity and priority resolve to the same class regardless of the order
 // the policies are presented in.

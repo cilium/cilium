@@ -146,7 +146,7 @@ nodeport_add_tunnel_encap_opt(struct __ctx_buff *ctx, __u32 src_ip, __be16 src_p
 
 	return __encap_with_nodeid(ctx, src_ip, src_port, info,
 				   src_sec_identity, info->sec_identity, NOT_VTEP_DST,
-				   opt, opt_len, ct_reason, monitor, ifindex, proto);
+				   0, opt, opt_len, ct_reason, monitor, ifindex, proto);
 }
 
 static __always_inline int
