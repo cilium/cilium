@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"path"
@@ -24,6 +25,7 @@ import (
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/netns"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/time"
 	"github.com/cilium/cilium/pkg/ztunnel/config"
 	ztunnelIptables "github.com/cilium/cilium/pkg/ztunnel/iptables"
 	"github.com/cilium/cilium/pkg/ztunnel/pb"
@@ -32,6 +34,10 @@ import (
 const (
 	// defaultZDSUnixAddress is the default Unix socket address for the ZDS server.
 	defaultZDSUnixAddress = "/var/run/cilium/ztunnel.sock"
+
+	// A caller can stop waiting before the transport finishes an ACK.
+	updateTimeout = 5 * time.Second
+	ackTimeout    = 10 * time.Second
 )
 
 type ztunnelConn struct {
@@ -78,7 +84,6 @@ func (zc *ztunnelConn) sendMsg(req *pb.WorkloadRequest, ns *netns.NetNS) error {
 	var rights []byte
 	if ns != nil {
 		rights = unix.UnixRights(ns.FD())
-		defer ns.Close()
 	}
 	data, err := proto.Marshal(req)
 	if err != nil {
@@ -100,17 +105,23 @@ func (zc *ztunnelConn) sendAndWaitForAck(req *pb.WorkloadRequest, netnsPath stri
 		defer ns.Close()
 	}
 
+	if err := zc.conn.SetDeadline(time.Now().Add(ackTimeout)); err != nil {
+		return err
+	}
 	if err := zc.sendMsg(req, ns); err != nil {
 		return err
 	}
 
 	resp, err := zc.readResponse()
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errUnconfirmed, err)
 	}
 
-	if resp.GetAck() != nil && resp.GetAck().GetError() != "" {
-		return fmt.Errorf("ztunnel responded with an ack error: %s", resp.GetAck().GetError())
+	if resp.GetAck() == nil {
+		return errUnconfirmed
+	}
+	if resp.GetAck().GetError() != "" {
+		return fmt.Errorf("%w: %s", errRejected, resp.GetAck().GetError())
 	}
 
 	return nil
@@ -140,6 +151,7 @@ type serverParams struct {
 	cell.In
 
 	Lifecycle cell.Lifecycle
+	Health    cell.Health
 	Logger    *slog.Logger
 	Config    config.Config
 	Metrics   *Metrics
@@ -172,19 +184,26 @@ type Server struct {
 	l      *net.UnixListener
 	logger *slog.Logger
 
+	// The cache contains only seeded or acknowledged endpoints. Pending
+	// changes and the active connection flag share the same mutex.
 	endpointCache      map[uint16]*endpoint.Endpoint
+	byUID              map[string]*endpoint.Endpoint // secondary index of endpointCache
+	pending            map[string]*zdsUpdate
+	connected          bool
+	snapshotAcked      bool
 	endpointCacheMutex lock.Mutex
 
-	updates               chan zdsUpdate // updates to send to ztunnel
+	// Serialize local rule changes for one endpoint, never socket I/O.
+	rules lock.KeyedMutex[string]
+	// Serialize the caller's timeout report with the connection handler's
+	// recovery report. Never call the health reporter under endpointCacheMutex.
+	healthMutex           lock.Mutex
+	health                cell.Health
+	updateProblem         error
+	updates               chan struct{} // coalesced wakeup, never a queue of wire messages
 	initialSnapshotSeeded chan struct{}
 	metrics               *Metrics
 	iptables              iptables.Runner
-}
-
-type zdsUpdate struct {
-	request   *pb.WorkloadRequest
-	netnsPath string     // Path to network namespace; empty string if no netns needed
-	errCh     chan error // Channel to signal if the update was sent successfully
 }
 
 // newZDSServer creates a new ZDS (Ztunnel Discovery Service) server that communicates
@@ -200,7 +219,10 @@ func newZDSServer(p serverParams) serverOut {
 	p.Metrics.Enable()
 	server := &Server{
 		logger:                p.Logger,
-		updates:               make(chan zdsUpdate, 100),
+		updates:               make(chan struct{}, 1),
+		pending:               make(map[string]*zdsUpdate),
+		byUID:                 make(map[string]*endpoint.Endpoint),
+		health:                p.Health,
 		endpointCache:         make(map[uint16]*endpoint.Endpoint),
 		initialSnapshotSeeded: make(chan struct{}),
 		metrics:               p.Metrics,
@@ -286,6 +308,7 @@ func (s *Server) Serve(ctx context.Context) {
 		if cancelPrevConn != nil {
 			s.logger.Info("canceling previous ztunnel connection for new connection")
 			cancelPrevConn()
+			wg.Wait() // Finish the previous session before taking a new snapshot.
 		}
 
 		zc := &ztunnelConn{conn: conn}
@@ -293,20 +316,34 @@ func (s *Server) Serve(ctx context.Context) {
 		cancelPrevConn = cancel
 
 		wg.Go(func() {
-			if err := s.handleConn(connCtx, zc); err != nil {
+			defer cancel()
+			if err := s.handleConn(connCtx, zc); err != nil && connCtx.Err() == nil {
 				s.logger.Error("failed to handle connection", logfields.Error, err)
 			}
 		})
 	}
 }
 
-func (s *Server) handleConn(ctx context.Context, zc *ztunnelConn) error {
+func (s *Server) handleConn(ctx context.Context, zc *ztunnelConn) (result error) {
+	defer func() {
+		if result != nil && ctx.Err() == nil && s.health != nil {
+			s.healthMutex.Lock()
+			s.updateProblem = errDisconnected
+			s.health.Degraded("ztunnel connection failed", result)
+			s.healthMutex.Unlock()
+		}
+	}()
 	defer zc.Close()
+	stop := context.AfterFunc(ctx, func() { zc.Close() })
+	defer stop()
 	s.metrics.ConnectionActive.Inc()
 	defer s.metrics.ConnectionActive.Dec()
 
 	s.logger.Info("new ztunnel connection")
 
+	if err := zc.conn.SetReadDeadline(time.Now().Add(ackTimeout)); err != nil {
+		return err
+	}
 	hello, err := zc.readHello()
 	if err != nil {
 		return fmt.Errorf("failed to read hello from ztunnel: %w", err)
@@ -315,30 +352,28 @@ func (s *Server) handleConn(ctx context.Context, zc *ztunnelConn) error {
 
 	// Wait for initial snapshot to be seeded
 	s.logger.Info("waiting for initial snapshot to be seeded")
-	<-s.initialSnapshotSeeded
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-s.initialSnapshotSeeded:
+	}
 	s.logger.Info("initial snapshot seeded, sending to ztunnel")
 
 	// Send the initial snapshot to this connection
-	if err := s.sendInitialSnapshot(zc); err != nil {
+	defer func() { s.disconnect(result) }()
+	if err := s.sendInitialSnapshot(ctx, zc); err != nil {
 		return fmt.Errorf("failed to send initial snapshot: %w", err)
 	}
 	s.logger.Info("initial snapshot sent, processing updates")
 
 	for {
+		if err := s.flushUpdates(ctx, zc, false); err != nil {
+			return fmt.Errorf("failed to send update: %w", err)
+		}
 		select {
-		case update := <-s.updates:
-			err := zc.sendAndWaitForAck(update.request, update.netnsPath)
-			if update.errCh != nil {
-				update.errCh <- err
-				close(update.errCh)
-			}
-			if err != nil {
-				return fmt.Errorf("failed to send update: %w", err)
-			}
-
 		case <-ctx.Done():
-			s.logger.Info("context cancelled, closing ztunnel connection")
 			return nil
+		case <-s.updates:
 		}
 	}
 }
@@ -347,65 +382,31 @@ func (s *Server) EnrollEndpoint(ep *endpoint.Endpoint) error {
 	s.logger.Info("enrolling endpoint to ztunnel", logfields.EndpointID, ep.GetID16())
 	s.metrics.EnrollmentTotal.Inc()
 
-	// Check if endpoint is already enrolled
-	s.endpointCacheMutex.Lock()
-	if _, ok := s.endpointCache[ep.GetID16()]; ok {
-		s.endpointCacheMutex.Unlock()
-		s.logger.Info("endpoint already in ztunnel", logfields.EndpointID, ep.GetID16())
-		return nil
+	update, err := s.prepareUpdate(ep, true)
+	if err != nil {
+		return err
 	}
-	s.endpointCacheMutex.Unlock()
+	if err := s.waitForUpdate(update); err != nil {
+		s.metrics.EnrollmentFailures.WithLabelValues("send_failed").Inc()
+		return fmt.Errorf("sending update failed: %w", err)
+	}
+	return nil
+}
 
+// installInPodRules runs under the per-endpoint rules lock.
+func (s *Server) installInPodRules(ep *endpoint.Endpoint) error {
 	ns, err := netns.OpenPinned(ep.GetContainerNetnsPath())
 	if err != nil {
 		s.metrics.EnrollmentFailures.WithLabelValues("netns_failed").Inc()
-		s.logger.Error("failed to open netns file",
-			logfields.EndpointID, ep.GetID16(),
-			logfields.Error, err,
-		)
-		return err
+		return fmt.Errorf("failed to open netns: %w", err)
 	}
 	defer ns.Close()
-
-	if err = ns.Do(func() error {
+	if err := ns.Do(func() error {
 		return ztunnelIptables.CreateInPodRules(s.logger, s.iptables, option.Config.EnableIPv4, option.Config.EnableIPv6)
 	}); err != nil {
 		s.metrics.EnrollmentFailures.WithLabelValues("iptables_failed").Inc()
 		return fmt.Errorf("unable to setup iptable rules for ztunnel inpod mode: %w", err)
 	}
-
-	workload, err := endpointToWorkload(ep)
-	if err != nil {
-		s.metrics.EnrollmentFailures.WithLabelValues("conversion_failed").Inc()
-		s.logger.Error("failed to convert endpoint to workload",
-			logfields.EndpointID, ep.GetID16(),
-			logfields.Error, err,
-		)
-		return err
-	}
-
-	req := &pb.WorkloadRequest{
-		Payload: &pb.WorkloadRequest_Add{
-			Add: workload,
-		},
-	}
-
-	update := zdsUpdate{
-		request:   req,
-		netnsPath: ep.GetContainerNetnsPath(),
-		errCh:     make(chan error, 1),
-	}
-
-	s.updates <- update
-	if err := <-update.errCh; err != nil {
-		s.metrics.EnrollmentFailures.WithLabelValues("send_failed").Inc()
-		return fmt.Errorf("sending update failed: %w", err)
-	}
-
-	// Only add to cache after successful enrollment
-	s.endpointCacheMutex.Lock()
-	s.endpointCache[ep.GetID16()] = ep
-	s.endpointCacheMutex.Unlock()
 	return nil
 }
 
@@ -438,43 +439,11 @@ func (s *Server) removeInPodRules(ep *endpoint.Endpoint) error {
 func (s *Server) DisenrollEndpoint(ep *endpoint.Endpoint) error {
 	s.logger.Info("disenrolling endpoint from ztunnel", logfields.EndpointID, ep.GetID16())
 
-	if err := s.removeInPodRules(ep); err != nil {
+	update, err := s.prepareUpdate(ep, false)
+	if err != nil {
 		return err
 	}
-
-	pod := ep.GetPod()
-	if pod == nil {
-		s.logger.Error("endpoint has no pod metadata, cannot disenroll",
-			logfields.EndpointID, ep.GetID16(),
-		)
-		return fmt.Errorf("endpoint %d has no pod metadata", ep.GetID16())
-	}
-
-	req := &pb.WorkloadRequest{
-		Payload: &pb.WorkloadRequest_Del{
-			Del: &pb.DelWorkload{
-				Uid: string(pod.GetUID()),
-			},
-		},
-	}
-
-	update := zdsUpdate{
-		request:   req,
-		netnsPath: "",
-		errCh:     make(chan error, 1),
-	}
-
-	s.updates <- update
-	if err := <-update.errCh; err != nil {
-		return fmt.Errorf("sending update failed: %w", err)
-	}
-
-	// Remove from cache after successful disenrollment.
-	s.endpointCacheMutex.Lock()
-	delete(s.endpointCache, ep.GetID16())
-	s.endpointCacheMutex.Unlock()
-
-	return nil
+	return s.waitForUpdate(update)
 }
 
 // SeedInitialSnapshot seeds the initial snapshot that will be sent to each new ztunnel connection.
@@ -485,9 +454,19 @@ func (s *Server) SeedInitialSnapshot(eps ...*endpoint.Endpoint) {
 	s.endpointCacheMutex.Lock()
 	defer s.endpointCacheMutex.Unlock()
 
-	// Add all endpoints to the cache
+	// A change after Subscribe takes precedence over the startup enumeration.
 	for _, ep := range eps {
-		s.endpointCache[ep.GetID16()] = ep
+		pod := ep.GetPod()
+		if pod == nil || pod.GetUID() == "" || s.pending[string(pod.GetUID())] != nil {
+			continue
+		}
+		s.rememberLocked(string(pod.GetUID()), ep)
+	}
+	for uid, update := range s.pending {
+		if !update.add {
+			update.finish(errDisconnected)
+			delete(s.pending, uid)
+		}
 	}
 
 	close(s.initialSnapshotSeeded)
@@ -496,34 +475,23 @@ func (s *Server) SeedInitialSnapshot(eps ...*endpoint.Endpoint) {
 
 // sendInitialSnapshot sends the seeded initial snapshot to the given connection.
 // This is called by handleConn for each new connection.
-func (s *Server) sendInitialSnapshot(zc *ztunnelConn) error {
+func (s *Server) sendInitialSnapshot(ctx context.Context, zc *ztunnelConn) error {
 	s.endpointCacheMutex.Lock()
-	defer s.endpointCacheMutex.Unlock()
+	s.connected = true
+	snapshot := maps.Clone(s.endpointCache)
+	s.endpointCacheMutex.Unlock()
 
-	for _, ep := range s.endpointCache {
-		ns, err := netns.OpenPinned(ep.GetContainerNetnsPath())
-		if errors.Is(err, os.ErrNotExist) {
-			s.logger.Warn("skipping endpoint with missing netns during initial snapshot",
-				logfields.EndpointID, ep.GetID16(),
-			)
-			delete(s.endpointCache, ep.GetID16())
-			continue
-		}
-		if err != nil {
-			s.logger.Error("failed to open netns file",
-				logfields.EndpointID, ep.GetID16(),
-				logfields.Error, err,
-			)
+	for id, ep := range snapshot {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-
-		if err = ns.Do(func() error {
-			return ztunnelIptables.CreateInPodRules(s.logger, s.iptables, option.Config.EnableIPv4, option.Config.EnableIPv6)
-		}); err != nil {
-			ns.Close()
-			return fmt.Errorf("unable to setup iptable rules for ztunnel inpod mode: %w", err)
+		send, err := s.prepareSnapshotEndpoint(id, ep)
+		if err != nil {
+			return err
 		}
-		ns.Close()
+		if !send {
+			continue
+		}
 
 		workload, err := endpointToWorkload(ep)
 		if err != nil {
@@ -540,11 +508,40 @@ func (s *Server) sendInitialSnapshot(zc *ztunnelConn) error {
 			},
 		}
 
-		if err := zc.sendAndWaitForAck(req, ep.GetContainerNetnsPath()); err != nil {
+		path := ep.GetContainerNetnsPath()
+		if err := zc.sendAndWaitForAck(req, path); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				s.forgetEndpoint(ep)
+				continue
+			}
+			if errors.Is(err, errRejected) {
+				// Do not revive an endpoint deleted or replaced during the ACK.
+				uid := workload.GetUid()
+				s.endpointCacheMutex.Lock()
+				current := s.endpointCache[id] == ep && s.pending[uid] == nil
+				if current {
+					s.forgetLocked(ep)
+					s.pending[uid] = rejectedAdd(ep, uid, path)
+				}
+				s.endpointCacheMutex.Unlock()
+				if current {
+					s.logger.Error("ztunnel rejected snapshot enrollment",
+						logfields.EndpointID, id,
+						logfields.Error, err,
+					)
+					s.reportUpdates(false)
+				}
+				continue
+			}
 			return fmt.Errorf("failed to send endpoint message: %w", err)
 		}
 	}
 
+	// An Add with a lost ACK or a local retry by the peer may already
+	// be active. Resynchronize it before SnapshotSent can remove it.
+	if err := s.flushUpdates(ctx, zc, true); err != nil {
+		return err
+	}
 	req := &pb.WorkloadRequest{
 		Payload: &pb.WorkloadRequest_SnapshotSent{
 			SnapshotSent: &pb.SnapshotSent{},
@@ -554,6 +551,60 @@ func (s *Server) sendInitialSnapshot(zc *ztunnelConn) error {
 	if err := zc.sendAndWaitForAck(req, ""); err != nil {
 		return fmt.Errorf("failed to send snapshot message: %w", err)
 	}
+	s.reportSnapshot()
 
 	return nil
+}
+
+// Recheck the snapshot under the same rules lock as DisenrollEndpoint.
+// A concurrent delete must not be followed by reinstalling in-pod rules.
+func (s *Server) prepareSnapshotEndpoint(id uint16, ep *endpoint.Endpoint) (bool, error) {
+	pod := ep.GetPod()
+	if pod == nil {
+		return false, fmt.Errorf("endpoint %d has no pod metadata", id)
+	}
+	unlock := s.rules.Lock(string(pod.GetUID()))
+	defer unlock()
+	s.endpointCacheMutex.Lock()
+	current := s.endpointCache[id] == ep
+	s.endpointCacheMutex.Unlock()
+	if !current {
+		return false, nil
+	}
+	if ep.IsAlive() {
+		err := s.installInPodRules(ep)
+		if !errors.Is(err, os.ErrNotExist) {
+			return err == nil, err
+		}
+	}
+	s.forgetEndpoint(ep)
+	return false, nil
+}
+
+func (s *Server) forgetEndpoint(ep *endpoint.Endpoint) {
+	s.endpointCacheMutex.Lock()
+	s.forgetLocked(ep)
+	s.endpointCacheMutex.Unlock()
+}
+
+// Keep both indexes consistent when a pod is recreated or an ID is reused.
+// The caller holds endpointCacheMutex.
+func (s *Server) rememberLocked(uid string, ep *endpoint.Endpoint) {
+	if old := s.endpointCache[ep.GetID16()]; old != nil {
+		s.forgetLocked(old)
+	}
+	if old := s.byUID[uid]; old != nil {
+		s.forgetLocked(old)
+	}
+	s.endpointCache[ep.GetID16()] = ep
+	s.byUID[uid] = ep
+}
+
+func (s *Server) forgetLocked(ep *endpoint.Endpoint) {
+	if s.endpointCache[ep.GetID16()] == ep {
+		delete(s.endpointCache, ep.GetID16())
+	}
+	if pod := ep.GetPod(); pod != nil && s.byUID[string(pod.GetUID())] == ep {
+		delete(s.byUID, string(pod.GetUID()))
+	}
 }

@@ -56,7 +56,11 @@ type endpointManager struct {
 
 	health cell.Health
 
-	// mutex protects endpoints and endpointsAux
+	// creationLocks keeps unexpose from overtaking EndpointCreated for
+	// the same endpoint. Acquire before mutex. The ID is assigned by expose.
+	creationLocks lock.KeyedMutex[*endpoint.Endpoint]
+
+	// mutex protects endpoints, endpointsAux and subscribers.
 	mutex lock.RWMutex
 
 	// endpoints is the global list of endpoints indexed by ID. mutex must
@@ -478,6 +482,9 @@ func (mgr *endpointManager) GetEndpointsByServiceAccount(namespace string, servi
 // unexpose removes the endpoint from the endpointmanager, so subsequent
 // lookups will no longer find the endpoint.
 func (mgr *endpointManager) unexpose(ep *endpoint.Endpoint) {
+	unlock := mgr.creationLocks.Lock(ep)
+	defer unlock()
+
 	defer ep.Close()
 	identifiers := ep.Identifiers()
 
@@ -805,6 +812,9 @@ func (mgr *endpointManager) RestoreEndpoint(ep *endpoint.Endpoint) error {
 
 // AddEndpoint takes the prepared endpoint object and starts managing it.
 func (mgr *endpointManager) AddEndpoint(ep *endpoint.Endpoint) (err error) {
+	unlock := mgr.creationLocks.Lock(ep)
+	defer unlock()
+
 	if ep.ID != 0 {
 		return fmt.Errorf("Endpoint ID is already set to %d", ep.ID)
 	}
@@ -830,11 +840,14 @@ func (mgr *endpointManager) AddEndpoint(ep *endpoint.Endpoint) (err error) {
 		_ = mgr.monitorAgent.SendEvent(monitorAPI.MessageTypeAgent, monitorAPI.EndpointCreateMessage(ep))
 	}
 
+	// A subscriber may wait for an external service such as ztunnel. Let
+	// other endpoints be exposed while the callback is running.
 	mgr.mutex.RLock()
-	for s := range mgr.subscribers {
+	subscribers := maps.Clone(mgr.subscribers)
+	mgr.mutex.RUnlock()
+	for s := range subscribers {
 		s.EndpointCreated(ep)
 	}
-	mgr.mutex.RUnlock()
 
 	return nil
 }
