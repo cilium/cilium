@@ -1152,6 +1152,64 @@ func Test_ServiceLBReconciler(t *testing.T) {
 	})
 }
 
+// Test_ServiceLBReconcilerHealthServer checks that the service created by the
+// health server for a LoadBalancer service with eTP=Local does not get the
+// LoadBalancer address advertised from a node without local backends. The
+// advertisement selector matches services without labels, as the health
+// server's service has none.
+func Test_ServiceLBReconcilerHealthServer(t *testing.T) {
+	var (
+		healthCheckNodePort = uint16(30000)
+		healthSvcName       = redSvcName.AppendSuffix(loadbalancer.HealthServerServiceNameSuffix)
+		healthSvc           = &loadbalancer.Service{
+			Name:             healthSvcName,
+			Source:           source.Local,
+			ExtTrafficPolicy: loadbalancer.SVCTrafficPolicyLocal,
+			IntTrafficPolicy: loadbalancer.SVCTrafficPolicyLocal,
+		}
+		notBlueSvcSelector = &slim_metav1.LabelSelector{
+			MatchExpressions: []slim_metav1.LabelSelectorRequirement{
+				{Key: "color", Operator: slim_metav1.LabelSelectorOpNotIn, Values: []string{"blue"}},
+			},
+		}
+		backends = append(slices.Clone(redSvcBackendsRemote),
+			newTestBackend(healthSvcName, backendAddr("10.0.0.1", healthCheckNodePort), "node1", loadbalancer.BackendStateActive),
+			newTestBackend(healthSvcName, backendAddr("2001:db8::1:1", healthCheckNodePort), "node1", loadbalancer.BackendStateActive),
+		)
+	)
+
+	runServiceTests(t, bgpConfig(), []svcTestStep{
+		{
+			name:        "Service (LB) with advertisement(LB) - matching labels (eTP=local, ep on remote, health server on node)",
+			peerConfigs: []*v2.CiliumBGPPeerConfig{redPeerConfig},
+			frontends: []*loadbalancer.Frontend{
+				svcLBFrontend(redSvcExtTPLocal, ingressV4),
+				svcLBFrontend(redSvcExtTPLocal, ingressV6),
+				svcFrontend(healthSvc, ingressV4, healthCheckNodePort, loadbalancer.SVCTypeLoadBalancer),
+				svcFrontend(healthSvc, ingressV6, healthCheckNodePort, loadbalancer.SVCTypeLoadBalancer),
+			},
+			backends: backends,
+			advertisements: []*v2.CiliumBGPAdvertisement{
+				redSvcAdvertWithAdvertisements(lbSvcAdvertWithSelector(notBlueSvcSelector)),
+			},
+			expectedMetadata: ServiceReconcilerMetadata{
+				ServicePaths: ResourceAFPathsMap{},
+				ServiceAdvertisements: PeerAdvertisements{
+					testPeerID: PeerFamilyAdvertisements{
+						{Afi: "ipv4", Safi: "unicast"}: []v2.BGPAdvertisement{
+							lbSvcAdvertWithSelector(notBlueSvcSelector),
+						},
+						{Afi: "ipv6", Safi: "unicast"}: []v2.BGPAdvertisement{
+							lbSvcAdvertWithSelector(notBlueSvcSelector),
+						},
+					},
+				},
+			},
+			ExpectedRoutePolicies: nil,
+		},
+	})
+}
+
 func Test_ServiceLBReconcilerWithLegacyOriginAttr(t *testing.T) {
 	runServiceTests(t, bgpConfigWithLegacyOriginAttrEnabled(), []svcTestStep{
 		{
