@@ -373,6 +373,24 @@ func (a *Action) execInSrcPod(ctx context.Context, cmd []string) (bytes.Buffer, 
 	pod := a.src
 	cmdStr := strings.Join(cmd, " ")
 
+	var retryDelay time.Duration
+	if a.test != nil && a.test.ctx != nil {
+		retryDelay = a.test.ctx.params.RetryDelay
+	}
+
+	return a.execWithRetry(ctx, testCommandRetries, retryDelay, cmdStr, func(ctx context.Context) (bytes.Buffer, bytes.Buffer, error) {
+		return pod.K8sClient.ExecInPodWithStderr(ctx,
+			pod.Pod.Namespace, pod.Pod.Name, pod.Pod.Spec.Containers[0].Name, cmd)
+	})
+}
+
+func (a *Action) execWithRetry(
+	ctx context.Context,
+	retries int,
+	retryDelay time.Duration,
+	cmdStr string,
+	execFn func(context.Context) (bytes.Buffer, bytes.Buffer, error),
+) (bytes.Buffer, bytes.Buffer, error) {
 	var output bytes.Buffer
 	var errOutput bytes.Buffer
 	var err error
@@ -384,9 +402,15 @@ func (a *Action) execInSrcPod(ctx context.Context, cmd []string) (bytes.Buffer, 
 	// `PING 10.0.0.1 (10.0.0.1) 56(84) bytes of data.` even if the command hangs.
 	// This check currently only works because all our test commands expect an
 	// output.
-	for i := 1; i <= testCommandRetries; i++ {
-		output, errOutput, err = pod.K8sClient.ExecInPodWithStderr(ctx,
-			pod.Pod.Namespace, pod.Pod.Name, pod.Pod.Spec.Containers[0].Name, cmd)
+	for i := 1; i <= retries; i++ {
+		if i > 1 && retryDelay > 0 {
+			select {
+			case <-ctx.Done():
+				return output, errOutput, err
+			case <-time.After(retryDelay):
+			}
+		}
+		output, errOutput, err = execFn(ctx)
 		a.cmdOutput = output.String()
 		// Check for inconclusive results.
 		if err == nil && strings.TrimSpace(pingHeaderPattern.ReplaceAllString(output.String(), "")) == "" {
@@ -402,7 +426,7 @@ func (a *Action) execInSrcPod(ctx context.Context, cmd []string) (bytes.Buffer, 
 		} else if err != nil {
 			exitCode, _ := a.extractExitCode(err)
 			if exitCode == ExitInvalidCode {
-				a.Debugf("retrying command %s to command execution error", cmdStr)
+				a.Debugf("retrying command %s due to command execution error", cmdStr)
 				continue
 			}
 		}
