@@ -110,8 +110,10 @@ restart Hubble server or Hubble Relay.
 
     .. group-tab:: Helm
 
-        When using Helm, TLS certificates are (re-)generated every time Helm is used
-        to install or upgrade Cilium.
+        When using Helm, TLS certificates are generated at installation time.
+        On upgrades, existing Hubble server and Hubble Relay client certificates
+        are reused while their CA is unchanged, and regenerated when the CA
+        changes or when ``hubble.tls.auto.forceRegenerate`` is set to ``true``.
 
         The following Helm values configure Helm certificate generation:
 
@@ -128,9 +130,11 @@ restart Hubble server or Hubble Relay.
                   certValidityDuration: 1095
 
         The downside of the Helm method is that while certificates are automatically
-        generated, they are not automatically renewed.  Consequently, running
-        ``helm upgrade`` is required when certificates are about to expire (i.e. before
-        the configured ``hubble.tls.auto.certValidityDuration``).
+        generated, they are not automatically renewed. Consequently, running
+        ``helm upgrade`` with ``--set hubble.tls.auto.forceRegenerate=true`` (and
+        setting it back to ``false`` on the next upgrade) is required when
+        certificates are about to expire (i.e. before the configured
+        ``hubble.tls.auto.certValidityDuration``).
 
     .. group-tab:: User Provided Certificates
 
@@ -352,9 +356,11 @@ If you encounter issues after enabling TLS, you can use the following instructio
 
     .. group-tab:: Helm
 
-        When using Helm certificates are not automatically renewed. If you
+        When using Helm, certificates are not automatically renewed. If you
         encounter issues with expired certificates, you can manually renew them
-        by running ``helm upgrade`` to renew the certificates.
+        by running ``helm upgrade`` with
+        ``--set hubble.tls.auto.forceRegenerate=true`` (and setting it back to
+        ``false`` on the next upgrade).
 
     .. group-tab:: User Provided Certificates
 
