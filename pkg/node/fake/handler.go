@@ -20,10 +20,6 @@ func NewIDHandler() *IDHandler {
 	return &IDHandler{}
 }
 
-func (n *IDHandler) GetNodeIP(_ uint16) string {
-	return ""
-}
-
 func (n *IDHandler) DumpNodeIDs() []*models.NodeID {
 	return nil
 }
