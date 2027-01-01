@@ -408,8 +408,7 @@ func (l2a *L2Announcer) upsertSvc(rtxn statedb.ReadTxn, svc *loadbalancer.Servic
 	}
 
 	// Ignore services managed by an unsupported load balancer class.
-	if svc.LoadBalancerClass != nil &&
-		*svc.LoadBalancerClass != cilium_api_v2alpha1.L2AnnounceLoadBalancerClass {
+	if !isSupportedLoadBalancerClass(svc) {
 		return l2a.delSvc(key)
 	}
 
@@ -526,6 +525,11 @@ func (l2a *L2Announcer) processBackendEvent(rtxn statedb.ReadTxn, event statedb.
 	}
 
 	return l2a.upsertSvc(rtxn, svc)
+}
+
+func isSupportedLoadBalancerClass(svc *loadbalancer.Service) bool {
+	return svc.LoadBalancerClass == nil ||
+		*svc.LoadBalancerClass == cilium_api_v2alpha1.L2AnnounceLoadBalancerClass
 }
 
 func policyKey(policy *cilium_api_v2alpha1.CiliumL2AnnouncementPolicy) types.NamespacedName {
@@ -656,6 +660,11 @@ func (l2a *L2Announcer) upsertPolicy(ctx context.Context, policy *cilium_api_v2a
 	txn := l2a.params.StateDB.ReadTxn()
 	for svc := range l2a.params.Services.All(txn) {
 		if !serviceSelector.Matches(svcAndMetaLabels(svc)) {
+			continue
+		}
+
+		// Ignore services managed by an unsupported load balancer class.
+		if !isSupportedLoadBalancerClass(svc) {
 			continue
 		}
 
