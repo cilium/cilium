@@ -519,11 +519,20 @@ jobs:
         run: |
           mkdir -p cilium-junits
 
+      # Tolerate "No node ID found" drops while the clustermesh forms (#38113),
+      # but assert no new ones after each test.
+      - name: Record "No node ID found" drops
+        id: no_nodeid_drops_baseline
+        uses: ./.github/actions/no-node-id-drops-record
+        with:
+          contexts: ${{ env.contextName1 }} ${{ env.contextName2 }}
+
       - name: Run connectivity test - pre-upgrade (${{ join(matrix.*, ', ') }})
         run: |
           cilium --context ${{ env.contextName1 }} connectivity test \
             --multi-cluster=${{ env.contextName2 }} \
             ${{ steps.vars.outputs.connectivity_test_defaults }} \
+            --expected-drop-reasons='+No node ID found' \
             --junit-file "cilium-junits/${{ env.job_name }} - pre-upgrade (${{ join(matrix.*, ', ') }}).xml" \
             --junit-property github_job_step="Run tests pre-upgrade (${{ join(matrix.*, ', ') }})"
 
@@ -536,6 +545,14 @@ jobs:
             --conn-disrupt-test-setup \
             --conn-disrupt-test-restarts-path "./cilium-conn-disrupt-restarts" \
             --conn-disrupt-dispatch-interval 0ms
+
+      - name: Assert no "No node ID found" drops - pre-upgrade
+        uses: ./.github/actions/no-node-id-drops-assert
+        with:
+          contexts: ${{ env.contextName1 }} ${{ env.contextName2 }}
+          baseline: ${{ steps.no_nodeid_drops_baseline.outputs.total-drops }}
+          connectivity-test-flags: --context ${{ env.contextName1 }} ${{ steps.e2e_config.outputs.test_flags }} --multi-cluster=${{ env.contextName2 }}
+          junit-name: ${{ env.job_name }} - no-node-id-drops pre-upgrade (${{ join(matrix.*, ', ') }})
 
       - name: Features tested on cluster 1
         uses: ./.github/actions/feature-status
@@ -640,6 +657,7 @@ jobs:
             ${{ steps.vars.outputs.connectivity_test_defaults }} \
             --include-conn-disrupt-test --include-conn-disrupt-test-ns-traffic \
             --conn-disrupt-test-restarts-path "./cilium-conn-disrupt-restarts" \
+            --expected-drop-reasons='+No node ID found' \
             --junit-file "cilium-junits/${{ env.job_name }} - post upgrade (${{ join(matrix.*, ', ') }}).xml" \
             --junit-property github_job_step="Run tests post-upgrade (${{ join(matrix.*, ', ') }})"
 
@@ -652,6 +670,14 @@ jobs:
             --conn-disrupt-test-setup \
             --conn-disrupt-test-restarts-path "./cilium-conn-disrupt-restarts" \
             --conn-disrupt-dispatch-interval 0ms
+
+      - name: Assert no "No node ID found" drops - post-upgrade
+        uses: ./.github/actions/no-node-id-drops-assert
+        with:
+          contexts: ${{ env.contextName1 }} ${{ env.contextName2 }}
+          baseline: ${{ steps.no_nodeid_drops_baseline.outputs.total-drops }}
+          connectivity-test-flags: --context ${{ env.contextName1 }} ${{ steps.e2e_config.outputs.test_flags }} --multi-cluster=${{ env.contextName2 }}
+          junit-name: ${{ env.job_name }} - no-node-id-drops post-upgrade (${{ join(matrix.*, ', ') }})
 
       - name: Features tested on cluster 1 - post upgrade
         uses: ./.github/actions/feature-status
@@ -727,6 +753,7 @@ jobs:
             --include-conn-disrupt-test \
             --include-conn-disrupt-test-ns-traffic \
             --conn-disrupt-test-restarts-path "./cilium-conn-disrupt-restarts" \
+            --expected-drop-reasons='+No node ID found' \
             --junit-file "cilium-junits/${{ env.job_name }} - stress test (${{ join(matrix.*, ', ') }}).xml" \
             --junit-property github_job_step="Run tests stess-test (${{ join(matrix.*, ', ') }})"
 
@@ -739,6 +766,14 @@ jobs:
             --conn-disrupt-test-setup \
             --conn-disrupt-test-restarts-path "./cilium-conn-disrupt-restarts" \
             --conn-disrupt-dispatch-interval 0ms
+
+      - name: Assert no "No node ID found" drops - stress-test
+        uses: ./.github/actions/no-node-id-drops-assert
+        with:
+          contexts: ${{ env.contextName1 }} ${{ env.contextName2 }}
+          baseline: ${{ steps.no_nodeid_drops_baseline.outputs.total-drops }}
+          connectivity-test-flags: --context ${{ env.contextName1 }} ${{ steps.e2e_config.outputs.test_flags }} --multi-cluster=${{ env.contextName2 }}
+          junit-name: ${{ env.job_name }} - no-node-id-drops stress-test (${{ join(matrix.*, ', ') }})
 
       - name: Features tested on cluster 1 - stress-test
         uses: ./.github/actions/feature-status
@@ -788,8 +823,17 @@ jobs:
             ${{ steps.vars.outputs.connectivity_test_defaults }} \
             --include-conn-disrupt-test --include-conn-disrupt-test-ns-traffic \
             --conn-disrupt-test-restarts-path "./cilium-conn-disrupt-restarts" \
+            --expected-drop-reasons='+No node ID found' \
             --junit-file "cilium-junits/${{ env.job_name }} - post downgrade (${{ join(matrix.*, ', ') }}).xml" \
             --junit-property github_job_step="Run tests post-downgrade (${{ join(matrix.*, ', ') }})"
+
+      - name: Assert no "No node ID found" drops - post-downgrade
+        uses: ./.github/actions/no-node-id-drops-assert
+        with:
+          contexts: ${{ env.contextName1 }} ${{ env.contextName2 }}
+          baseline: ${{ steps.no_nodeid_drops_baseline.outputs.total-drops }}
+          connectivity-test-flags: --context ${{ env.contextName1 }} ${{ steps.e2e_config.outputs.test_flags }} --multi-cluster=${{ env.contextName2 }}
+          junit-name: ${{ env.job_name }} - no-node-id-drops post-downgrade (${{ join(matrix.*, ', ') }})
 
       - name: Features tested on cluster 1 - post-downgrade
         uses: ./.github/actions/feature-status

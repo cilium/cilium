@@ -1,0 +1,41 @@
+name: Record "No node ID found" drops
+description: Sum the "No node ID found" drops of all Cilium agents in the given clusters.
+
+inputs:
+  contexts:
+    required: true
+    description: 'Space-separated list of kubectl contexts to read the counters from'
+
+outputs:
+  total-drops:
+    description: 'Total number of "No node ID found" drops across all agents'
+    value: ${{ steps.count.outputs.total_drops }}
+
+runs:
+  using: composite
+  steps:
+    - name: Count "No node ID found" drops
+      id: count
+      shell: bash
+      env:
+        CONTEXTS: ${{ inputs.contexts }}
+      run: |
+        set -euo pipefail
+        total_drops=0
+        for ctx in ${CONTEXTS}; do
+          cilium_pods=$(kubectl -n kube-system --context "$ctx" get po -l k8s-app=cilium -o jsonpath='{.items[*].metadata.name}')
+          if [[ -z "${cilium_pods}" ]]; then
+            echo "::error::No Cilium agent pods found in context ${ctx}"
+            exit 1
+          fi
+
+          for cilium_pod in ${cilium_pods}; do
+            drops=$(kubectl -n kube-system --context "$ctx" exec "$cilium_pod" -c cilium-agent -- cilium metrics list -o json | \
+              jq '[.[] | select((.name == "cilium_drop_count_total") and (.labels.reason == "No node ID found")) | .value] | add // 0 | floor')
+            echo "$ctx/$cilium_pod: $drops"
+            total_drops=$((total_drops + drops))
+          done
+        done
+
+        echo "No node ID found drops: $total_drops"
+        echo "total_drops=$total_drops" >> "$GITHUB_OUTPUT"
