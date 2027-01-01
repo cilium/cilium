@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -54,9 +55,8 @@ func (h *dnsHandler) Init(registry *prometheus.Registry, options *api.MetricConf
 	}
 
 	contextLabels := h.context.GetLabelNames()
-	commonLabels := append(contextLabels, "rcode", "qtypes")
-	queryAndResponseLabels := append(commonLabels, "ips_returned")
-	responseTypeLabels := append(contextLabels, "type", "qtypes")
+	queryAndResponseLabels := append(slices.Clone(contextLabels), "rcode", "qtypes", "ips_returned")
+	responseTypeLabels := append(slices.Clone(contextLabels), "type", "qtypes")
 
 	if h.includeQuery {
 		queryAndResponseLabels = append(queryAndResponseLabels, "query")
