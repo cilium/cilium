@@ -73,6 +73,14 @@ const (
 
 var syslogAttr = []any{logfields.LogSubsys, "ec2"}
 
+// InstanceInventory is one EC2 ENI inventory snapshot. Instances contains ENIs
+// with a visible attachment instance ID. HiddenENIs contains in-use ENIs for
+// which EC2 omits that ID across an account boundary.
+type InstanceInventory struct {
+	Instances  *ipamTypes.InstanceMap
+	HiddenENIs []*types.ENI
+}
+
 // Client represents an EC2 API client
 type Client struct {
 	logger              *slog.Logger
@@ -84,6 +92,10 @@ type Client struct {
 	instancesFilters    []ec2_types.Filter
 	eniTagSpecification ec2_types.TagSpecification
 	maxResultsPerCall   int32 // Maximum results per API call; 0 means let AWS decide
+
+	// instanceFiltersBypassed is set once a full ENI scan replaces configured
+	// instance filters for hidden attachment discovery.
+	instanceFiltersBypassed atomic.Bool
 
 	// getSecurityGroupsForVpcUnavailable is set once the GetSecurityGroupsForVpc
 	// API has been found to be unusable, so that the fallback to
@@ -639,6 +651,14 @@ func parseENI(iface *ec2_types.NetworkInterface, vpcs ipamTypes.VirtualNetworkMa
 	return
 }
 
+// isHiddenAttachment reports whether EC2 returned an attached ENI without
+// revealing the instance ID needed to add it to the instance map.
+func isHiddenAttachment(iface *ec2_types.NetworkInterface, instanceID string, eni *types.ENI) bool {
+	return instanceID == "" &&
+		iface.Status == ec2_types.NetworkInterfaceStatusInUse &&
+		eni.Identity().IsValid()
+}
+
 // GetInstance returns the instance including its ENIs by the given instanceID
 func (c *Client) GetInstance(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap, instanceID string) (*ipamTypes.Instance, error) {
 	instance := ipamTypes.Instance{}
@@ -664,35 +684,42 @@ func (c *Client) GetInstance(ctx context.Context, vpcs ipamTypes.VirtualNetworkM
 	return &instance, nil
 }
 
-// GetInstances returns the list of all instances including their ENIs as
-// instanceMap
-func (c *Client) GetInstances(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap) (*ipamTypes.InstanceMap, error) {
-	instances := ipamTypes.NewInstanceMap()
+// GetInstances returns one EC2 ENI inventory snapshot. Regular clusters keep
+// the filtered instance path when configured. A cluster with hidden attachments
+// uses one full ENI scan because DescribeInstances cannot see AWS-managed nodes.
+func (c *Client) GetInstances(ctx context.Context, vpcs ipamTypes.VirtualNetworkMap, subnets ipamTypes.SubnetMap, discoverHiddenAttachments bool) (InstanceInventory, error) {
+	inventory := InstanceInventory{Instances: ipamTypes.NewInstanceMap()}
 
 	var networkInterfaces []ec2_types.NetworkInterface
 	var err error
 
-	if len(c.instancesFilters) > 0 {
+	if discoverHiddenAttachments {
+		if len(c.instancesFilters) > 0 && c.instanceFiltersBypassed.CompareAndSwap(false, true) {
+			c.logger.Warn("Ignoring EC2 instance tag filters and using full ENI discovery because active AWS-managed nodes may have hidden attachment instance IDs")
+		}
+		networkInterfaces, err = c.describeNetworkInterfaces(ctx, subnets)
+	} else if len(c.instancesFilters) > 0 {
 		networkInterfaces, err = c.describeNetworkInterfacesFromInstances(ctx)
 	} else {
 		networkInterfaces, err = c.describeNetworkInterfaces(ctx, subnets)
 	}
 	if err != nil {
-		return nil, err
+		return InstanceInventory{}, err
 	}
 
-	for _, iface := range networkInterfaces {
-		id, eni, err := parseENI(&iface, vpcs, subnets)
+	for i := range networkInterfaces {
+		instanceID, eni, err := parseENI(&networkInterfaces[i], vpcs, subnets)
 		if err != nil {
-			return nil, err
+			return InstanceInventory{}, err
 		}
-
-		if id != "" {
-			instances.Update(id, eni)
+		if instanceID != "" {
+			inventory.Instances.Update(instanceID, eni)
+		} else if discoverHiddenAttachments && isHiddenAttachment(&networkInterfaces[i], instanceID, eni) {
+			inventory.HiddenENIs = append(inventory.HiddenENIs, eni)
 		}
 	}
 
-	return instances, nil
+	return inventory, nil
 }
 
 // describeVpcs lists the specific VPC based on the vpcID, or all VPCs if the vpcID is empty

@@ -430,6 +430,15 @@ func (n *Node) PrepareIPAllocation(scopedLog *slog.Logger) (a *nodemanager.Alloc
 		a.PoolID = ipamTypes.PoolID(n.enis[ipv6Candidate].Subnet.ID)
 	}
 	a.EmptyInterfaceSlots = limits.Adapters - len(n.enis)
+	if isHyperPodNode(n.k8sObj) {
+		// HyperPod pre-attaches ENIs to every network card slot to provide
+		// maximum network bandwidth. Cilium must use those ENIs instead of
+		// creating another one.
+		// TODO: HyperPod recently added dynamic ENI attachment through the
+		// SageMaker API. Integrate that API in a follow-up before Cilium creates
+		// ENIs for HyperPod nodes.
+		a.EmptyInterfaceSlots = 0
+	}
 
 	// ENA queues are a budget shared by all interfaces of the instance, and AWS
 	// rejects the attachment of an interface the budget does not fit. Report

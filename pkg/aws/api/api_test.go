@@ -199,6 +199,55 @@ func TestParseENIPublicIP(t *testing.T) {
 	}
 }
 
+func TestIsHiddenAttachment(t *testing.T) {
+	newIface := func(status ec2_types.NetworkInterfaceStatus, instanceID *string) *ec2_types.NetworkInterface {
+		return &ec2_types.NetworkInterface{
+			NetworkInterfaceId: aws.String("eni-1"),
+			PrivateIpAddress:   aws.String("10.0.0.1"),
+			VpcId:              aws.String("vpc-1"),
+			SubnetId:           aws.String("subnet-1"),
+			Status:             status,
+			Attachment:         &ec2_types.NetworkInterfaceAttachment{InstanceId: instanceID},
+		}
+	}
+
+	tests := []struct {
+		name  string
+		iface *ec2_types.NetworkInterface
+		want  bool
+	}{
+		{
+			name:  "visible attachment",
+			iface: newIface(ec2_types.NetworkInterfaceStatusInUse, aws.String("i-visible")),
+		},
+		{
+			name:  "in-use attachment without visible instance ID",
+			iface: newIface(ec2_types.NetworkInterfaceStatusInUse, nil),
+			want:  true,
+		},
+		{
+			name:  "available interface",
+			iface: newIface(ec2_types.NetworkInterfaceStatusAvailable, nil),
+		},
+		{
+			name: "incomplete identity",
+			iface: &ec2_types.NetworkInterface{
+				NetworkInterfaceId: aws.String("eni-1"),
+				PrivateIpAddress:   aws.String("10.0.0.1"),
+				Status:             ec2_types.NetworkInterfaceStatusInUse,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			instanceID, eni, err := parseENI(tt.iface, nil, nil)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, isHiddenAttachment(tt.iface, instanceID, eni))
+		})
+	}
+}
+
 func TestParseENIIPv4Prefixes(t *testing.T) {
 	iface := &ec2_types.NetworkInterface{
 		PrivateIpAddress: aws.String("10.0.0.1"),
