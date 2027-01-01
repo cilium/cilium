@@ -748,6 +748,85 @@ func TestAgent_PeerEndpointSelection(t *testing.T) {
 	}
 }
 
+func TestAgent_DeletePeerWithSharedNodeIP(t *testing.T) {
+	key1, err := wgtypes.ParseKey(k8s1PubKey)
+	require.NoError(t, err)
+	for _, cfg := range []config{{RoutingMode: option.RoutingModeTunnel}, {RoutingMode: option.RoutingModeNative}} {
+		for _, tc := range []struct {
+			name               string
+			k8s1IPv4, k8s1IPv6 net.IP
+			k8s2IPv4, k8s2IPv6 net.IP
+		}{
+			{"IPv4 shared", k8s1NodeIPv4, nil, k8s1NodeIPv4, nil},
+			{"IPv6 shared", nil, k8s1NodeIPv6, nil, k8s1NodeIPv6},
+			{"dual-stack, both shared", k8s1NodeIPv4, k8s1NodeIPv6, k8s1NodeIPv4, k8s1NodeIPv6},
+			{"dual-stack, only IPv4 shared", k8s1NodeIPv4, k8s1NodeIPv6, k8s1NodeIPv4, k8s2NodeIPv6},
+		} {
+			t.Run(cfg.RoutingMode+"/"+tc.name, func(t *testing.T) {
+				wgClient := newFakeWgClient()
+				wgAgent, ipCache := newTestAgent(t.Context(), hivetest.Logger(t), wgClient, cfg.toAgentConfig())
+				defer ipCache.Shutdown()
+
+				var pods []*net.IPNet
+				if tc.k8s1IPv4 != nil {
+					ipCache.Upsert(pod1IPv4Str, tc.k8s1IPv4, 0, nil, ipcache.Identity{ID: 1, Source: source.Kubernetes})
+					pods = append(pods, pod1IPv4)
+				}
+				if tc.k8s1IPv6 != nil {
+					ipCache.Upsert(pod1IPv6Str, tc.k8s1IPv6, 0, nil, ipcache.Identity{ID: 1, Source: source.Kubernetes})
+					pods = append(pods, pod1IPv6)
+				}
+
+				require.NoError(t, wgAgent.updatePeer(k8s1NodeName, k8s1PubKey, tc.k8s1IPv4, tc.k8s1IPv6))
+				// k8s2 plays the old node: added last, so it takes the shared IPs.
+				require.NoError(t, wgAgent.updatePeer(k8s2NodeName, k8s2PubKey, tc.k8s2IPv4, tc.k8s2IPv6))
+
+				if tc.k8s1IPv4 != nil {
+					ipCache.Upsert(pod2IPv4Str, tc.k8s1IPv4, 0, nil, ipcache.Identity{ID: 2, Source: source.Kubernetes})
+					pods = append(pods, pod2IPv4)
+				}
+				if tc.k8s1IPv6 != nil {
+					ipCache.Upsert(pod2IPv6Str, tc.k8s1IPv6, 0, nil, ipcache.Identity{ID: 2, Source: source.Kubernetes})
+					pods = append(pods, pod2IPv6)
+				}
+
+				require.NoError(t, wgAgent.deletePeer(k8s2NodeName))
+
+				// Every k8s1 node IP, shared or not, must still belong to k8s1.
+				for _, ip := range []net.IP{tc.k8s1IPv4, tc.k8s1IPv6} {
+					if ip == nil {
+						continue
+					}
+					owner, found := wgClient.allowedIPs[ipnetToPrefix(*iputil.IPToPrefix(ip))]
+					require.True(t, found, "%s must still be in AllowedIPs after deleting the other node that shared it", ip)
+					require.Equal(t, key1, owner, "%s must belong to the remaining node's peer", ip)
+					require.Equal(t, k8s1NodeName, wgAgent.nodeNameByNodeIP[ip.String()],
+						"%s must still map to the remaining node after the other node is deleted", ip)
+				}
+
+				// Tracked pod IPs belonging to k8s1 must also be restored
+				if cfg.RoutingMode == option.RoutingModeNative {
+					for _, pod := range pods {
+						owner, found := wgClient.allowedIPs[ipnetToPrefix(*iputil.IPToPrefix(pod.IP))]
+						require.True(t, found, "%s pod IP must still be in AllowedIPs after deleting the other node with a shared host IP", pod.String())
+						require.Equal(t, key1, owner, "%s pod IP must belong to the remaining node's peer", pod.String())
+					}
+				}
+
+				// Node IPs only k8s2 had must be gone.
+				for _, ip := range []net.IP{tc.k8s2IPv4, tc.k8s2IPv6} {
+					if ip == nil || ip.Equal(tc.k8s1IPv4) || ip.Equal(tc.k8s1IPv6) {
+						continue
+					}
+					_, found := wgClient.allowedIPs[ipnetToPrefix(*iputil.IPToPrefix(ip))]
+					require.False(t, found, "%s of the deleted node must be removed from AllowedIPs", ip)
+					require.NotContains(t, wgAgent.nodeNameByNodeIP, ip.String())
+				}
+			})
+		}
+	}
+}
+
 func ipnetToPrefix(ipn net.IPNet) netip.Prefix {
 	cidr, _ := ipn.Mask.Size()
 	return netip.PrefixFrom(netipx.MustFromStdIP(ipn.IP), cidr)
