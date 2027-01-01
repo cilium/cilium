@@ -1388,7 +1388,7 @@ func (ipam *LBIPAM) handleNewPool(ctx context.Context, k8sPool *cilium_api_v2.Ci
 			return fmt.Errorf("error parsing ip block: %w", err)
 		}
 
-		lbRange, err := NewLBRange(from, to, k8sPool)
+		lbRange, err := NewLBRange(from, to, ipBlock.AllocatorType, k8sPool)
 		if err != nil {
 			return fmt.Errorf("error making LB Range for '%s': %w", ipBlock.Cidr, err)
 		}
@@ -1450,8 +1450,9 @@ func (ipam *LBIPAM) handlePoolModified(ctx context.Context, existingPool *LBPool
 	existingPool.k8s = newK8sPool
 
 	type rng struct {
-		from, to netip.Addr
-		fromCidr bool
+		from, to  netip.Addr
+		fromCidr  bool
+		allocType cilium_api_v2.AllocatorType
 	}
 	var newRanges []rng
 	for _, newBlock := range newK8sPool.Spec.Blocks {
@@ -1461,9 +1462,10 @@ func (ipam *LBIPAM) handlePoolModified(ctx context.Context, existingPool *LBPool
 		}
 
 		newRanges = append(newRanges, rng{
-			from:     from,
-			to:       to,
-			fromCidr: fromCidr,
+			from:      from,
+			to:        to,
+			fromCidr:  fromCidr,
+			allocType: newBlock.AllocatorType,
 		})
 	}
 
@@ -1472,7 +1474,7 @@ func (ipam *LBIPAM) handlePoolModified(ctx context.Context, existingPool *LBPool
 		found := false
 		fromCidr := false
 		for _, newRange := range newRanges {
-			if extRange.EqualCIDR(newRange.from, newRange.to) {
+			if extRange.EqualCIDR(newRange.from, newRange.to) && extRange.allocType == newRange.allocType {
 				found = true
 				fromCidr = newRange.fromCidr
 				break
@@ -1518,7 +1520,7 @@ func (ipam *LBIPAM) handlePoolModified(ctx context.Context, existingPool *LBPool
 	for _, newRange := range newRanges {
 		found := false
 		for _, extRange := range existingPool.ranges {
-			if extRange.EqualCIDR(newRange.from, newRange.to) {
+			if extRange.EqualCIDR(newRange.from, newRange.to) && extRange.allocType == newRange.allocType {
 				found = true
 				break
 			}
@@ -1528,7 +1530,7 @@ func (ipam *LBIPAM) handlePoolModified(ctx context.Context, existingPool *LBPool
 			continue
 		}
 
-		newLBRange, err := NewLBRange(newRange.from, newRange.to, newK8sPool)
+		newLBRange, err := NewLBRange(newRange.from, newRange.to, newRange.allocType, newK8sPool)
 		if err != nil {
 			return fmt.Errorf("error while making new LB range for range '%s - %s': %w", newRange.from, newRange.to, err)
 		}

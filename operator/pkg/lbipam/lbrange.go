@@ -14,6 +14,8 @@ import (
 type LBRange struct {
 	// the actual data of which ips have been allocated or not and to what services
 	alloc ipalloc.Allocator[*sharingCluster]
+	// the type of allocator to be used.
+	allocType cilium_api_v2.AllocatorType
 	// If true, the LB range has been disabled via the CRD and thus no IPs should be allocated from this range
 	externallyDisabled bool
 	// If true, the LB range has been disabled by us, because it conflicts with other ranges for example.
@@ -23,14 +25,27 @@ type LBRange struct {
 	originPool string
 }
 
-func NewLBRange(from, to netip.Addr, pool *cilium_api_v2.CiliumLoadBalancerIPPool) (*LBRange, error) {
-	alloc, err := ipalloc.NewHashAllocator[*sharingCluster](from, to, 0)
+func NewLBRange(from, to netip.Addr, allocType cilium_api_v2.AllocatorType, pool *cilium_api_v2.CiliumLoadBalancerIPPool) (*LBRange, error) {
+
+	var alloc ipalloc.Allocator[*sharingCluster]
+	var err error
+
+	switch allocType {
+	case "", cilium_api_v2.AllocatorTypeHash:
+		alloc, err = ipalloc.NewHashAllocator[*sharingCluster](from, to, 0)
+	case cilium_api_v2.AllocatorTypeRandom:
+		alloc, err = ipalloc.NewRandomAllocator[*sharingCluster](from, to, 0)
+	default:
+		return nil, fmt.Errorf("invalid allocator type %q", allocType)
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("new cidr range: %w", err)
 	}
 
 	return &LBRange{
 		alloc:              alloc,
+		allocType:          allocType,
 		internallyDisabled: false,
 		externallyDisabled: pool.Spec.Disabled,
 		originPool:         pool.GetName(),
