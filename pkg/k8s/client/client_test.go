@@ -5,8 +5,10 @@ package client
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -807,4 +809,64 @@ func BenchmarkIsConnReadyMultipleAPIServers(b *testing.B) {
 	}
 
 	require.NoError(b, h.Stop(tlog, ctx))
+}
+
+type recordingRoundTripper struct {
+	hits int
+	host string
+}
+
+func (r *recordingRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.hits++
+	r.host = req.URL.Host
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader("ok")),
+		Request:    req,
+	}, nil
+}
+
+// TestWrapRoundTripperKeepsDelegatePerWrapper ensures that wrapping a second
+// transport does not clobber the delegate of a previously wrapped one. A
+// single rest.Config can be wrapped more than once (e.g. the operator client
+// and the controller-runtime manager built from the same config), and each
+// wrapper must keep dispatching to the transport it was built with, while
+// still sharing the currently selected API server URL for host rewriting.
+func TestWrapRoundTripperKeepsDelegatePerWrapper(t *testing.T) {
+	serverURL, err := url.Parse("https://10.0.0.1:6443")
+	require.NoError(t, err)
+
+	logger := hivetest.Logger(t)
+	mgr := &restConfigManager{
+		log: logger,
+		rt: &rotatingHttpRoundTripper{
+			log:          logger,
+			apiServerURL: serverURL,
+		},
+	}
+
+	first := &recordingRoundTripper{}
+	second := &recordingRoundTripper{}
+	wrappedFirst := mgr.WrapRoundTripper(first)
+	wrappedSecond := mgr.WrapRoundTripper(second)
+
+	do := func(rt http.RoundTripper) {
+		req, err := http.NewRequest(http.MethodGet, "https://10.0.0.2:6443/api/v1/pods", nil)
+		require.NoError(t, err)
+		resp, err := rt.RoundTrip(req)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		require.NoError(t, resp.Body.Close())
+	}
+
+	do(wrappedFirst)
+	require.Equal(t, 1, first.hits, "first wrapper must keep dispatching to its own delegate")
+	require.Equal(t, 0, second.hits, "second wrap must not clobber the first wrapper's delegate")
+	require.Equal(t, "10.0.0.1:6443", first.host, "host must be rewritten to the current API server URL")
+
+	do(wrappedSecond)
+	require.Equal(t, 1, first.hits)
+	require.Equal(t, 1, second.hits)
+	require.Equal(t, "10.0.0.1:6443", second.host, "host must be rewritten to the current API server URL")
 }

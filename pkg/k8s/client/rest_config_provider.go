@@ -233,15 +233,24 @@ func (r *restConfigManager) rotateAPIServerURL() {
 	)
 }
 
-// rotatingHttpRoundTripper sets the remote host in the rest configuration used to make API requests to the API server.
+// rotatingHttpRoundTripper holds the state shared by every wrapped
+// transport: the currently active API server URL. Only the URL rotates.
+// The delegate transport differs per wrapped config (each clientset sets
+// its own dialer/timeouts), so it must not be shared here.
 type rotatingHttpRoundTripper struct {
-	delegate     http.RoundTripper
 	log          *slog.Logger
 	apiServerURL *url.URL
 	lock.RWMutex // Synchronizes access to apiServerURL
 }
 
-func (rt *rotatingHttpRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+// delegatingRoundTripper sets the remote host to the currently active API
+// server URL and dispatches to its own delegate transport.
+type delegatingRoundTripper struct {
+	*rotatingHttpRoundTripper
+	delegate http.RoundTripper
+}
+
+func (rt *delegatingRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	rt.RLock()
 	defer rt.RUnlock()
 
@@ -253,8 +262,10 @@ func (rt *rotatingHttpRoundTripper) RoundTrip(req *http.Request) (*http.Response
 }
 
 func (r *restConfigManager) WrapRoundTripper(rt http.RoundTripper) http.RoundTripper {
-	r.rt.delegate = rt
-	return r.rt
+	return &delegatingRoundTripper{
+		rotatingHttpRoundTripper: r.rt,
+		delegate:                 rt,
+	}
 }
 
 func (r *restConfigManager) restoreFromDisk() {
