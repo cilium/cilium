@@ -33,7 +33,8 @@ func (ini *localNodeSynchronizer) retrieveNodeInformation(ctx context.Context) *
 	}
 
 	if option.Config.IPAM == ipamOption.IPAMClusterPool ||
-		option.Config.IPAM == ipamOption.IPAMMultiPool {
+		option.Config.IPAM == ipamOption.IPAMMultiPool ||
+		option.Config.IPAM == ipamOption.IPAMDelegatedPlugin {
 		for event := range ini.K8sCiliumLocalNode.Events(ctx) {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				ini.Logger.Error("Timeout while waiting for CiliumNode resource: API server connection issue", logfields.NodeName, nodeTypes.GetName())
