@@ -101,6 +101,11 @@ func newEnvoyXDSServer(params xdsServerParams) (XDSServer, XDSServing, error) {
 		return nil, nil, err
 	}
 
+	httpTransparency, err := params.EnvoyProxyConfig.HTTPTransparency()
+	if err != nil {
+		return nil, nil, err
+	}
+
 	// Override the default value before bootstrap is created for embedded envoy, or
 	// the xDS ConfigSource is used for CEC/CCEC.
 	SetXDSConfigSourceInitialFetchTimeout(params.EnvoyProxyConfig.ProxyInitialFetchTimeout)
@@ -121,6 +126,7 @@ func newEnvoyXDSServer(params xdsServerParams) (XDSServer, XDSServing, error) {
 		useSDS:                        params.SecretManager.PolicySecretSyncEnabled(),
 		proxyXffNumTrustedHopsIngress: params.EnvoyProxyConfig.ProxyXffNumTrustedHopsIngress,
 		proxyXffNumTrustedHopsEgress:  params.EnvoyProxyConfig.ProxyXffNumTrustedHopsEgress,
+		httpTransparency:              httpTransparency,
 		policyRestoreTimeout:          params.EnvoyProxyConfig.EnvoyPolicyRestoreTimeout,
 		metrics:                       params.Metrics,
 		httpLingerConfig:              params.EnvoyProxyConfig.EnvoyHTTPUpstreamLingerTimeout,

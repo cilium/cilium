@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	cilium "github.com/cilium/proxy/go/cilium/api"
 	envoy_config_cluster "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_config_endpoint "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	envoy_config_listener "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
@@ -175,6 +176,7 @@ type xdsServerConfig struct {
 	useSDS                        bool
 	proxyXffNumTrustedHopsIngress uint32
 	proxyXffNumTrustedHopsEgress  uint32
+	httpTransparency              cilium.HttpTransparency
 	policyRestoreTimeout          time.Duration
 	metrics                       xds.Metrics
 	httpLingerConfig              int

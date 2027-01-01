@@ -438,7 +438,7 @@ github.com/cilium/linters/slowg
 # github.com/cilium/lumberjack/v2 v2.4.2
 ## explicit; go 1.13
 github.com/cilium/lumberjack/v2
-# github.com/cilium/proxy v0.0.0-20261020105557-fd18fd552619
+# github.com/cilium/proxy v0.0.0-20261229085753-6e82da8b467b
 ## explicit; go 1.26.4
 github.com/cilium/proxy/go/cilium/api
 # github.com/cilium/statedb v0.9.5
@@ -2049,7 +2049,7 @@ golang.zx2c4.com/wireguard/wgctrl/wgtypes
 # gomodules.xyz/jsonpatch/v2 v2.5.0
 ## explicit; go 1.20
 gomodules.xyz/jsonpatch/v2
-# google.golang.org/genproto/googleapis/api v0.0.0-20261019180522-ce908d29299b
+# google.golang.org/genproto/googleapis/api v0.0.0-20261110000943-09e21b237f2c
 ## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/api
 google.golang.org/genproto/googleapis/api/annotations

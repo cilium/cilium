@@ -200,11 +200,6 @@ func (s *AccessLogServer) logRecord(ctx context.Context, pblog *cilium.LogEntry)
 			MissingHeaders:  GetNetHttpHeaders(httpLogEntry.MissingHeaders),
 			RejectedHeaders: GetNetHttpHeaders(httpLogEntry.RejectedHeaders),
 		})
-	} else if l7LogEntry := pblog.GetGenericL7(); l7LogEntry != nil {
-		l7tags = accesslog.LogTags.L7(&accesslog.LogRecordL7{
-			Proto:  l7LogEntry.GetProto(),
-			Fields: l7LogEntry.GetFields(),
-		})
 	}
 
 	flowType := GetFlowType(pblog)
@@ -226,7 +221,7 @@ func (s *AccessLogServer) logRecord(ctx context.Context, pblog *cilium.LogEntry)
 	}
 	r, err := s.accessLogger.NewLogRecord(ctx, flowType, pblog.IsIngress,
 		accesslog.LogTags.Timestamp(time.Unix(int64(pblog.Timestamp/1000000000), int64(pblog.Timestamp%1000000000))),
-		accesslog.LogTags.Verdict(GetVerdict(pblog), pblog.CiliumRuleRef),
+		accesslog.LogTags.Verdict(GetVerdict(pblog), ""),
 		accesslog.LogTags.Addressing(ctx, addrInfo),
 		l7tags,
 	)

@@ -6,6 +6,7 @@ package config
 import (
 	"testing"
 
+	cilium "github.com/cilium/proxy/go/cilium/api"
 	envoy_config_core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	"github.com/stretchr/testify/require"
 )
@@ -70,6 +71,22 @@ func TestValidateEnvoyXDSMode(t *testing.T) {
 			require.Equal(t, tt.wantMode, mode)
 		})
 	}
+}
+
+func TestHTTPTransparency(t *testing.T) {
+	for value, want := range map[string]cilium.HttpTransparency{
+		"":      cilium.HttpTransparency_NONE,
+		"none":  cilium.HttpTransparency_NONE,
+		"trace": cilium.HttpTransparency_TRACE,
+		"full":  cilium.HttpTransparency_FULL,
+	} {
+		got, err := ProxyConfig{ProxyHTTPTransparency: value}.HTTPTransparency()
+		require.NoError(t, err, value)
+		require.Equal(t, want, got, value)
+	}
+
+	_, err := ProxyConfig{ProxyHTTPTransparency: "partial"}.HTTPTransparency()
+	require.Error(t, err)
 }
 
 func TestEnvoyXDSModeHelpers(t *testing.T) {

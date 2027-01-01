@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	cilium "github.com/cilium/proxy/go/cilium/api"
 	envoy_config_core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	"github.com/spf13/pflag"
 
@@ -125,6 +126,7 @@ type ProxyConfig struct {
 	UseFullTLSContext                   bool
 	ProxyXffNumTrustedHopsIngress       uint32
 	ProxyXffNumTrustedHopsEgress        uint32
+	ProxyHTTPTransparency               string
 	EnvoyPolicyRestoreTimeout           time.Duration
 	EnvoyHTTPUpstreamLingerTimeout      int
 	EnvoyAccessLogEnabled               bool
@@ -133,6 +135,19 @@ type ProxyConfig struct {
 
 func (r ProxyConfig) ADSModeEnabled() bool {
 	return r.EnvoyXDSMode.IsADS()
+}
+
+// HTTPTransparency returns the configured mode. Empty means none.
+func (r ProxyConfig) HTTPTransparency() (cilium.HttpTransparency, error) {
+	switch r.ProxyHTTPTransparency {
+	case "", "none":
+		return cilium.HttpTransparency_NONE, nil
+	case "trace":
+		return cilium.HttpTransparency_TRACE, nil
+	case "full":
+		return cilium.HttpTransparency_FULL, nil
+	}
+	return cilium.HttpTransparency_NONE, fmt.Errorf("invalid proxy-http-transparency %q", r.ProxyHTTPTransparency)
 }
 
 // Validate validates and normalizes the XDSMode
@@ -180,6 +195,7 @@ func (r ProxyConfig) Flags(flags *pflag.FlagSet) {
 	flags.Bool("use-full-tls-context", false, "If enabled, persist ca.crt keys into the Envoy config even in a terminatingTLS block on an L7 Cilium Policy. This is to enable compatibility with previously buggy behaviour. This flag is deprecated and will be removed in a future release.")
 	flags.Uint32("proxy-xff-num-trusted-hops-ingress", 0, "Number of trusted hops regarding the x-forwarded-for and related HTTP headers for the ingress L7 policy enforcement Envoy listeners.")
 	flags.Uint32("proxy-xff-num-trusted-hops-egress", 0, "Number of trusted hops regarding the x-forwarded-for and related HTTP headers for the egress L7 policy enforcement Envoy listeners.")
+	flags.String("proxy-http-transparency", "none", "Which forwarding HTTP headers (X-Forwarded-For, X-Forwarded-Proto, X-Envoy-External-Address, X-Envoy-Internal, X-Request-ID) the L7 policy enforcement Envoy listeners pass on as received. Valid values are \"none\" (Envoy may rewrite or remove them), \"trace\" (preserve them, but generate a missing X-Request-ID) and \"full\" (preserve them, and never generate X-Request-ID)")
 	flags.Duration("envoy-policy-restore-timeout", 3*time.Minute, "Maximum time to wait for endpoint policy restoration before starting serving resources to Envoy")
 	flags.Int("envoy-http-upstream-linger-timeout", -1, "Time in seconds to block Envoy worker thread while an upstream HTTP connection is closing. "+
 		"If set to 0, the connection is closed immediately (with TCP RST). If set to -1, the connection is closed asynchronously in the background.")
