@@ -1586,6 +1586,9 @@ func (c *cacheImpl) StreamClosed(streamID int64, nodeID string, mode callbacks.S
 	c.mutex.Lock()
 	if state := c.getNodeState(nodeID); state != nil {
 		state.streams[mode].Remove(streamID)
+		if mode == callbacks.StreamModeDelta {
+			state.removeDeltaSubscriptionsLocked(streamID)
+		}
 	}
 	c.mutex.Unlock()
 }

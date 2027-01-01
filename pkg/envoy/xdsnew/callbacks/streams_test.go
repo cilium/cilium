@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	listener "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	discovery "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
+	cache_types "github.com/envoyproxy/go-control-plane/pkg/cache/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/status"
 
@@ -330,26 +332,32 @@ func TestDeltaRequestStreamIndexIsBoundedPerStream(t *testing.T) {
 	require.Zero(t, indexed())
 }
 
-func TestDeltaInitialVersionsForceResendWithoutAcceptance(t *testing.T) {
+func TestDeltaInitialVersionsResendUnacknowledged(t *testing.T) {
 	cb := NewCompletionCallbacks(slog.New(slog.DiscardHandler), &testStreamLifecycleHandler{}, nil)
 	newRequest := func() *discovery.DeltaDiscoveryRequest {
 		return &discovery.DeltaDiscoveryRequest{
 			Node: &core.Node{Id: "node-1"}, TypeUrl: typeurl.Listener.URL(),
-			InitialResourceVersions: map[string]string{"a": "e1:g1"},
+			InitialResourceVersions: map[string]string{"acked": "e1:g1", "in-flight": "e1:g2", "stale": "e1:g1"},
 		}
 	}
 	req := newRequest()
 	require.NoError(t, cb.OnStreamDeltaRequest(t.Context(), 7, req))
-	require.Equal(t, map[string]string{"a": ""}, req.InitialResourceVersions,
+	require.Equal(t, map[string]string{"acked": "", "in-flight": "", "stale": ""}, req.InitialResourceVersions,
 		"without acceptance, reported resources must be resent but remain removable")
 
+	// Stream 7 stays open, as when Envoy reconnects before the old stream is torn
+	// down. Its acceptance covers "acked" at the reported version and "stale" at
+	// an older one; the response carrying "in-flight" was never ACKed.
 	cb.mutex.Lock()
-	cb.ensureTypeURLState("node-1", typeurl.Listener).acceptedResources.generation = 1
+	accepted := &cb.ensureTypeURLState("node-1", typeurl.Listener).acceptedResources
+	accepted.generation = 1
+	accepted.acceptResource("acked", cache_types.ResourceWithTTL{Resource: &listener.Listener{Name: "acked"}}, 1, "e1:g1")
+	accepted.acceptResource("stale", cache_types.ResourceWithTTL{Resource: &listener.Listener{Name: "stale"}}, 1, "e1:g0")
 	cb.mutex.Unlock()
 	req = newRequest()
 	require.NoError(t, cb.OnStreamDeltaRequest(t.Context(), 8, req))
-	require.Equal(t, map[string]string{"a": "e1:g1"}, req.InitialResourceVersions,
-		"recorded acceptance keeps the reported versions")
+	require.Equal(t, map[string]string{"acked": "e1:g1", "in-flight": "", "stale": ""}, req.InitialResourceVersions,
+		"only versions this node ACKed for that name may suppress a resend")
 }
 
 func TestDeltaEarlierResponsesAreAnsweredInOrder(t *testing.T) {

@@ -1144,6 +1144,13 @@ func TestNoOpAfterCallerRevertWaitsForCorrectiveACK(t *testing.T) {
 	}
 }
 func TestSotWRemovalOutcomes(t *testing.T) {
+	// A cache that also serves Delta must treat SotW streams the same way.
+	for name, options := range map[string][]CacheOption{"sotw-only": nil, "delta-capable": {WithDeltaADS()}} {
+		t.Run(name, func(t *testing.T) { testSotWRemovalOutcomes(t, options...) })
+	}
+}
+
+func testSotWRemovalOutcomes(t *testing.T, options ...CacheOption) {
 	for _, resource := range []struct {
 		index    typeurl.Index
 		resource proto.Message
@@ -1160,7 +1167,7 @@ func TestSotWRemovalOutcomes(t *testing.T) {
 				continue
 			}
 			t.Run(resource.index.URL()+"/"+outcome, func(t *testing.T) {
-				c := newCoverageCache(t)
+				c := newCoverageCache(t, options...)
 				require.NoError(t, c.ApplyResource(t.Context(), "coverage-node", resource.index, "a", resource.resource, nil))
 				s := coverageStream{cache: c, id: 1, typeURL: resource.index.URL()}
 				// The ACK cases use named requests. NACK cases also exercise

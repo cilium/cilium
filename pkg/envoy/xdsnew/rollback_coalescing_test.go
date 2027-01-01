@@ -189,7 +189,13 @@ func TestPublishedUnsentRollbackCoalescesUntilResponse(t *testing.T) {
 	c.getNodeState(nodeID).requireNoRollbackOwners(t)
 }
 func TestUnobservedSotWRemovalsDoNotAccumulateRollbackState(t *testing.T) {
-	c := newCoverageCache(t)
+	for name, options := range map[string][]CacheOption{"sotw-only": nil, "delta-capable": {WithDeltaADS()}} {
+		t.Run(name, func(t *testing.T) { testUnobservedSotWRemovalsDoNotAccumulateRollbackState(t, options...) })
+	}
+}
+
+func testUnobservedSotWRemovalsDoNotAccumulateRollbackState(t *testing.T, options ...CacheOption) {
+	c := newCoverageCache(t, options...)
 	_, bDone := upsertCoverageEndpoint(t, c, "b")
 	s := coverageStream{cache: c, id: 1}
 	for update := range 20 {

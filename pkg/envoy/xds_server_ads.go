@@ -26,7 +26,6 @@ import (
 	"github.com/cilium/cilium/pkg/completion"
 	"github.com/cilium/cilium/pkg/crypto/certificatemanager"
 	"github.com/cilium/cilium/pkg/endpointstate"
-	"github.com/cilium/cilium/pkg/envoy/config"
 	envoypolicy "github.com/cilium/cilium/pkg/envoy/policy"
 	_ "github.com/cilium/cilium/pkg/envoy/resource"
 	util "github.com/cilium/cilium/pkg/envoy/util"
@@ -137,21 +136,21 @@ func (o *adsListenerObserver) HasNPDSListeners(nodeID string) bool {
 	return nodeID != localNodeID || o.npdsListenerCount > 0
 }
 
-func newADSCache(logger *slog.Logger, mode config.XDSMode, metrics xds.Metrics) xdsnew.Cache {
-	options := []xdsnew.CacheOption{
+// newADSCache serves both SotW and Delta ADS in every ADS mode. The mode only
+// selects the transport in Envoy's bootstrap, and the two restart separately:
+// during a mode change or an upgrade, Envoy can connect with either transport.
+func newADSCache(logger *slog.Logger, metrics xds.Metrics) xdsnew.Cache {
+	return xdsnew.NewCache(logger,
 		xdsnew.WithNodeIDs(localNodeID),
 		xdsnew.WithXDSMetrics(metrics),
 		xdsnew.WithListenerObserver(&adsListenerObserver{}),
-	}
-	if mode.IsDeltaADS() {
-		options = append(options, xdsnew.WithDeltaADS())
-	}
-	return xdsnew.NewCache(logger, options...)
+		xdsnew.WithDeltaADS(),
+	)
 }
 
 // newADSServer creates a new ADS GRPC server.
 func newADSServer(logger *slog.Logger, ipCache IPCacheEventSource, localEndpointStore *LocalEndpointStore, config xdsServerConfig, secretManager certificatemanager.SecretManager, restorerPromise promise.Promise[endpointstate.Restorer]) (*adsServer, error) {
-	return newADSServerWithCache(newADSCache(logger, config.envoyXDSMode, config.metrics), logger, ipCache, localEndpointStore, config, secretManager, restorerPromise)
+	return newADSServerWithCache(newADSCache(logger, config.metrics), logger, ipCache, localEndpointStore, config, secretManager, restorerPromise)
 }
 
 func (s *adsServer) run(ctx context.Context) error {

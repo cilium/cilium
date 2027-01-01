@@ -812,7 +812,7 @@ func newBenchmarkXDSBackend(b *testing.B, logger *slog.Logger, mode envoyconfig.
 
 	var backend benchmarkXDSBackend
 	if mode.IsADS() {
-		xdsCache := newADSCache(logger, mode, nil)
+		xdsCache := newADSCache(logger, nil)
 		server := newTestADSServerWithCache(b, xdsCache, logger, nil, localEndpointStore, serverConfig, secretManager, nil)
 		server.l7RulesTranslator = translator
 		backend = benchmarkXDSBackend{
