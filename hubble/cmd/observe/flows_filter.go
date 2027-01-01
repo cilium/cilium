@@ -209,6 +209,8 @@ func newFlowFilter() *flowFilter {
 			{"workload", "to-workload"},
 			{"workload", "from-workload"},
 			{"node-label"},
+			{"from-node-label"},
+			{"to-node-label"},
 			{"tcp-flags"},
 			{"uuid"},
 			{"traffic-direction"},
@@ -696,6 +698,14 @@ func (of *flowFilter) set(f *filterTracker, name, val string, track bool) error 
 	case "node-label":
 		f.apply(func(f *flowpb.FlowFilter) {
 			f.NodeLabels = append(f.GetNodeLabels(), val)
+		})
+	case "from-node-label":
+		f.apply(func(f *flowpb.FlowFilter) {
+			f.SourceNodeLabels = append(f.GetSourceNodeLabels(), val)
+		})
+	case "to-node-label":
+		f.apply(func(f *flowpb.FlowFilter) {
+			f.DestinationNodeLabels = append(f.GetDestinationNodeLabels(), val)
 		})
 
 	// cluster name filters

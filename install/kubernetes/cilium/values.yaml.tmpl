@@ -1892,10 +1892,19 @@ hubble:
         #   excludeFilters: []
   # -- Unix domain socket path to listen to when Hubble is enabled.
   socketPath: /var/run/cilium/hubble.sock
-  # -- Enables network policy correlation of Hubble flows, i.e. populating `egress_allowed_by`, `ingress_denied_by` fields with policy information.
+  # -- Optional flow enrichment lookups to enable in Hubble (`policy-correlation`, `endpoint-node-labels`).
+  # Pass an empty list (`[]`) to disable all optional lookups.
+  flowLookups:
+    - policy-correlation
+    - endpoint-node-labels
+  # -- Deprecated in favor of `hubble.flowLookups`. Will be removed in v1.23.
   networkPolicyCorrelation:
-    # @default -- `true`
-    enabled: true
+    # @schema
+    # type: [null, boolean]
+    # @schema
+    # -- (bool) Enables network policy correlation of Hubble flows, i.e. populating `egress_allowed_by`, `ingress_denied_by` fields with policy information.
+    # Deprecated in favor of `hubble.flowLookups`. Will be removed in v1.23.
+    enabled: ~
   # -- Enables redacting sensitive information present in Layer 7 flows.
   redact:
     enabled: false

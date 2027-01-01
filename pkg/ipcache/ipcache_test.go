@@ -969,3 +969,107 @@ func TestIPCacheShadowedCIDRRevivalUsesCurrentAttributes(t *testing.T) {
 	require.Equal(t, cidrMeta, event.k8sMeta)
 	require.Equal(t, cidrFlags, event.endpointFlags)
 }
+
+func TestLookupHostIP(t *testing.T) {
+	ipc := NewIPCache(&Configuration{
+		Context: t.Context(),
+		Logger:  hivetest.Logger(t),
+	})
+	defer ipc.Shutdown()
+
+	_, err := ipc.Upsert("10.0.1.10", net.ParseIP("192.168.1.11"), 0, nil, Identity{ID: 1001, Source: source.Kubernetes})
+	require.NoError(t, err)
+	_, err = ipc.Upsert("10.0.2.20/32", net.ParseIP("192.168.1.12"), 0, nil, Identity{ID: 1002, Source: source.Kubernetes})
+	require.NoError(t, err)
+	_, err = ipc.Upsert("10.0.1.10@2", net.ParseIP("172.16.2.10"), 0, nil, Identity{ID: 2001, Source: source.KVStore})
+	require.NoError(t, err)
+	_, err = ipc.Upsert("10.0.5.50/32@2", net.ParseIP("172.16.2.50"), 0, nil, Identity{ID: 2002, Source: source.KVStore})
+	require.NoError(t, err)
+	_, err = ipc.Upsert("fd00::10/128", net.ParseIP("fc00::1"), 0, nil, Identity{ID: 1003, Source: source.Kubernetes})
+	require.NoError(t, err)
+	_, err = ipc.Upsert("fd00::20/128@2", net.ParseIP("fc00::2"), 0, nil, Identity{ID: 2003, Source: source.KVStore})
+	require.NoError(t, err)
+	// Bare entry takes precedence over /32 when both have a host IP.
+	_, err = ipc.Upsert("10.0.3.30", net.ParseIP("192.168.1.30"), 0, nil, Identity{ID: 1004, Source: source.Kubernetes})
+	require.NoError(t, err)
+	_, err = ipc.Upsert("10.0.3.30/32", net.ParseIP("192.168.1.31"), 0, nil, Identity{ID: 1004, Source: source.Kubernetes})
+	require.NoError(t, err)
+	// Fallback to /32 when bare entry has no host IP.
+	_, err = ipc.Upsert("10.0.4.40", nil, 0, nil, Identity{ID: 1005, Source: source.Kubernetes})
+	require.NoError(t, err)
+	_, err = ipc.Upsert("10.0.4.40/32", net.ParseIP("192.168.1.41"), 0, nil, Identity{ID: 1005, Source: source.Kubernetes})
+	require.NoError(t, err)
+
+	host, ok := ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.1.10"), 0))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("192.168.1.11"), host)
+
+	host, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.2.20"), 0))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("192.168.1.12"), host)
+
+	host, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.1.10"), 2))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("172.16.2.10"), host)
+
+	host, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.5.50"), 2))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("172.16.2.50"), host)
+
+	host, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("fd00::10"), 0))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("fc00::1"), host)
+
+	host, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("fd00::20"), 2))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("fc00::2"), host)
+
+	host, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.3.30"), 0))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("192.168.1.30"), host)
+
+	host, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.4.40"), 0))
+	require.True(t, ok)
+	require.Equal(t, netip.MustParseAddr("192.168.1.41"), host)
+
+	_, ok = ipc.LookupHostIP(cmtypes.AddrClusterFrom(netip.MustParseAddr("8.8.8.8"), 0))
+	require.False(t, ok)
+
+	_, ok = ipc.LookupHostIP(cmtypes.AddrCluster{})
+	require.False(t, ok)
+}
+
+func BenchmarkLookupHostIP(b *testing.B) {
+	ipc := NewIPCache(&Configuration{
+		Context: b.Context(),
+		Logger:  hivetest.Logger(b),
+	})
+	defer ipc.Shutdown()
+
+	_, err := ipc.Upsert("10.0.1.10", net.ParseIP("192.168.1.11"), 0, nil, Identity{ID: 1001, Source: source.Kubernetes})
+	require.NoError(b, err)
+	_, err = ipc.Upsert("10.0.5.50/32@2", net.ParseIP("172.16.2.50"), 0, nil, Identity{ID: 2002, Source: source.KVStore})
+	require.NoError(b, err)
+
+	b.Run("bare", func(b *testing.B) {
+		addr := cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.1.10"), 0)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			if _, ok := ipc.LookupHostIP(addr); !ok {
+				b.Fatal("expected host IP hit")
+			}
+		}
+	})
+
+	b.Run("prefix_fallback", func(b *testing.B) {
+		addr := cmtypes.AddrClusterFrom(netip.MustParseAddr("10.0.5.50"), 2)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			if _, ok := ipc.LookupHostIP(addr); !ok {
+				b.Fatal("expected host IP hit")
+			}
+		}
+	})
+}

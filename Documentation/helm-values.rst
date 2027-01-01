@@ -2172,6 +2172,10 @@
      - - Defines max file size of output file before it gets rotated.
      - int
      - ``10``\
+   * - :spelling:ignore:`hubble.flowLookups`
+     - Optional flow enrichment lookups to enable in Hubble (\ ``policy-correlation``\ , ``endpoint-node-labels``\ ). Pass an empty list (\ ``[]``\ ) to disable all optional lookups.
+     - list
+     - ``["policy-correlation","endpoint-node-labels"]``\
    * - :spelling:ignore:`hubble.hostUsers`
      - Enable hostUsers for Hubble. This will allow use of user-namespaces for hubble components. Not all clusters support user-namespaces. See: https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/
      - bool
@@ -2289,9 +2293,13 @@
      - string
      - ``nil``\
    * - :spelling:ignore:`hubble.networkPolicyCorrelation`
-     - Enables network policy correlation of Hubble flows, i.e. populating ``egress_allowed_by``\ , ``ingress_denied_by`` fields with policy information.
+     - Deprecated in favor of ``hubble.flowLookups``. Will be removed in v1.23.
      - object
-     - ``{"enabled":true}``\
+     - ``{"enabled":null}``\
+   * - :spelling:ignore:`hubble.networkPolicyCorrelation.enabled`
+     - Enables network policy correlation of Hubble flows, i.e. populating ``egress_allowed_by``\ , ``ingress_denied_by`` fields with policy information. Deprecated in favor of ``hubble.flowLookups``. Will be removed in v1.23.
+     - bool
+     - ``nil``\
    * - :spelling:ignore:`hubble.peerService.clusterDomain`
      - The cluster domain to use to query the Hubble Peer service. It should be the local cluster.
      - string

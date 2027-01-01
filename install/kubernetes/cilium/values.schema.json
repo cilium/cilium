@@ -3768,6 +3768,20 @@
           "required": [],
           "type": "object"
         },
+        "flowLookups": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "required": []
+          },
+          "type": "array"
+        },
         "hostUsers": {
           "required": [],
           "type": [
@@ -3997,7 +4011,11 @@
         "networkPolicyCorrelation": {
           "properties": {
             "enabled": {
-              "type": "boolean"
+              "required": [],
+              "type": [
+                "null",
+                "boolean"
+              ]
             }
           },
           "required": [],

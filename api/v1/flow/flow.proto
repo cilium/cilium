@@ -48,6 +48,10 @@ message Flow {
     string node_name = 11;
     // node labels in `foo=bar` format.
     repeated string node_labels = 37;
+    // source_node_labels contains the node labels of the source node in `foo=bar` format.
+    repeated string source_node_labels = 44;
+    // destination_node_labels contains the node labels of the destination node in `foo=bar` format.
+    repeated string destination_node_labels = 45;
 
     reserved 12; // removed, do not use
 
@@ -701,6 +705,12 @@ message FlowFilter {
     // node_labels filters on a list of node label selectors. Selectors support
     // the full Kubernetes label selector syntax.
     repeated string node_labels = 36;
+    // source_node_labels filters on a list of source node label selectors.
+    // Selectors support the full Kubernetes label selector syntax.
+    repeated string source_node_labels = 41;
+    // destination_node_labels filters on a list of destination node label selectors.
+    // Selectors support the full Kubernetes label selector syntax.
+    repeated string destination_node_labels = 42;
 
     // filter based on IP version (ipv4 or ipv6)
     repeated IPVersion ip_version = 25;

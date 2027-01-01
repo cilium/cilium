@@ -271,6 +271,7 @@ cilium-agent [flags]
       --hubble-export-file-max-backups int                                   Number of rotated Hubble export files to keep. (default 5)
       --hubble-export-file-max-size-mb int                                   Size in MB at which to rotate Hubble export file. (default 10)
       --hubble-export-file-path stdout                                       Filepath to write Hubble events to. By specifying stdout the flows are logged instead of written to a rotated file.
+      --hubble-flow-lookups strings                                          Optional flow enrichment lookups to enable: [policy-correlation, endpoint-node-labels]. Pass an empty value to disable all optional lookups. (default [policy-correlation,endpoint-node-labels])
       --hubble-flowlogs-config-path string                                   Filepath with configuration of hubble flowlogs
       --hubble-listen-address string                                         An additional address for Hubble server to listen to, e.g. ":4244"
       --hubble-lost-event-send-interval duration                             Interval at which lost events are sent from the Observer server, if any. (default 1s)
@@ -281,7 +282,6 @@ cilium-agent [flags]
       --hubble-metrics-server-tls-client-ca-files strings                    Paths to one or more public key files of client CA certificates to use for TLS with mutual authentication (mTLS). The files must contain PEM encoded data. When provided, this option effectively enables mTLS.
       --hubble-metrics-server-tls-key-file string                            Path to the private key file for the Hubble metrics server. The file must contain PEM encoded data.
       --hubble-monitor-events strings                                        Cilium monitor events for Hubble to observe: [drop debug capture trace policy-verdict trace-sock l7 agent]. By default, Hubble observes all monitor events.
-      --hubble-network-policy-correlation-enabled[=true|false]               Enable network policy correlation of Hubble flows (default true)
       --hubble-redact-enabled[=true|false]                                   Hubble redact sensitive information from flows
       --hubble-redact-http-headers-allow strings                             HTTP headers to keep visible in flows
       --hubble-redact-http-headers-deny strings                              HTTP headers to redact from flows
