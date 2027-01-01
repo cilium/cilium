@@ -10,6 +10,15 @@ If you are using the following features in your environment, then you may need
 to take action because of changes to the behavior of these features. Read the
 notes carefully below to understand what to do during upgrade.
 
+* New installations now default to ``envoy.xdsMode=delta-ads``, incremental
+  ADS. Clusters upgraded from 1.20 keep ``ads`` if you set
+  ``upgradeCompatibility=1.20`` as described in :ref:`upgrade_minor`. Otherwise
+  the upgrade switches them to ``delta-ads``: during the rollout, a Cilium Envoy
+  Pod that restarts before the Cilium agent on its node gets no configuration
+  until that agent restarts too, which disrupts L7 policy, Ingress and Gateway
+  API traffic on the node. The agent in 1.21 serves both transports in every
+  ADS mode, so you can switch ``envoy.xdsMode`` between ``ads`` and
+  ``delta-ads`` later without this disruption.
 * The ``clustermesh.apiserver.tls.authMode`` option is now set by default to
   ``cluster``. If you are using ``clustermesh.useAPIServer=true`` and
   ``clustermesh.apiserver.tls.auto.enabled=false``, you should replace the remote
