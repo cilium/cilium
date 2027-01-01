@@ -4,6 +4,8 @@
 package agent
 
 import (
+	"net/netip"
+
 	"github.com/cilium/hive/cell"
 	"github.com/spf13/pflag"
 
@@ -25,7 +27,7 @@ var Cell = cell.Module(
 var OperatorCell = cell.Config(defaultEnableConfig)
 
 // newWireguardAgent returns the [*Agent] as an interface [types.Agent].
-func newWireguardAgent(p params) types.Agent {
+func newWireguardAgent(p params) (types.Agent, error) {
 	return newAgent(p)
 }
 
@@ -46,6 +48,8 @@ func buildConfigFrom(uc UserConfig, dc *option.DaemonConfig, tunnelConfig tunnel
 		RequiresNativeRouting: dc.RequiresNativeRouting(),
 		EncryptNode:           dc.EncryptNode,
 		UnderlayProtocol:      tunnelConfig.UnderlayProtocol(),
+		IPv4NativeRoutingCIDR: dc.IPv4NativeRoutingCIDR,
+		IPv6NativeRoutingCIDR: dc.IPv6NativeRoutingCIDR,
 	}
 }
 
@@ -84,6 +88,8 @@ type Config struct {
 	RequiresNativeRouting bool
 	EncryptNode           bool
 	UnderlayProtocol      tunnel.UnderlayProtocol
+	IPv4NativeRoutingCIDR netip.Prefix
+	IPv6NativeRoutingCIDR netip.Prefix
 }
 
 var defaultEnableConfig = EnableConfig{
