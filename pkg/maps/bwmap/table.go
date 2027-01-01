@@ -34,6 +34,7 @@ type Edt struct {
 	// TimeHorizonDrop is the maximum allowed departure time nanoseconds
 	// delta in future.
 	TimeHorizonDrop uint64
+	PacingHorizon   uint32
 
 	// Status is the BPF map reconciliation status of this throttle entry.
 	Status reconciler.Status
@@ -110,6 +111,7 @@ func (e Edt) BinaryValue() encoding.BinaryMarshaler {
 	if e.Direction == 0 {
 		// egress
 		v.TimeHorizonDropOrTokens = e.TimeHorizonDrop
+		v.PacingHorizon = e.PacingHorizon
 		v.Prio = e.Prio
 	} else {
 		v.TimeHorizonDropOrTokens = 0
@@ -125,6 +127,7 @@ func (e Edt) TableHeader() []string {
 			"BitsPerSecond",
 			"Prio",
 			"TimeHorizonDrop",
+			"PacingHorizon",
 			"Status",
 		}
 	}
@@ -146,6 +149,7 @@ func (e Edt) TableRow() []string {
 			quantity.String(),
 			strconv.FormatUint(uint64(e.Prio), 10),
 			strconv.FormatUint(e.TimeHorizonDrop, 10),
+			strconv.FormatUint(uint64(e.PacingHorizon), 10),
 			e.Status.String(),
 		}
 	}

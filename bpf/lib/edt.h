@@ -25,7 +25,7 @@ struct edt_info {
 		__u64	tokens;
 	};
 	__u32		prio;
-	__u32		pad_32;
+	__u32		pacing_horizon;
 	__u64		pad[3];
 };
 
@@ -67,9 +67,10 @@ static __always_inline __u32 edt_get_aggregate(struct __ctx_buff *ctx)
 static __always_inline int
 edt_sched_departure(struct __ctx_buff *ctx, __be16 proto)
 {
-	__u64 delay, now, t, t_next;
 	struct edt_id aggregate = {};
+	__u64 delay, now, t, t_next;
 	struct edt_info *info;
+	__u32 pacing_horizon;
 
 	if (!eth_is_supported_ethertype(proto))
 		return CTX_ACT_OK;
@@ -112,6 +113,9 @@ edt_sched_departure(struct __ctx_buff *ctx, __be16 proto)
 	 * potentially allow for per aggregate control.
 	 */
 	if (t_next - now >= info->t_horizon_drop)
+		return DROP_EDT_HORIZON;
+	pacing_horizon = READ_ONCE(info->pacing_horizon);
+	if (pacing_horizon && t_next - t >= pacing_horizon)
 		return DROP_EDT_HORIZON;
 	WRITE_ONCE(info->t_last, t_next);
 	ctx->tstamp = t_next;
