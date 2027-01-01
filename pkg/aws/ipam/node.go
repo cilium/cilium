@@ -987,6 +987,23 @@ func (n *Node) CreateInterface(ctx context.Context, allocation *nodemanager.Allo
 		eni.Subnet.CIDR = iputil.PrefixFrom(subnet.CIDR)
 	}
 
+	// The ENI returned by CreateNetworkInterface carries no VPC information.
+	// Fill it in from the VPC cache, like the resync paths do, so that the
+	// ENI is never published to the CiliumNode status without VPC CIDRs. The
+	// agent derives its native routing CIDRs from them and fails to start if
+	// they are missing.
+	if vpc := n.manager.GetVPC(subnet.VirtualNetworkID); vpc != nil {
+		eni.VPC.ID = subnet.VirtualNetworkID
+		eni.VPC.PrimaryCIDR = vpc.PrimaryCIDR
+		eni.VPC.CIDRs = slices.Clone(vpc.CIDRs)
+	} else {
+		scopedLog.Warn(
+			"VPC of subnet not found in cache, ENI will be published without VPC CIDRs until the next resync",
+			logfields.VPCID, subnet.VirtualNetworkID,
+			fieldEniID, eniID,
+		)
+	}
+
 	var attachmentID string
 	for range maxAttachRetries {
 		attachmentID, err = n.manager.ec2api.AttachNetworkInterface(ctx, index, n.node.InstanceID(), eniID, api.AttachNetworkInterfaceOptions{ENAExpress: enaExpress, ENAQueueCount: enaQueueCount})
