@@ -25,7 +25,6 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
-	"k8s.io/utils/ptr"
 
 	"github.com/cilium/cilium/api/v1/models"
 	"github.com/cilium/cilium/pkg/common"
@@ -293,7 +292,7 @@ func (ds *DaemonSuite) prepareEndpoint(t *testing.T, identity *identity.Identity
 	}
 	model := &models.EndpointChangeRequest{
 		ID:    int64(testEndpointID),
-		State: ptr.To(models.EndpointState(endpoint.StateWaitingForIdentity)),
+		State: new(models.EndpointState(endpoint.StateWaitingForIdentity)),
 	}
 	e, err := ds.endpointCreator.NewEndpointFromChangeModel(model)
 	require.NoError(t, err)

@@ -25,7 +25,6 @@ import (
 	"github.com/cilium/hive/hivetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 
 	"github.com/cilium/cilium/api/v1/models"
@@ -1765,7 +1764,7 @@ func bToMb(b uint64) uint64 {
 func newTestEndpointModel(id int, state endpoint.State) *models.EndpointChangeRequest {
 	return &models.EndpointChangeRequest{
 		ID:    int64(id),
-		State: ptr.To(models.EndpointState(state)),
+		State: new(models.EndpointState(state)),
 		Properties: map[string]any{
 			endpointtypes.PropertyFakeEndpoint: true,
 		},

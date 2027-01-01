@@ -8,14 +8,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"k8s.io/utils/ptr"
 
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/labels"
 )
 
 func TestGroupRefCRDValidation(t *testing.T) {
-	validGroup := ptr.To("example.com")
+	validGroup := new("example.com")
 	validKind := "MyKind"
 	validName := "123-abc"
 	dnsLabel := strings.Repeat("a", 63)
@@ -46,7 +45,7 @@ func TestGroupRefCRDValidation(t *testing.T) {
 		{
 			name: "valid: maximum lengths",
 			groupRef: GroupRef{
-				Group: ptr.To(maxLengthGroup),
+				Group: new(maxLengthGroup),
 				Kind:  strings.Repeat("a", 63),
 				Name:  strings.Repeat("a", 253),
 			},
@@ -55,7 +54,7 @@ func TestGroupRefCRDValidation(t *testing.T) {
 		{
 			name: "invalid: too long group",
 			groupRef: GroupRef{
-				Group: ptr.To(maxLengthGroup + "a"),
+				Group: new(maxLengthGroup + "a"),
 				Kind:  validKind,
 				Name:  validName,
 			},
@@ -109,7 +108,7 @@ func TestGroupRefCRDValidation(t *testing.T) {
 		{
 			name: "invalid: non-subdomain group",
 			groupRef: GroupRef{
-				Group: ptr.To("invalid_group"),
+				Group: new("invalid_group"),
 				Kind:  validKind,
 				Name:  validName,
 			},

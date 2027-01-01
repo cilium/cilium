@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/ptr"
 
 	k8sapi "github.com/cilium/cilium/pkg/k8s/apis/cilium.io"
 	"github.com/cilium/cilium/pkg/labels"
@@ -55,7 +54,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 								FromCIDR:      []api.CIDR{"192.168.1.0/24"},
 								FromGroups: []api.Groups{{
 									GroupRef: &api.GroupRef{
-										Group: ptr.To(testutils.TestGroupRefGroup),
+										Group: new(testutils.TestGroupRefGroup),
 										Kind:  testutils.TestGroupRefKind,
 										Name:  "test-group",
 									},
@@ -107,7 +106,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 								FromEndpoints: []api.EndpointSelector{api.NewESFromLabels(labels.ParseSelectLabel("from=endpoint"))},
 								FromGroups: []api.Groups{{
 									GroupRef: &api.GroupRef{
-										Group: ptr.To(testutils.TestGroupRefGroup),
+										Group: new(testutils.TestGroupRefGroup),
 										Kind:  testutils.TestGroupRefKind,
 										Name:  "test-group",
 									},
@@ -159,7 +158,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 								ToCIDRSet:   []api.CIDRRule{{Cidr: "10.0.0.0/8"}},
 								ToGroups: []api.Groups{{
 									GroupRef: &api.GroupRef{
-										Group: ptr.To(testutils.TestGroupRefGroup),
+										Group: new(testutils.TestGroupRefGroup),
 										Kind:  testutils.TestGroupRefKind,
 										Name:  "test-group",
 									},
@@ -211,7 +210,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 								ToEndpoints: []api.EndpointSelector{api.NewESFromLabels(labels.ParseSelectLabel("to=endpoint"))},
 								ToGroups: []api.Groups{{
 									GroupRef: &api.GroupRef{
-										Group: ptr.To(testutils.TestGroupRefGroup),
+										Group: new(testutils.TestGroupRefGroup),
 										Kind:  testutils.TestGroupRefKind,
 										Name:  "test-group",
 									},
@@ -372,7 +371,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 						IngressCommonRule: api.IngressCommonRule{
 							FromGroups: []api.Groups{{
 								GroupRef: &api.GroupRef{
-									Group: ptr.To("invalid.example.com"),
+									Group: new("invalid.example.com"),
 									Kind:  "Invalid",
 									Name:  "invalid",
 								},
@@ -386,7 +385,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 						EgressCommonRule: api.EgressCommonRule{
 							ToGroups: []api.Groups{{
 								GroupRef: &api.GroupRef{
-									Group: ptr.To("invalid.example.com"),
+									Group: new("invalid.example.com"),
 									Kind:  "Invalid",
 									Name:  "invalid",
 								},
@@ -400,7 +399,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 						IngressCommonRule: api.IngressCommonRule{
 							FromGroups: []api.Groups{{
 								GroupRef: &api.GroupRef{
-									Group: ptr.To("invalid.example.com"),
+									Group: new("invalid.example.com"),
 									Kind:  "Invalid",
 									Name:  "invalid",
 								},
@@ -414,7 +413,7 @@ func TestRulesToPolicyEntries(t *testing.T) {
 						EgressCommonRule: api.EgressCommonRule{
 							ToGroups: []api.Groups{{
 								GroupRef: &api.GroupRef{
-									Group: ptr.To("invalid.example.com"),
+									Group: new("invalid.example.com"),
 									Kind:  "Invalid",
 									Name:  "invalid",
 								},
