@@ -83,6 +83,8 @@ ASSIGN_CONFIG(bool, enable_nodeport, true)
 ASSIGN_CONFIG(bool, enable_tunnel_mode, true)
 ASSIGN_CONFIG(__u32, encap_ifindex, 1)
 
+TEST_CHECKSUM_COMPLETE();
+
 static __always_inline int
 pktgen(struct __ctx_buff *ctx, bool v4)
 {

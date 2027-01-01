@@ -152,6 +152,8 @@ ASSIGN_CONFIG(bool, enable_netkit, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
 ASSIGN_CONFIG(struct dsr_config, dsr_cfg, { .enable = true, .dispatch_mode = DSR_DISPATCH_IPIP })
 
+TEST_CHECKSUM_COMPLETE();
+
 /* Plain client -> svc TCP SYN, no IPIP wrapping. */
 static __always_inline int
 pktgen_client_to_svc_v6(struct __ctx_buff *ctx, const void *svc_addr,

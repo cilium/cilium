@@ -6,3 +6,5 @@
 #undef __CONFIG_ENABLE_ENDPOINT_ROUTES
 
 #include "tc_redirect_lxc.h"
+
+TEST_CHECKSUM_COMPLETE();

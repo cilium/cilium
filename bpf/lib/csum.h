@@ -77,3 +77,65 @@ static __always_inline int csum_l4_replace(struct __ctx_buff *ctx, __u64 l4_off,
 {
 	return l4_csum_replace(ctx, (__u32)(l4_off + csum->offset), from, to, flags | csum->flags);
 }
+
+/**
+ * Helper to amend the L4 checksum after an IPv6 address change
+ * @arg ctx	Packet
+ * @arg l4_off	Offset to L4 header
+ * @arg csum	Pointer to csum_offset as extracted by csum_l4_offset_and_flags()
+ * @arg sum	csum_diff() of the old and new addresses
+ *
+ * The address change is in the pseudo-header, so it is matched by the change
+ * of the L4 checksum and skb->csum of a CHECKSUM_COMPLETE skb must not move.
+ * This assumes the address was written without BPF_F_RECOMPUTE_CSUM.
+ *
+ * Without an L4 checksum over the pseudo-header (csum->offset == 0, e.g. a
+ * non-first fragment or SCTP) nothing absorbs the address change, so
+ * skb->csum has to follow it. That is wrong for the embedded packet of an
+ * ICMPv6 error, where the outer ICMPv6 checksum absorbs it (see
+ * snat_v6_calc_icmp_error_csum_diff()), so don't use this helper there with
+ * csum->offset == 0.
+ */
+static __always_inline int
+csum_l4_replace_ipv6_addr(struct __ctx_buff *ctx, __u64 l4_off,
+			  const struct csum_offset *csum, __be32 sum)
+{
+	int ret;
+
+	if (!csum->offset) {
+		csum_update(ctx, sum);
+		return 0;
+	}
+
+	/* Newer kernels support the BPF_F_IPV6 flag which addresses the below
+	 * bug. So let's try this first. -EINVAL indicates the flag probably isn't
+	 * supported.
+	 */
+	ret = csum_l4_replace(ctx, l4_off, csum, 0, sum,
+			      BPF_F_PSEUDO_HDR | BPF_F_IPV6);
+	if (ret != -EINVAL)
+		return ret;
+
+	/* We need this to workaround a bug in bpf_l4_csum_replace's usage of
+	 * inet_proto_csum_replace_by_diff on kernels < 6.12. In short, for IPv6
+	 * we don't want to update skb->csum when CHECKSUM_COMPLETE (for the
+	 * reason explained above inet_proto_csum_replace16). Unfortunately,
+	 * inet_proto_csum_replace_by_diff subtracts sum from skb->csum in that
+	 * case when BPF_F_PSEUDO_HDR is set, while omitting BPF_F_PSEUDO_HDR
+	 * skips updating the L4 header checksum when CHECKSUM_PARTIAL.
+	 *
+	 * Pass BPF_F_PSEUDO_HDR so the L4 header checksum is always updated,
+	 * and call csum_update(ctx, sum) to add sum back to skb->csum.
+	 * bpf_csum_update() only modifies skb->csum when skb->ip_summed ==
+	 * CHECKSUM_COMPLETE; when skb->ip_summed == CHECKSUM_PARTIAL (where
+	 * the sk_buff union holds csum_start/csum_offset instead of skb->csum,
+	 * and the pseudo-header seed in the L4 header was already updated by
+	 * csum_l4_replace) or CHECKSUM_NONE/CHECKSUM_UNNECESSARY,
+	 * bpf_csum_update() is a no-op and returns -ENOTSUPP.
+	 */
+	ret = csum_l4_replace(ctx, l4_off, csum, 0, sum, BPF_F_PSEUDO_HDR);
+	if (!ret)
+		csum_update(ctx, sum);
+
+	return ret;
+}

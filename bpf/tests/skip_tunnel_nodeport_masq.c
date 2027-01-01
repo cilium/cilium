@@ -43,6 +43,8 @@ ASSIGN_CONFIG(__u32, encap_ifindex, 1)
 #include "lib/ipcache.h"
 #include "lib/clear.h"
 
+TEST_CHECKSUM_COMPLETE();
+
 static __always_inline int
 pktgen(struct __ctx_buff *ctx, bool v4)
 {

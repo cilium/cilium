@@ -162,6 +162,8 @@ ASSIGN_CONFIG(struct dsr_config, dsr_cfg, { .enable = true, .dispatch_mode = DSR
 ASSIGN_CONFIG(bool, enable_nodeport_acceleration, true) /* exercise the XFER_PKT_NO_SVC handoff */
 ASSIGN_CONFIG(bool, enable_nodeport, true)
 
+TEST_CHECKSUM_COMPLETE();
+
 /* Build a v6-in-v6 DSR-IPIP TCP SYN. pktgen's IPv6 finisher only sets nexthdr
  * based on the next layer it knows about (TCP/UDP/...). For stacked IPv6 we
  * fix up the OUTER nexthdr to NEXTHDR_IPV6 manually.
