@@ -26,7 +26,7 @@ func (*Agent) StartBackgroundJobs(<-chan struct{}) error {
 	return nil
 }
 
-func (a *Agent) UpsertIPsecEndpoint(params *ipsec.Parameters) (uint8, error) {
+func (a *Agent) UpsertIPsecEndpoint(params *ipsec.Parameters) (uint32, error) {
 	return 0, nil
 }
 
