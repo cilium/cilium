@@ -16,15 +16,15 @@ import (
 type AccelerationMode string
 
 const (
-	// AccelerationModeNative for loading progs with TCModeLinkDriver
+	// AccelerationModeNative for loading progs with ModeLinkDriver
 	AccelerationModeNative AccelerationMode = "native"
 
-	// AccelerationModeBestEffort for loading progs with TCModeLinkDriver,
-	// falling back to TCModeLinkGeneric if unsupported by the
-	// underlying device.
+	// AccelerationModeBestEffort for loading progs with ModeLinkDriver,
+	// skipping devices whose driver does not support native XDP. There is
+	// no fallback to generic XDP; such devices rely on the tc datapath.
 	AccelerationModeBestEffort AccelerationMode = "best-effort"
 
-	// AccelerationModeGeneric for loading progs with TCModeLinkGeneric
+	// AccelerationModeGeneric for loading progs with ModeLinkGeneric
 	AccelerationModeGeneric AccelerationMode = "testing-only"
 
 	// AccelerationModeDisabled for not having XDP enabled
