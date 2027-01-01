@@ -344,6 +344,12 @@ func (e *Endpoint) regenerateBPF(regenContext *regenerationContext) (revnum uint
 		}
 	}()
 
+	if datapathRegenCtxt.regenerationLevel >= regeneration.RegenerateWithDatapath {
+		if err := e.configureServiceLoopbackRoute(regenContext.parentContext); err != nil {
+			return 0, newRegenerationErrorf(regenerationFailureReasonDatapathOrchestrationError, "configure service loopback route: %w", err)
+		}
+	}
+
 	err = e.runPreCompilationSteps(regenContext)
 	if err != nil {
 		return 0, err
