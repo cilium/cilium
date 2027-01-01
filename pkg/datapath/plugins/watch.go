@@ -77,6 +77,7 @@ func registerDPPWatcher(jg job.Group, db *statedb.DB, table statedb.Table[*api_v
 				// Wait until there's new changes to consume.
 				select {
 				case <-ctx.Done():
+					registry.Shutdown()
 					return nil
 				case <-watch:
 				}

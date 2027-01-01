@@ -8,13 +8,23 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 
 	"github.com/cilium/cilium/api/v1/datapathplugins"
 	"github.com/cilium/cilium/pkg/datapath/plugins/types"
 	api_v2alpha1 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
+	k8sClient "github.com/cilium/cilium/pkg/k8s/client"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apimachinerytypes "k8s.io/apimachinery/pkg/types"
+
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/option"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	typedcorev1 "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/tools/record"
+
 	"github.com/cilium/cilium/pkg/version"
 
 	"google.golang.org/grpc"
@@ -23,8 +33,10 @@ import (
 )
 
 const (
-	sockFileName      = "plugin.sock"
-	ciliumVersionMeta = "cilium_version"
+	sockFileName                   = "plugin.sock"
+	ciliumVersionMeta              = "cilium_version"
+	attachmentContextAnnotationKey = "attachmentContext"
+	lxcEventReason                 = "CiliumDatapathPlugin"
 )
 
 func pluginStateDir(stateDir, name string) string {
@@ -47,21 +59,36 @@ type registry struct {
 	registry               map[string]*plugin
 	datapathPluginStateDir string
 	synced                 syncChan
+	broadcaster            record.EventBroadcaster
+	recorder               record.EventRecorder
 }
 
-func newRegistry(logger *slog.Logger, synced syncChan, config datapathPluginsConfig) types.Registry {
+func newRegistry(logger *slog.Logger, synced syncChan, config datapathPluginsConfig, k8s k8sClient.Clientset, scheme *runtime.Scheme) types.Registry {
 	if !option.Config.EnableDatapathPlugins {
 		logger.Info("Datapath plugins are disabled.")
 	} else {
 		logger.Info("Datapath plugins are enabled", logfields.Path, config.DatapathPluginsStateDir)
 	}
 
-	return &registry{
+	r := &registry{
 		logger:                 logger,
 		registry:               make(map[string]*plugin),
 		datapathPluginStateDir: config.DatapathPluginsStateDir,
 		synced:                 synced,
 	}
+	if config.DatapathPluginEvents {
+		broadcaster := record.NewBroadcasterWithCorrelatorOptions(record.CorrelatorOptions{
+			KeyFunc: func(event *corev1.Event) (aggregateKey string, localKey string) {
+				aggregateKey, localKey = record.EventAggregatorByReasonFunc(event)
+				aggregateKey = strings.Join([]string{aggregateKey, event.Annotations[attachmentContextAnnotationKey]}, "")
+				return
+			},
+		})
+		broadcaster.StartRecordingToSink(&typedcorev1.EventSinkImpl{Interface: k8s.CoreV1().Events("")})
+		r.broadcaster = broadcaster
+		r.recorder = broadcaster.NewRecorder(scheme, corev1.EventSource{Component: "cilium"})
+	}
+	return r
 }
 
 // Sync blocks until the registry is initialized or until ctx is done.
@@ -75,6 +102,12 @@ func (m *registry) Sync(ctx context.Context) error {
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+func (r *registry) Shutdown() {
+	if r.broadcaster != nil {
+		r.broadcaster.Shutdown()
 	}
 }
 
@@ -96,7 +129,11 @@ func (r *registry) Register(datapathPlugin *api_v2alpha1.CiliumDatapathPlugin) {
 		return
 	}
 
-	p = &plugin{dpp: datapathPlugin}
+	p = &plugin{
+		dpp:      datapathPlugin,
+		log:      r.logger,
+		recorder: r.recorder,
+	}
 	sockPath := "unix://" + pluginSocketFile(r.datapathPluginStateDir, datapathPlugin.Name)
 	c, err := grpc.NewClient(
 		sockPath,
@@ -166,8 +203,10 @@ func (r *registry) Plugins() types.Plugins {
 
 type plugin struct {
 	datapathplugins.DatapathPluginClient
-	dpp  *api_v2alpha1.CiliumDatapathPlugin
-	conn *grpc.ClientConn
+	dpp      *api_v2alpha1.CiliumDatapathPlugin
+	log      *slog.Logger
+	conn     *grpc.ClientConn
+	recorder record.EventRecorder
 }
 
 func (p *plugin) Name() string {
@@ -187,6 +226,21 @@ func (p *plugin) DeepEqual(o types.Plugin) bool {
 	return p.dpp.DeepEqual(other.dpp)
 }
 
+func (p *plugin) ReportEvent(pluginErr error, method types.Method, attachmentContext *datapathplugins.AttachmentContext) {
+	if p.recorder == nil {
+		return
+	}
+	annotations := map[string]string{
+		attachmentContextAnnotationKey: attachmentContext.String(),
+	}
+	p.recorder.AnnotatedEventf(p.dpp, annotations, corev1.EventTypeWarning, string(method), "%s, attachment context: %s", pluginErr.Error(), attachmentContext.String())
+
+	if lxc := attachmentContext.GetLxc(); lxc != nil && lxc.GetPodInfo() != nil {
+		pod := podFromLXCAttachmentContext(lxc.GetPodInfo())
+		p.recorder.AnnotatedEventf(pod, annotations, corev1.EventTypeWarning, lxcEventReason, "Error calling plugin %q %s(): %s", p.dpp.Name, method, pluginErr.Error())
+	}
+}
+
 func (p *plugin) close() error {
 	if p.conn == nil {
 		return nil
@@ -204,4 +258,18 @@ func (c *errorClient) PrepareCollection(ctx context.Context, in *datapathplugins
 
 func (c *errorClient) InstrumentCollection(ctx context.Context, in *datapathplugins.InstrumentCollectionRequest, opts ...grpc.CallOption) (*datapathplugins.InstrumentCollectionResponse, error) {
 	return nil, fmt.Errorf("gRPC client could not be initialized: %w", c.err)
+}
+
+func podFromLXCAttachmentContext(podInfo *datapathplugins.AttachmentContext_PodInfo) *corev1.Pod {
+	return &corev1.Pod{
+		TypeMeta: metav1.TypeMeta{
+			Kind:       "Pod",
+			APIVersion: "v1",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      podInfo.GetName(),
+			Namespace: podInfo.GetNamespace(),
+			UID:       apimachinerytypes.UID(podInfo.GetUid()),
+		},
+	}
 }

@@ -49,6 +49,7 @@ type epInfoCache struct {
 	properties             map[string]any
 	k8sNamespace           string
 	k8sPodName             string
+	k8sPodUID              string
 
 	// endpoint is used to get the endpoint's logger.
 	//
@@ -75,6 +76,7 @@ func (e *Endpoint) createEpInfoCache(epdir string) *epInfoCache {
 			properties:   maps.Clone(e.properties),
 			k8sNamespace: e.GetK8sNamespace(),
 			k8sPodName:   e.GetK8sPodName(),
+			k8sPodUID:    e.GetK8sPodUID(),
 
 			endpoint: e,
 		}
@@ -103,6 +105,7 @@ func (e *Endpoint) createEpInfoCache(epdir string) *epInfoCache {
 		properties:             maps.Clone(e.properties),
 		k8sNamespace:           e.GetK8sNamespace(),
 		k8sPodName:             e.GetK8sPodName(),
+		k8sPodUID:              e.GetK8sPodUID(),
 
 		endpoint: e,
 	}
@@ -237,4 +240,8 @@ func (ep *epInfoCache) GetK8sNamespace() string {
 
 func (ep *epInfoCache) GetK8sPodName() string {
 	return ep.k8sPodName
+}
+
+func (ep *epInfoCache) GetK8sPodUID() string {
+	return ep.k8sPodUID
 }

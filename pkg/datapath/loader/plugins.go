@@ -65,6 +65,7 @@ func attachmentContextLXC(ep endpoint.Endpoint) *datapathplugins.AttachmentConte
 				PodInfo: &datapathplugins.AttachmentContext_PodInfo{
 					Namespace: ep.GetK8sNamespace(),
 					Name:      ep.GetK8sPodName(),
+					Uid:       ep.GetK8sPodUID(),
 				},
 			},
 		},
@@ -321,6 +322,7 @@ func (l *bpfCollectionLoader) prepareCollection(ctx context.Context, logger *slo
 		)
 
 		if r.err != nil {
+			r.plugin.ReportEvent(r.err, plugin.PrepareCollectionMethod, req.AttachmentContext)
 			if r.plugin.AttachmentPolicy() == api_v2alpha1.AttachmentPolicyAlways {
 				err = errors.Join(err, fmt.Errorf("%s: PrepareCollection(): %w", r.plugin.Name(), r.err))
 			} else {
@@ -569,8 +571,8 @@ func (l *bpfCollectionLoader) instrumentCollection(ctx context.Context, logger *
 			logfields.Response, r.resp,
 			logfields.Error, r.err,
 		)
-
 		if r.err != nil {
+			r.plugin.ReportEvent(r.err, plugin.InstrumentCollectionMethod, req.AttachmentContext)
 			err = errors.Join(err, fmt.Errorf("%s: InstrumentCollection(): %w", r.plugin.Name(), r.err))
 
 			continue
