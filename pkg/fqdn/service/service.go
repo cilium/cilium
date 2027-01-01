@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/cilium/hive/cell"
@@ -45,8 +47,9 @@ import (
 type FQDNDataServer struct {
 	pb.UnimplementedFQDNDataServer
 
-	// port is the port on which the standalone DNS proxy grpc server will run
-	port int
+	// socketPath is the Unix domain socket on which the standalone DNS proxy
+	// grpc server listens
+	socketPath string
 
 	// grpcServer is the grpc server for the standalone DNS proxy
 	grpcServer *grpc.Server
@@ -84,7 +87,6 @@ type FQDNDataServer struct {
 	// | EnableStandaloneDNSProxy               | true           | Feature flag to enable standalone DNS proxy   |
 	// | DaemonConfig.EnableL7Proxy             | true           | L7 proxy must be enabled as a prerequisite    |
 	// | DaemonConfig.ToFQDNsProxyPort          | > 0            | Valid port for FQDN proxy                     |
-	// | Config.StandaloneDNSProxyServerPort    | > 0            | Valid port for standalone DNS proxy server    |
 	//
 	// If ANY of these conditions is not met, enabled will be false and the standalone
 	// DNS proxy will not function. The IsEnabled() method returns this field's value.
@@ -184,15 +186,39 @@ var (
 
 // listenConfig is an interface that abstracts the creation of a net.Listener.
 type listenConfig interface {
-	Listen(ctx context.Context, network, addr string) (net.Listener, error)
+	Listen(ctx context.Context, path string) (net.Listener, error)
 }
 
 // defaultListener implements Listener by using net.ListenConfig.
 type defaultListener struct{}
 
-func (d *defaultListener) Listen(ctx context.Context, network, addr string) (net.Listener, error) {
+// Listen creates the FQDNData control plane socket.
+func (*defaultListener) Listen(ctx context.Context, path string) (net.Listener, error) {
+	socketDir := filepath.Dir(path)
+	if err := os.MkdirAll(socketDir, 0o700); err != nil {
+		return nil, fmt.Errorf("failed to create socket directory %s: %w", socketDir, err)
+	}
+	if err := os.Chmod(socketDir, 0o700); err != nil {
+		return nil, fmt.Errorf("failed to change mode of socket directory %s: %w", socketDir, err)
+	}
+
+	// Remove/Unlink the old unix domain socket, if any.
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("failed to remove stale socket %s: %w", path, err)
+	}
+
 	var lc net.ListenConfig
-	return lc.Listen(ctx, network, addr)
+	lis, err := lc.Listen(ctx, "unix", path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open standalone DNS proxy listen socket at %s: %w", path, err)
+	}
+
+	if err := os.Chmod(path, 0o600); err != nil {
+		lis.Close()
+		return nil, fmt.Errorf("failed to change mode of standalone DNS proxy listen socket at %s: %w", path, err)
+	}
+
+	return lis, nil
 }
 
 var _ listenConfig = &defaultListener{}
@@ -412,7 +438,7 @@ func newIdentityToIPsTable(db *statedb.DB) (statedb.RWTable[identityToIPs], erro
 func NewServer(params serverParams) *FQDNDataServer {
 
 	fqdnDataServer := &FQDNDataServer{
-		port:               params.Config.StandaloneDNSProxyServerPort,
+		socketPath:         GetSocketPath(GetSocketDir(params.DaemonConfig.RunDir)),
 		endpointsLookup:    params.EndpointsLookup,
 		updateOnDNSMsg:     params.DNSRequestHandler,
 		log:                params.Logger,
@@ -823,15 +849,14 @@ func errorFromProtoType(et pb.ProxyErrorType, msg string) error {
 	}
 }
 
-// ListenAndServe starts the Standalone DNS Proxy gRPC server on the given port
+// ListenAndServe starts the Standalone DNS Proxy gRPC server on its Unix domain socket
 func (s *FQDNDataServer) ListenAndServe(ctx context.Context, health cell.Health) error {
 	listenErrs := make(chan error)
 	go func() {
 		defer close(listenErrs)
 
-		address := fmt.Sprintf("localhost:%d", s.port)
-		s.log.Info("Starting Standalone DNS Proxy server on", logfields.Address, address)
-		lis, err := s.listener.Listen(ctx, "tcp", address)
+		s.log.Info("Starting Standalone DNS Proxy server on", logfields.Address, s.socketPath)
+		lis, err := s.listener.Listen(ctx, s.socketPath)
 		if err != nil {
 			s.log.Error("Failed to listen", logfields.Error, err)
 			listenErrs <- err
@@ -845,7 +870,7 @@ func (s *FQDNDataServer) ListenAndServe(ctx context.Context, health cell.Health)
 		}
 	}()
 
-	health.OK(fmt.Sprintf("Serving at %d", s.port))
+	health.OK(fmt.Sprintf("Serving at %s", s.socketPath))
 
 	select {
 	case err := <-listenErrs:

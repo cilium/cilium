@@ -20,7 +20,8 @@ The load of DNS request is shared between both proxies.
 Overview
 ========
 
-The Standalone DNS Proxy communicates with the Cilium agent via gRPC to:
+The Standalone DNS Proxy communicates with the Cilium agent via gRPC over a Unix
+domain socket to:
 
 1. Receive DNS policy rules from the agent
 2. Report DNS query results for policy enforcement to the agent
@@ -40,7 +41,6 @@ To enable the Standalone DNS Proxy, set the following Helm values:
    # Enable standalone DNS proxy
    standaloneDnsProxy:
      enabled: true
-     serverPort: 10095 # Must be non-zero when using standalone DNS proxy, choosing 10095 as example
 
 .. important::
 
@@ -51,6 +51,37 @@ To enable the Standalone DNS Proxy, set the following Helm values:
      the same defaults as the agent (default: true)
    
    The Helm chart will fail validation if ``proxyPort`` is not configured correctly.
+
+The Helm chart shares
+``/var/run/cilium/standalone-dns-proxy/sockets/sdp.sock`` through a hostPath mount.
+The agent sets directory mode ``0700`` and socket mode ``0600``, restricting
+access to the owner. The default agent and standalone proxy both run as root.
+The proxy retries until the socket is available.
+
+.. _standalone_dns_proxy_upgrade:
+
+Upgrading from TCP and rolling back
+===================================
+
+UDS versions remove ``standaloneDnsProxy.serverPort`` and
+``--standalone-dns-proxy-server-port``. The DNS traffic port,
+``dnsProxy.proxyPort``, is still required.
+
+To upgrade from TCP to UDS, keep the in-agent DNS proxy enabled:
+
+#. Disable the existing standalone DNS proxy and wait for its pods to stop.
+#. Deploy the target standalone proxy with the updated Helm chart and socket
+   mount, setting ``standaloneDnsProxy.enabled=true`` while keeping the agent
+   image at its current version.
+#. Upgrade the agent with standalone DNS still enabled to start its UDS server.
+
+The new standalone proxy waits for the agent connection before opening its DNS
+listeners. Standalone redundancy is unavailable during this transition, so agent
+restarts can interrupt DNS.
+
+For rollback, disable standalone DNS before restoring the older chart, agent and
+proxy configuration. Then re-enable the matching standalone proxy and restart
+the agent.
 
 Testing the Standalone DNS Proxy
 =================================
@@ -212,9 +243,6 @@ Limitations
 
 The Standalone DNS Proxy alpha release has the following known limitations:
 
-* The Standalone DNS Proxy's unauthenticated localhost gRPC API allows processes
-  with node host-network access, including ``hostNetwork`` pods, to inject DNS
-  mappings, bypass FQDN egress policies, and read node DNS policy state.
 * The standalone DNS proxy uses the agent's DNS configuration. The ``dnsProxy.proxyPort`` 
   must be explicitly set to a non-zero value when the standalone DNS proxy is enabled 
   (it does not automatically select a free port).

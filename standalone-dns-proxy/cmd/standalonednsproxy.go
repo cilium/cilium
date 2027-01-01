@@ -31,10 +31,9 @@ type ReadinessStatusProvider interface {
 type StandaloneDNSProxy struct {
 	logger *slog.Logger
 
-	standaloneDNSProxyServerPort uint16
-	enableL7Proxy                bool
-	enableStandaloneDNSProxy     bool
-	proxyPort                    uint16
+	enableL7Proxy            bool
+	enableStandaloneDNSProxy bool
+	proxyPort                uint16
 
 	// connHandler is the gRPC connection handler client for standalone DNS proxy
 	connHandler client.ConnectionHandler
@@ -79,17 +78,16 @@ func (sdp *StandaloneDNSProxy) setReady(ready bool) {
 // NewStandaloneDNSProxy creates a new StandaloneDNSProxy instance
 func NewStandaloneDNSProxy(params standaloneDNSProxyParams) *StandaloneDNSProxy {
 	return &StandaloneDNSProxy{
-		logger:                       params.Logger,
-		enableL7Proxy:                params.AgentConfig.EnableL7Proxy,
-		enableStandaloneDNSProxy:     params.FQDNConfig.EnableStandaloneDNSProxy,
-		standaloneDNSProxyServerPort: uint16(params.FQDNConfig.StandaloneDNSProxyServerPort),
-		proxyPort:                    uint16(params.AgentConfig.ToFQDNsProxyPort),
-		connHandler:                  params.ConnectionHandler,
-		dnsProxier:                   params.DNSProxier,
-		db:                           params.DB,
-		dnsRulesTable:                params.DNSRulesTable,
-		jobGroup:                     params.JobGroup,
-		metrics:                      params.Metrics,
+		logger:                   params.Logger,
+		enableL7Proxy:            params.AgentConfig.EnableL7Proxy,
+		enableStandaloneDNSProxy: params.FQDNConfig.EnableStandaloneDNSProxy,
+		proxyPort:                uint16(params.AgentConfig.ToFQDNsProxyPort),
+		connHandler:              params.ConnectionHandler,
+		dnsProxier:               params.DNSProxier,
+		db:                       params.DB,
+		dnsRulesTable:            params.DNSRulesTable,
+		jobGroup:                 params.JobGroup,
+		metrics:                  params.Metrics,
 	}
 }
 
