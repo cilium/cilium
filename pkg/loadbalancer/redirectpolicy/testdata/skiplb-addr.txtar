@@ -98,11 +98,10 @@ retry {
   cmp skiplbmap.actual skiplbmap.empty
 }
 
-# Add the cookie. Here we rely on the [desiredSkipLBMap] struct being
-# trivially serializable, allowing us to manipulate it.
+# Add the cookie without manually flipping status to Pending; lrpController
+# must still detect the unset status and trigger reconciliation.
 db/get desired-skiplbmap test/lrp-pod -f yaml -o skiplbmap.yaml
 replace 'netnscookie: null' 'netnscookie: 12345' skiplbmap.yaml
-replace 'kind: \"\"' 'kind: Pending' skiplbmap.yaml
 db/insert desired-skiplbmap skiplbmap.yaml
 
 # Should have the SkipLBMap entry again
