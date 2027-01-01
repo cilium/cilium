@@ -1293,9 +1293,10 @@ int cil_sock_release(struct bpf_sock *ctx)
 			update_metrics(0, METRIC_EGRESS,
 				       REASON_LB_REVNAT_DELETE);
 	}
-	if (CONFIG(enable_ipv6) && ctx->family == AF_INET6) {
+	if (ctx->family == AF_INET6) {
 		union v6addr addr6;
 
+		/* v4-in-v6 sockets are load-balanced even when IPv6 is disabled. */
 		ctx_get_v6_dst_address(ctx, &addr6);
 		if (CONFIG(enable_ipv4) && is_v4_in_v6(&addr6)) {
 			struct bpf_sock fake_ctx;
@@ -1307,7 +1308,7 @@ int cil_sock_release(struct bpf_sock *ctx)
 			if (!sock4_delete_revnat(&fake_ctx, ctx))
 				update_metrics(0, METRIC_EGRESS,
 					       REASON_LB_REVNAT_DELETE);
-		} else {
+		} else if (CONFIG(enable_ipv6)) {
 			if (!sock6_delete_revnat(ctx))
 				update_metrics(0, METRIC_EGRESS,
 					       REASON_LB_REVNAT_DELETE);
