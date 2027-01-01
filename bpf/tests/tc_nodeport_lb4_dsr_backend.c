@@ -272,6 +272,196 @@ int nodeport_dsr_backend_check(struct __ctx_buff *ctx)
 	test_finish();
 }
 
+static __always_inline int
+dsr_backend_tuple(struct __ctx_buff *ctx, int l3_off, struct ipv4_ct_tuple *tuple)
+{
+	void *data = (void *)(long)ctx_data(ctx);
+	void *data_end = (void *)(long)ctx->data_end;
+	struct iphdr *l3 = data + l3_off;
+	fraginfo_t fraginfo;
+	int ret;
+
+	if ((void *)l3 + sizeof(*l3) > data_end)
+		return TEST_ERROR;
+	if ((void *)l3 + ipv4_hdrlen(l3) > data_end)
+		return TEST_ERROR;
+
+	fraginfo = ipfrag_encode_ipv4(l3);
+	ret = lb4_extract_tuple(ctx, l3, fraginfo, l3_off + ipv4_hdrlen(l3), tuple);
+	if (IS_ERR(ret))
+		return ret;
+
+	tuple->flags = TUPLE_F_IN;
+	ipv4_ct_tuple_reverse(tuple);
+	return 0;
+}
+
+static __always_inline int build_established_ack(struct __ctx_buff *ctx)
+{
+	struct dsr_opt_v4 *opt;
+	struct pktgen builder;
+	struct tcphdr *l4;
+	struct ethhdr *l2;
+	struct iphdr *l3;
+
+	pktgen__init(&builder, ctx);
+	l2 = pktgen__push_ethhdr(&builder);
+	if (!l2)
+		return TEST_ERROR;
+	ethhdr__set_macs(l2, (__u8 *)client_mac, (__u8 *)node_mac);
+	l3 = pktgen__push_default_iphdr_with_options(&builder, 2);
+	if (!l3)
+		return TEST_ERROR;
+
+	l3->saddr = CLIENT_IP;
+	l3->daddr = BACKEND_IP;
+	opt = (void *)l3 + sizeof(*l3);
+	opt->type = DSR_IPV4_OPT_TYPE;
+	opt->len = sizeof(*opt);
+	opt->port = bpf_ntohs(FRONTEND_PORT);
+	opt->addr = bpf_ntohl(FRONTEND_IP);
+
+	l4 = pktgen__push_default_tcphdr(&builder);
+	if (!l4)
+		return TEST_ERROR;
+	l4->source = CLIENT_PORT;
+	l4->dest = BACKEND_PORT;
+	l4->syn = 0;
+	l4->ack = 1;
+
+	pktgen__finish(&builder);
+	return 0;
+}
+
+static __always_inline int
+setup_established_dsr_entry(struct __ctx_buff *ctx, __be16 frontend_port)
+{
+	struct ipv4_ct_tuple tuple = {};
+	struct ct_state state = {
+		.nat_addr.p4 = FRONTEND_IP,
+		.nat_port = frontend_port,
+		.src_sec_id = world_ipv4_id(),
+		.dsr_internal = 1,
+	};
+	struct ct_entry *entry;
+	union tcp_flags seen_flags = { .value = TCP_FLAG_ACK };
+	int ret;
+
+	endpoint_v4_add_entry(BACKEND_IP, BACKEND_IFACE, BACKEND_EP_ID, 0, 0, 0,
+			      (__u8 *)backend_mac, (__u8 *)node_mac);
+	ipcache_v4_add_entry(BACKEND_IP, 0, 112233, 0, 0);
+
+	ret = dsr_backend_tuple(ctx, ETH_HLEN, &tuple);
+	if (IS_ERR(ret))
+		return TEST_ERROR;
+
+	ret = ct_create4(get_ct_map4(&tuple), NULL, &tuple, ctx,
+			 CT_EGRESS, &state, NULL);
+	if (IS_ERR(ret))
+		return TEST_ERROR;
+
+	entry = map_lookup_elem(get_ct_map4(&tuple), &tuple);
+	if (!entry)
+		return TEST_ERROR;
+	ct_update_timeout(entry, true, CT_EGRESS, seen_flags);
+
+	return netdev_receive_packet(ctx);
+}
+
+static __always_inline struct ct_entry *
+established_dsr_entry(struct __ctx_buff *ctx)
+{
+	struct ipv4_ct_tuple tuple = {};
+
+	endpoint_v4_del_entry(BACKEND_IP);
+	if (IS_ERR(dsr_backend_tuple(ctx, sizeof(__u32) + ETH_HLEN, &tuple)))
+		return NULL;
+	return map_lookup_elem(get_ct_map4(&tuple), &tuple);
+}
+
+/* An ACK of an established connection that arrives through another LB node
+ * carries the same DSR info. The CT entry must keep its TCP state, or it
+ * falls back to the SYN timeout and its RevDNAT is lost on CT GC.
+ */
+PKTGEN(PROG_TYPE, "tc_nodeport_dsr_backend_established")
+int nodeport_dsr_backend_established_pktgen(struct __ctx_buff *ctx)
+{
+	return build_established_ack(ctx);
+}
+
+SETUP(PROG_TYPE, "tc_nodeport_dsr_backend_established")
+int nodeport_dsr_backend_established_setup(struct __ctx_buff *ctx)
+{
+	return setup_established_dsr_entry(ctx, FRONTEND_PORT);
+}
+
+CHECK(PROG_TYPE, "tc_nodeport_dsr_backend_established")
+int nodeport_dsr_backend_established_check(struct __ctx_buff *ctx)
+{
+	struct ct_entry *entry;
+	__u32 *status_code;
+
+	test_init();
+
+	status_code = (void *)(long)ctx_data(ctx);
+	if ((void *)(status_code + 1) > (void *)(long)ctx->data_end)
+		test_fatal("status code out of bounds");
+	assert(*status_code == CTX_ACT_REDIRECT);
+
+	entry = established_dsr_entry(ctx);
+	if (!entry)
+		test_fatal("no established DSR CT entry found");
+	if (!entry->seen_non_syn)
+		test_fatal("established DSR CT entry lost SeenNonSyn");
+	if (entry->nat_addr.p4 != FRONTEND_IP)
+		test_fatal("established DSR CT entry has wrong RevDNAT address");
+	if (entry->nat_port != FRONTEND_PORT)
+		test_fatal("established DSR CT entry has wrong RevDNAT port");
+
+	test_finish();
+}
+
+/* A reused client port that now reaches a different frontend must still
+ * replace the stale RevDNAT info.
+ */
+PKTGEN(PROG_TYPE, "tc_nodeport_dsr_backend_established_new_frontend")
+int nodeport_dsr_backend_established_new_frontend_pktgen(struct __ctx_buff *ctx)
+{
+	return build_established_ack(ctx);
+}
+
+SETUP(PROG_TYPE, "tc_nodeport_dsr_backend_established_new_frontend")
+int nodeport_dsr_backend_established_new_frontend_setup(struct __ctx_buff *ctx)
+{
+	return setup_established_dsr_entry(ctx, tcp_svc_two);
+}
+
+CHECK(PROG_TYPE, "tc_nodeport_dsr_backend_established_new_frontend")
+int nodeport_dsr_backend_established_new_frontend_check(struct __ctx_buff *ctx)
+{
+	struct ct_entry *entry;
+	__u32 *status_code;
+
+	test_init();
+
+	status_code = (void *)(long)ctx_data(ctx);
+	if ((void *)(status_code + 1) > (void *)(long)ctx->data_end)
+		test_fatal("status code out of bounds");
+	assert(*status_code == CTX_ACT_REDIRECT);
+
+	entry = established_dsr_entry(ctx);
+	if (!entry)
+		test_fatal("no DSR CT entry found");
+	if (entry->nat_addr.p4 != FRONTEND_IP)
+		test_fatal("DSR CT entry has wrong RevDNAT address");
+	if (entry->nat_port != FRONTEND_PORT)
+		test_fatal("DSR CT entry kept the stale RevDNAT port");
+	if (entry->seen_non_syn)
+		test_fatal("DSR CT entry was not recreated");
+
+	test_finish();
+}
+
 static __always_inline int build_reply(struct __ctx_buff *ctx)
 {
 	struct pktgen builder;
