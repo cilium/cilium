@@ -322,15 +322,16 @@ func (c *cecProcessor) processCEC(wtxn statedb.WriteTxn, cecName CECName) *state
 
 	var redirects part.Map[loadbalancer.ServiceName, serviceRedirects]
 	for _, l := range cec.Spec.Services {
+		svcName := loadbalancer.NewServiceName(l.Namespace, l.Name)
 		redirect := getServiceRedirect(cec, l)
 		if redirect != nil {
-			existing, _ := redirects.Get(l.ServiceName())
-			redirects = redirects.Set(l.ServiceName(), append(existing, *redirect))
+			existing, _ := redirects.Get(svcName)
+			redirects = redirects.Set(svcName, append(existing, *redirect))
 		}
 
 		// Watch changes for each of the referenced services to make sure we reprocess the CEC
 		// and set the ProxyRedirects in cases where CEC was created before the Service.
-		_, _, watchSvc, _ := c.writer.Services().GetWatch(wtxn, loadbalancer.ServiceByName(l.ServiceName()))
+		_, _, watchSvc, _ := c.writer.Services().GetWatch(wtxn, loadbalancer.ServiceByName(svcName))
 		ws.Add(watchSvc)
 	}
 
