@@ -112,6 +112,75 @@ ClusterMesh
 
 When ``clustermesh.policyDefaultLocalCluster`` is ``true`` (the default), ``pods``, ``namespaces``, and ``nodes`` peers match only pods and nodes in the local cluster unless a cluster is explicitly targeted. To select pods in other clusters, use a ``pods`` peer whose ``podSelector`` matches the ``io.cilium.k8s.policy.cluster`` label. ``namespaces`` peers cannot target specific clusters.
 
+.. _ClusterNetworkPolicy_domain_names:
+
+Domain Names
+------------
+
+.. note::
+
+    ``domainNames`` peers are an experimental feature of the KCNP API and
+    require the experimental-channel CRD.
+
+Egress rules can select destinations by domain name with ``domainNames``
+peers. Cilium implements them with :ref:`DNS based <DNS based>` policies: DNS
+traffic from the selected pods is sent through the DNS proxy, which learns the
+IPs of the allowed names. For this to work, Cilium must know which DNS servers
+the pods use. Configure them with the following Helm values:
+
+- ``dnsProxy.dnsServerService``: the Kubernetes Service of the DNS servers,
+  in the form ``namespace/name``. Defaults to ``kube-system/kube-dns``.
+- ``dnsProxy.dnsServerIPs``: a list of IP addresses of DNS servers.
+- ``dnsProxy.dnsServerPorts``: a list of DNS server ports. Defaults to ``53``.
+
+If ``dnsProxy.dnsServerIPs`` is set, ``dnsProxy.dnsServerService`` is
+ignored. If ``dnsProxy.dnsServerService`` is set to an empty string and no
+IPs are set, Cilium does not allow any DNS traffic for ``domainNames`` peers,
+and the selected pods cannot resolve the names.
+
+The DNS traffic to the configured DNS servers is implicitly allowed for all
+pods selected by a policy with ``domainNames`` peers. To prevent this, create
+explicit deny rules for the pods which should not have DNS access.
+
+For ``dnsProxy.dnsServerService``, the configured ports are Service ports.
+Cilium enforces policy after Service translation, so it translates them to the
+backend ports of the Service, and allows DNS traffic to the pods selected by
+the Service. Other ports of the Service, such as a metrics port, are not
+allowed. For a Service without a selector, Cilium allows the backend IPs
+instead. Unless the Service is explicitly marked as a ClusterMesh global
+Service (``service.cilium.io/global: "true"``), the generated pod selector is
+pinned to the local cluster and remote cluster backends are ignored.
+
+.. warning::
+
+    Any principal with write access to the Service configured in
+    ``dnsProxy.dnsServerService`` or its ``EndpointSlice`` objects controls
+    which pods, IPs, and ports are allowed as trusted DNS resolvers for
+    ``domainNames`` rules across the cluster. Place this Service in a
+    restricted namespace (such as ``kube-system``) and restrict RBAC
+    permissions to modify the Service and its ``EndpointSlice`` objects.
+
+For ``dnsProxy.dnsServerIPs``, the configured ports are used as they are. The
+IPs are matched as CIDRs, so by default they only match DNS servers outside
+the cluster and do not match pods, nodes, or node-local addresses such as the
+address of a node-local DNS cache. When :ref:`--policy-cidr-match-mode <cidr_select_nodes>`
+includes ``pods`` or ``nodes``, CIDR rules also match pod or node IPs, which
+can match unrelated workloads if those IPs are reassigned. Use
+``dnsProxy.dnsServerService`` for DNS servers that run in the cluster.
+
+Port ranges are not supported, since DNS rules cannot be applied to port
+ranges. The configuration is validated when the Cilium Agent starts, and the
+Cilium Agent fails to start if it is not valid.
+
+For example, to use a different DNS service:
+
+.. parsed-literal::
+
+    helm upgrade cilium |CHART_RELEASE| \\
+      --namespace kube-system \\
+      --reuse-values \\
+      --set dnsProxy.dnsServerService=my-dns/coredns
+
 .. _CiliumNetworkPolicy:
 
 CiliumNetworkPolicy
