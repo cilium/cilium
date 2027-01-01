@@ -38,8 +38,10 @@ import (
 	"github.com/cilium/cilium/pkg/container/set"
 	"github.com/cilium/cilium/pkg/datapath/link"
 	"github.com/cilium/cilium/pkg/datapath/linux/linux_defaults"
+	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
+	"github.com/cilium/cilium/pkg/datapath/tables"
 	"github.com/cilium/cilium/pkg/datapath/tunnel"
 	iputil "github.com/cilium/cilium/pkg/ip"
 	"github.com/cilium/cilium/pkg/ipcache"
@@ -100,6 +102,9 @@ type Agent struct {
 	optOut   bool
 	privKey  wgtypes.Key
 	wgClient wireguardClient
+
+	// hybridRoutes is nil unless in hybrid routing mode.
+	hybridRoutes *hybridRoutes
 }
 
 // Agent parameters.
@@ -122,10 +127,12 @@ type params struct {
 	Clustermesh       *clustermesh.ClusterMesh
 	CacheStatus       k8sSynced.CacheStatus
 	IPCache           *ipcache.IPCache
+	RouteManager      *routeReconciler.DesiredRouteManager
+	Devices           statedb.Table[*tables.Device]
 }
 
 // newAgent creates a new WireGuard Agent.
-func newAgent(p params) *Agent {
+func newAgent(p params) (*Agent, error) {
 	agent := &Agent{
 		logger:            p.Logger,
 		config:            p.Config,
@@ -149,8 +156,11 @@ func newAgent(p params) *Agent {
 		nodeNameByNodeIP: map[string]string{},
 		nodeNameByPubKey: map[wgtypes.Key]string{},
 	}
+	if err := agent.registerHybridRoutes(p.RouteManager, p.Devices); err != nil {
+		return nil, err
+	}
 	p.Lifecycle.Append(agent)
-	return agent
+	return agent, nil
 }
 
 // Start implements cell.HookInterface.
@@ -207,6 +217,8 @@ func (a *Agent) Start(cell.HookContext) error {
 	a.jobGroup.Add(
 		// mtu-reconciler updates the link MTU.
 		job.OneShot("mtu-reconciler", a.mtuReconciler),
+		job.OneShot("hybrid-routes-initializer", a.finishHybridRoutes),
+		job.OneShot("hybrid-routes-refresher", a.refreshHybridRoutes),
 		// peer-gc deletes obsolete peers.
 		job.OneShot("peer-gc", a.peerGarbageCollector,
 			job.WithRetry(3, &job.ExponentialBackoff{Min: 100 * time.Millisecond, Max: 1 * time.Minute})),
@@ -620,7 +632,7 @@ func (a *Agent) updatePeer(nodeName, pubKeyHex string, nodeIPv4, nodeIPv6 net.IP
 	}
 
 	peer.pubKey = pubKey
-	peer.endpoint = epAddr
+	peer.endpoint = a.hybridEndpoint(nodeName, peer, epAddr)
 	peer.nodeIPv4 = nodeIPv4
 	peer.nodeIPv6 = nodeIPv6
 
@@ -852,7 +864,7 @@ func (a *Agent) OnIPIdentityCacheChange(modType ipcache.CacheModification, cidrC
 	case modType == ipcache.Delete && oldHostIP != nil:
 		if nodeName, ok := a.nodeNameByNodeIP[oldHostIP.String()]; ok {
 			if peer := a.peerByNodeName[nodeName]; peer != nil {
-				if peer.hasAllowedIP(prefix) {
+				if peer.hasAllowedIP(prefix) && peer.usedExternalIP() != prefix.Addr() {
 					peer.queueAllowedIPsRemove(prefix)
 					updatedPeer = peer
 				}

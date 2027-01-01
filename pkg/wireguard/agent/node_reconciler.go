@@ -5,6 +5,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"iter"
 
 	"github.com/cilium/statedb"
@@ -25,9 +26,12 @@ func (a *Agent) Update(
 		return nil
 	}
 	if n.WireguardPubKey == "" {
-		return a.deletePeer(n.Fullname())
+		return errors.Join(a.deletePeer(n.Fullname()), a.updateHybridRoute(n.Fullname()))
 	}
-	return a.updatePeer(n.Fullname(), n.WireguardPubKey, n.GetNodeIP(false).AsSlice(), n.GetNodeIP(true).AsSlice())
+	return errors.Join(
+		a.updatePeer(n.Fullname(), n.WireguardPubKey, n.GetNodeIP(false).AsSlice(), n.GetNodeIP(true).AsSlice()),
+		a.updateHybridRoute(n.Fullname()),
+	)
 }
 
 func (a *Agent) Delete(
@@ -39,7 +43,7 @@ func (a *Agent) Delete(
 	if n.Local != nil {
 		return nil
 	}
-	return a.deletePeer(n.Fullname())
+	return errors.Join(a.deletePeer(n.Fullname()), a.updateHybridRoute(n.Fullname()))
 }
 
 // Pruning is handled by peerGarbageCollector after all node and IPCache

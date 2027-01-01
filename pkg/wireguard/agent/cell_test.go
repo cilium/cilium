@@ -23,6 +23,7 @@ import (
 	"github.com/cilium/cilium/daemon/k8s"
 	"github.com/cilium/cilium/pkg/clustermesh"
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
+	routeReconciler "github.com/cilium/cilium/pkg/datapath/linux/route/reconciler"
 	"github.com/cilium/cilium/pkg/datapath/linux/safenetlink"
 	"github.com/cilium/cilium/pkg/datapath/linux/sysctl"
 	"github.com/cilium/cilium/pkg/datapath/tables"
@@ -132,6 +133,7 @@ func TestPrivileged_TestWireGuardCell(t *testing.T) {
 			k8sClient.FakeClientCell(),
 			kvstore.Cell(kvstore.DisabledBackendName),
 			node.LocalNodeStoreTestCell,
+			routeReconciler.Cell,
 
 			cell.Provide(
 				reflectors.NetnsCookieSupportFunc,
@@ -142,10 +144,12 @@ func TestPrivileged_TestWireGuardCell(t *testing.T) {
 				regeneration.NewFence,
 				tables.NewDeviceTable,
 				tables.NewNodeAddressTable,
+				tables.NewRouteTable,
 				ipcache.NewLocalIPIdentityWatcher,
 				ipcache.NewIPIdentitySynchronizer,
 				statedb.RWTable[*tables.Device].ToTable,
 				statedb.RWTable[tables.NodeAddress].ToTable,
+				statedb.RWTable[*tables.Route].ToTable,
 				statedb.RWTable[mtu.RouteMTU].ToTable,
 
 				func() paramsOut {
