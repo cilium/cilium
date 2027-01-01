@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 
 	daemonk8s "github.com/cilium/cilium/daemon/k8s"
 	"github.com/cilium/cilium/pkg/bgp"
@@ -210,12 +211,18 @@ func TestPrivilegedScript(t *testing.T) {
 		for _, ip := range *peeringIPs {
 			ipAddr, err := netip.ParseAddr(ip)
 			require.NoError(t, err)
-			bits := 32
-			if ipAddr.Is6() {
-				bits = 128
+			bits := ipAddr.BitLen()
+			addr := &netlink.Addr{
+				IPNet: &net.IPNet{
+					IP:   ipAddr.AsSlice(),
+					Mask: net.CIDRMask(bits, bits),
+				},
 			}
-			prefix := netip.PrefixFrom(ipAddr, bits)
-			err = netlink.AddrAdd(l, toNetlinkAddr(prefix))
+			if ipAddr.Is6() {
+				// GoBGP may bind before the kernel clears the tentative flag.
+				addr.Flags = unix.IFA_F_NODAD
+			}
+			err = netlink.AddrAdd(l, addr)
 			if err != nil && os.IsExist(err) {
 				t.Fatalf("Peering address %s is probably already used by another test", ip)
 			}
@@ -246,18 +253,4 @@ func TestPrivilegedScript(t *testing.T) {
 		setup,
 		[]string{"PATH=" + os.Getenv("PATH")},
 		"testdata/*.txtar")
-}
-
-// toNetlinkAddr converts netip.Prefix to *netlink.Addr
-func toNetlinkAddr(prefix netip.Prefix) *netlink.Addr {
-	pLen := 128
-	if prefix.Addr().Is4() {
-		pLen = 32
-	}
-	return &netlink.Addr{
-		IPNet: &net.IPNet{
-			IP:   prefix.Addr().AsSlice(),
-			Mask: net.CIDRMask(prefix.Bits(), pLen),
-		},
-	}
 }
