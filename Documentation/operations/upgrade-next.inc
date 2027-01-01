@@ -209,6 +209,11 @@ differently than in prior releases:
   Kubernetes ``ClusterNetworkPolicy`` CRD, which previously had to be installed
   manually, is now installed by the Cilium Operator. See
   :ref:`ClusterNetworkPolicy` for details.
+* ``identity-max-jitter`` now only delays the identity update of endpoints
+  whose namespace labels change. A change to the labels of a running Pod is no
+  longer delayed by up to this jitter (30s by default), so network policies
+  that select the new labels apply after ``identity-change-grace-period`` (5s
+  by default).
 
 Deprecated Options
 ##################

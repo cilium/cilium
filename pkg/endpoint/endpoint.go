@@ -2267,14 +2267,18 @@ func (e *Endpoint) UpdateLabels(ctx context.Context, sourceFilter string, identi
 
 // UpdateLabelsFrom is a convenience function to update an endpoint's identity
 // labels from any source.
+//
+// It applies a change to this endpoint's own labels, which affects only this
+// endpoint, so the new identity is resolved without the identity-max-jitter
+// delay. That delay is for namespace label changes, which re-label every
+// endpoint of the namespace at once.
 func (e *Endpoint) UpdateLabelsFrom(oldLbls, newLbls map[string]string, source string) error {
 	newLabels := labels.Map2Labels(newLbls, source)
 	newIdtyLabels, _ := labelsfilter.Filter(newLabels)
 	oldLabels := labels.Map2Labels(oldLbls, source)
 	oldIdtyLabels, _ := labelsfilter.Filter(oldLabels)
 
-	ciliumIdentityMaxJitter := option.Config.CiliumIdentityMaxJitter
-	err := e.ModifyIdentityLabels(source, newIdtyLabels, oldIdtyLabels, ciliumIdentityMaxJitter)
+	err := e.ModifyIdentityLabels(source, newIdtyLabels, oldIdtyLabels, 0)
 	if err != nil {
 		e.getLogger().Debug(
 			"Error while updating endpoint with new labels",

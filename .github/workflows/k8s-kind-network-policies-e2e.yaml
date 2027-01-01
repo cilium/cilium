@@ -243,10 +243,12 @@ jobs:
           # to ensure coverage of that feature in cilium connectivity test
           #
           # Note: identity-max-jitter is set to 0s to avoid flaking the
-          # "updated pod" netpol tests, which relabel a pod and then retry the
-          # connection for a bounded time. The jitter delays the resulting
-          # identity change, so the new policy can land after the test gives up.
-          # See #46475. It has no helm value of its own, hence extraConfig.
+          # "should allow ingress access from updated namespace" netpol test,
+          # which relabels a namespace and then retries the connection for a
+          # bounded time. The jitter delays the resulting identity change of
+          # the namespace's pods, so the new policy can land after the test
+          # gives up. #46475 describes the same failure for pod relabels. The
+          # setting has no helm value of its own, hence extraConfig.
           CILIUM_INSTALL_DEFAULTS="${{ steps.default_vars.outputs.cilium_install_defaults }} \
             --helm-set=cni.chainingMode=portmap \
             --helm-set=kubeProxyReplacement=true \

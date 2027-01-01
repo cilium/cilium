@@ -11,6 +11,7 @@ import (
 	"iter"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -881,6 +882,80 @@ func TestInitialNamedPortsIdentityLabel(t *testing.T) {
 
 		assertNamedPortsLabels(t, e, "http.TCP.80", "https.TCP.443")
 	})
+}
+
+// allocationRecorder wraps an identity allocator and reports the label sets
+// it is asked to allocate.
+type allocationRecorder struct {
+	cache.IdentityAllocator
+	allocated chan labels.Labels
+}
+
+func (a *allocationRecorder) AllocateIdentity(ctx context.Context, lbls labels.Labels, notifyOwner bool, oldNID identity.NumericIdentity) (*identity.Identity, bool, error) {
+	id, isNew, err := a.IdentityAllocator.AllocateIdentity(ctx, lbls, notifyOwner, oldNID)
+	select {
+	case a.allocated <- lbls:
+	default:
+	}
+	return id, isNew, err
+}
+
+// TestUpdateLabelsFromIsNotJittered checks that a change to an endpoint's own
+// labels, handled by UpdateLabelsFrom, starts resolving the new identity right
+// away. The identity-max-jitter delay only applies to namespace label changes.
+func TestUpdateLabelsFromIsNotJittered(t *testing.T) {
+	oldJitter := option.Config.CiliumIdentityMaxJitter
+	t.Cleanup(func() { option.Config.CiliumIdentityMaxJitter = oldJitter })
+	// A jittered resolution would wait rand(0, 24h), so it would miss the
+	// deadline below except with negligible probability.
+	option.Config.CiliumIdentityMaxJitter = 24 * time.Hour
+
+	logger := hivetest.Logger(t)
+	require.NoError(t, labelsfilter.ParseLabelPrefixCfg(logger, nil, nil, ""))
+	idmgr := identitymanager.NewIDManager(logger)
+	repo := policy.NewPolicyRepository(logger, cmtypes.DefaultClusterInfo, nil, nil, nil, idmgr, testpolicy.NewPolicyMetricsNoop())
+	fetcher := testcompute.InstantiateCellForTesting(t, logger, "endpoint", "TestUpdateLabelsFromIsNotJittered", repo, idmgr)
+	p := createEndpointParams(t, &fakeendpoint.FakeOrchestrator{}, repo, fetcher)
+	allocator := &allocationRecorder{IdentityAllocator: p.Allocator, allocated: make(chan labels.Labels, 16)}
+	p.Allocator = allocator
+
+	model := newTestEndpointModel(100, StateWaitingForIdentity)
+	e, err := NewEndpointFromChangeModel(p, nil, &FakeEndpointProxy{}, model, nil)
+	require.NoError(t, err)
+	e.Start(uint16(model.ID))
+	t.Cleanup(e.Stop)
+
+	nextAllocation := func(failMsg string) labels.Labels {
+		t.Helper()
+		select {
+		case lbls := <-allocator.allocated:
+			return lbls
+		case <-time.After(10 * time.Second):
+			t.Fatal(failMsg)
+			return nil
+		}
+	}
+
+	// Give the endpoint its initial identity.
+	oldPodLabels := map[string]string{"app": "web"}
+	e.UpdateLabels(t.Context(), labels.LabelSourceAny, labels.Map2Labels(oldPodLabels, labels.LabelSourceK8s), nil, true)
+	require.Contains(t, nextAllocation("initial identity was not allocated"), "app")
+
+	// The first run of the resolver controller has no jitter. If it started
+	// after the relabel below, it would allocate the new identity right away
+	// and hide a jittered relabel.
+	require.Eventually(t, func() bool {
+		return slices.ContainsFunc(e.controllers.GetStatusModel(), func(c *models.ControllerStatus) bool {
+			return c.Name == fmt.Sprintf("%s-%d", resolveIdentity, e.ID) && c.Status.SuccessCount > 0
+		})
+	}, 10*time.Second, 10*time.Millisecond)
+
+	// Relabel the pod, as the pod watcher does. The allocation of the new
+	// identity is what the jitter would delay. Switching to it also waits for
+	// identity-change-grace-period, which is not under test.
+	newPodLabels := map[string]string{"app": "web", "access": "denied"}
+	require.NoError(t, e.UpdateLabelsFrom(oldPodLabels, newPodLabels, labels.LabelSourceK8s))
+	require.Contains(t, nextAllocation("pod relabel must not wait for identity-max-jitter"), "access")
 }
 
 func TestEndpointState(t *testing.T) {
