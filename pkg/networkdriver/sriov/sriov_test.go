@@ -19,6 +19,7 @@ import (
 
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/lock"
+	sriovcommon "github.com/cilium/cilium/pkg/networkdriver/sriov/common"
 	"github.com/cilium/cilium/pkg/networkdriver/types"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -171,7 +172,7 @@ func newFakeSysfs(t testing.TB) *fakeSysfs {
 
 // deviceDir returns the sysfs path for a single PCI device.
 func (fs *fakeSysfs) deviceDir(pciAddr string) string {
-	return filepath.Join(fs.root, pciDevicesPath, pciAddr)
+	return filepath.Join(fs.root, sriovcommon.PCIDevicesPath, pciAddr)
 }
 
 // writeFile writes content to path, creating directories as needed.
@@ -306,7 +307,7 @@ func TestSriov(t *testing.T) {
 		cfg := v2alpha1.SRIOVDeviceManagerConfig{}
 		mgr := fs.newManager(t, &cfg, nl)
 
-		device, err := mgr.parseDevice("0000:02:00.1", "mypf", 1)
+		device, err := mgr.parseDevice(sriovcommon.VFRef{ID: 1, Addr: "0000:02:00.1"}, "mypf")
 		require.NoError(t, err)
 		require.NotNil(t, device)
 
@@ -317,6 +318,7 @@ func TestSriov(t *testing.T) {
 			VFID:     1,
 			DeviceID: "mydeviceid",
 			Vendor:   "myvendor",
+			Manager:  types.DeviceManagerTypeSRIOV,
 		}
 
 		require.Equal(t, expectedDevice, *device)
@@ -439,6 +441,7 @@ func TestPciDevice_Match(t *testing.T) {
 		DeviceID: "0x1018",
 		PFName:   "ens1f0",
 		VFID:     0,
+		Manager:  types.DeviceManagerTypeSRIOV,
 	}
 
 	tests := []struct {
@@ -607,10 +610,7 @@ func TestPciDevice_Match(t *testing.T) {
 
 // ----------------------------------------------------------------------------
 // TestPciDevice_SetupFree — covers VLAN configuration on Setup/Free, and the
-// not-a-VF guard when PFName is empty. This is the unit-testable equivalent
-// of sriov-test.sh's TC-4 (VLAN set on Setup, reset to 0 on Free), without
-// requiring real hardware: fakeNetlinkOps.LinkSetVfVlan records every call so
-// we can assert exactly which VF/VLAN combination was requested.
+// not-a-VF guard when PFName is empty.
 // ----------------------------------------------------------------------------
 
 func TestPciDevice_SetupFree(t *testing.T) {
@@ -752,9 +752,7 @@ func TestPciDevice_FindLink(t *testing.T) {
 // TestPciDevice_MarshalUnmarshalRoundTrip — guards against the class of bug
 // where a custom (Un)MarshalBinary/TextMarshaler double-encodes or otherwise
 // loses data. PciDevice's Marshal/UnmarshalBinary are the wire format used to
-// persist allocations across an agent restart (see RestoreDevice), so a
-// silent round-trip failure here would manifest as sriov-test.sh's TC-7/TC-8
-// restore-from-claim checks failing on real hardware.
+// persist allocations across an agent restart (see RestoreDevice).
 // ----------------------------------------------------------------------------
 
 func TestPciDevice_MarshalUnmarshalRoundTrip(t *testing.T) {
@@ -792,16 +790,16 @@ func TestSetupVFs(t *testing.T) {
 		require.NoError(t, mgr.setupVFs(nil))
 	})
 
-	t.Run("interface not found in netlink returns errInterfaceNotFound", func(t *testing.T) {
+	t.Run("interface not found in netlink returns sriovcommon.ErrInterfaceNotFound", func(t *testing.T) {
 		fs := newFakeSysfs(t)
 		nl := newFakeNetlink() // no links registered
 
 		mgr := fs.newManager(t, &v2alpha1.SRIOVDeviceManagerConfig{}, nl)
 		err := mgr.setupVFs([]v2alpha1.SRIOVDeviceConfig{{IfName: "ens1f0", VFCount: 1}})
-		require.ErrorIs(t, err, errInterfaceNotFound)
+		require.ErrorIs(t, err, sriovcommon.ErrInterfaceNotFound)
 	})
 
-	t.Run("requested VFCount exceeds sriov_totalvfs returns errTooManyVFs", func(t *testing.T) {
+	t.Run("requested VFCount exceeds sriov_totalvfs returns sriovcommon.ErrTooManyVFs", func(t *testing.T) {
 		fs := newFakeSysfs(t)
 		nl := newFakeNetlink()
 		fs.addPF("0000:02:00.0", "ens1f0") // sriov_totalvfs defaults to 4
@@ -809,7 +807,7 @@ func TestSetupVFs(t *testing.T) {
 
 		mgr := fs.newManager(t, &v2alpha1.SRIOVDeviceManagerConfig{}, nl)
 		err := mgr.setupVFs([]v2alpha1.SRIOVDeviceConfig{{IfName: "ens1f0", VFCount: 5}})
-		require.ErrorIs(t, err, errTooManyVFs)
+		require.ErrorIs(t, err, sriovcommon.ErrTooManyVFs)
 
 		// sriov_numvfs must remain untouched (still 0).
 		numVfs, rerr := os.ReadFile(filepath.Join(mgr.pciDevicesPath(), "0000:02:00.0", "sriov_numvfs"))
@@ -863,7 +861,7 @@ func TestSetupVFs(t *testing.T) {
 		require.Equal(t, "3", strings.TrimSpace(string(numVfs)))
 	})
 
-	t.Run("multiple ifaces: one fails with errTooManyVFs, other still gets configured", func(t *testing.T) {
+	t.Run("multiple ifaces: one fails with sriovcommon.ErrTooManyVFs, other still gets configured", func(t *testing.T) {
 		fs := newFakeSysfs(t)
 		nl := newFakeNetlink()
 		fs.addPF("0000:02:00.0", "ens1f0")
@@ -876,7 +874,7 @@ func TestSetupVFs(t *testing.T) {
 			{IfName: "ens1f0", VFCount: 100}, // exceeds totalvfs=4
 			{IfName: "ens1f1", VFCount: 2},
 		})
-		require.ErrorIs(t, err, errTooManyVFs)
+		require.ErrorIs(t, err, sriovcommon.ErrTooManyVFs)
 
 		numVfs0, rerr := os.ReadFile(filepath.Join(mgr.pciDevicesPath(), "0000:02:00.0", "sriov_numvfs"))
 		require.NoError(t, rerr)
@@ -924,9 +922,6 @@ func linkNameByPCI(nl *fakeNetlinkOps, pci string) string {
 	return ""
 }
 
-// TestRenameVFsToCanonical: managed VFs in the root netns are renamed to their
-// canonical name; VFs in a pod (no root netdev) and VFs whose name is taken are
-// left as they are.
 func TestDeviceSetChanged(t *testing.T) {
 	set := func(addrs ...string) []types.Device {
 		var out []types.Device
@@ -935,16 +930,16 @@ func TestDeviceSetChanged(t *testing.T) {
 		}
 		return out
 	}
-	require.False(t, deviceSetChanged(nil, nil), "both empty")
-	require.False(t, deviceSetChanged(
+	require.False(t, sriovcommon.DeviceSetChanged(nil, nil), "both empty")
+	require.False(t, sriovcommon.DeviceSetChanged(
 		set("0000:02:00.2", "0000:02:00.3"),
 		set("0000:02:00.3", "0000:02:00.2"),
 	), "same members, different order")
-	require.True(t, deviceSetChanged(
+	require.True(t, sriovcommon.DeviceSetChanged(
 		set("0000:02:00.2"),
 		set("0000:02:00.2", "0000:02:00.3"),
 	), "a VF was added")
-	require.True(t, deviceSetChanged(
+	require.True(t, sriovcommon.DeviceSetChanged(
 		set("0000:02:00.2", "0000:02:00.3"),
 		set("0000:02:00.2"),
 	), "a VF was removed")
