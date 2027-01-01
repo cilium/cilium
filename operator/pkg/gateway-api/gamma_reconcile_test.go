@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -43,6 +44,14 @@ var (
 	serviceKeyEchoV1 = types.NamespacedName{Namespace: "gateway-conformance-mesh", Name: "echo-v1"}
 	serviceKeyEchoV2 = types.NamespacedName{Namespace: "gateway-conformance-mesh", Name: "echo-v2"}
 )
+
+func newGammaTestClient(scheme *runtime.Scheme, objects ...client.Object) client.Client {
+	return fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).
+		WithIndex(&gatewayv1.HTTPRoute{}, indexers.GammaHTTPRouteParentRefsIndex, indexers.IndexHTTPRouteByGammaService).
+		WithIndex(&gatewayv1.GRPCRoute{}, indexers.GammaGRPCRouteParentRefsIndex, indexers.IndexGRPCRouteByGammaService).
+		WithStatusSubresource(&corev1.Service{}, &gatewayv1.HTTPRoute{}, &gatewayv1.GRPCRoute{}).
+		WithInterceptorFuncs(typeMetaInterceptor(scheme)).Build()
+}
 
 func Test_gammaReconciler_Reconcile(t *testing.T) {
 	logger := hivetest.Logger(t, hivetest.LogLevel(slog.LevelDebug))
@@ -108,16 +117,7 @@ func Test_gammaReconciler_Reconcile(t *testing.T) {
 					base := k8stestutils.ReadObjectsDir(t, "testdata/gamma/base", scheme)
 					input := k8stestutils.ReadObjectsDir(t, fmt.Sprintf("testdata/gamma/%s/input", tt.name), scheme)
 
-					c := fake.NewClientBuilder().
-						WithScheme(scheme).
-						WithObjects(append(base, input...)...).
-						WithIndex(&gatewayv1.HTTPRoute{}, indexers.GammaHTTPRouteParentRefsIndex, indexers.IndexHTTPRouteByGammaService).
-						WithIndex(&gatewayv1.GRPCRoute{}, indexers.GammaGRPCRouteParentRefsIndex, indexers.IndexGRPCRouteByGammaService).
-						WithStatusSubresource(&corev1.Service{}).
-						WithStatusSubresource(&gatewayv1.HTTPRoute{}).
-						WithStatusSubresource(&gatewayv1.GRPCRoute{}).
-						WithInterceptorFuncs(typeMetaInterceptor(scheme)).
-						Build()
+					c := newGammaTestClient(scheme, append(base, input...)...)
 
 					selectedCECTranslator := cecTranslator
 					if tt.proxyProtocol {

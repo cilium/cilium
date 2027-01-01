@@ -19,9 +19,19 @@ type Translator interface {
 	Translate(model *model.Model) (*ciliumv2.CiliumEnvoyConfig, *corev1.Service, []*discoveryv1.EndpointSlice, error)
 }
 
+type GatewayTranslator interface {
+	Translator
+	TranslateWithDefinitions(*model.Model, HTTPFilterDefinitions) (
+		*ciliumv2.CiliumEnvoyConfig, *corev1.Service, []*discoveryv1.EndpointSlice, error,
+	)
+}
+
 // CECTranslator is the interface to take the model and generate required CiliumEnvoyConfig.
 // It might be used as the base for other Translator implementations.
 type CECTranslator interface {
 	// Translate translates the model to CiliumEnvoyConfig.
 	Translate(namespace string, name string, model *model.Model) (*ciliumv2.CiliumEnvoyConfig, error)
+	TranslateWithDefinitions(namespace, name string, model *model.Model, definitions HTTPFilterDefinitions) (
+		*ciliumv2.CiliumEnvoyConfig, error,
+	)
 }

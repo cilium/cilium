@@ -874,7 +874,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				},
 			},
 		}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 		require.Len(t, res, 2)
 		// Redirect Route
 		require.NotNil(t, res[0])
@@ -917,7 +917,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				},
 			},
 		}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 		require.Len(t, res, 2)
 		sort.Stable(SortableRoute(res))
 		// Backend Route
@@ -968,7 +968,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 		require.Len(t, res, 2)
 
 		sort.Stable(SortableRoute(res))
@@ -1025,7 +1025,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				},
 			},
 		}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 		require.Len(t, res, 1)
 		require.NotNil(t, res[0])
 		require.NotNil(t, res[0].GetDirectResponse())
@@ -1048,7 +1048,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 
 		require.Len(t, res, 1)
 		weightedClusters := res[0].GetRoute().GetWeightedClusters()
@@ -1075,7 +1075,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 
 		require.Len(t, res, 2)
 		require.Equal(t, "default:backend-v1:8080", res[0].GetRoute().GetCluster())
@@ -1099,7 +1099,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 
 		require.Len(t, res, 2)
 		require.NotNil(t, res[0].GetDirectResponse())
@@ -1119,7 +1119,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, true, 80, nil, nil, false, nil)
 
 		require.Len(t, res, 1)
 		require.NotNil(t, res[0].GetDirectResponse())
@@ -1143,7 +1143,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, nil, true)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, nil, true, nil)
 		require.Len(t, res, 1)
 		entry, ok := res[0].GetTypedPerFilterConfig()["envoy.filters.http.stateful_session"]
 		require.True(t, ok)
@@ -1168,7 +1168,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				},
 			},
 		}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, nil, true)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, nil, true, nil)
 
 		require.Len(t, res, 1)
 		entry, ok := res[0].GetTypedPerFilterConfig()["envoy.filters.http.stateful_session"]
@@ -1187,7 +1187,7 @@ func Test_envoyHTTPRoutes(t *testing.T) {
 				},
 			},
 		}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, nil, true)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, nil, true, nil)
 
 		require.Len(t, res, 1)
 		entry, ok := res[0].GetTypedPerFilterConfig()["envoy.filters.http.stateful_session"]
@@ -1217,7 +1217,7 @@ func Test_envoyHTTPRoutes_disablesExtAuthzOnNoBackendResponse(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false, nil)
 		require.Len(t, res, 1)
 		require.Equal(t, uint32(500), res[0].GetDirectResponse().GetStatus())
 
@@ -1238,7 +1238,7 @@ func Test_envoyHTTPRoutes_disablesExtAuthzOnNoBackendResponse(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false, nil)
 		require.Len(t, res, 1)
 		require.Contains(t, res[0].TypedPerFilterConfig, "envoy.filters.http.cors")
 	})
@@ -1252,7 +1252,7 @@ func Test_envoyHTTPRoutes_disablesExtAuthzOnNoBackendResponse(t *testing.T) {
 			},
 		}
 
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, []*model.HTTPExternalAuthFilter{auth}, nil, false, nil)
 		require.Len(t, res, 1)
 		require.NotContains(t, res[0].TypedPerFilterConfig, filterName,
 			"auth filter must stay enabled on a route that reaches a backend")
@@ -1315,7 +1315,7 @@ func Test_envoyHTTPRoutes_differentAuthFilters(t *testing.T) {
 		},
 	}
 
-	res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, allAuthFilters, nil, false)
+	res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, allAuthFilters, nil, false, nil)
 	require.Len(t, res, 2, "routes with different auth filters must not be merged")
 
 	filterNameA := ExtAuthzFilterName(extAuthzFilterKey(authA))
@@ -1369,6 +1369,19 @@ func Test_envoyHTTPSRoutes_statefulSessionDisabled(t *testing.T) {
 	perRoute := &statefulsessionv3.StatefulSessionPerRoute{}
 	require.NoError(t, proto.Unmarshal(entry.Value, perRoute))
 	require.True(t, perRoute.GetDisabled(), "HTTPS redirect route must disable stateful sessions because it does not select a backend")
+}
+
+func TestHTTPSRedirectPreservesRouteDenial(t *testing.T) {
+	routes := envoyHTTPSRoutes([]model.HTTPRoute{
+		{PathMatch: model.StringMatch{Exact: "/denied"}, DirectResponse: &model.DirectResponse{StatusCode: 403}},
+		{PathMatch: model.StringMatch{Exact: "/redirect"}},
+	}, []string{"example.test"}, false, nil, nil, false)
+
+	require.Len(t, routes, 2)
+	require.Equal(t, "/denied", routes[0].GetMatch().GetPath())
+	require.EqualValues(t, 403, routes[0].GetDirectResponse().GetStatus())
+	require.Equal(t, "/redirect", routes[1].GetMatch().GetPath())
+	require.True(t, routes[1].GetRedirect().GetHttpsRedirect())
 }
 
 func Test_envoyHTTPRouteDirectResponse_statefulSessionDisabled(t *testing.T) {
@@ -1510,7 +1523,7 @@ func Test_envoyHTTPRoutes_extProcPerRoute(t *testing.T) {
 				EndpointPicker: epp,
 			}},
 		}}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, allEPPs, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, allEPPs, false, nil)
 		require.Len(t, res, 1)
 		require.NotContains(t, res[0].TypedPerFilterConfig, filterName,
 			"ext_proc must stay enabled on a route that targets the pool")
@@ -1521,7 +1534,7 @@ func Test_envoyHTTPRoutes_extProcPerRoute(t *testing.T) {
 			PathMatch: model.StringMatch{Prefix: "/"},
 			Backends:  []model.Backend{{Name: "plain-svc", Namespace: "ns", Port: &model.BackendPort{Port: 8080}}},
 		}}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, allEPPs, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, allEPPs, false, nil)
 		require.Len(t, res, 1)
 
 		entry, ok := res[0].TypedPerFilterConfig[filterName]
@@ -1541,7 +1554,7 @@ func Test_envoyHTTPRoutes_extProcPerRoute(t *testing.T) {
 			}},
 			DirectResponse: &model.DirectResponse{StatusCode: 500},
 		}}
-		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, allEPPs, false)
+		res := envoyHTTPRoutes(httpRoutes, []string{"*"}, false, 80, nil, allEPPs, false, nil)
 		require.Len(t, res, 1)
 		require.Equal(t, uint32(500), res[0].GetDirectResponse().GetStatus())
 

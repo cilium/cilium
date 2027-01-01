@@ -96,12 +96,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 	t.Run("no CORS filter enabled", func(t *testing.T) {
 		i := &cecTranslator{}
 		m := &model.Model{}
-		res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
-		require.NoError(t, err)
-
-		httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
-		err = proto.Unmarshal(res.Value, httpConnectionManager)
-
+		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 		require.NoError(t, err)
 
 		require.Equal(t, "dummy-name", httpConnectionManager.StatPrefix)
@@ -128,12 +123,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 				},
 			},
 		}}
-		res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
-		require.NoError(t, err)
-
-		httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
-		err = proto.Unmarshal(res.Value, httpConnectionManager)
-
+		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 		require.NoError(t, err)
 
 		require.Equal(t, "dummy-name", httpConnectionManager.StatPrefix)
@@ -164,11 +154,7 @@ func Test_desiredHTTPConnectionManager(t *testing.T) {
 				},
 			},
 		}
-		res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
-		require.NoError(t, err)
-
-		httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
-		err = proto.Unmarshal(res.Value, httpConnectionManager)
+		httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 		require.NoError(t, err)
 
 		require.Len(t, httpConnectionManager.GetAccessLog(), 1)
@@ -253,11 +239,8 @@ func Test_desiredHTTPConnectionManager_withExtAuthz(t *testing.T) {
 		}},
 	}
 	authFilters := i.getUniqueAuthFilters(m)
-	res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+	hcm, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 	require.NoError(t, err)
-
-	hcm := &httpConnectionManagerv3.HttpConnectionManager{}
-	require.NoError(t, proto.Unmarshal(res.Value, hcm))
 
 	// grpc_web, grpc_stats, ext_authz/grpc, ext_authz/http, router
 	require.Len(t, hcm.GetHttpFilters(), 5)
@@ -564,11 +547,7 @@ func Test_desiredHTTPConnectionManagerWithoutGRPCWebTranslation(t *testing.T) {
 			},
 		},
 	}
-	res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
-	require.NoError(t, err)
-
-	httpConnectionManager := &httpConnectionManagerv3.HttpConnectionManager{}
-	err = proto.Unmarshal(res.Value, httpConnectionManager)
+	httpConnectionManager, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost, nil)
 	require.NoError(t, err)
 
 	require.Len(t, httpConnectionManager.GetHttpFilters(), 2)
@@ -581,6 +560,7 @@ func Test_desiredHTTPConnectionManager_withExtProc(t *testing.T) {
 	m := &model.Model{
 		HTTP: []model.HTTPListener{{
 			Routes: []model.HTTPRoute{{
+				SessionPersistence: &model.HTTPSessionPersistence{Cookie: &model.HTTPCookieSessionPersistence{}},
 				Backends: []model.Backend{{
 					Name:      "llm-pool-shadow-service",
 					Namespace: "default",
@@ -593,11 +573,10 @@ func Test_desiredHTTPConnectionManager_withExtProc(t *testing.T) {
 		}},
 	}
 
-	res, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost)
+	const extensionName = "test-extension"
+	hcm, err := i.desiredHTTPConnectionManager("dummy-name", m, insecureHost,
+		[]*httpConnectionManagerv3.HttpFilter{{Name: extensionName}})
 	require.NoError(t, err)
-
-	hcm := &httpConnectionManagerv3.HttpConnectionManager{}
-	require.NoError(t, proto.Unmarshal(res.Value, hcm))
 	picker := m.HTTP[0].Routes[0].Backends[0].EndpointPicker
 	eppCluster := getEPPClusterName(picker)
 	filterName := ExtProcFilterName(eppCluster)
@@ -611,7 +590,11 @@ func Test_desiredHTTPConnectionManager_withExtProc(t *testing.T) {
 	require.True(t, ok, "ext_proc filter %q must be present in the chain", filterName)
 	routerIdx, ok := idx["envoy.filters.http.router"]
 	require.True(t, ok)
-	require.Less(t, eppIdx, routerIdx, "ext_proc must run before the router")
+	require.Contains(t, idx, "envoy.filters.http.stateful_session")
+	require.Contains(t, idx, extensionName)
+	require.Less(t, eppIdx, idx[extensionName], "ext_proc must run before extensions")
+	require.Less(t, idx["envoy.filters.http.stateful_session"], idx[extensionName])
+	require.Less(t, idx[extensionName], routerIdx)
 
 	// Verify the filter config points at the EPP cluster and honours FailureMode.
 	cfg := &extprocv3.ExternalProcessor{}

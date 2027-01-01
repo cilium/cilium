@@ -6,6 +6,7 @@ package translation
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,13 +23,13 @@ import (
 	httpConnectionManagerv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	envoy_type_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 	"k8s.io/apimachinery/pkg/util/sets"
 
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/envoy"
-	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 )
 
 const (
@@ -168,17 +169,23 @@ func (i *cecTranslator) getHTTPConnectionManagerHttpFilters(m *model.Model) []*h
 }
 
 // desiredHTTPConnectionManager returns a new HTTP connection manager filter with the given name and route.
-func (i *cecTranslator) desiredHTTPConnectionManager(name string, m *model.Model, portKey string) (ciliumv2.XDSResource, error) {
+func (i *cecTranslator) desiredHTTPConnectionManager(
+	name string, m *model.Model, portKey string, extensions []*httpConnectionManagerv3.HttpFilter,
+) (*httpConnectionManagerv3.HttpConnectionManager, error) {
 	httpFilters := i.getHTTPConnectionManagerHttpFilters(m)
-	routeName, err := routeConfigurationName(portKey, httpFilters)
-	if err != nil {
-		return ciliumv2.XDSResource{}, err
+	for _, filter := range extensions {
+		if slices.ContainsFunc(httpFilters, func(existing *httpConnectionManagerv3.HttpFilter) bool {
+			return existing.GetName() == filter.GetName()
+		}) {
+			return nil, fmt.Errorf("route filter %q conflicts with an existing HTTP filter", filter.GetName())
+		}
 	}
+	httpFilters = slices.Insert(httpFilters, len(httpFilters)-1, extensions...)
 	connectionManager := &httpConnectionManagerv3.HttpConnectionManager{
 		StatPrefix: name,
 		AccessLog:  getHTTPAccessLogs(m),
 		RouteSpecifier: &httpConnectionManagerv3.HttpConnectionManager_Rds{
-			Rds: &httpConnectionManagerv3.Rds{RouteConfigName: routeName},
+			Rds: &httpConnectionManagerv3.Rds{},
 		},
 		UseRemoteAddress: &wrapperspb.BoolValue{Value: true},
 		SkipXffAppend:    false,
@@ -198,7 +205,25 @@ func (i *cecTranslator) desiredHTTPConnectionManager(name string, m *model.Model
 		connectionManager = fn(connectionManager)
 	}
 
-	return toXdsResource(connectionManager, envoy.HttpConnectionManagerTypeURL)
+	routeName, err := routeConfigurationName(portKey, connectionManager.GetHttpFilters())
+	if err != nil {
+		return nil, err
+	}
+	connectionManager.GetRds().RouteConfigName = routeName
+	return connectionManager, nil
+}
+
+type httpConnectionManagers map[string]*httpConnectionManagerv3.HttpConnectionManager
+
+func (managers httpConnectionManagers) config(name, portKey string) (*anypb.Any, error) {
+	manager := managers[portKey]
+	if manager == nil {
+		return nil, fmt.Errorf("no HTTP connection manager for route configuration %q", portKey)
+	}
+	manager = proto.CloneOf(manager)
+	manager.StatPrefix = name
+	resource, err := toXdsResource(manager, envoy.HttpConnectionManagerTypeURL)
+	return resource.Any, err
 }
 
 // routeConfigurationName hashes the HCM's HTTP filter list, including the
@@ -222,7 +247,14 @@ func (i *cecTranslator) desiredHTTPConnectionManager(name string, m *model.Model
 // was removed, because existing connections used the old HCM with a new route
 // config that no longer disabled the filter on those routes.
 func routeConfigurationName(portKey string, httpFilters []*httpConnectionManagerv3.HttpFilter) (string, error) {
-	name := "routeconfig-" + portKey
+	suffix, err := routeConfigurationFilterSuffix(httpFilters)
+	if err != nil {
+		return "", err
+	}
+	return "routeconfig-" + portKey + suffix, nil
+}
+
+func routeConfigurationFilterSuffix(httpFilters []*httpConnectionManagerv3.HttpFilter) (string, error) {
 	dynamicFilters := false
 	for _, filter := range httpFilters {
 		if !baseHTTPFilters.Has(filter.Name) {
@@ -231,7 +263,7 @@ func routeConfigurationName(portKey string, httpFilters []*httpConnectionManager
 		}
 	}
 	if !dynamicFilters {
-		return name, nil
+		return "", nil
 	}
 
 	config := &httpConnectionManagerv3.HttpConnectionManager{HttpFilters: httpFilters}
@@ -240,7 +272,7 @@ func routeConfigurationName(portKey string, httpFilters []*httpConnectionManager
 		return "", err
 	}
 	hash := sha256.Sum256(data)
-	return fmt.Sprintf("%s-%x", name, hash[:8]), nil
+	return fmt.Sprintf("-%x", hash[:8]), nil
 }
 
 // buildExtAuthzHTTPFilter creates one named ext_authz HCM HttpFilter for a deduplicated

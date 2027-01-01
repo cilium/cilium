@@ -24,7 +24,9 @@ import (
 	controllerruntime "github.com/cilium/cilium/operator/pkg/controller-runtime"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading/extensioninputs"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/routechecks"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -106,13 +108,20 @@ func (r *gammaReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return controllerruntime.Fail(fmt.Errorf("failed to list ReferenceGrants: %w", err))
 	}
 
+	filters, err := routefilters.ExtensionFilterResolvers(nil).Resolve(
+		ctx, extensioninputs.Inputs{}, httpRouteList.Items, grpcRouteList.Items,
+	)
+	if err != nil {
+		return controllerruntime.Fail(err)
+	}
+
 	// Run the HTTPRoute route checks here and update the status accordingly.
-	if err := r.setHTTPRouteStatuses(scopedLog, ctx, originalSvc, httpRouteList, grants); err != nil {
+	if err := r.setHTTPRouteStatuses(scopedLog, ctx, originalSvc, httpRouteList, grants, filters); err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to update HTTPRoute status: %w", err))
 	}
 
 	// Run the GRPCRoute route checks here and update the status accordingly.
-	if err := r.setGRPCRouteStatuses(scopedLog, ctx, originalSvc, grpcRouteList, grants); err != nil {
+	if err := r.setGRPCRouteStatuses(scopedLog, ctx, originalSvc, grpcRouteList, grants, filters); err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to update GRPCRoute status: %w", err))
 	}
 
@@ -124,6 +133,7 @@ func (r *gammaReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		GRPCRoutes:    grpcRoutes,
 		Services:      servicesList.Items,
 		SourceService: originalSvc,
+		RouteFilters:  filters,
 
 		ReferenceGrants: grants.Items,
 	})
@@ -156,7 +166,10 @@ func (r *gammaReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	return controllerruntime.Success()
 }
 
-func (r *gammaReconciler) setHTTPRouteStatuses(gammaLogger *slog.Logger, ctx context.Context, gammaService *corev1.Service, httpRoutes *gatewayv1.HTTPRouteList, grants *gatewayv1.ReferenceGrantList) error {
+func (r *gammaReconciler) setHTTPRouteStatuses(
+	gammaLogger *slog.Logger, ctx context.Context, gammaService *corev1.Service,
+	httpRoutes *gatewayv1.HTTPRouteList, grants *gatewayv1.ReferenceGrantList, filters routefilters.ExtensionFilterResults,
+) error {
 	gammaLogger.DebugContext(ctx, "Updating HTTPRoute statuses for GAMMA Service", numRoutes, len(httpRoutes.Items))
 	for httpRouteIndex, original := range httpRoutes.Items {
 
@@ -234,14 +247,13 @@ func (r *gammaReconciler) setHTTPRouteStatuses(gammaLogger *slog.Logger, ctx con
 			if hasBadRegex {
 				i.SetParentCondition(parent, badRegexCond)
 			}
-
-			// Update the cached copy with the same status changes to prevent re-fetching from client cache.
-			httpRoutes.Items[httpRouteIndex].Status = hr.Status
 		}
 
+		applyRouteFilterStatus(r.controllerName, gammaService, i, hr, hr.Status.Parents, filters)
 		if err := r.updateHTTPRouteStatus(ctx, &original, hr); err != nil {
 			return fmt.Errorf("failed to update HTTPRoute status: %w", err)
 		}
+		httpRoutes.Items[httpRouteIndex].Status = hr.Status
 	}
 
 	return nil
@@ -267,7 +279,10 @@ func (r *gammaReconciler) filterGRPCRoutesByService(gammaService *corev1.Service
 	return filtered
 }
 
-func (r *gammaReconciler) setGRPCRouteStatuses(gammaLogger *slog.Logger, ctx context.Context, gammaService *corev1.Service, grpcRoutes *gatewayv1.GRPCRouteList, grants *gatewayv1.ReferenceGrantList) error {
+func (r *gammaReconciler) setGRPCRouteStatuses(
+	gammaLogger *slog.Logger, ctx context.Context, gammaService *corev1.Service,
+	grpcRoutes *gatewayv1.GRPCRouteList, grants *gatewayv1.ReferenceGrantList, filters routefilters.ExtensionFilterResults,
+) error {
 	gammaLogger.DebugContext(ctx, "Updating GRPCRoute statuses for GAMMA Service", numRoutes, len(grpcRoutes.Items))
 	for grpcRouteIndex, original := range grpcRoutes.Items {
 
@@ -345,15 +360,13 @@ func (r *gammaReconciler) setGRPCRouteStatuses(gammaLogger *slog.Logger, ctx con
 			if hasBadRegex {
 				i.SetParentCondition(parent, badRegexCond)
 			}
-
-			// Update the cached copy with the same status changes to prevent re-fetching from client cache.
-			grpcRoutes.Items[grpcRouteIndex].Status = grpc.Status
-
 		}
 
+		applyRouteFilterStatus(r.controllerName, gammaService, i, grpc, grpc.Status.Parents, filters)
 		if err := r.updateGRPCRouteStatus(ctx, &original, grpc); err != nil {
 			return fmt.Errorf("failed to update GRPCRoute status: %w", err)
 		}
+		grpcRoutes.Items[grpcRouteIndex].Status = grpc.Status
 	}
 
 	return nil

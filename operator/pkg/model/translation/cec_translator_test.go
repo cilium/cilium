@@ -375,7 +375,7 @@ func TestSharedIngressTranslator_getListenerProxy(t *testing.T) {
 			},
 		},
 	}
-	res, err := i.desiredEnvoyListener(&model.Model{
+	res, err := testDesiredEnvoyListener(t, i, &model.Model{
 		HTTP: []model.HTTPListener{
 			{
 				TLS: []model.TLSSecret{
@@ -409,7 +409,7 @@ func TestSharedIngressTranslator_getListener(t *testing.T) {
 		},
 	}
 
-	res, err := i.desiredEnvoyListener(&model.Model{
+	res, err := testDesiredEnvoyListener(t, i, &model.Model{
 		HTTP: []model.HTTPListener{
 			{
 				TLS: []model.TLSSecret{
@@ -582,12 +582,12 @@ func TestGetEnvoyHTTPRouteConfiguration_VirtualHostSorted(t *testing.T) {
 		},
 	}
 
-	res1, err1 := defT.desiredEnvoyHTTPRouteConfiguration(&model.Model{HTTP: l1})
-	res2, err2 := defT.desiredEnvoyHTTPRouteConfiguration(&model.Model{HTTP: l2})
+	res1, err1 := defT.desiredHTTPRouteResources(&model.Model{HTTP: l1}, nil, HTTPFilterContext{})
+	res2, err2 := defT.desiredHTTPRouteResources(&model.Model{HTTP: l2}, nil, HTTPFilterContext{})
 	require.NoError(t, err1)
 	require.NoError(t, err2)
 
-	diffOutput := cmp.Diff(res1, res2, protocmp.Transform())
+	diffOutput := cmp.Diff(res1.routes, res2.routes, protocmp.Transform())
 	if len(diffOutput) != 0 {
 		t.Errorf("CiliumEnvoyConfigs did not match:\n%s\n", diffOutput)
 	}
@@ -674,7 +674,8 @@ func TestSharedIngressTranslator_getEnvoyHTTPRouteConfiguration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := defT.desiredEnvoyHTTPRouteConfiguration(tt.args.m)
+			http, err := defT.desiredHTTPRouteResources(tt.args.m, nil, HTTPFilterContext{})
+			res := http.routes
 			require.NoError(t, err)
 			require.Len(t, res, len(tt.expectedRouteConfigs), "Number of Listeners did not match")
 
@@ -859,7 +860,7 @@ func TestSharedIngressTranslator_getResources(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			i := &cecTranslator{}
-			got, err := i.desiredResources(tt.args.m)
+			got, err := i.desiredResources(tt.args.m, nil, HTTPFilterContext{})
 			require.NoError(t, err)
 			require.Lenf(t, got, tt.expected, "expected %d resources, got %d", tt.expected, len(got))
 

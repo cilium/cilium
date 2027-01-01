@@ -4,14 +4,17 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -57,4 +60,32 @@ func (ns *NamespaceResource) GetWatchHandlers(c client.Client, logger *slog.Logg
 
 func (ns *NamespaceResource) HasStatusSubresource() bool {
 	return false
+}
+
+var _ Loadable = (*NamespaceResource)(nil)
+
+func (ns *NamespaceResource) Priority() int {
+	return namespacePriority
+}
+
+func (ns *NamespaceResource) ShouldLoad(state *loading.LoadState) bool {
+	for _, listener := range state.Inputs.MergedListeners {
+		allowed := listener.Listener.AllowedRoutes
+		if allowed == nil || allowed.Namespaces == nil {
+			continue
+		}
+		namespaces := allowed.Namespaces
+		if namespaces.From != nil && *namespaces.From == gatewayv1.NamespacesFromSelector {
+			return true
+		}
+		if namespaces.From == nil && namespaces.Selector != nil {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (ns *NamespaceResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadNamespaceLabels(ctx, reader, state)
 }

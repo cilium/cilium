@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"reflect"
 	"regexp"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -247,5 +248,31 @@ func (h *HTTPRouteInput) ValidateMatchRegexps() (metav1.Condition, bool) {
 		}
 	}
 
+	return metav1.Condition{}, false
+}
+
+func (h *HTTPRouteInput) ValidateReservedPaths(prefixes []string) (metav1.Condition, bool) {
+	if len(prefixes) == 0 {
+		return metav1.Condition{}, false
+	}
+	for _, rule := range h.HTTPRoute.Spec.Rules {
+		for _, match := range rule.Matches {
+			path := match.Path
+			if path == nil || path.Value == nil ||
+				(path.Type != nil && *path.Type != gatewayv1.PathMatchExact && *path.Type != gatewayv1.PathMatchPathPrefix) {
+				continue
+			}
+			for _, prefix := range prefixes {
+				if *path.Value == prefix || strings.HasPrefix(*path.Value, prefix+"/") {
+					return metav1.Condition{
+						Type:    string(gatewayv1.RouteConditionAccepted),
+						Status:  metav1.ConditionFalse,
+						Reason:  string(gatewayv1.RouteReasonUnsupportedValue),
+						Message: fmt.Sprintf("HTTP path match %q uses an extension-reserved path", *path.Value),
+					}, true
+				}
+			}
+		}
+	}
 	return metav1.Condition{}, false
 }

@@ -19,9 +19,10 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
-	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/predicates"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/resource"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 	"github.com/cilium/cilium/operator/pkg/model/translation"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -42,9 +43,9 @@ const (
 type gatewayReconciler struct {
 	client     client.Client
 	scheme     *runtime.Scheme
-	translator translation.Translator
+	translator translation.GatewayTranslator
 
-	inputLoader                         *loading.TranslationInputLoader
+	inputLoader                         *resource.TranslationInputLoader
 	gatewayStatusManager                *GatewayStatusManager
 	listenerStatusManager               *ListenerStatusManager
 	routeStatusManager                  *RouteStatusManager
@@ -54,12 +55,14 @@ type gatewayReconciler struct {
 	controllerName                      string
 	gatewayAPIInferenceExtensionEnabled bool
 	resourceRegistry                    resource.Registry
+	filterResolvers                     routefilters.ExtensionFilterResolvers
+	policyResolvers                     routepolicies.ExtensionPolicyResolvers
 	translationExtensions               []TranslationExtension
 }
 
 func newGatewayReconciler(
 	mgr ctrl.Manager,
-	translator translation.Translator,
+	translator translation.GatewayTranslator,
 	logger *slog.Logger,
 	controllerName string,
 	hostNetworkEnabled bool,
@@ -80,12 +83,13 @@ func newGatewayReconciler(
 		TCPUDPUnsupportedReason: hostNetworkTCPUDPRouteUnsupportedReason,
 		OwningGatewayLabel:      owningGatewayLabel,
 	}
+	registry := resource.NewGatewayRegistry(resourceConfig, additionalResources...)
 
 	return &gatewayReconciler{
 		client:               mgr.GetClient(),
 		scheme:               mgr.GetScheme(),
 		translator:           translator,
-		inputLoader:          loading.NewTranslationInputLoader(mgr.GetClient(), scopedLog, controllerName, resourceConfig),
+		inputLoader:          resource.NewTranslationInputLoader(mgr.GetClient(), registry.GetLoaders()),
 		gatewayStatusManager: NewGatewayStatusManager(mgr.GetClient(), scopedLog, hostNetworkLabel),
 		listenerStatusManager: NewListenerStatusManager(
 			mgr.GetClient(),
@@ -105,7 +109,7 @@ func newGatewayReconciler(
 		logger:                              scopedLog,
 		controllerName:                      controllerName,
 		gatewayAPIInferenceExtensionEnabled: gatewayAPIInferenceExtensionEnabled,
-		resourceRegistry:                    resource.NewGatewayRegistry(resourceConfig, additionalResources...),
+		resourceRegistry:                    registry,
 		translationExtensions:               translationExtensions,
 	}
 }
@@ -113,6 +117,19 @@ func newGatewayReconciler(
 // SetupWithManager sets up the controller with the Manager.
 // The reconciler will be triggered by Gateway, or any cilium-managed GatewayClass events
 func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := resource.ValidateHTTPFilterPriorities(r.resourceRegistry); err != nil {
+		return err
+	}
+	resolvers, err := resource.ExtensionFilterResolvers(r.resourceRegistry)
+	if err != nil {
+		return err
+	}
+	r.filterResolvers = resolvers
+	r.policyResolvers, err = resource.ExtensionPolicyResolvers(r.resourceRegistry)
+	if err != nil {
+		return err
+	}
+
 	// Add Indexes for managed resources.
 	// Note that ordering is apparently important here, this must happen before the controller setup begins.
 	for _, resource := range r.resourceRegistry.GetResources() {

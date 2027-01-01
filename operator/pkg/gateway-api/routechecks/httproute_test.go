@@ -17,6 +17,34 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
+func TestHTTPRouteValidateReservedPaths(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		kind    *gatewayv1.PathMatchType
+		path    string
+		invalid bool
+	}{
+		{name: "default prefix in namespace", path: "/internal/responses/block", invalid: true},
+		{name: "namespace root", kind: new(gatewayv1.PathMatchExact), path: "/internal/responses", invalid: true},
+		{name: "parent prefix", kind: new(gatewayv1.PathMatchPathPrefix), path: "/internal"},
+		{name: "catch-all", path: "/"},
+		{name: "adjacent segment", kind: new(gatewayv1.PathMatchExact), path: "/internal/responses-api"},
+		{name: "regular expression", kind: new(gatewayv1.PathMatchRegularExpression), path: "/internal/.*"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			input := &HTTPRouteInput{HTTPRoute: &gatewayv1.HTTPRoute{Spec: gatewayv1.HTTPRouteSpec{
+				Rules: []gatewayv1.HTTPRouteRule{{Matches: []gatewayv1.HTTPRouteMatch{{
+					Path: &gatewayv1.HTTPPathMatch{Type: tt.kind, Value: new(tt.path)},
+				}}}},
+			}}}
+			_, invalid := input.ValidateReservedPaths([]string{"/internal/responses"})
+			require.Equal(t, tt.invalid, invalid)
+			_, invalid = input.ValidateReservedPaths(nil)
+			require.False(t, invalid)
+		})
+	}
+}
+
 func TestHTTPRouteValidateHeaderModifier(t *testing.T) {
 	tests := []struct {
 		name    string

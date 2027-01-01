@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/http"
 	"regexp"
 	"slices"
 	"sort"
@@ -159,6 +160,7 @@ type VirtualHostParameter struct {
 	// It is used to build per-route TypedPerFilterConfig entries that enable/disable each filter.
 	AllAuthFilters     []*model.HTTPExternalAuthFilter
 	AllEndpointPickers []*model.EndpointPicker
+	routeFilters       httpRouteFilterConfigs
 }
 
 // desiredVirtualHost creates a new VirtualHost with the given HTTP routes, set of pre-defined params as well mutator
@@ -188,7 +190,10 @@ func (i *cecTranslator) desiredVirtualHost(httpRoutes []model.HTTPRoute, param V
 		if param.HTTPSRedirect {
 			envoyRoutes = envoyHTTPSRoutes(group, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
 		} else {
-			envoyRoutes = envoyHTTPRoutes(group, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.ListenerPort, param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled)
+			envoyRoutes = envoyHTTPRoutes(
+				group, param.HostNames, i.Config.RouteConfig.HostNameSuffixMatch, param.ListenerPort,
+				param.AllAuthFilters, param.AllEndpointPickers, param.StatefulSessionFilterEnabled, param.routeFilters,
+			)
 		}
 		// Preserve age, namespace and name ordering on request-match ties.
 		sort.Stable(envoyRoutes)
@@ -380,6 +385,13 @@ func envoyHTTPSRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostName
 		if !exists {
 			continue
 		}
+		if r.DirectResponse != nil && r.DirectResponse.StatusCode >= http.StatusBadRequest {
+			routes = append(routes, envoyHTTPRouteDirectResponse(
+				r, hostnames, hostNameSuffixMatch, allAuthFilters, allEPPs, statefulSessionFilterEnabled,
+			))
+			delete(matchBackendMap, key)
+			continue
+		}
 		rRedirect := &envoy_config_route_v3.Route_Redirect{
 			Redirect: &envoy_config_route_v3.RedirectAction{
 				SchemeRewriteSpecifier: &envoy_config_route_v3.RedirectAction_HttpsRedirect{
@@ -406,7 +418,11 @@ func envoyHTTPSRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostName
 	return routes
 }
 
-func envoyHTTPRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostNameSuffixMatch bool, listenerPort uint32, allAuthFilters []*model.HTTPExternalAuthFilter, allEPPs []*model.EndpointPicker, statefulSessionFilterEnabled bool) []*envoy_config_route_v3.Route {
+func envoyHTTPRoutes(
+	httpRoutes []model.HTTPRoute, hostnames []string, hostNameSuffixMatch bool, listenerPort uint32,
+	allAuthFilters []*model.HTTPExternalAuthFilter, allEPPs []*model.EndpointPicker, statefulSessionFilterEnabled bool,
+	routeFilters httpRouteFilterConfigs,
+) []*envoy_config_route_v3.Route {
 	matchBackendMap := make(map[string][]model.HTTPRoute)
 	for _, r := range httpRoutes {
 		key := r.GetBackendAggregationKey()
@@ -459,6 +475,7 @@ func envoyHTTPRoutes(httpRoutes []model.HTTPRoute, hostnames []string, hostNameS
 		} else {
 			route.Action = getRouteAction(&r, backends, r.BackendHTTPFilters, r.Rewrite, r.RequestMirrors)
 		}
+		activateHTTPRouteFilters(&route, r.HTTPFilterActivations, routeFilters)
 		// If there is only one backend, we can add the header filter to the route
 		if len(backends) == 1 {
 			for _, fn := range hRoutes[0].BackendHTTPFilters {

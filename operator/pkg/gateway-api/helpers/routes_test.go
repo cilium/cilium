@@ -236,6 +236,19 @@ func TestIsParentAttachable(t *testing.T) {
 		},
 
 		{
+			name: "Service status does not accept a same-named Gateway",
+			reconcileParent: &gatewayv1.Gateway{
+				ObjectMeta: metav1.ObjectMeta{Name: "gateway", Namespace: "testns"},
+			},
+			route: httpRouteWithParentAndStatus("route", "testns", "gateway", nil),
+			parents: func() []gatewayv1.RouteParentStatus {
+				parents := parentStatus("gateway", nil, true)
+				parents[0].ParentRef.Group = new(gatewayv1.Group(""))
+				parents[0].ParentRef.Kind = new(gatewayv1.Kind("Service"))
+				return parents
+			}(),
+		},
+		{
 			name: "GAMMA Service parent, same namespace",
 			reconcileParent: &corev1.Service{
 				ObjectMeta: metav1.ObjectMeta{
@@ -247,9 +260,12 @@ func TestIsParentAttachable(t *testing.T) {
 				"testns",
 				"gammaParent",
 				nil),
-			parents: parentStatus("gammaParent",
-				nil,
-				true),
+			parents: func() []gatewayv1.RouteParentStatus {
+				parents := parentStatus("gammaParent", nil, true)
+				parents[0].ParentRef.Group = new(gatewayv1.Group(""))
+				parents[0].ParentRef.Kind = new(gatewayv1.Kind("Service"))
+				return parents
+			}(),
 
 			want: true,
 		},

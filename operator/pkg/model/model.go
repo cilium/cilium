@@ -330,9 +330,45 @@ func (l L4Listener) GetProtocol() L4Protocol {
 
 // L4Route holds the details needed to route TCP/UDP traffic to backends.
 type L4Route struct {
-	Name string `json:"name,omitempty"`
+	ServiceAnnotations []L4ServiceAnnotation `json:"serviceAnnotations,omitempty"`
+	Name               string                `json:"name,omitempty"`
 	// Backends handling the requests.
 	Backends []Backend `json:"backends,omitempty"`
+}
+
+type L4ServiceAnnotation struct {
+	Key           string `json:"key"`
+	Value         string `json:"value"`
+	ConflictValue string `json:"conflictValue"`
+}
+
+func (m *Model) L4ServiceAnnotations() (map[string]string, []string) {
+	var annotations map[string]string
+	conflicts := make(map[string]struct{})
+	for _, listener := range m.L4 {
+		for _, route := range listener.Routes {
+			for _, annotation := range route.ServiceAnnotations {
+				if _, conflicting := conflicts[annotation.Key]; conflicting {
+					continue
+				}
+				if annotations == nil {
+					annotations = make(map[string]string)
+				}
+				if value, exists := annotations[annotation.Key]; exists && value != annotation.Value {
+					conflicts[annotation.Key] = struct{}{}
+					annotations[annotation.Key] = annotation.ConflictValue
+				} else {
+					annotations[annotation.Key] = annotation.Value
+				}
+			}
+		}
+	}
+	keys := make([]string, 0, len(conflicts))
+	for key := range conflicts {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return annotations, keys
 }
 
 // Service holds the configuration for desired Service details
@@ -373,9 +409,10 @@ type FullyQualifiedResource struct {
 // HTTPRouteRule identifies the Gateway API HTTPRoute rule and match that
 // produced a model HTTPRoute.
 type HTTPRouteRule struct {
-	Source     FullyQualifiedResource
-	RuleIndex  int
-	MatchIndex int
+	Source      FullyQualifiedResource
+	SectionName string
+	RuleIndex   int
+	MatchIndex  int
 }
 
 func (r HTTPRouteRule) key() string {
@@ -575,7 +612,8 @@ type HTTPCookieSessionPersistence struct {
 
 // HTTPRoute holds all the details needed to route HTTP traffic to a backend.
 type HTTPRoute struct {
-	Name string `json:"name,omitempty"`
+	HTTPFilterActivations []HTTPFilterActivation `json:"-"`
+	Name                  string                 `json:"name,omitempty"`
 	// SourceRule identifies the Gateway API HTTPRoute rule and match that
 	// produced this route when rule identity must be preserved internally.
 	SourceRule *HTTPRouteRule `json:"-"`
@@ -755,7 +793,8 @@ func (r *HTTPRoute) GetBackendAggregationKey() string {
 
 // TLSRoute holds all the details needed to route TLS traffic to a backend.
 type TLSRoute struct {
-	Name string `json:"name,omitempty"`
+	NetworkFilters []NetworkFilter `json:"networkFilters,omitempty"`
+	Name           string          `json:"name,omitempty"`
 	// Hostnames that the route should match
 	Hostnames []string `json:"hostnames,omitempty"`
 	// Backend is the backend handling the requests

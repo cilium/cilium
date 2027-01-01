@@ -17,12 +17,15 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	gateway_inf_ext "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 	mcsapiv1beta1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routefilters"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	"github.com/cilium/cilium/operator/pkg/model"
 	"github.com/cilium/cilium/pkg/annotation"
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
@@ -156,6 +159,8 @@ type Input struct {
 	BackendTLSPolicyMap helpers.BackendTLSPolicyServiceMap
 	MergedListeners     []ListenerWithContext
 	InferencePools      []gateway_inf_ext.InferencePool
+	RouteFilters        routefilters.ExtensionFilterResults
+	RoutePolicies       routepolicies.ExtensionPolicyResults
 }
 
 // GatewayAPI translates Gateway API resources into a model.
@@ -220,10 +225,15 @@ func GatewayAPI(log *slog.Logger, input Input) *model.Model {
 			filteredHTTPRoutes := l.FilterHTTPRoutes(input.HTTPRoutes)
 			filteredGRPCRoutes := l.FilterGRPCRoutes(input.GRPCRoutes)
 
-			var httpRoutes []model.HTTPRoute
-
-			httpRoutes = append(httpRoutes, toHTTPRoutes(log, l.Listener, listenerHostnames, filteredHTTPRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap, infPoolsByKey)...)
-			httpRoutes = append(httpRoutes, toGRPCRoutes(log, l.Listener, listenerHostnames, filteredGRPCRoutes, input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap)...)
+			httpRoutes := toHTTPRoutes(
+				log, l.Listener, listenerHostnames, filteredHTTPRoutes, input.Services, input.ServiceImports,
+				input.ReferenceGrants, input.BackendTLSPolicyMap, infPoolsByKey, input.RouteFilters, input.RoutePolicies,
+			)
+			grpcRoutes := toGRPCRoutes(
+				log, l.Listener, listenerHostnames, filteredGRPCRoutes, input.Services, input.ServiceImports,
+				input.ReferenceGrants, input.BackendTLSPolicyMap, input.RouteFilters, input.RoutePolicies,
+			)
+			httpRoutes = append(httpRoutes, grpcRoutes...)
 			m.HTTP = append(m.HTTP, model.HTTPListener{
 				Name:                       string(l.Name),
 				Sources:                    []model.FullyQualifiedResource{l.Source},
@@ -240,36 +250,46 @@ func GatewayAPI(log *slog.Logger, input Input) *model.Model {
 
 		case gatewayv1.TLSProtocolType:
 			m.TLS = append(m.TLS, model.TLSListener{
-				Name:           string(l.Name),
-				Sources:        []model.FullyQualifiedResource{l.Source},
-				Port:           uint32(l.Port),
-				Hostname:       toHostname(l.Hostname),
-				Mode:           toTLSMode(l.TLS),
-				TLS:            toTLS(l.TLS, input.ReferenceGrants, l.Source.Namespace, schema.GroupVersionKind{Group: l.Source.Group, Version: l.Source.Version, Kind: l.Source.Kind}),
-				TLSOptions:     l.TLSOptions,
-				Routes:         toTLSRoutes(log, l.Listener, listenerHostnames, l.FilterTLSRoutes(input.TLSRoutes), input.Services, input.ServiceImports, input.ReferenceGrants, input.BackendTLSPolicyMap),
+				Name:       string(l.Name),
+				Sources:    []model.FullyQualifiedResource{l.Source},
+				Port:       uint32(l.Port),
+				Hostname:   toHostname(l.Hostname),
+				Mode:       toTLSMode(l.TLS),
+				TLS:        toTLS(l.TLS, input.ReferenceGrants, l.Source.Namespace, schema.GroupVersionKind{Group: l.Source.Group, Version: l.Source.Version, Kind: l.Source.Kind}),
+				TLSOptions: l.TLSOptions,
+				Routes: toTLSRoutes(
+					log, l.Listener, listenerHostnames, l.FilterTLSRoutes(input.TLSRoutes),
+					input.Services, input.ServiceImports, input.ReferenceGrants,
+					input.BackendTLSPolicyMap, input.RoutePolicies,
+				),
 				Infrastructure: infra,
 				Service:        toServiceModel(input.GatewayClassConfig),
 			})
 
 		case gatewayv1.TCPProtocolType:
 			m.L4 = append(m.L4, model.L4Listener{
-				Name:           string(l.Name),
-				Sources:        []model.FullyQualifiedResource{l.Source},
-				Port:           uint32(l.Port),
-				Protocol:       model.L4ProtocolTCP,
-				Routes:         toTCPRoutes(l.Listener, l.FilterTCPRoutes(input.TCPRoutes), input.Services, input.ServiceImports, input.ReferenceGrants),
+				Name:     string(l.Name),
+				Sources:  []model.FullyQualifiedResource{l.Source},
+				Port:     uint32(l.Port),
+				Protocol: model.L4ProtocolTCP,
+				Routes: toTCPRoutes(
+					l.Listener, l.FilterTCPRoutes(input.TCPRoutes),
+					input.Services, input.ServiceImports, input.ReferenceGrants, input.RoutePolicies,
+				),
 				Infrastructure: infra,
 				Service:        toServiceModel(input.GatewayClassConfig),
 			})
 
 		case gatewayv1.UDPProtocolType:
 			m.L4 = append(m.L4, model.L4Listener{
-				Name:           string(l.Name),
-				Sources:        []model.FullyQualifiedResource{l.Source},
-				Port:           uint32(l.Port),
-				Protocol:       model.L4ProtocolUDP,
-				Routes:         toUDPRoutes(l.Listener, l.FilterUDPRoutes(input.UDPRoutes), input.Services, input.ServiceImports, input.ReferenceGrants),
+				Name:     string(l.Name),
+				Sources:  []model.FullyQualifiedResource{l.Source},
+				Port:     uint32(l.Port),
+				Protocol: model.L4ProtocolUDP,
+				Routes: toUDPRoutes(
+					l.Listener, l.FilterUDPRoutes(input.UDPRoutes),
+					input.Services, input.ServiceImports, input.ReferenceGrants, input.RoutePolicies,
+				),
 				Infrastructure: infra,
 				Service:        toServiceModel(input.GatewayClassConfig),
 			})
@@ -335,6 +355,8 @@ func toHTTPRoutes(log *slog.Logger,
 	grants []gatewayv1.ReferenceGrant,
 	btlspMap helpers.BackendTLSPolicyServiceMap,
 	infPoolsByKey map[types.NamespacedName]*gateway_inf_ext.InferencePool,
+	filters routefilters.ExtensionFilterResults,
+	policies routepolicies.ExtensionPolicyResults,
 ) []model.HTTPRoute {
 	input = slices.Clone(input)
 	// Sort by age, namespace and name. Rule identity keeps equal-priority
@@ -359,6 +381,9 @@ func toHTTPRoutes(log *slog.Logger,
 		}
 
 		routes := extractRoutes(log, int32(listener.Port), computedHost, r, services, serviceImports, grants, btlspMap, infPoolsByKey)
+		key := helpers.NewRouteKey("HTTPRoute", r.Namespace, r.Name)
+		applyHTTPRouteFilters(routes, listener.Protocol, filters.ForRoute(key))
+		applyHTTPSectionPolicies(routes, listener.Protocol, policies)
 		for i := range routes {
 			routes[i].SourceHostnames = sourceHostnames
 		}
@@ -580,8 +605,9 @@ func sourceHTTPRouteRule(hr gatewayv1.HTTPRoute, ruleIndex, matchIndex int) *mod
 			Version:   gatewayv1.GroupVersion.Version,
 			UID:       string(hr.GetUID()),
 		},
-		RuleIndex:  ruleIndex,
-		MatchIndex: matchIndex,
+		RuleIndex:   ruleIndex,
+		MatchIndex:  matchIndex,
+		SectionName: string(ptr.Deref(hr.Spec.Rules[ruleIndex].Name, "")),
 	}
 }
 
@@ -734,6 +760,8 @@ func toGRPCRoutes(log *slog.Logger,
 	serviceImports []mcsapiv1beta1.ServiceImport,
 	grants []gatewayv1.ReferenceGrant,
 	btlspMap helpers.BackendTLSPolicyServiceMap,
+	filters routefilters.ExtensionFilterResults,
+	policies routepolicies.ExtensionPolicyResults,
 ) []model.HTTPRoute {
 	input = slices.Clone(input)
 	sortRoutesByCreationTimeThenNamespacedName(input, func(r gatewayv1.GRPCRoute) metav1.ObjectMeta { return r.ObjectMeta })
@@ -754,7 +782,11 @@ func toGRPCRoutes(log *slog.Logger,
 		if len(computedHost) == 1 && computedHost[0] == allHosts {
 			computedHost = nil
 		}
-		routes := extractGRPCRoutes(log, computedHost, r, services, serviceImports, grants, btlspMap)
+		key := helpers.NewRouteKey("GRPCRoute", r.Namespace, r.Name)
+		routes := extractGRPCRoutesWithFilters(
+			log, computedHost, r, services, serviceImports, grants, btlspMap, filters.ForRoute(key), listener.Protocol, policies,
+		)
+		applyHTTPSectionPolicies(routes, listener.Protocol, policies)
 		for i := range routes {
 			routes[i].SourceHostnames = sourceHostnames
 		}
@@ -764,8 +796,20 @@ func toGRPCRoutes(log *slog.Logger,
 }
 
 func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant, btlspMap helpers.BackendTLSPolicyServiceMap) []model.HTTPRoute {
+	return extractGRPCRoutesWithFilters(log, hostnames, grpcr, services, serviceImports, grants, btlspMap, nil, "",
+		routepolicies.ExtensionPolicyResults{},
+	)
+}
+
+func extractGRPCRoutesWithFilters(
+	log *slog.Logger, hostnames []string, grpcr gatewayv1.GRPCRoute, services []corev1.Service,
+	serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant,
+	btlspMap helpers.BackendTLSPolicyServiceMap, filters map[int][]routefilters.ReferenceResult,
+	protocol gatewayv1.ProtocolType, policies routepolicies.ExtensionPolicyResults,
+) []model.HTTPRoute {
 	var grpcRoutes []model.HTTPRoute
 	for ruleIndex, rule := range grpcr.Spec.Rules {
+		firstMatch := len(grpcRoutes)
 		bes := make([]model.Backend, 0, len(rule.BackendRefs))
 		for _, be := range rule.BackendRefs {
 			backend, svc, ok := resolveBackendRef(grpcr.GetNamespace(), be.BackendRef, gatewayv1.SchemeGroupVersion.WithKind("GRPCRoute"), services, serviceImports, grants)
@@ -848,12 +892,33 @@ func extractGRPCRoutes(log *slog.Logger, hostnames []string, grpcr gatewayv1.GRP
 				SessionPersistence:     toHTTPSessionPersistence(rule.SessionPersistence, helpers.GRPCRouteKind, grpcr.Namespace, grpcr.Name, ruleIndex, pathMatch),
 			})
 		}
+		ruleFilters := filters[ruleIndex]
+		section := routepolicies.RuleSectionKey(
+			helpers.NewRouteKey("GRPCRoute", grpcr.Namespace, grpcr.Name), ptr.Deref(rule.Name, ""), ruleIndex,
+		)
+		if len(ruleFilters) == 0 && len(policies.ForSection(section)) == 0 {
+			continue
+		}
+		for index := firstMatch; index < len(grpcRoutes); index++ {
+			route := &grpcRoutes[index]
+			route.SourceRule = &model.HTTPRouteRule{
+				Source: model.FullyQualifiedResource{
+					Kind: "GRPCRoute", Namespace: grpcr.Namespace, Name: grpcr.Name, UID: string(grpcr.UID),
+				},
+				RuleIndex: ruleIndex, MatchIndex: index - firstMatch, SectionName: string(section.Name),
+			}
+			routefilters.Apply(ruleFilters, protocol, route)
+		}
 	}
 
 	return grpcRoutes
 }
 
-func toTLSRoutes(log *slog.Logger, listener gatewayv1.Listener, listenerHostnames []string, input []gatewayv1.TLSRoute, services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant, policies helpers.BackendTLSPolicyServiceMap) []model.TLSRoute {
+func toTLSRoutes(
+	log *slog.Logger, listener gatewayv1.Listener, listenerHostnames []string, input []gatewayv1.TLSRoute,
+	services []corev1.Service, serviceImports []mcsapiv1beta1.ServiceImport, grants []gatewayv1.ReferenceGrant,
+	backendPolicies helpers.BackendTLSPolicyServiceMap, extensionPolicies routepolicies.ExtensionPolicyResults,
+) []model.TLSRoute {
 	terminate := toTLSMode(listener.TLS) == model.TLSModeTerminate
 	// Oldest first, then namespace and name, so ties in hostname precedence
 	// resolve the same way as for HTTPRoutes.
@@ -915,6 +980,12 @@ func toTLSRoutes(log *slog.Logger, listener gatewayv1.Listener, listenerHostname
 		if len(hosts) == 1 && hosts[0] == allHosts {
 			hosts = nil
 		}
+
+		var filters []model.NetworkFilter
+		for _, effect := range extensionPolicies.ForRoute(helpers.NewRouteKey("TLSRoute", r.Namespace, r.Name)) {
+			filters = append(filters, effect.TLSNetworkFilters...)
+		}
+
 		for _, rule := range r.Spec.Rules {
 			bes := make([]model.Backend, 0, len(rule.BackendRefs))
 			for _, be := range rule.BackendRefs {
@@ -923,7 +994,7 @@ func toTLSRoutes(log *slog.Logger, listener gatewayv1.Listener, listenerHostname
 					continue
 				}
 				if terminate && helpers.IsService(be.BackendObjectReference) {
-					backend, ok = addBackendTLSDetails(log, backend, svc, policies)
+					backend, ok = addBackendTLSDetails(log, backend, svc, backendPolicies)
 					// An unsupported trust source must not downgrade to plaintext.
 					if !ok || (backend.TLS != nil && (backend.TLS.CACertRef == nil || backend.TLS.SNI == "")) {
 						continue
@@ -933,7 +1004,11 @@ func toTLSRoutes(log *slog.Logger, listener gatewayv1.Listener, listenerHostname
 			}
 			// Keep the hostname match when no backend can be resolved so the
 			// listener can reject the connection.
-			tlsRoutes = append(tlsRoutes, model.TLSRoute{Hostnames: hosts, Backends: bes})
+			tlsRoutes = append(tlsRoutes, model.TLSRoute{
+				Hostnames:      hosts,
+				NetworkFilters: filters,
+				Backends:       bes,
+			})
 		}
 	}
 
@@ -996,6 +1071,7 @@ func toTCPRoutes(listener gatewayv1beta1.Listener,
 	services []corev1.Service,
 	serviceImports []mcsapiv1beta1.ServiceImport,
 	grants []gatewayv1.ReferenceGrant,
+	policies routepolicies.ExtensionPolicyResults,
 ) []model.L4Route {
 	// Collect every TCPRoute that attaches to this listener, then keep only the
 	// oldest. Per Gateway API conflict resolution
@@ -1017,6 +1093,8 @@ func toTCPRoutes(listener gatewayv1beta1.Listener,
 	var l4Routes []model.L4Route
 	{
 		r := attached[0]
+		annotations := policyServiceAnnotations(policies, helpers.NewRouteKey("TCPRoute", r.Namespace, r.Name),
+			uint32(listener.Port), model.L4ProtocolTCP)
 		for _, rule := range r.Spec.Rules {
 			bes := make([]model.Backend, 0, len(rule.BackendRefs))
 			for _, be := range rule.BackendRefs {
@@ -1026,7 +1104,8 @@ func toTCPRoutes(listener gatewayv1beta1.Listener,
 			}
 
 			l4Routes = append(l4Routes, model.L4Route{
-				Backends: bes,
+				Backends:           bes,
+				ServiceAnnotations: annotations,
 			})
 		}
 	}
@@ -1038,6 +1117,7 @@ func toUDPRoutes(listener gatewayv1beta1.Listener,
 	services []corev1.Service,
 	serviceImports []mcsapiv1beta1.ServiceImport,
 	grants []gatewayv1.ReferenceGrant,
+	policies routepolicies.ExtensionPolicyResults,
 ) []model.L4Route {
 	// Keep only the oldest attaching UDPRoute. See toTCPRoutes for the rationale.
 	attached := make([]gatewayv1.UDPRoute, 0, len(input))
@@ -1054,6 +1134,8 @@ func toUDPRoutes(listener gatewayv1beta1.Listener,
 	var l4Routes []model.L4Route
 	{
 		r := attached[0]
+		annotations := policyServiceAnnotations(policies, helpers.NewRouteKey("UDPRoute", r.Namespace, r.Name),
+			uint32(listener.Port), model.L4ProtocolUDP)
 		for _, rule := range r.Spec.Rules {
 			bes := make([]model.Backend, 0, len(rule.BackendRefs))
 			for _, be := range rule.BackendRefs {
@@ -1063,7 +1145,8 @@ func toUDPRoutes(listener gatewayv1beta1.Listener,
 			}
 
 			l4Routes = append(l4Routes, model.L4Route{
-				Backends: bes,
+				Backends:           bes,
+				ServiceAnnotations: annotations,
 			})
 		}
 	}

@@ -1371,6 +1371,12 @@ func (r *fakeCECTranslator) Translate(namespace string, name string, model *mode
 	return &ciliumv2.CiliumEnvoyConfig{ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "test"}}, nil
 }
 
+func (r *fakeCECTranslator) TranslateWithDefinitions(
+	namespace, name string, m *model.Model, _ translation.HTTPFilterDefinitions,
+) (*ciliumv2.CiliumEnvoyConfig, error) {
+	return r.Translate(namespace, name, m)
+}
+
 var _ translation.Translator = &fakeDedicatedIngressTranslator{}
 
 type fakeDedicatedIngressTranslator struct {

@@ -24,6 +24,7 @@ import (
 
 	controllerruntime "github.com/cilium/cilium/operator/pkg/controller-runtime"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/routepolicies"
 	"github.com/cilium/cilium/operator/pkg/model/ingestion"
 	gatewayApiTranslation "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -112,13 +113,20 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return controllerruntime.Fail(fmt.Errorf("failed to load translation inputs: %w", err))
 	}
 
+	filters, err := r.filterResolvers.Resolve(ctx, inputs.Extensions, inputs.HTTPRoutes, inputs.GRPCRoutes)
+	if err != nil {
+		return controllerruntime.Fail(err)
+	}
+
 	if err := r.routeStatusManager.SetRouteStatuses(ctx, scopedLog, RouteStatusInputs{
-		HTTPRoutes:      inputs.HTTPRoutes,
-		TLSRoutes:       inputs.TLSRoutes,
-		GRPCRoutes:      inputs.GRPCRoutes,
-		TCPRoutes:       inputs.TCPRoutes,
-		UDPRoutes:       inputs.UDPRoutes,
-		ReferenceGrants: inputs.ReferenceGrants,
+		ReservedHTTPPathPrefixes: r.policyResolvers.ReservedHTTPPathPrefixes(),
+		RouteFilters:             filters,
+		HTTPRoutes:               inputs.HTTPRoutes,
+		TLSRoutes:                inputs.TLSRoutes,
+		GRPCRoutes:               inputs.GRPCRoutes,
+		TCPRoutes:                inputs.TCPRoutes,
+		UDPRoutes:                inputs.UDPRoutes,
+		ReferenceGrants:          inputs.ReferenceGrants,
 	}); err != nil {
 		return controllerruntime.Fail(fmt.Errorf("failed to update route status: %w", err))
 	}
@@ -199,7 +207,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 				return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("a Service %s already exists and is not owned by InferencePool %s/%s; refusing to overwrite it", key, infPool.Namespace, infPool.Name), original, gw)
 			}
 
-			if err := r.ensureService(ctx, infPoolSvc); err != nil {
+			if err := r.ensureService(ctx, infPoolSvc, routepolicies.ExtensionPolicyResults{}, nil); err != nil {
 				// update the inference pool status
 				return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("failed to create the inference pool Service resource: %w", err), original, gw)
 			}
@@ -208,6 +216,12 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	// Step 3: Ingest loaded and validated resources into internal model
+	policies, err := ResolveRoutePolicies(
+		ctx, r.policyResolvers, r.client, gw, r.controllerName, inputs, filters.HTTPFilterDefinitions,
+	)
+	if err != nil {
+		return r.handleReconcileErrorWithStatus(ctx, err, original, gw)
+	}
 	m := ingestion.GatewayAPI(scopedLog, ingestion.Input{
 		GatewayClass:        *gwc,
 		GatewayClassConfig:  inputs.GatewayClassConfig,
@@ -223,10 +237,13 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		BackendTLSPolicyMap: btlspStatusMap,
 		MergedListeners:     listenerStatusResult.MergedAndValidListeners,
 		InferencePools:      inputs.InferencePools,
+		RouteFilters:        filters,
+		RoutePolicies:       policies,
 	})
 
-	// Step 4: Translate the listeners into Cilium model
-	cec, svc, eps, err := r.translator.Translate(m)
+	policyAnnotations, conflicts := m.L4ServiceAnnotations()
+	routepolicies.SetServiceAnnotationConflicts(gw, conflicts)
+	cec, svc, eps, err := r.translator.TranslateWithDefinitions(m, policies.HTTPFilterDefinitions)
 	if err != nil {
 		setGatewayAccepted(gw, false, "Unable to translate resources", gatewayv1.GatewayReasonNoResources)
 		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to translate resources", gatewayv1.GatewayReasonListenersNotValid)
@@ -243,7 +260,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{RequeueAfter: translationExtensionRequeueAfter}, nil
 	}
 
-	if err = r.ensureService(ctx, svc); err != nil {
+	if err = r.ensureService(ctx, svc, policies, policyAnnotations); err != nil {
 		setGatewayAccepted(gw, false, "Unable to create Service resource", gatewayv1.GatewayReasonNoResources)
 		setGatewayProgrammed(gw, metav1.ConditionFalse, "Unable to create Service resource", gatewayv1.GatewayReasonNoResources)
 		return r.handleReconcileErrorWithStatus(ctx, fmt.Errorf("failed to create Service resource: %w", err), original, gw)
@@ -275,18 +292,23 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	scopedLog.InfoContext(ctx, "Successfully reconciled Gateway")
-	return controllerruntime.Success()
+	return ctrl.Result{RequeueAfter: policies.StatusRetryAfter}, nil
 }
 
-func (r *gatewayReconciler) ensureService(ctx context.Context, desired *corev1.Service) error {
+func (r *gatewayReconciler) ensureService(
+	ctx context.Context, desired *corev1.Service, policies routepolicies.ExtensionPolicyResults,
+	policyAnnotations map[string]string,
+) error {
 	svc := desired.DeepCopy()
+	svc.Annotations = nil
 	_, err := controllerutil.CreateOrPatch(ctx, r.client, svc, func() error {
 		// Save and restore loadBalancerClass
 		// e.g. if a mutating webhook writes this field
 		lbClass := svc.Spec.LoadBalancerClass
 		svc.Spec = desired.Spec
 		svc.OwnerReferences = desired.OwnerReferences
-		setMergedLabelsAndAnnotations(svc, desired)
+		svc.Annotations = policies.ReconcileServiceAnnotations(svc.Annotations, desired.Annotations, policyAnnotations)
+		svc.Labels = mergeMap(svc.Labels, desired.Labels)
 
 		// Ignore the loadBalancerClass if it was set by a mutating webhook
 		svc.Spec.LoadBalancerClass = lbClass

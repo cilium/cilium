@@ -4,10 +4,11 @@
 package helpers
 
 import (
-	"github.com/cilium/cilium/pkg/container/set"
-
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/cilium/cilium/pkg/container/set"
 )
 
 const (
@@ -34,8 +35,14 @@ func IsParentAttachable(
 
 		matched := false
 		if parentNS == reconcileParent.GetNamespace() && parentName == reconcileParent.GetName() {
-			matched = true
-		} else if IsListenerSet(rps.ParentRef) {
+			switch reconcileParent.(type) {
+			case *gatewayv1.Gateway:
+				matched = IsGateway(rps.ParentRef)
+			case *corev1.Service:
+				matched = IsGammaService(rps.ParentRef)
+			}
+		}
+		if !matched && IsListenerSet(rps.ParentRef) {
 			for _, ls := range attachedListenerSets {
 				if parentNS == ls.GetNamespace() && parentName == ls.GetName() {
 					matched = true
