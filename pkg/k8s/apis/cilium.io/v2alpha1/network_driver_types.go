@@ -193,6 +193,11 @@ type CiliumNetworkDriverDeviceManagerConfig struct {
 	// +kubebuilder:validation:Optional
 	SRIOV *SRIOVDeviceManagerConfig `json:"sriov,omitempty"`
 
+	// Configuration for the eswitch SR-IOV device manager
+	//
+	// +kubebuilder:validation:Optional
+	EswitchSRIOV *EswitchSRIOVDeviceManagerConfig `json:"eswitchSriov,omitempty"`
+
 	// Configuration for the dummy device manager
 	//
 	// +kubebuilder:validation:Optional
@@ -272,6 +277,54 @@ type SRIOVDeviceConfig struct {
 	//
 	// +kubebuilder:validation:Required
 	IfName string `json:"ifName"`
+}
+
+// Configuration for the eswitch SR-IOV device manager. Manages PFs whose NIC
+// supports switchdev mode (e.g. NVIDIA ConnectX). Each VF is represented on
+// the host by a representor netdev, and per-VF VLAN isolation is enforced by
+// Linux bridge VLAN filtering on that representor instead of
+// ndo_set_vf_vlan, which switchdev-mode NICs reject.
+//
+// +deepequal-gen=true
+type EswitchSRIOVDeviceManagerConfig struct {
+	// +kubebuilder:default=false
+	// +kubebuilder:validation:Optional
+	Enabled bool `json:"enabled,omitempty"`
+
+	// +kubebuilder:validation:Optional
+	SysPCIDevicesPath string `json:"sysBusPCIDevPath,omitempty"`
+
+	// +kubebuilder:validation:Optional
+	// +listType=map
+	// +listMapKey=ifName
+	Ifaces []EswitchSRIOVDeviceConfig `json:"ifaces,omitempty"`
+}
+
+// Configuration for a PF managed by the eswitch SR-IOV device manager.
+type EswitchSRIOVDeviceConfig struct {
+	// Kernel ifname of the PF.
+	//
+	// +kubebuilder:validation:Required
+	IfName string `json:"ifName"`
+
+	// Number of VFs to be spawned for this PF.
+	//
+	// +kubebuilder:default=0
+	// +kubebuilder:validation:Optional
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="VFCount is immutable"
+	VFCount int `json:"vfCount"`
+
+	// Name of the Linux bridge that this PF's uplink and VF representors are
+	// attached to. The bridge is created if missing and is always configured
+	// with vlan_filtering=1 and vlan_default_pvid=0; the uplink carries VLANs
+	// 1-4094 tagged. Required for claims that request a VLAN, which fail on a
+	// PF without a bridge. A VF whose claim requests no VLAN has no
+	// connectivity on a bridged PF. Use a different bridge for each PF: two
+	// uplinks on one bridge can form a loop through the physical network.
+	//
+	// +kubebuilder:validation:Optional
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9._-]{1,15}$`
+	BridgeName string `json:"bridgeName,omitempty"`
 }
 
 // Configuration for the dummy device manager.

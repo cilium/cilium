@@ -127,6 +127,49 @@ spec:
                             default: false
                             type: boolean
                         type: object
+                      eswitchSriov:
+                        description: Configuration for the eswitch SR-IOV device manager
+                        properties:
+                          enabled:
+                            default: false
+                            type: boolean
+                          ifaces:
+                            items:
+                              description: Configuration for a PF managed by the eswitch
+                                SR-IOV device manager.
+                              properties:
+                                bridgeName:
+                                  description: |-
+                                    Name of the Linux bridge that this PF's uplink and VF representors are
+                                    attached to. The bridge is created if missing and is always configured
+                                    with vlan_filtering=1 and vlan_default_pvid=0; the uplink carries VLANs
+                                    1-4094 tagged. Required for claims that request a VLAN, which fail on a
+                                    PF without a bridge. A VF whose claim requests no VLAN has no
+                                    connectivity on a bridged PF. Use a different bridge for each PF: two
+                                    uplinks on one bridge can form a loop through the physical network.
+                                  pattern: ^[a-zA-Z0-9._-]{1,15}$
+                                  type: string
+                                ifName:
+                                  description: Kernel ifname of the PF.
+                                  type: string
+                                vfCount:
+                                  default: 0
+                                  description: Number of VFs to be spawned for this
+                                    PF.
+                                  type: integer
+                                  x-kubernetes-validations:
+                                  - message: VFCount is immutable
+                                    rule: self == oldSelf
+                              required:
+                              - ifName
+                              type: object
+                            type: array
+                            x-kubernetes-list-map-keys:
+                            - ifName
+                            x-kubernetes-list-type: map
+                          sysBusPCIDevPath:
+                            type: string
+                        type: object
                       macvlan:
                         description: Configuration for the macvlan device manager
                         properties:
