@@ -14,6 +14,7 @@
 
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_ipv6, true)
+ASSIGN_CONFIG(bool, allow_icmp_frag_needed, true)
 
 #define REMOTE_IDENTITY		112233
 
@@ -272,6 +273,62 @@ int network_policy_egress_allow_check(struct __ctx_buff *ctx)
 	TEST("aggregate-for-id-userspace", {
 		for (unsigned long i = 0; i < ARRAY_SIZE(aggregate_nid_in); i++)
 			assert(aggregate_for_identity(aggregate_nid_in[i]) == aggregate_nid_out[i]);
+	});
+
+	test_finish();
+}
+
+CHECK(PROG_TYPE, "network_policy_ingress_allow")
+int network_policy_ingress_allow_check(struct __ctx_buff *ctx)
+{
+	const int off = ETH_HLEN + sizeof(struct ipv6hdr);
+	struct icmp6hdr hdr = {};
+	__u8 match_type;
+	__u8 audited;
+	__u16 proxy_port;
+	__u32 cookie;
+
+	test_init();
+
+	TEST("ICMPv6 Packet Too Big", {
+		int ret;
+
+		assert(ctx_change_tail(ctx, off + sizeof(hdr), 0) == 0);
+
+		hdr.icmp6_type = ICMPV6_PKT_TOOBIG;
+		proxy_port = 1234;
+		assert(ctx_store_bytes(ctx, off, &hdr, sizeof(hdr), 0) == 0);
+		ret = policy_can_ingress(ctx, REMOTE_IDENTITY, 0, ETH_P_IPV6, 0,
+					 IPPROTO_ICMPV6, off, false,
+					 &match_type, &audited, &proxy_port,
+					 &cookie);
+		assert(ret == CTX_ACT_OK);
+		assert(proxy_port == 0);
+
+		policy_add_ingress_deny_all_entry();
+		ret = policy_can_ingress(ctx, REMOTE_IDENTITY, 0, ETH_P_IPV6, 0,
+					 IPPROTO_ICMPV6, off, false,
+					 &match_type, &audited, &proxy_port,
+					 &cookie);
+		policy_delete_ingress_all_entry();
+		assert(ret == CTX_ACT_OK);
+
+		hdr.icmp6_type = ICMPV6_ECHO_REQUEST;
+		assert(ctx_store_bytes(ctx, off, &hdr, sizeof(hdr), 0) == 0);
+		ret = policy_can_ingress(ctx, REMOTE_IDENTITY, 0, ETH_P_IPV6, 0,
+					 IPPROTO_ICMPV6, off, false,
+					 &match_type, &audited, &proxy_port,
+					 &cookie);
+		assert(ret == DROP_POLICY);
+
+		hdr.icmp6_type = ICMPV6_PKT_TOOBIG;
+		assert(ctx_store_bytes(ctx, off, &hdr, sizeof(hdr), 0) == 0);
+		assert(ctx_change_tail(ctx, off + sizeof(hdr) - 1, 0) == 0);
+		ret = policy_can_ingress(ctx, REMOTE_IDENTITY, 0, ETH_P_IPV6, 0,
+					 IPPROTO_ICMPV6, off, false,
+					 &match_type, &audited, &proxy_port,
+					 &cookie);
+		assert(ret == DROP_INVALID);
 	});
 
 	test_finish();
