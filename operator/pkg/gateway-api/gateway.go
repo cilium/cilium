@@ -138,7 +138,7 @@ func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&ciliumv2.CiliumEnvoyConfig{}).
 		// This handles Services _owned_ by the reconciler, or in other words, LB Services.
 		Owns(&corev1.Service{}).
-		Owns(&discoveryv1.EndpointSlice{})
+		Owns(&discoveryv1.EndpointSlice{}, builder.WithPredicates(predicates.FrontendEndpointSliceConfigurationChanged()))
 
 	// Gateways don't fit in the current Resource Registry
 	// TODO(youngnick): Decide if we will change things to make them fit.

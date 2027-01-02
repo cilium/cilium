@@ -16,15 +16,18 @@ spec:
         kinds:
           - kind: UDPRoute
 status:
+  addresses:
+    - type: IPAddress
+      value: 192.0.2.10
   conditions:
     - message: Gateway successfully scheduled
       reason: Accepted
       status: "True"
       type: Accepted
       lastTransitionTime: "2026-02-25T00:00:00Z"
-    - message: Gateway waiting for address
-      reason: AddressNotAssigned
-      status: "False"
+    - message: Gateway Programmed
+      reason: Programmed
+      status: "True"
       type: Programmed
       lastTransitionTime: "2026-02-25T00:00:00Z"
   listeners:
@@ -40,9 +43,9 @@ status:
           status: "True"
           type: Accepted
           lastTransitionTime: "2026-02-25T00:00:00Z"
-        - message: Address not ready yet
-          reason: Pending
-          status: "False"
+        - message: Listener Programmed
+          reason: Programmed
+          status: "True"
           type: Programmed
           lastTransitionTime: "2026-02-25T00:00:00Z"
       name: udp

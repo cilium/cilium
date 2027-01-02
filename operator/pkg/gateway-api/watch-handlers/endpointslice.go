@@ -9,11 +9,11 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
+	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
 	gwModel "github.com/cilium/cilium/operator/pkg/model/translation/gateway-api"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
@@ -52,23 +52,17 @@ func EnqueueFrontendsForBackendService(c client.Client, logger *slog.Logger) han
 func frontendsMatchingBackend(ctx context.Context, c client.Client, logger *slog.Logger, ns, name string) []reconcile.Request {
 	wantBackend := ns + "/" + name
 
-	list := &discoveryv1.EndpointSliceList{}
-	if err := c.List(ctx, list, client.MatchingLabels{
-		gwModel.EndpointSliceManagedByLabel: gwModel.EndpointSliceManagedByValue,
-	}); err != nil {
-		logger.WarnContext(ctx, "Failed to list managed EndpointSlices",
+	var list discoveryv1.EndpointSliceList
+	if err := c.List(ctx, &list, client.MatchingFields{indexers.FrontendEndpointSliceBackendIndex: wantBackend}); err != nil {
+		logger.WarnContext(ctx, "Failed to list frontend EndpointSlices for backend",
+			logfields.Backend, wantBackend,
 			logfields.Error, err)
 		return nil
 	}
 
 	var reqs []reconcile.Request
 	for i := range list.Items {
-		fe := list.Items[i]
-		if fe.Annotations[gwModel.BackendServiceAnnotation] == wantBackend {
-			reqs = append(reqs, reconcile.Request{
-				NamespacedName: types.NamespacedName{Namespace: fe.Namespace, Name: fe.Name},
-			})
-		}
+		reqs = append(reqs, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&list.Items[i])})
 	}
 	return reqs
 }

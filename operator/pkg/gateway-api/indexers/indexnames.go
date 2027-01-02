@@ -88,4 +88,7 @@ const (
 
 	// Indexes HTTPRoutes by InferencePools that are referenced by the object.
 	InferencePoolHTTPRouteIndex = "inferencePoolHTTPRouteIndex"
+
+	// Indexes managed frontend EndpointSlices by their backend Service namespace/name.
+	FrontendEndpointSliceBackendIndex = "frontendEndpointSliceBackend"
 )
