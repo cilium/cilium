@@ -1116,6 +1116,8 @@ func TestPrivilegedLoadAndAssignWithPlugins(t *testing.T) {
 			l := newBPFCollectionLoader(true, bpffsPluginsOperationsDir(tmp))
 
 			pinsDir := filepath.Join(tmp, "pins_dir")
+			before, err := testprogs.LoadPluginsBase()
+			require.NoError(t, err)
 			baseColl, commit, cleanup, err := l.Load(
 				t.Context(),
 				logger,
@@ -1127,6 +1129,7 @@ func TestPrivilegedLoadAndAssignWithPlugins(t *testing.T) {
 				&datapathplugins.AttachmentContext{},
 				pinsDir,
 			)
+			requireCollectionSpecEqual(t, before, baseSpec)
 			if tc.expectedErr != nil {
 				require.ErrorContains(t, err, tc.expectedErr.Error())
 				return

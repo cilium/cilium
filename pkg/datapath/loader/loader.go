@@ -50,6 +50,9 @@ type loader struct {
 	db           *statedb.DB
 	devices      statedb.Table[*tables.Device]
 	routeManager *routeReconciler.DesiredRouteManager
+
+	// We get the specs once during loader initialization and cache them here
+	objCache *objectCache
 }
 
 type Params struct {
@@ -73,7 +76,12 @@ type Params struct {
 }
 
 // newLoader returns a new loader.
-func newLoader(p Params) *loader {
+func newLoader(p Params) (*loader, error) {
+	objCache, err := newObjectCache()
+	if err != nil {
+		return nil, err
+	}
+
 	registerRouteInitializer(p)
 	collLoader := newBPFCollectionLoader(
 		option.Config.EnableDatapathPlugins,
@@ -91,8 +99,9 @@ func newLoader(p Params) *loader {
 		routeManager:        p.RouteManager,
 		bpfCollectionLoader: collLoader,
 		db:                  p.DB,
+		objCache:            objCache,
 		devices:             p.Devices,
-	}
+	}, nil
 }
 
 // CallsMapPath gets the BPF Calls Map for the endpoint with the specified ID.
