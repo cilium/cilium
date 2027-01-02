@@ -745,6 +745,29 @@ func testNodeChurnXFRMLeaksSubnetMode(t *testing.T, family string) {
 	testNodeChurnXFRMLeaksWithConfig(t, s, config)
 }
 
+func TestPrivilegedSubnetIPSecDoesNotInstallRoutes(t *testing.T) {
+	testWithFamilies(t, func(t *testing.T, family string) {
+		s := setup(t, family)
+		lnh := newTestNodeHandler(t)
+
+		nodeConfig := s.nodeConfigTemplate
+		nodeConfig.EnableIPSec = true
+		nodeConfig.IPv4PodSubnets = []ip.Prefix{ip.PrefixFrom(netip.MustParsePrefix("4.4.0.0/16"))}
+		nodeConfig.IPv6PodSubnets = []ip.Prefix{ip.PrefixFrom(netip.MustParsePrefix("2001:aaaa::/64"))}
+		mustConfigureNode(t, s.ns, lnh, nodeConfig)
+
+		localNode := nodeTypes.Node{Name: nodeTypes.GetName(), Cluster: option.Config.ClusterName}
+		mustAddNode(t, s.ns, lnh, localNode)
+
+		if s.enableIPv4 {
+			mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V4)
+		}
+		if s.enableIPv6 {
+			mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V6)
+		}
+	})
+}
+
 func testNodeChurnXFRMLeaksWithConfig(t *testing.T, s *nodeSuite, config config.Config) {
 	a, err := ipsec.NewTestIPsecAgent(t, bytes.NewReader([]byte("6+ rfc4106(gcm(aes)) 44434241343332312423222114131211f4f3f2f1 128\n")))
 	require.NoError(t, err)
@@ -923,23 +946,13 @@ func prefixFromIPNet(tb testing.TB, ipn *net.IPNet) netip.Prefix {
 	return p.Masked()
 }
 
-func mustLookupIPSecInRoutes(tb testing.TB, ns *netns.NetNS, family int, extDev string, prefixes []netip.Prefix) {
+func mustHaveNoIPSecRoutes(tb testing.TB, ns *netns.NetNS, family int) {
 	tb.Helper()
 
-	link := tnl.MustLinkByName(tb, ns, extDev)
 	routes := tnl.MustRouteListFiltered(tb, ns, family, &netlink.Route{
-		LinkIndex: link.Attrs().Index,
-		Table:     linux_defaults.RouteTableIPSec,
-		Protocol:  linux_defaults.RTProto,
-		Type:      route.RTN_LOCAL,
-	}, netlink.RT_FILTER_IIF|netlink.RT_FILTER_TABLE|netlink.RT_FILTER_PROTOCOL|netlink.RT_FILTER_TYPE)
-	require.Len(tb, routes, len(prefixes))
-
-	dests := make([]netip.Prefix, 0, len(routes))
-	for _, route := range routes {
-		dests = append(dests, prefixFromIPNet(tb, route.Dst))
-	}
-	require.ElementsMatch(tb, dests, prefixes)
+		Table: linux_defaults.RouteTableIPSec,
+	}, netlink.RT_FILTER_TABLE)
+	require.Empty(tb, routes)
 }
 
 func mustLookupIPSecXFRMPoliciesOut(tb testing.TB, ns *netns.NetNS, family int, prefixes []netip.Prefix) {
@@ -962,27 +975,6 @@ func mustLookupIPSecXFRMPoliciesOut(tb testing.TB, ns *netns.NetNS, family int, 
 		}
 
 		dests = append(dests, dst)
-	}
-	require.ElementsMatch(tb, dests, prefixes)
-}
-
-func mustLookupIPSecOutRoutes(tb testing.TB, ns *netns.NetNS, family int, extDev string, prefixes []netip.Prefix) {
-	tb.Helper()
-
-	link := tnl.MustLinkByName(tb, ns, extDev)
-	routes := tnl.MustRouteListFiltered(tb, ns, family,
-		&netlink.Route{
-			LinkIndex: link.Attrs().Index,
-			Table:     linux_defaults.RouteTableIPSec,
-			Protocol:  linux_defaults.RTProto,
-		},
-		netlink.RT_FILTER_OIF|netlink.RT_FILTER_TABLE|netlink.RT_FILTER_PROTOCOL,
-	)
-
-	require.Len(tb, routes, len(prefixes))
-	dests := make([]netip.Prefix, 0, len(routes))
-	for _, route := range routes {
-		dests = append(dests, prefixFromIPNet(tb, route.Dst))
 	}
 	require.ElementsMatch(tb, dests, prefixes)
 }
@@ -1041,10 +1033,10 @@ func testNodePodCIDRsChurnIPSec(t *testing.T, family string) {
 	}
 	mustAddNode(t, s.ns, lnh, localNodeV1)
 	if s.enableIPv4 {
-		mustLookupIPSecInRoutes(t, s.ns, netlink.FAMILY_V4, externalDevice, localIPv4AllocCIDRsV1)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V4)
 	}
 	if s.enableIPv6 {
-		mustLookupIPSecInRoutes(t, s.ns, netlink.FAMILY_V6, externalDevice, localIPv6AllocCIDRsV1)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V6)
 	}
 
 	// Update local node and change the podCIDRs
@@ -1065,10 +1057,10 @@ func testNodePodCIDRsChurnIPSec(t *testing.T, family string) {
 	localNodeV2.IPv6SecondaryAllocCIDRs = cslices.Map(localIPv6AllocCIDRsV2[1:], nodeTypes.PrefixFrom)
 	mustUpdateNode(t, s.ns, lnh, localNodeV1, localNodeV2)
 	if s.enableIPv4 {
-		mustLookupIPSecInRoutes(t, s.ns, netlink.FAMILY_V4, externalDevice, localIPv4AllocCIDRsV2)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V4)
 	}
 	if s.enableIPv6 {
-		mustLookupIPSecInRoutes(t, s.ns, netlink.FAMILY_V6, externalDevice, localIPv6AllocCIDRsV2)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V6)
 	}
 
 	// Add first remote node
@@ -1098,11 +1090,11 @@ func testNodePodCIDRsChurnIPSec(t *testing.T, family string) {
 	}
 	mustAddNode(t, s.ns, lnh, remoteNode1V1)
 	if s.enableIPv4 {
-		mustLookupIPSecOutRoutes(t, s.ns, netlink.FAMILY_V4, hostDevice, remoteNode1IPv4AllocCIDRsV1)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V4)
 		mustLookupIPSecXFRMPoliciesOut(t, s.ns, netlink.FAMILY_V4, remoteNode1IPv4AllocCIDRsV1)
 	}
 	if s.enableIPv6 {
-		mustLookupIPSecOutRoutes(t, s.ns, netlink.FAMILY_V6, hostDevice, remoteNode1IPv6AllocCIDRsV1)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V6)
 		mustLookupIPSecXFRMPoliciesOut(t, s.ns, netlink.FAMILY_V6, remoteNode1IPv6AllocCIDRsV1)
 	}
 
@@ -1134,12 +1126,12 @@ func testNodePodCIDRsChurnIPSec(t *testing.T, family string) {
 	mustAddNode(t, s.ns, lnh, remoteNode2V1)
 	if s.enableIPv4 {
 		expectedCIDRs := slices.Concat(remoteNode1IPv4AllocCIDRsV1, remoteNode2IPv4AllocCIDRsV1)
-		mustLookupIPSecOutRoutes(t, s.ns, netlink.FAMILY_V4, hostDevice, expectedCIDRs)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V4)
 		mustLookupIPSecXFRMPoliciesOut(t, s.ns, netlink.FAMILY_V4, expectedCIDRs)
 	}
 	if s.enableIPv6 {
 		expectedCIDRs := slices.Concat(remoteNode1IPv6AllocCIDRsV1, remoteNode2IPv6AllocCIDRsV1)
-		mustLookupIPSecOutRoutes(t, s.ns, netlink.FAMILY_V6, hostDevice, expectedCIDRs)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V6)
 		mustLookupIPSecXFRMPoliciesOut(t, s.ns, netlink.FAMILY_V6, expectedCIDRs)
 	}
 
@@ -1162,12 +1154,12 @@ func testNodePodCIDRsChurnIPSec(t *testing.T, family string) {
 	mustUpdateNode(t, s.ns, lnh, remoteNode2V1, remoteNode2V2)
 	if s.enableIPv4 {
 		expectedCIDRs := slices.Concat(remoteNode1IPv4AllocCIDRsV1, remoteNode2IPv4AllocCIDRsV2)
-		mustLookupIPSecOutRoutes(t, s.ns, netlink.FAMILY_V4, hostDevice, expectedCIDRs)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V4)
 		mustLookupIPSecXFRMPoliciesOut(t, s.ns, netlink.FAMILY_V4, expectedCIDRs)
 	}
 	if s.enableIPv6 {
 		expectedCIDRs := slices.Concat(remoteNode1IPv6AllocCIDRsV1, remoteNode2IPv6AllocCIDRsV2)
-		mustLookupIPSecOutRoutes(t, s.ns, netlink.FAMILY_V6, hostDevice, expectedCIDRs)
+		mustHaveNoIPSecRoutes(t, s.ns, netlink.FAMILY_V6)
 		mustLookupIPSecXFRMPoliciesOut(t, s.ns, netlink.FAMILY_V6, expectedCIDRs)
 	}
 }
