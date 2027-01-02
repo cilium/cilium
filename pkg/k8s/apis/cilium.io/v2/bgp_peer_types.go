@@ -5,7 +5,6 @@ package v2
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	slimv1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 )
@@ -188,7 +187,7 @@ type CiliumBGPTransport struct {
 
 func (t *CiliumBGPTransport) SetDefaults() {
 	if t.PeerPort == nil || *t.PeerPort == 0 {
-		t.PeerPort = ptr.To[int32](DefaultBGPPeerPort)
+		t.PeerPort = new(int32(DefaultBGPPeerPort))
 	}
 }
 
@@ -231,15 +230,15 @@ type CiliumBGPTimers struct {
 
 func (t *CiliumBGPTimers) SetDefaults() {
 	if t.ConnectRetryTimeSeconds == nil || *t.ConnectRetryTimeSeconds == 0 {
-		t.ConnectRetryTimeSeconds = ptr.To[int32](DefaultBGPConnectRetryTimeSeconds)
+		t.ConnectRetryTimeSeconds = new(int32(DefaultBGPConnectRetryTimeSeconds))
 	}
 
 	if t.HoldTimeSeconds == nil || *t.HoldTimeSeconds == 0 {
-		t.HoldTimeSeconds = ptr.To[int32](DefaultBGPHoldTimeSeconds)
+		t.HoldTimeSeconds = new(int32(DefaultBGPHoldTimeSeconds))
 	}
 
 	if t.KeepAliveTimeSeconds == nil || *t.KeepAliveTimeSeconds == 0 {
-		t.KeepAliveTimeSeconds = ptr.To[int32](DefaultBGPKeepAliveTimeSeconds)
+		t.KeepAliveTimeSeconds = new(int32(DefaultBGPKeepAliveTimeSeconds))
 	}
 }
 
@@ -263,7 +262,7 @@ type CiliumBGPNeighborGracefulRestart struct {
 
 func (gr *CiliumBGPNeighborGracefulRestart) SetDefaults() {
 	if gr.RestartTimeSeconds == nil || *gr.RestartTimeSeconds == 0 {
-		gr.RestartTimeSeconds = ptr.To[int32](DefaultBGPGRRestartTimeSeconds)
+		gr.RestartTimeSeconds = new(int32(DefaultBGPGRRestartTimeSeconds))
 	}
 }
 
@@ -283,7 +282,7 @@ func (p *CiliumBGPPeerConfigSpec) SetDefaults() {
 	p.Timers.SetDefaults()
 
 	if p.EBGPMultihop == nil {
-		p.EBGPMultihop = ptr.To[int32](DefaultBGPEBGPMultihopTTL)
+		p.EBGPMultihop = new(int32(DefaultBGPEBGPMultihopTTL))
 	}
 
 	if p.GracefulRestart == nil {
