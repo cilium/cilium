@@ -973,8 +973,18 @@ func (fm *fakeBPFMap) delete(key bpf.MapKey) error {
 	return nil
 }
 
+func cloneFakeBPFEntry(v any) any {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Pointer {
+		return v
+	}
+	cp := reflect.New(rv.Type().Elem())
+	cp.Elem().Set(rv.Elem())
+	return cp.Interface()
+}
+
 func (fm *fakeBPFMap) update(key bpf.MapKey, value any) error {
-	fm.Map.Store(bpfKey(key), kvpair{key, value})
+	fm.Map.Store(bpfKey(key), kvpair{cloneFakeBPFEntry(key), cloneFakeBPFEntry(value)})
 	return nil
 }
 
