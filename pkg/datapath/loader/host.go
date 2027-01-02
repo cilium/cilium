@@ -171,7 +171,7 @@ func ciliumNetMapRenames(ep endpoint.Config, lnc *config.Config, link netlink.Li
 func defaultCiliumNetMapRenames(ep endpoint.Config, lnc *config.Config, link netlink.Link) map[string]string {
 	return map[string]string{
 		// Rename the calls map to include cilium_net's ifindex.
-		"cilium_calls": bpf.LocalMapName(callsmap.NetdevMapName, uint16(link.Attrs().Index)),
+		"cilium_calls": fmt.Sprintf("%s%05d", callsmap.NetdevMapName, link.Attrs().Index),
 		// Rename the policy map to include the host endpoint's id.
 		"cilium_policy": bpf.LocalMapName(policymap.MapName, uint16(ep.GetID())),
 	}
@@ -243,7 +243,7 @@ func netdevMapRenames(ep endpoint.Config, lnc *config.Config, link netlink.Link)
 func defaultNetdevMapRenames(ep endpoint.Config, lnc *config.Config, link netlink.Link) map[string]string {
 	return map[string]string{
 		// Rename the calls map to include the device's ifindex.
-		"cilium_calls": bpf.LocalMapName(callsmap.NetdevMapName, uint16(link.Attrs().Index)),
+		"cilium_calls": fmt.Sprintf("%s%05d", callsmap.NetdevMapName, link.Attrs().Index),
 		// Rename the policy map to include the host's endpoint id.
 		"cilium_policy": bpf.LocalMapName(policymap.MapName, uint16(ep.GetID())),
 	}
