@@ -265,7 +265,7 @@ type makeEntriesFunc func(s *stageCmd, obj *unstructured.Unstructured) (policyty
 
 var makeEntriesFuncs = map[schema.GroupKind]makeEntriesFunc{
 	{Group: "cilium.io", Kind: ciliumv2.CNPKindDefinition}:  makeCNPEntries,
-	{Group: "cilium.io", Kind: ciliumv2.CCNPKindDefinition}: makeCNPEntries,
+	{Group: "cilium.io", Kind: ciliumv2.CCNPKindDefinition}: makeCCNPEntries,
 	{Group: "networking.k8s.io", Kind: "NetworkPolicy"}:     makeKNPEntries,
 }
 
@@ -314,10 +314,7 @@ func makeCNPEntries(s *stageCmd, obj *unstructured.Unstructured) (policytypes.Po
 	if err := convertInto(obj, &cnp); err != nil {
 		return nil, "", err
 	}
-	resourceKind := ipcacheTypes.ResourceKindCNP
-	if obj.GroupVersionKind().Kind == "CiliumClusterwideNetworkPolicy" {
-		resourceKind = ipcacheTypes.ResourceKindCCNP
-	} else if cnp.Namespace == "" {
+	if cnp.Namespace == "" {
 		cnp.Namespace = s.ep.GetK8sNamespace()
 	}
 
@@ -328,7 +325,31 @@ func makeCNPEntries(s *stageCmd, obj *unstructured.Unstructured) (policytypes.Po
 		return nil, "", err
 	}
 	entries := policyutils.RulesToPolicyEntries(rules)
-	return entries, resourceKind, nil
+	return entries, ipcacheTypes.ResourceKindCNP, nil
+}
+
+func makeCCNPEntries(s *stageCmd, obj *unstructured.Unstructured) (policytypes.PolicyEntries, ipcacheTypes.ResourceKind, error) {
+	if ns := obj.GetNamespace(); ns != "" {
+		return nil, "", fmt.Errorf("%s %s is cluster scoped and must not have a namespace, but has %q",
+			obj.GetKind(), obj.GetName(), ns)
+	}
+	clusterName := cmtypes.LocalClusterNameForPolicies(s.params.ClusterMeshPolicyConfig, s.params.ClusterInfo.Name)
+	// parse to CCNP
+	ccnp := ciliumv2.CiliumClusterwideNetworkPolicy{}
+	if err := convertInto(obj, &ccnp); err != nil {
+		return nil, "", err
+	}
+
+	// Translate ToServices. ResolveToServices takes a CNP, but it only mutates
+	// the rule specs, which a CCNP shares with this view of it.
+	cnp := &ciliumv2.CiliumNetworkPolicy{Spec: ccnp.Spec, Specs: ccnp.Specs}
+	policyk8s.ResolveToServices(s.params.DB.ReadTxn(), s.params.Services, s.params.Backends, cnp)
+	rules, err := ccnp.Parse(s.log, clusterName)
+	if err != nil {
+		return nil, "", err
+	}
+	entries := policyutils.RulesToPolicyEntries(rules)
+	return entries, ipcacheTypes.ResourceKindCCNP, nil
 }
 
 func makeKNPEntries(s *stageCmd, obj *unstructured.Unstructured) (policytypes.PolicyEntries, ipcacheTypes.ResourceKind, error) {
