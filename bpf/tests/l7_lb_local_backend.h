@@ -9,19 +9,9 @@
 /* Each variant defines, before including this file:
  * - PER_ENDPOINT_ROUTES: 1 for the per-endpoint routes configuration, which
  *   turns enable_bpf_routing off, or 0 for BPF routing.
- * - FROM_CIL_TO_CONTAINER: 1 to simulate the egress policy program being tail
- *   called from cil_to_container, the fallback for when the
- *   MARK_MAGIC_PROXY_EGRESS_EPID ip rule is not in place yet, or 0 for the
- *   tail call from cil_from_host.
- *
- *   TODO: Remove in v1.22, together with the cil_to_container fallback. Then
- *   drop FROM_CIL_TO_CONTAINER and the variants that set it to 1.
  */
-#if !defined(PER_ENDPOINT_ROUTES) || !defined(FROM_CIL_TO_CONTAINER)
-# error "Define PER_ENDPOINT_ROUTES and FROM_CIL_TO_CONTAINER before including this file"
-#endif
-#if FROM_CIL_TO_CONTAINER && !PER_ENDPOINT_ROUTES
-# error "cil_to_container only handles L7 LB traffic with per-endpoint routes"
+#if !defined(PER_ENDPOINT_ROUTES)
+# error "Define PER_ENDPOINT_ROUTES before including this file"
 #endif
 
 /* Needed variables for the setup */
@@ -44,9 +34,9 @@
 #define LOCAL_CLIENT_PORT	tcp_src_two
 
 /* Mockup redirect, so that we track the ifindex and the flags used in
- * ctx_redirect calls. The flags are what tells redirect_self() (flags 0) apart
- * from the redirect into cilium_host's ingress hook (BPF_F_INGRESS): both land
- * on ifindex 1 under BPF_PROG_TEST_RUN.
+ * ctx_redirect calls. The flags are what tells the redirect into the backend's
+ * lxc device (flags 0) apart from the redirect into cilium_host's ingress hook
+ * (BPF_F_INGRESS): both land on ifindex 1 under BPF_PROG_TEST_RUN.
  */
 static volatile __u32 redirect_ifindex;
 static volatile __u32 redirect_flags;
@@ -94,17 +84,11 @@ mock_tail_call_dynamic(struct __ctx_buff *ctx __maybe_unused,
 /* BPF_PROG_TEST_RUN are executed with `ctx->ifindex = 1` (loopback device) as in
  * the kernel `bpf_prog_test_run_skb()` function.
  * (see https://github.com/torvalds/linux/blob/0257f64bdac7fdca30fa3cae0df8b9ecbec7733a/net/bpf/test_run.c#L991)
- * L7 LB traffic is normally tail called from cil_from_host, so the ctx sits
- * on cilium_host: set cilium_host_ifindex to the ifindex the test run gives
- * us, given we cannot change ctx->ifindex. To simulate the tail call from
- * cil_to_container instead, where the ctx sits on the backend's lxc device,
- * give cilium_host any other ifindex.
+ * L7 LB traffic is tail called from cil_from_host, so the ctx sits on
+ * cilium_host: set cilium_host_ifindex to the ifindex the test run gives us,
+ * given we cannot change ctx->ifindex.
  */
-#if FROM_CIL_TO_CONTAINER
-ASSIGN_CONFIG(__u32, cilium_host_ifindex, 2)
-#else
 ASSIGN_CONFIG(__u32, cilium_host_ifindex, 1)
-#endif
 
 ASSIGN_CONFIG(__u32, cilium_net_ifindex, 10)
 ASSIGN_CONFIG(__u32, interface_ifindex, 12)
@@ -133,9 +117,6 @@ ASSIGN_CONFIG(bool, enable_bpf_routing, !PER_ENDPOINT_ROUTES)
  * - in case of per-endpoint routes, packet tail calls from
      cil_from_host, and is redirected into cilium_host's ingress hook so that
      the stack routes it.
- * - in case of per-endpoint routes without the ip rule in place, packet tail
-     calls from cil_to_container, and is hairpinned back out of the lxc device
-     so that cil_to_container enforces ingress policy.
  * Given we cannot import both bpf_host and bpf_lxc, in our SETUP functions
  * we will simulate hitting the `tail_call_egress_policy(ctx, lxc_id)` codepath.
  */
@@ -191,19 +172,6 @@ int l7_lb_local_backend_v4_check(const struct __ctx_buff *ctx)
 
 	if (CONFIG(enable_bpf_routing)) {
 		assert(*status_code == CTX_ACT_OK);
-	} else if (FROM_CIL_TO_CONTAINER) {
-		assert(*status_code == CTX_ACT_REDIRECT);
-
-		/* Looped back out of the lxc device the ctx sits on, so that
-		 * cil_to_container sees it again with the mark cleared and
-		 * enforces ingress policy.
-		 */
-		assert(redirect_ifindex == ctx_get_ifindex(ctx));
-		assert(redirect_flags == 0);
-
-		/* With the dst MAC left alone: it is not headed for cilium_host. */
-		if (memcmp(l2->h_dest, (__u8 *)mac_host, ETH_ALEN) != 0)
-			test_fatal("dst MAC has changed");
 	} else {
 		assert(*status_code == CTX_ACT_REDIRECT);
 
@@ -276,14 +244,6 @@ int l7_lb_local_backend_v6_check(const struct __ctx_buff *ctx)
 
 	if (CONFIG(enable_bpf_routing)) {
 		assert(*status_code == CTX_ACT_OK);
-	} else if (FROM_CIL_TO_CONTAINER) {
-		assert(*status_code == CTX_ACT_REDIRECT);
-
-		assert(redirect_ifindex == ctx_get_ifindex(ctx));
-		assert(redirect_flags == 0);
-
-		if (memcmp(l2->h_dest, (__u8 *)mac_host, ETH_ALEN) != 0)
-			test_fatal("dst MAC has changed");
 	} else {
 		assert(*status_code == CTX_ACT_REDIRECT);
 
