@@ -19,13 +19,15 @@ import (
 	"github.com/go-openapi/swag/typeutils"
 
 	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/runtime/internal/challenge"
 	"github.com/go-openapi/runtime/logger"
 	"github.com/go-openapi/runtime/middleware/untyped"
-	"github.com/go-openapi/runtime/security"
 	"github.com/go-openapi/runtime/server-middleware/docui"
 	"github.com/go-openapi/runtime/server-middleware/mediatype"
 	"github.com/go-openapi/runtime/server-middleware/negotiate"
 )
+
+const headerWWWAuthenticate = "WWW-Authenticate"
 
 // Debug when true turns on verbose logging.
 var Debug = logger.DebugEnabled()
@@ -80,6 +82,7 @@ type Context struct {
 	analyzer         *analysis.Spec
 	api              RoutableAPI
 	router           Router
+	routerOnce       sync.Once            // see getRouter
 	debugLogf        func(string, ...any) // a logging function to debug context and all components using it
 	ignoreParameters bool                 // see SetIgnoreParameters / WithIgnoreParameters
 	matchSuffix      bool                 // see SetMatchSuffix / WithMatchSuffix
@@ -422,7 +425,7 @@ func (c *Context) ContentType(request *http.Request) (string, string, *http.Requ
 
 // LookupRoute looks a route up and returns true when it is found.
 func (c *Context) LookupRoute(request *http.Request) (*MatchedRoute, bool) {
-	if route, ok := c.router.Lookup(request.Method, request.URL.EscapedPath()); ok {
+	if route, ok := c.getRouter().Lookup(request.Method, request.URL.EscapedPath()); ok {
 		return route, ok
 	}
 	return nil, false
@@ -471,7 +474,7 @@ func (c *Context) ResponseFormat(r *http.Request, offers []string) (string, *htt
 
 // AllowedMethods gets the allowed methods for the path of this request.
 func (c *Context) AllowedMethods(request *http.Request) []string {
-	return c.router.OtherMethods(request.Method, request.URL.EscapedPath())
+	return c.getRouter().OtherMethods(request.Method, request.URL.EscapedPath())
 }
 
 // ResetAuth removes the current principal from the request context.
@@ -653,6 +656,13 @@ func (c *Context) authorizeImpl(request *http.Request, route *MatchedRoute) (any
 		}
 		return nil, nil, errors.Unauthenticated("invalid credentials")
 	}
+
+	if len(challenge.From(request.Context())) > 0 {
+		// the request is accepted: drop the challenges of the schemes tried before. The caller keeps using this
+		// request when the authorizer returns an error, so change it in place.
+		*request = *request.WithContext(challenge.With(request.Context(), nil))
+	}
+
 	if route.Authorizer != nil {
 		if err := route.Authorizer.Authorize(request, usr); err != nil {
 			var apiError errors.Error
@@ -669,6 +679,21 @@ func (c *Context) authorizeImpl(request *http.Request, route *MatchedRoute) (any
 	rCtx = stdContext.WithValue(rCtx, ctxSecurityPrincipal, usr)
 	rCtx = stdContext.WithValue(rCtx, ctxSecurityScopes, route.Authenticator.AllScopes())
 	return usr, request.WithContext(rCtx), nil
+}
+
+// getRouter returns the router of the context.
+//
+// When the context was created with a nil [Router], the first call builds a [DefaultRouter]. The router is built on
+// first use, so it holds the handlers, consumers and producers the API has at that time. A [sync.Once] guards the
+// build: concurrent first requests build one router.
+func (c *Context) getRouter() Router {
+	c.routerOnce.Do(func() {
+		if c.router == nil {
+			c.router = DefaultRouter(c.spec, c.api, WithDefaultRouterLoggerFunc(c.debugLogf))
+		}
+	})
+
+	return c.router
 }
 
 func (c *Context) bindRequestBody(request *http.Request, route *MatchedRoute) (string, runtime.Consumer, error) {
@@ -716,8 +741,10 @@ func (c *Context) respondWithError(rw http.ResponseWriter, r *http.Request, prod
 		rw.Header().Set(runtime.HeaderContentType, runtime.JSONMime)
 	}
 
-	if realm := security.FailedBasicAuth(r); realm != "" {
-		rw.Header().Set("WWW-Authenticate", fmt.Sprintf("Basic realm=%q", realm))
+	if challenge.AppliesTo(err) && rw.Header().Get(headerWWWAuthenticate) == "" {
+		for _, c := range challenge.From(r.Context()) {
+			rw.Header().Add(headerWWWAuthenticate, c.String())
+		}
 	}
 
 	if route == nil || route.Operation == nil {
@@ -786,7 +813,7 @@ func (c *Context) respondWithCode(rw http.ResponseWriter, r *http.Request, route
 }
 
 // uiOptionsForHandler bridges the deprecated [UIOption] set to the new [docui.Option] set.
-func (c Context) uiOptionsForHandler(opts []UIOption) []docui.Option {
+func (c *Context) uiOptionsForHandler(opts []UIOption) []docui.Option {
 	uiOpts := uiOptionsWithDefaults(opts)
 
 	return uiOpts.toFuncOptions()

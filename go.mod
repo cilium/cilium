@@ -41,17 +41,17 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-logr/logr v1.4.4
 	github.com/go-openapi/errors v0.22.9
-	github.com/go-openapi/loads v0.25.5
-	github.com/go-openapi/runtime v0.33.6
-	github.com/go-openapi/spec v1.0.2
-	github.com/go-openapi/strfmt v0.27.5
-	github.com/go-openapi/swag v0.29.3
-	github.com/go-openapi/swag/cmdutils v0.29.3
-	github.com/go-openapi/swag/conv v0.29.3
-	github.com/go-openapi/swag/jsonutils v0.29.3
-	github.com/go-openapi/swag/netutils v0.29.3
-	github.com/go-openapi/swag/typeutils v0.29.3
-	github.com/go-openapi/validate v1.0.4
+	github.com/go-openapi/loads v0.26.0
+	github.com/go-openapi/runtime v0.34.0
+	github.com/go-openapi/spec v1.0.3
+	github.com/go-openapi/strfmt v0.28.0
+	github.com/go-openapi/swag v0.30.0
+	github.com/go-openapi/swag/cmdutils v0.30.0
+	github.com/go-openapi/swag/conv v0.30.0
+	github.com/go-openapi/swag/jsonutils v0.30.0
+	github.com/go-openapi/swag/netutils v0.30.0
+	github.com/go-openapi/swag/typeutils v0.30.0
+	github.com/go-openapi/validate v1.0.5
 	github.com/google/go-cmp v0.7.0
 	github.com/google/go-github/v93 v93.0.0
 	github.com/google/go-licenses/v2 v2.0.1
@@ -220,16 +220,18 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-logr/zapr v1.3.0 // indirect
-	github.com/go-openapi/analysis v1.0.2 // indirect
-	github.com/go-openapi/jsonpointer v1.0.3 // indirect
-	github.com/go-openapi/jsonreference v1.0.3 // indirect
-	github.com/go-openapi/runtime/server-middleware v0.33.5 // indirect
-	github.com/go-openapi/swag/fileutils v0.29.3 // indirect
-	github.com/go-openapi/swag/loading v0.29.3 // indirect
-	github.com/go-openapi/swag/mangling v0.29.3 // indirect
-	github.com/go-openapi/swag/pools v0.29.3 // indirect
-	github.com/go-openapi/swag/stringutils v0.29.3 // indirect
-	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
+	github.com/go-openapi/analysis v1.0.3 // indirect
+	github.com/go-openapi/core/json v0.0.5 // indirect
+	github.com/go-openapi/go-yaml v0.0.5 // indirect
+	github.com/go-openapi/jsonpointer v1.0.4 // indirect
+	github.com/go-openapi/jsonreference v1.0.4 // indirect
+	github.com/go-openapi/runtime/server-middleware v0.34.0 // indirect
+	github.com/go-openapi/swag/fileutils v0.30.0 // indirect
+	github.com/go-openapi/swag/loading v0.30.0 // indirect
+	github.com/go-openapi/swag/mangling v0.30.0 // indirect
+	github.com/go-openapi/swag/pools v0.30.0 // indirect
+	github.com/go-openapi/swag/stringutils v0.30.0 // indirect
+	github.com/go-openapi/swag/yamlutils v0.30.0 // indirect
 	github.com/go-task/slim-sprig v0.0.0-20210107165309-348f09dbbbc0 // indirect
 	github.com/go-task/slim-sprig/v3 v3.0.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect

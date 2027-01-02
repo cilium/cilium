@@ -11,7 +11,8 @@ import (
 
 // JSONMapSlice represents a JSON object, with the order of keys maintained
 //
-// Deprecated: use [jsonutils.JSONMapSlice] instead, or [yamlutils.YAMLMapSlice] if you marshal YAML.
+// Deprecated: use [jsonutils.JSONMapSlice] instead,
+// or [github.com/go-openapi/go-yaml/codec.MapSlice] if you marshal YAML.
 type JSONMapSlice = jsonutils.JSONMapSlice
 
 // JSONMapItem represents a JSON object, with the order of keys maintained

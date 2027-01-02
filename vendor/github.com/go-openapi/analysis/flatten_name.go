@@ -27,8 +27,6 @@ type InlineSchemaNamer struct {
 
 // Name yields a new name for the inline schema.
 func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *AnalyzedSchema) error {
-	debugLog("naming inlined schema at %s", key)
-
 	parts := sortref.KeyParts(key)
 	for _, name := range namesFromKey(parts, aschema, isn.Operations) {
 		if name == "" {
@@ -43,7 +41,6 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 		sch := schutils.Clone(schema)
 
 		// replace values on schema
-		debugLog("rewriting schema to ref: key=%s with new name: %s", key, newName)
 		if err := replace.RewriteSchemaToRef(isn.Spec, key,
 			spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
 			return ErrInlineDefinition(newName, err)
@@ -68,8 +65,6 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 				continue
 			}
 
-			debugLog("found a $ref to a rewritten schema: %s points to %s", k, v.String())
-
 			// rewrite $ref to the new target
 			if err := replace.UpdateRef(isn.Spec, k,
 				spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
@@ -88,7 +83,6 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 			continue
 		}
 
-		debugLog("track created ref: key=%s, newName=%s, isOAIGen=%t", key, newName, isOAIGen)
 		resolved := false
 
 		if _, ok := isn.flattenContext.newRefs[key]; ok {
@@ -176,7 +170,6 @@ func namesFromKey(parts sortref.SplitKey, aschema *AnalyzedSchema, operations ma
 	}
 	sort.Strings(result)
 
-	debugLog("names from parts: %v => %v", parts, result)
 	return result
 }
 

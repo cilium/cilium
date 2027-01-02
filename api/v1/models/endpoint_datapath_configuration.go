@@ -19,6 +19,7 @@ type EndpointDatapathConfiguration struct {
 
 	// Endpoint requires BPF routing to be enabled, when disabled, routing is delegated to Linux routing.
 	//
+	// Default: true
 	RequireBPFRouting *bool `json:"require-routing,omitempty"`
 
 	// Disable source IP verification for the endpoint.

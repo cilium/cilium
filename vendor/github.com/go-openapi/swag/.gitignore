@@ -5,3 +5,5 @@ Godeps
 *.out
 .mcp.json
 .worktrees
+go.work
+go.work.sum
