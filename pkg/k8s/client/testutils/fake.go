@@ -18,7 +18,7 @@ import (
 	"github.com/cilium/hive/script"
 	"github.com/cilium/statedb"
 	"github.com/spf13/pflag"
-	apiext_fake "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset/fake"
+	apiext_fake "k8s.io/apiextensions-api/pkg/client/clientset/clientset/fake"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -33,7 +33,6 @@ import (
 	k8sTesting "k8s.io/client-go/testing"
 	mcsapi_fake "sigs.k8s.io/mcs-api/pkg/client/clientset/versioned/fake"
 	policy_clientset "sigs.k8s.io/network-policy-api/pkg/client/clientset/versioned"
-	policy_fake "sigs.k8s.io/network-policy-api/pkg/client/clientset/versioned/fake"
 	k8sYaml "sigs.k8s.io/yaml"
 
 	k8sclient "github.com/cilium/cilium/pkg/k8s/client"
@@ -70,7 +69,6 @@ type (
 	SlimFakeClientset       = slim_fake.Clientset
 	CiliumFakeClientset     = cilium_fake.Clientset
 	APIExtFakeClientset     = apiext_fake.Clientset
-	PolicyFakeClientset     = policy_fake.Clientset
 )
 
 type FakeClientset struct {
@@ -166,7 +164,7 @@ func NewFakeClientsetWithVersion(log *slog.Logger, ot *statedbObjectTracker, ver
 		CiliumFakeClientset:     cilium_fake.NewSimpleClientset(),
 		APIExtFakeClientset:     apiext_fake.NewSimpleClientset(),
 		MCSAPIFakeClientset:     mcsapi_fake.NewSimpleClientset(),
-		PolicyFakeClientset:     policy_fake.NewSimpleClientset(),
+		PolicyFakeClientset:     newPolicyFakeClientset(),
 		KubernetesFakeClientset: fake.NewSimpleClientset(),
 		FakeDynamicClient:       dynamic_fake.NewSimpleDynamicClient(testutils.Scheme),
 	}

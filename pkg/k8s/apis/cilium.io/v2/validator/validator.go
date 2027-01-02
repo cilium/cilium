@@ -8,8 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 
+	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
 	apiextensionsinternal "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apiextensionsserverv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -40,7 +41,7 @@ func NewNPValidator(logger *slog.Logger) (*NPValidator, error) {
 	}
 
 	var cnpInternal apiextensionsinternal.CustomResourceValidation
-	err = apiextensionsv1.Convert_v1_CustomResourceValidation_To_apiextensions_CustomResourceValidation(
+	err = apiextensionsserverv1.Convert_v1_CustomResourceValidation_To_apiextensions_CustomResourceValidation(
 		&cnpCRV,
 		&cnpInternal,
 		nil,
@@ -69,7 +70,7 @@ func NewNPValidator(logger *slog.Logger) (*NPValidator, error) {
 	}
 
 	var ccnpInternal apiextensionsinternal.CustomResourceValidation
-	err = apiextensionsv1.Convert_v1_CustomResourceValidation_To_apiextensions_CustomResourceValidation(
+	err = apiextensionsserverv1.Convert_v1_CustomResourceValidation_To_apiextensions_CustomResourceValidation(
 		&ccnpCRV,
 		&ccnpInternal,
 		nil,

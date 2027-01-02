@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/cilium/hive/cell"
-	apiext_clientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
+	apiext_clientset "k8s.io/apiextensions-api/pkg/client/clientset/clientset"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	utilnet "k8s.io/apimachinery/pkg/util/net"

@@ -102,7 +102,7 @@ func NewCiliumClusterwideNetworkPolicyInformerWithOptions(client versioned.Inter
 // Always prefer using an informer factory to get a shared informer instead of getting an independent
 // one. This reduces memory footprint and number of connections to the server.
 func NewTypedCiliumClusterwideNetworkPolicyInformerWithOptions(client versioned.Interface, options internalinterfaces.InformerOptions) CiliumClusterwideNetworkPolicyIndexInformer {
-	gvr := schema.GroupVersionResource{Group: "cilium.io", Version: "v2", Resource: "ciliumclusterwidenetworkpolicys"}
+	gvr := schema.GroupVersionResource{Group: "cilium.io", Version: "v2", Resource: "ciliumclusterwidenetworkpolicies"}
 	identifier := options.InformerName.WithResource(gvr)
 	tweakListOptions := options.TweakListOptions
 	return cache.NewTypedSharedIndexInformer[*apisciliumiov2.CiliumClusterwideNetworkPolicy](cache.NewSharedIndexInformerWithOptions(

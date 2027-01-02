@@ -8,7 +8,7 @@ import (
 	"log/slog"
 
 	"github.com/cilium/hive/cell"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
 
 	"github.com/cilium/cilium/pkg/k8s/apis"
 	ciliumClient "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/client"
