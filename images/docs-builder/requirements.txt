@@ -30,7 +30,7 @@ charset-normalizer==3.5.3
 click==8.5.1
 colorama==0.4.6
 deepmerge==4.0.1
-docutils==0.22.4
+docutils==0.23.1
 h11==0.16.0
 idna==3.21
 imagesize==2.0.1
