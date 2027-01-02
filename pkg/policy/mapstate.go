@@ -1164,6 +1164,7 @@ func (ms *mapState) insertWithPasses(tierMaxPrecedence types.Precedence, key Key
 		}
 		newPass := (*entry.passes)[0]
 
+		var bestLowerTier mapStateEntry
 		// Bail if covered by a higher or equal precedence pass/allow/deny on the same tier
 		for _, v := range ms.CoveringBroaderOrEqualKeys(key) {
 			// bail if covered by a higher precedence allow/deny on the same tier
@@ -1178,6 +1179,13 @@ func (ms *mapState) insertWithPasses(tierMaxPrecedence types.Precedence, key Key
 					return
 				}
 			}
+			// Track highest-precedence lower-tier Allow/Deny entry so an incremental
+			// Pass entry inherits it instead of being inserted with Precedence == 0.
+			if v.IsValid() && v.Precedence < newPass.tierMinPrecedence {
+				if !bestLowerTier.IsValid() || v.Precedence > bestLowerTier.Precedence {
+					bestLowerTier = v
+				}
+			}
 		}
 		// Delete covered entries of lower or same precedence levels at the same tier.
 		// Note that this pass entry is always added before any possibly passed-to lower
@@ -1185,6 +1193,12 @@ func (ms *mapState) insertWithPasses(tierMaxPrecedence types.Precedence, key Key
 		// here.
 		for k, v := range ms.CoveredNarrowerOrEqualKeys(key) {
 			ms.pruneCoveredNarrowerKey(k, v, key, entry, newPass.precedence, changes)
+		}
+		if bestLowerTier.IsValid() {
+			passes := entry.passes
+			entry = bestLowerTier
+			entry.passes = passes
+			entry.Precedence = newPass.precedence | (bestLowerTier.Precedence & 0xff)
 		}
 		ms.addKeyWithChanges(key, entry, changes)
 		return
@@ -1700,6 +1714,24 @@ func (mc *MapChanges) consumeMapChanges(p *EndpointPolicy, features policyFeatur
 			// Insert the key to and collect the incremental changes to the overall
 			// state in 'changes'
 			p.policyMapState.insertWithChanges(tierMaxPrecedence, key, entry, features, changes)
+			// If an incremental Pass entry was added after lower-tier Allow/Deny
+			// entries are already in mapState, inherit the highest-precedence
+			// covering lower-tier entry so the key is not left with Precedence == 0.
+			if entry.IsPassEntry() && entry.passes != nil && len(*entry.passes) == 1 {
+				newPass := (*entry.passes)[0]
+				var bestLowerTier mapStateEntry
+				for _, v := range p.policyMapState.CoveringBroaderOrEqualKeys(key) {
+					if v.IsValid() && v.Precedence < newPass.tierMinPrecedence {
+						if !bestLowerTier.IsValid() || v.Precedence > bestLowerTier.Precedence {
+							bestLowerTier = v
+						}
+					}
+				}
+				if bestLowerTier.IsValid() {
+					bestLowerTier.passes = nil
+					p.policyMapState.insertWithChanges(tierMaxPrecedence, key, bestLowerTier, features, changes)
+				}
+			}
 		} else {
 			// Delete the contribution of this cs to the key and collect incremental
 			// changes
