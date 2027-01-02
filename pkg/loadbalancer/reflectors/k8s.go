@@ -714,8 +714,9 @@ func upsertHostPort(netnsCookie HaveNetNSCookieSupport, config loadbalancer.Conf
 
 			// When HostIP is explicitly set, then we need to expose *only*
 			// on this address but not via other addresses. When it's not set,
-			// then expose via all local addresses. Same when the user provides
-			// an unspecified address (0.0.0.0 / [::]).
+			// then expose via all local addresses. An explicit unspecified
+			// address (0.0.0.0 / [::]) means all local addresses of its own
+			// address family.
 			if feIP.IsValid() && !feIP.IsUnspecified() {
 				// Migrate the loopback address into a 0.0.0.0 / [::]
 				// surrogate, thus internal datapath handling can be
@@ -734,11 +735,11 @@ func upsertHostPort(netnsCookie HaveNetNSCookieSupport, config loadbalancer.Conf
 					continue
 				}
 				feIPs = append(feIPs, feIP)
-			} else if !feIP.IsValid() {
-				if ipv4 {
+			} else if !feIP.IsValid() || feIP.IsUnspecified() {
+				if ipv4 && (!feIP.IsValid() || feIP.Is4()) {
 					feIPs = append(feIPs, netip.IPv4Unspecified())
 				}
-				if ipv6 {
+				if ipv6 && (!feIP.IsValid() || feIP.Is6()) {
 					feIPs = append(feIPs, netip.IPv6Unspecified())
 				}
 			}

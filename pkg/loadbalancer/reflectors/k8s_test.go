@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"slices"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/cilium/stream"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	k8sTypes "k8s.io/apimachinery/pkg/types"
 
 	"github.com/cilium/cilium/pkg/annotation"
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
@@ -279,5 +281,138 @@ func TestServiceEndpointReflectorPreservesSyntheticServices(t *testing.T) {
 	for _, tc := range testCases {
 		_, _, found := p.Writer.Services().Get(rtxn, loadbalancer.ServiceByName(tc.serviceName))
 		assert.Equalf(t, tc.kept, found, "Unexpected orphan handling: %v (%s)", tc.serviceName, tc.src)
+	}
+}
+
+// hostPortWriter starts a hive with the load-balancer writer and returns it.
+func hostPortWriter(t *testing.T) *writer.Writer {
+	t.Helper()
+
+	logger := hivetest.Logger(t)
+
+	var w *writer.Writer
+	h := hive.New(
+		writer.Cell,
+		cell.Provide(
+			func() loadbalancer.Config { return loadbalancer.DefaultConfig },
+			node.NewNodeTable,
+			statedb.RWTable[*node.LocalNode].ToTable,
+			tables.NewNodeAddressTable,
+			statedb.RWTable[tables.NodeAddress].ToTable,
+			source.NewSources,
+		),
+		cell.Invoke(func(w_ *writer.Writer) { w = w_ }),
+	)
+	require.NoError(t, h.Start(logger, context.Background()))
+	t.Cleanup(func() { h.Stop(logger, context.Background()) })
+
+	return w
+}
+
+// TestUpsertHostPortUnspecifiedHostIP verifies that a hostPort with an explicit
+// unspecified hostIP (0.0.0.0 / ::) gets its HostPort frontends. Such an address
+// is valid and unspecified, so it used to be skipped by both the explicit-address
+// and the unset-address branch, leaving the service with backends but no frontend.
+func TestUpsertHostPortUnspecifiedHostIP(t *testing.T) {
+	const hostPort = 18080
+
+	// newPod returns a dual-stack pod with a single hostPort.
+	newPod := func(hostIP string) *slim_corev1.Pod {
+		return &slim_corev1.Pod{
+			ObjectMeta: slim_metav1.ObjectMeta{
+				Namespace: "default",
+				Name:      "pod",
+				UID:       k8sTypes.UID("pod-uid"),
+			},
+			Spec: slim_corev1.PodSpec{
+				Containers: []slim_corev1.Container{{
+					Name: "container",
+					Ports: []slim_corev1.ContainerPort{{
+						ContainerPort: 8080,
+						HostPort:      hostPort,
+						HostIP:        hostIP,
+						Protocol:      slim_corev1.ProtocolTCP,
+					}},
+				}},
+			},
+			Status: slim_corev1.PodStatus{
+				PodIPs: []slim_corev1.PodIP{{IP: "10.0.0.1"}, {IP: "fd00::1"}},
+			},
+		}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		hostIP string
+		ipv6   bool
+		want   []netip.Addr
+	}{
+		{
+			name:   "unset hostIP, IPv4 only",
+			hostIP: "",
+			want:   []netip.Addr{netip.IPv4Unspecified()},
+		},
+		{
+			name:   "explicit 0.0.0.0, IPv4 only",
+			hostIP: "0.0.0.0",
+			want:   []netip.Addr{netip.IPv4Unspecified()},
+		},
+		{
+			name:   "unset hostIP, dual stack",
+			hostIP: "",
+			ipv6:   true,
+			want:   []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()},
+		},
+		{
+			// Unlike an unset hostIP, an explicit 0.0.0.0 only covers IPv4.
+			name:   "explicit 0.0.0.0, dual stack",
+			hostIP: "0.0.0.0",
+			ipv6:   true,
+			want:   []netip.Addr{netip.IPv4Unspecified()},
+		},
+		{
+			name:   "explicit ::, dual stack",
+			hostIP: "::",
+			ipv6:   true,
+			want:   []netip.Addr{netip.IPv6Unspecified()},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := hivetest.Logger(t)
+			lbWriter := hostPortWriter(t)
+
+			pod := newPod(tc.hostIP)
+			extConfig := loadbalancer.ExternalConfig{
+				EnableIPv4:           true,
+				EnableIPv6:           tc.ipv6,
+				KubeProxyReplacement: true,
+			}
+
+			wtxn := lbWriter.WriteTxn()
+			require.NoError(t, upsertHostPort(
+				func() bool { return true },
+				loadbalancer.DefaultConfig,
+				extConfig,
+				logger,
+				wtxn,
+				lbWriter,
+				pod,
+			))
+			wtxn.Commit()
+
+			serviceName := hostPortServiceNamePrefix(pod).AppendSuffix(
+				fmt.Sprintf("%d:%s", hostPort, pod.UID),
+			)
+
+			var addrs []netip.Addr
+			for fe := range lbWriter.Frontends().List(lbWriter.ReadTxn(), loadbalancer.FrontendByServiceName(serviceName)) {
+				require.Equal(t, loadbalancer.SVCTypeHostPort, fe.Type)
+				require.Equal(t, uint16(hostPort), fe.ServicePort)
+				addrs = append(addrs, fe.Address.AddrCluster().Addr())
+			}
+			slices.SortFunc(addrs, netip.Addr.Compare)
+
+			require.Equal(t, tc.want, addrs)
+		})
 	}
 }
