@@ -1,0 +1,46 @@
+name: Load prepared images into LVH
+description: Import a prepared image archive into the LVH Docker daemon and restore requested tags.
+
+inputs:
+  images-dir:
+    description: 'Directory containing the image archive and reference map from prepare-lvh-images'
+    required: true
+  retag-images:
+    description: 'Space-separated image references to restore after loading the archive'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Import images and restore tags
+      shell: bash
+      env:
+        IMAGES_DIR: ${{ inputs.images-dir }}
+        RETAG_IMAGES: ${{ inputs.retag-images }}
+      run: |
+        set -euo pipefail
+        trap 'rm -rf -- "$IMAGES_DIR"' EXIT
+
+        image_map="$IMAGES_DIR/image-map.json"
+        local_refs=$(jq -er '[.[]] | unique | join(" ")' "$image_map")
+        read -r -a local_images <<< "$local_refs"
+        read -r -a retag_images <<< "${RETAG_IMAGES//$'\n'/ }"
+        ssh_args=(
+          -p 2222 -o BatchMode=yes -o ConnectTimeout=10
+          -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ForwardAgent=no
+        )
+
+        # The archive contains only image data. Registry credentials stay on the runner.
+        ssh "${ssh_args[@]}" root@localhost 'docker image load' < "$IMAGES_DIR/images.tar"
+
+        {
+          printf 'docker image inspect'
+          printf ' %q' "${local_images[@]}"
+          printf ' >/dev/null\n'
+          for image in "${retag_images[@]}"; do
+            local_image=$(jq -er --arg image "$image" '.[$image]' "$image_map")
+            printf 'docker image tag %q %q\n' "$local_image" "$image"
+            printf 'echo %q\n' "Restored image tag: $local_image -> $image"
+          done
+        } | ssh "${ssh_args[@]}" root@localhost 'bash -se'

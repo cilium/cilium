@@ -29,6 +29,26 @@ inputs:
     required: false
     description: "Host directory that LVH mounts in the VM, where the target files are written"
     default: ''
+  dockerhub-mirror:
+    required: false
+    description: 'Optional Docker Hub mirror prefix for targets running on the runner'
+    default: ''
+  auth-required:
+    required: false
+    description: 'Whether the runner host must authenticate to the Docker Hub mirror'
+    default: 'false'
+  login-host:
+    required: false
+    description: 'Registry host to authenticate to on the runner'
+    default: ''
+  login-username:
+    required: false
+    description: 'Username for the runner registry login'
+    default: ''
+  login-password:
+    required: false
+    description: 'Registry credential when the Docker Hub mirror requires authentication'
+    default: ''
 outputs:
   external_target_name:
     description: "Domain name of the first external target"
@@ -39,11 +59,26 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Prepare the external target image on the runner
+      id: prepare-image
+      if: ${{ inputs.lvh != 'true' && inputs.dockerhub-mirror != '' && startsWith(env.KIND_FAKE_EXTERNAL_TARGET_IMAGE || 'docker.io/library/nginx', 'docker.io/') }}
+      uses: ./.github/actions/prepare-lvh-images
+      with:
+        images: ${{ env.KIND_FAKE_EXTERNAL_TARGET_IMAGE || 'docker.io/library/nginx' }}
+        arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'amd64' }}
+        export-archive: 'false'
+        dockerhub-mirror: ${{ inputs.dockerhub-mirror }}
+        auth-required: ${{ inputs.auth-required }}
+        login-host: ${{ inputs.login-host }}
+        login-username: ${{ inputs.login-username }}
+        login-password: ${{ inputs.login-password }}
+
     - id: add_targets
       shell: bash
       env:
         KUBE_CONTEXTS: ${{ inputs.kube_contexts }}
         HOST_DIR: ${{ inputs.host-dir }}
+        PREPARED_NGINX_IMAGE: ${{ steps.prepare-image.outputs.image-map && fromJSON(steps.prepare-image.outputs.image-map)[env.KIND_FAKE_EXTERNAL_TARGET_IMAGE || 'docker.io/library/nginx'] }}
       run: |
         if [[ -n "${HOST_DIR}" ]]; then
           cd "${HOST_DIR}"

@@ -472,6 +472,11 @@ jobs:
         uses: ./.github/actions/kind-external-targets
         id: external_targets
         with:
+          dockerhub-mirror: ${{ vars.LVH_DOCKERHUB_MIRROR }}
+          auth-required: ${{ vars.DOCKER_AUTH_REQUIRED }}
+          login-host: ${{ vars.DOCKER_READ_HOST }}
+          login-username: ${{ vars.DOCKER_READ_USERNAME }}
+          login-password: ${{ secrets.DOCKER_READ_PASSWORD }}
           kube_contexts: ${{ env.contextName1 }} ${{ env.contextName2 }}
           kind_network: ${{ steps.network.outputs.kind_network }}
           ipv4_external_target: ${{ steps.network.outputs.ipv4_external_target }}

@@ -9,10 +9,9 @@ IP4OTHERTARGET="$4"
 IP6TARGET="$5"
 IP6OTHERTARGET="$6"
 
-NGINX_IMAGE="${KIND_FAKE_EXTERNAL_TARGET_IMAGE:-docker.io/library/nginx}"
+NGINX_IMAGE="${PREPARED_NGINX_IMAGE:-${KIND_FAKE_EXTERNAL_TARGET_IMAGE:-docker.io/library/nginx}}"
 PULL_ARGS=()
-if [[ "$LVH" == "true" ]]; then
-    # The runner host preloads this image without sharing registry credentials.
+if [[ "$LVH" == "true" || -n "${PREPARED_NGINX_IMAGE:-}" ]]; then
     PULL_ARGS=(--pull=never)
 fi
 

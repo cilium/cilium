@@ -225,12 +225,35 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      monitoring-images: ${{ steps.monitoring-images.outputs.images }}
     steps:
       - name: Checkout context ref (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.context-ref || github.sha }}
           persist-credentials: false
+
+      - name: Read Ginkgo monitoring images
+        id: monitoring-images
+        shell: bash
+        run: |
+          manifest=examples/kubernetes/addons/prometheus/monitoring-example.yaml
+          images=$(yq -e -N -r '
+            select(.kind == "Deployment" and .metadata.namespace == "cilium-monitoring") |
+            .spec.template.spec.containers[].image
+          ' "$manifest")
+          monitoring_images=()
+          while IFS= read -r image; do
+            # The mirror only matches fully qualified Docker Hub references.
+            registry=${image%%/*}
+            if [[ "$image" != */* ]]; then
+              image="docker.io/library/$image"
+            elif [[ "$registry" != *.* && "$registry" != *:* && "$registry" != localhost ]]; then
+              image="docker.io/$image"
+            fi
+            monitoring_images+=("$image")
+          done <<< "$images"
+          echo "images=${monitoring_images[*]}" >> "$GITHUB_OUTPUT"
 
       - name: Convert YAML to JSON
         run: |
@@ -353,6 +376,16 @@ jobs:
           username: ${{ vars.DOCKER_READ_USERNAME }}
           password: ${{ secrets.DOCKER_READ_PASSWORD }}
 
+      - name: Prepare kind and monitoring images on the runner
+        id: prepare-lvh-images
+        if: ${{ runner.environment == 'self-hosted' || vars.LVH_DOCKERHUB_MIRROR != '' }}
+        uses: ./.github/actions/prepare-lvh-images
+        with:
+          images: >-
+            ${{ matrix.kube-image }}
+            ${{ needs.generate-matrix.outputs.monitoring-images }}
+          dockerhub-mirror: ${{ vars.LVH_DOCKERHUB_MIRROR }}
+
       # Warning: since this is a privileged workflow, subsequent workflow job
       # steps must take care not to execute untrusted code.
       - name: Checkout pull request branch (NOT TRUSTED)
@@ -440,22 +473,46 @@ jobs:
             mv /host/helm /usr/bin
             cp /host/cilium-cli-bin /usr/bin/cilium-cli
 
+      - name: Load prepared images inside LVH
+        if: ${{ steps.prepare-lvh-images.outputs.images-dir != '' }}
+        uses: ./.github/actions/load-lvh-images
+        with:
+          images-dir: ${{ steps.prepare-lvh-images.outputs.images-dir }}
+          retag-images: ${{ needs.generate-matrix.outputs.monitoring-images }}
+
       - name: Provision kind
         timeout-minutes: 5
         uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
+        env:
+          KIND_IMAGE: ${{ steps.prepare-lvh-images.outputs.image-map && fromJSON(steps.prepare-lvh-images.outputs.image-map)[matrix.kube-image] || matrix.kube-image }}
         with:
           provision: 'false'
           cmd: |
             cd /host/
             if [[ "${{ matrix.kernel-type }}" == latest ]]; then
-              ./contrib/scripts/kind.sh "" 2 "" "${{ matrix.kube-image }}" "none" "${{ matrix.ip-family }}"
+              ./contrib/scripts/kind.sh "" 2 "" ${KIND_IMAGE@Q} "none" "${{ matrix.ip-family }}"
               kubectl label node kind-worker2 cilium.io/ci-node=kind-worker2
               # Avoid re-labeling this node by setting "node-role.kubernetes.io/controlplane"
               kubectl label node kind-worker2 node-role.kubernetes.io/controlplane=
             else
-              ./contrib/scripts/kind.sh "" 1 "" "${{ matrix.kube-image }}" "iptables" "${{ matrix.ip-family }}"
+              ./contrib/scripts/kind.sh "" 1 "" ${KIND_IMAGE@Q} "iptables" "${{ matrix.ip-family }}"
             fi
             git config --add safe.directory /cilium
+
+      - name: Load monitoring images into kind
+        if: ${{ steps.prepare-lvh-images.outputs.images-dir != '' }}
+        uses: cilium/little-vm-helper@fc2d453af4bd06dabf69db583d5dcf1df7918928 # v0.0.35
+        env:
+          MONITORING_IMAGES: ${{ needs.generate-matrix.outputs.monitoring-images }}
+        with:
+          provision: 'false'
+          cmd: |
+            read -r -a monitoring_images <<< ${MONITORING_IMAGES@Q}
+            # Export only the platform present in the LVH Docker image store.
+            monitoring_archive=\$(mktemp)
+            trap 'rm -f -- "\$monitoring_archive"' EXIT
+            docker image save --platform linux/amd64 --output "\$monitoring_archive" "\${monitoring_images[@]}"
+            kind load image-archive --name kind "\$monitoring_archive"
 
       - name: Create imagePullSecret for ginkgo image pull
         if: ${{ vars.DOCKER_AUTH_REQUIRED == 'true' }}
@@ -533,6 +590,7 @@ jobs:
           cmd: |
             cd /host
             kubectl get pods --all-namespaces -o wide
+            kubectl -n cilium-monitoring get events --sort-by=.lastTimestamp || true
             tar -zcf "test/test_results-${{ env.job_name }}.tar.gz" /host/test/test_results
 
       - name: Stop the LVH VM
