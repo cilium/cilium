@@ -796,6 +796,9 @@ func (sc *SelectorCache) updateSelections(sel *identitySelector, added identity.
 // The caller is responsible for making sure the same identity is not
 // present in both 'added' and 'deleted'.
 //
+// 'added' and 'deleted' are modified in place: entries that turn out to be
+// no-ops are removed from them. Callers must not read them concurrently.
+//
 // Caller should Wait() on the returned sync.WaitGroup before triggering any
 // policy updates. Policy updates may need Endpoint locks, so this Wait() can
 // deadlock if the caller is holding any endpoint locks.

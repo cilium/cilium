@@ -290,6 +290,12 @@ func IdentityAllocationIsLocal(lbls labels.Labels) bool {
 }
 
 // UpdateIdentities is an interface to be called when identities change
+//
+// The 'added' and 'deleted' maps are shared by all handlers and are pruned in
+// place by the SelectorCache once every handler has returned. They are only
+// valid for the duration of the call: implementations must not modify them,
+// nor retain them or hand them to another goroutine. Handlers that process
+// the update asynchronously must clone the maps first.
 type UpdateIdentities interface {
 	UpdateIdentities(added, deleted IdentityMap, wg *sync.WaitGroup) (mutated bool)
 }
