@@ -18,6 +18,7 @@ import (
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 	observerpb "github.com/cilium/cilium/api/v1/observer"
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -84,6 +85,29 @@ func TestExporter(t *testing.T) {
 `, buf.String())
 }
 
+// TestWithFiltersCostLimit checks that WithFilters rejects filters whose cost
+// exceeds its limit, and accepts those that fit in it. A verdict entry costs
+// filters.CheapCost(1).
+func TestWithFiltersCostLimit(t *testing.T) {
+	limit := filters.CheapCost(1)
+	tests := []struct {
+		name     string
+		verdicts []flowpb.Verdict
+		wantErr  error
+	}{
+		{name: "within the limit", verdicts: []flowpb.Verdict{flowpb.Verdict_DROPPED}, wantErr: nil},
+		{name: "over the limit", verdicts: []flowpb.Verdict{flowpb.Verdict_DROPPED, flowpb.Verdict_FORWARDED}, wantErr: filters.ErrOverBudget},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := DefaultOptions
+			allowList := []*flowpb.FlowFilter{{Verdict: tt.verdicts}}
+			err := WithFilters(hivetest.Logger(t), allowList, nil, limit)(&opts)
+			assert.ErrorIs(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestExporterWithFilters(t *testing.T) {
 	allowFilterPod := &flowpb.FlowFilter{SourcePod: []string{"namespace-a/"}}
 	denyFilterPod := &flowpb.FlowFilter{SourcePod: []string{"namespace-b/"}}
@@ -141,7 +165,7 @@ func TestExporterWithFilters(t *testing.T) {
 	allowList := []*flowpb.FlowFilter{allowFilterPod}
 	denyList := []*flowpb.FlowFilter{denyFilterPod, denyFilterNamespace}
 	for _, opt := range []Option{
-		WithFilters(log, allowList, denyList),
+		WithFilters(log, allowList, denyList, filters.NoLimit),
 	} {
 		err := opt(&opts)
 		assert.NoError(t, err)
@@ -742,7 +766,7 @@ func BenchmarkExporter(b *testing.B) {
 	}
 	for _, opt := range []Option{
 		WithFieldMask([]string{"time", "node_name", "source"}),
-		WithFilters(log, allowList, denyList),
+		WithFilters(log, allowList, denyList, filters.NoLimit),
 	} {
 		err := opt(&opts)
 		assert.NoError(b, err)

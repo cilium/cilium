@@ -21,6 +21,7 @@ import (
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 	"github.com/cilium/cilium/pkg/hubble/exporter"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -183,7 +184,7 @@ func createExporter(s *script.State, state *testState, config exporterConfig) er
 	if err != nil {
 		return fmt.Errorf("invalid exclude filters: %w", err)
 	}
-	opts = append(opts, exporter.WithFilters(state.logger, includeFilters, excludeFilters))
+	opts = append(opts, exporter.WithFilters(state.logger, includeFilters, excludeFilters, filters.NoLimit))
 
 	// Create exporter
 	exp, err := exporter.NewExporter(state.logger, opts...)

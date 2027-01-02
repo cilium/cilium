@@ -17,6 +17,7 @@ import (
 	"github.com/cilium/cilium/pkg/endpointmanager"
 	"github.com/cilium/cilium/pkg/hubble/dropeventemitter"
 	exportercell "github.com/cilium/cilium/pkg/hubble/exporter/cell"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/metrics"
 	metricscell "github.com/cilium/cilium/pkg/hubble/metrics/cell"
 	"github.com/cilium/cilium/pkg/hubble/observer/namespace"
@@ -46,6 +47,9 @@ var Cell = cell.Module(
 	// Hubble TLS certificates
 	certloaderGroup,
 
+	// Cost limits of the flow filters of each use
+	filters.Cell,
+
 	// Hubble flow log exporters
 	exportercell.Cell,
 
@@ -73,6 +77,8 @@ var Cell = cell.Module(
 // will enable us to run hubble with a different dataplane
 var Core = cell.Group(
 	cell.Provide(newHubbleIntegration),
+	cell.Provide(filters.ProvideUse(filters.GRPC)),
+	cell.Provide(newFiltersCostLimitOption),
 	cell.Config(defaultConfig),
 )
 
@@ -106,6 +112,19 @@ type hubbleParams struct {
 	PeerService *peer.Service
 
 	Config config
+}
+
+// observerOptionOut provides an option of the Hubble observer.
+type observerOptionOut struct {
+	cell.Out
+
+	Option observeroption.Option `group:"hubble-observer-options"`
+}
+
+// newFiltersCostLimitOption provides the cost limit of the flow filters of
+// the requests to Hubble's gRPC API to the observer.
+func newFiltersCostLimitOption(limits filters.CostLimits) observerOptionOut {
+	return observerOptionOut{Option: observeroption.WithFiltersCostLimit(limits.Limit(filters.GRPC))}
 }
 
 type HubbleIntegration interface {

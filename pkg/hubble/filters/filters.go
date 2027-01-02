@@ -58,29 +58,35 @@ func (fs FilterFuncs) MatchNone(ev *v1.Event) bool {
 	return true
 }
 
-// OnBuildFilter is invoked while building a flow filter
+// OnBuildFilter is invoked while building a flow filter, with the budget of
+// the filters being built.
 type OnBuildFilter interface {
-	OnBuildFilter(context.Context, *flowpb.FlowFilter) ([]FilterFunc, error)
+	OnBuildFilter(context.Context, *flowpb.FlowFilter, *Budget) ([]FilterFunc, error)
 }
 
 // OnBuildFilterFunc implements OnBuildFilter for a single function
-type OnBuildFilterFunc func(context.Context, *flowpb.FlowFilter) ([]FilterFunc, error)
+type OnBuildFilterFunc func(context.Context, *flowpb.FlowFilter, *Budget) ([]FilterFunc, error)
 
 // OnBuildFilter is invoked while building a flow filter
-func (f OnBuildFilterFunc) OnBuildFilter(ctx context.Context, flow *flowpb.FlowFilter) ([]FilterFunc, error) {
-	return f(ctx, flow)
+func (f OnBuildFilterFunc) OnBuildFilter(ctx context.Context, flow *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
+	return f(ctx, flow, b)
 }
 
 // buildFilter builds a filter based on a FlowFilter. It returns:
 //   - the FilterFunc to be used to filter packets based on the requested
 //     FlowFilter;
 //   - an error in case something went wrong.
-func buildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
+func buildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget, auxFilters []OnBuildFilter) (FilterFuncs, error) {
 	var fs FilterFuncs
 
 	for _, f := range auxFilters {
-		fl, err := f.OnBuildFilter(ctx, ff)
+		fl, err := f.OnBuildFilter(ctx, ff, b)
 		if err != nil {
+			return nil, err
+		}
+		// A filter may ignore an error from Charge and build successfully
+		// anyway, so check the budget before building the next filter.
+		if err := b.Err(); err != nil {
 			return nil, err
 		}
 		if fl != nil {
@@ -96,12 +102,12 @@ func buildFilter(ctx context.Context, ff *flowpb.FlowFilter, auxFilters []OnBuil
 //   - the FilterFunc to be used to filter packets based on the requested
 //     FlowFilter;
 //   - an error in case something went wrong.
-func buildFilterList(ctx context.Context, ff []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (FilterFuncs, error) {
+func buildFilterList(ctx context.Context, ff []*flowpb.FlowFilter, b *Budget, auxFilters []OnBuildFilter) (FilterFuncs, error) {
 	filterList := make(FilterFuncs, 0, len(ff))
 
 	for _, flowFilter := range ff {
 		// Build filter matching on all requirements of the FlowFilter
-		tf, err := buildFilter(ctx, flowFilter, auxFilters)
+		tf, err := buildFilter(ctx, flowFilter, b, auxFilters)
 		if err != nil {
 			return nil, err
 		}
@@ -157,14 +163,22 @@ type BoundedFilters struct {
 
 // FromProto builds the allow and deny lists from the given FlowFilters, using
 // auxFilters to turn each FlowFilter into filter functions. It returns an
-// error if any FlowFilter fails to build.
-func FromProto(ctx context.Context, allow, deny []*flowpb.FlowFilter, auxFilters []OnBuildFilter) (*BoundedFilters, error) {
-	allowList, err := buildFilterList(ctx, allow, auxFilters)
+// error if any FlowFilter fails to build, or ErrOverBudget if the cost of
+// evaluating all of them against a flow exceeds limit, NoLimit for none.
+func FromProto(ctx context.Context, allow, deny []*flowpb.FlowFilter, auxFilters []OnBuildFilter, limit Cost) (*BoundedFilters, error) {
+	budget := &Budget{limit: limit}
+
+	allowList, err := buildFilterList(ctx, allow, budget, auxFilters)
 	if err != nil {
 		return nil, err
 	}
-	denyList, err := buildFilterList(ctx, deny, auxFilters)
+	denyList, err := buildFilterList(ctx, deny, budget, auxFilters)
 	if err != nil {
+		return nil, err
+	}
+	// buildFilter already stops once the budget is exceeded, check it again
+	// as a safety net before returning the filters.
+	if err := budget.Err(); err != nil {
 		return nil, err
 	}
 

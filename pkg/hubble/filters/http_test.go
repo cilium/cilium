@@ -4,8 +4,12 @@
 package filters
 
 import (
+	"fmt"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 	v1 "github.com/cilium/cilium/pkg/hubble/api/v1"
@@ -553,7 +557,7 @@ func TestHTTPFilters(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&HTTPFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, unlimitedBudget(), []OnBuildFilter{&HTTPFilter{}})
 			if (err != nil) != tt.wantErr {
 				t.Errorf(`"%s" error = %v, wantErr %v`, tt.name, err, tt.wantErr)
 				return
@@ -575,5 +579,75 @@ func TestHTTPFilters(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// BenchmarkParseRequestURI measures url.ParseRequestURI, which the HTTP path
+// filter calls on each evaluation, on a typical URL and on URLs of about
+// httpURLLength characters whose path, query or escapes take most of them. It
+// backs httpURLParseCost. Run it with BenchmarkFieldCost/verdict/entries=1,
+// the Cost unit, when changing httpURLParseCost.
+func BenchmarkParseRequestURI(b *testing.B) {
+	const host = "http://backend.default.svc.cluster.local:8080"
+	// longURL returns host and prefix followed by as many whole copies of
+	// element as fit in httpURLLength characters, so that no escape is cut.
+	longURL := func(prefix, element string) string {
+		copies := (httpURLLength - len(host) - len(prefix)) / len(element)
+		return host + prefix + strings.Repeat(element, copies)
+	}
+	urls := []struct {
+		name string
+		url  string
+	}{
+		{name: "typical", url: host + "/api/v1/orders/12345?include=items&limit=50"},
+		{name: "long-path", url: longURL("/", "segment/")},
+		{name: "long-query", url: longURL("/api?", "key=value&")},
+		{name: "long-escapes", url: longURL("/", "%41%42/")},
+	}
+	for _, u := range urls {
+		_, err := url.ParseRequestURI(u.url)
+		require.NoError(b, err, "parsing %q", u.url)
+		b.Run(u.name, func(b *testing.B) {
+			for b.Loop() {
+				_, _ = url.ParseRequestURI(u.url)
+			}
+		})
+	}
+}
+
+// BenchmarkHTTPHeaderFilterCost measures the HTTP header filter against a
+// flow none of whose headers the entries match, for each number of flow
+// headers, kind of flow header keys and number of entries in
+// fieldCostEntries. It backs httpHeaderCount: the filter compares each entry
+// with each header of the flow, and compares the values too when the keys are
+// the same. 100 headers of the same key is the worst case Envoy accepts by
+// default. Run it with BenchmarkFieldCost/verdict/entries=1, the Cost unit,
+// when changing httpHeaderCount.
+func BenchmarkHTTPHeaderFilterCost(b *testing.B) {
+	const value = "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5f"
+	// entry has the same key length as the distinct keys, and a value that
+	// differs from the flow's in its last byte, so that each comparison
+	// compares whole strings.
+	entry := &flowpb.HTTPHeader{Key: "X-Request-Id", Value: "6f1c2a9e-3b7d-4c8a-9e5f-0d1b2c3a4e5X"}
+	keys := []struct {
+		name string
+		key  func(i int) string
+	}{
+		{name: "distinct", key: func(i int) string { return fmt.Sprintf("X-Header-%03d", i) }},
+		{name: "same", key: func(int) string { return entry.Key }},
+	}
+	for _, flowHeaders := range []int{10, httpHeaderCount, 100} {
+		for _, k := range keys {
+			headers := make([]*flowpb.HTTPHeader, flowHeaders)
+			for i := range headers {
+				headers[i] = &flowpb.HTTPHeader{Key: k.key(i), Value: value}
+			}
+			ev := &v1.Event{Event: &flowpb.Flow{L7: &flowpb.Layer7{Record: &flowpb.Layer7_Http{Http: &flowpb.HTTP{Headers: headers}}}}}
+			for _, n := range fieldCostEntries {
+				b.Run(fmt.Sprintf("headers=%d/keys=%s/entries=%d", flowHeaders, k.name, n), func(b *testing.B) {
+					runFilterBenchmark(b, repeated(&flowpb.FlowFilter{HttpHeader: []*flowpb.HTTPHeader{entry}}, n), []*v1.Event{ev})
+				})
+			}
+		}
 	}
 }

@@ -29,6 +29,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 
 	pb "github.com/cilium/cilium/api/v1/flow"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/metrics/api"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/k8s/types"
@@ -212,7 +213,7 @@ func newTestDynamicFlowProcessor(t *testing.T) (*DynamicFlowProcessor, *promethe
 	require.NoError(t, err)
 
 	reg := prometheus.NewPedanticRegistry()
-	dfp := NewDynamicFlowProcessor(reg, hivetest.Logger(t), configPath)
+	dfp := NewDynamicFlowProcessor(reg, hivetest.Logger(t), configPath, filters.NoLimit)
 	t.Cleanup(func() {
 		require.NoError(t, dfp.Stop())
 	})
@@ -715,4 +716,35 @@ func TestPathTemplateMetricsRegistered(t *testing.T) {
 	require.NoError(t, InitMetrics(hivetest.Logger(t), reg, &api.Config{}, grpc_prometheus.NewServerMetrics()))
 	assert.True(t, reg.Unregister(api.PathTemplateMatches))
 	assert.True(t, reg.Unregister(api.PathTemplateLoadErrors))
+}
+
+// TestDynamicFlowProcessorFiltersCostLimit checks that a configuration reload
+// sets the processor's limit on every metric: a metric whose filters exceed it
+// isn't added, while one whose filters fit in it is. A verdict entry costs
+// filters.CheapCost(1).
+func TestDynamicFlowProcessorFiltersCostLimit(t *testing.T) {
+	tests := []struct {
+		name        string
+		verdicts    []pb.Verdict
+		wantMetrics int
+	}{
+		{name: "within the limit", verdicts: []pb.Verdict{pb.Verdict_DROPPED}, wantMetrics: 1},
+		{name: "over the limit", verdicts: []pb.Verdict{pb.Verdict_DROPPED, pb.Verdict_FORWARDED}, wantMetrics: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dfp := DynamicFlowProcessor{
+				registry:         prometheus.NewPedanticRegistry(),
+				logger:           hivetest.Logger(t),
+				filtersCostLimit: filters.CheapCost(1),
+			}
+			config := api.Config{Metrics: []*api.MetricConfig{
+				{Name: "flow", IncludeFilters: []*pb.FlowFilter{{Verdict: tt.verdicts}}},
+			}}
+
+			dfp.onConfigReload(t.Context(), 0, config)
+
+			assert.Len(t, dfp.Metrics, tt.wantMetrics, "metrics configured")
+		})
+	}
 }

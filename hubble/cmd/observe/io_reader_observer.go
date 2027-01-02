@@ -87,7 +87,7 @@ type ioReaderClient struct {
 }
 
 func newIOReaderClient(ctx context.Context, logger *slog.Logger, scanner *bufio.Scanner, request *observerpb.GetFlowsRequest) (*ioReaderClient, error) {
-	flowFilters, err := filters.FromProto(ctx, request.GetWhitelist(), request.GetBlacklist(), filters.DefaultFilters(logger))
+	flowFilters, err := filters.FromProto(ctx, request.GetWhitelist(), request.GetBlacklist(), filters.DefaultFilters(logger), filters.NoLimit)
 	if err != nil {
 		return nil, err
 	}

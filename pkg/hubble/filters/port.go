@@ -63,19 +63,25 @@ func filterByPort(portStrs []string, getPort func(*v1.Event) (port uint16, ok bo
 type PortFilter struct{}
 
 // OnBuildFilter builds a L4 port filter
-func (p *PortFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (p *PortFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetSourcePort() != nil {
-		spf, err := filterByPort(ff.GetSourcePort(), sourcePort)
+	if ports := ff.GetSourcePort(); ports != nil {
+		if err := b.Charge(CheapCost(len(ports))); err != nil {
+			return nil, err
+		}
+		spf, err := filterByPort(ports, sourcePort)
 		if err != nil {
 			return nil, fmt.Errorf("invalid source port filter: %w", err)
 		}
 		fs = append(fs, spf)
 	}
 
-	if ff.GetDestinationPort() != nil {
-		dpf, err := filterByPort(ff.GetDestinationPort(), destinationPort)
+	if ports := ff.GetDestinationPort(); ports != nil {
+		if err := b.Charge(CheapCost(len(ports))); err != nil {
+			return nil, err
+		}
+		dpf, err := filterByPort(ports, destinationPort)
 		if err != nil {
 			return nil, fmt.Errorf("invalid destination port filter: %w", err)
 		}

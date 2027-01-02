@@ -42,11 +42,14 @@ func filterByTCPFlags(flags []*flowpb.TCPFlags) FilterFunc {
 type TCPFilter struct{}
 
 // OnBuildFilter builds a TCP protocol based filter
-func (p *TCPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (p *TCPFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetTcpFlags() != nil {
-		fs = append(fs, filterByTCPFlags(ff.GetTcpFlags()))
+	if flags := ff.GetTcpFlags(); flags != nil {
+		if err := b.Charge(CheapCost(len(flags))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByTCPFlags(flags))
 	}
 
 	return fs, nil

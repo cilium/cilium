@@ -12,6 +12,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/metrics/api"
 	"github.com/cilium/cilium/pkg/k8s/types"
 	"github.com/cilium/cilium/pkg/lock"
@@ -29,6 +30,9 @@ type DynamicFlowProcessor struct {
 	mutex    lock.RWMutex
 	Metrics  []api.NamedHandler
 	registry *prometheus.Registry
+	// filtersCostLimit is the cost limit of the flow filters of every
+	// metric, set on each configuration it loads.
+	filtersCostLimit filters.Cost
 }
 
 // ProcessFlow implements FlowProcessor.
@@ -82,10 +86,11 @@ func (d *DynamicFlowProcessor) Stop() error {
 }
 
 // NewDynamicFlowProcessor creates instance of dynamic hubble flow exporter.
-func NewDynamicFlowProcessor(reg *prometheus.Registry, logger *slog.Logger, configFilePath string) *DynamicFlowProcessor {
+func NewDynamicFlowProcessor(reg *prometheus.Registry, logger *slog.Logger, configFilePath string, filtersCostLimit filters.Cost) *DynamicFlowProcessor {
 	dynamicFlowProcessor := &DynamicFlowProcessor{
-		logger:   logger,
-		registry: reg,
+		logger:           logger,
+		registry:         reg,
+		filtersCostLimit: filtersCostLimit,
 	}
 	watcher := NewMetricConfigWatcher(logger, configFilePath, dynamicFlowProcessor.onConfigReload)
 	dynamicFlowProcessor.watcher = watcher
@@ -103,6 +108,10 @@ func (d *DynamicFlowProcessor) processCiliumEndpointDeletion(endpoint *types.Cil
 func (d *DynamicFlowProcessor) onConfigReload(ctx context.Context, hash uint64, config api.Config) {
 	d.mutex.Lock()
 	defer d.mutex.Unlock()
+
+	// Set before comparing each configuration with the current one, which
+	// has it set too, so that only a change of the configuration counts.
+	config.SetFiltersCostLimit(d.filtersCostLimit)
 
 	var newHandlers []api.NamedHandler
 	metricNames := config.GetMetricNames()

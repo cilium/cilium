@@ -17,6 +17,8 @@ import (
 	"github.com/gopacket/gopacket/layers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -25,6 +27,7 @@ import (
 	observerpb "github.com/cilium/cilium/api/v1/observer"
 	hubv1 "github.com/cilium/cilium/pkg/hubble/api/v1"
 	"github.com/cilium/cilium/pkg/hubble/container"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/hubble/observer/namespace"
 	"github.com/cilium/cilium/pkg/hubble/observer/observeroption"
 	observerTypes "github.com/cilium/cilium/pkg/hubble/observer/types"
@@ -316,6 +319,41 @@ func TestLocalObserverServer_GetFlows(t *testing.T) {
 	}
 	err = s.GetFlows(req, fakeServer)
 	assert.EqualError(t, err, "invalid fieldmask")
+}
+
+// TestLocalObserverServer_GetFlows_FiltersCostLimit checks that GetFlows
+// rejects a request whose flow filters exceed its cost limit with
+// InvalidArgument, and serves one whose filters fit in it. A verdict entry
+// costs filters.CheapCost(1), so a limit of one entry fits a single verdict.
+func TestLocalObserverServer_GetFlows_FiltersCostLimit(t *testing.T) {
+	limit := filters.CheapCost(1)
+	tests := []struct {
+		name     string
+		verdicts []flowpb.Verdict
+		wantCode codes.Code
+	}{
+		{name: "within the limit", verdicts: []flowpb.Verdict{flowpb.Verdict_DROPPED}, wantCode: codes.OK},
+		{name: "over the limit", verdicts: []flowpb.Verdict{flowpb.Verdict_DROPPED, flowpb.Verdict_FORWARDED}, wantCode: codes.InvalidArgument},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := NewLocalServer(noopParser(t), testutils.NoopNamespaceManager, hivetest.Logger(t),
+				observeroption.WithMaxFlows(container.Capacity1),
+				observeroption.WithFiltersCostLimit(limit),
+			)
+			require.NoError(t, err)
+			fakeServer := &testutils.FakeGetFlowsServer{
+				OnSend: func(*observerpb.GetFlowsResponse) error { return nil },
+				FakeGRPCServerStream: &testutils.FakeGRPCServerStream{
+					OnContext: func() context.Context { return t.Context() },
+				},
+			}
+			req := &observerpb.GetFlowsRequest{Whitelist: []*flowpb.FlowFilter{{Verdict: tt.verdicts}}}
+
+			err = s.GetFlows(req, fakeServer)
+			assert.Equal(t, tt.wantCode, status.Code(err), "status of GetFlows, error %v", err)
+		})
+	}
 }
 
 func TestLocalObserverServer_GetAgentEvents(t *testing.T) {

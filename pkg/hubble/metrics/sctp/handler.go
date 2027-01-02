@@ -103,7 +103,7 @@ func (h *sctpHandler) HandleConfigurationUpdate(cfg *api.MetricConfig) error {
 
 func (h *sctpHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()), cfg.FiltersCostLimit())
 	if err != nil {
 		return err
 	}

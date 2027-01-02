@@ -32,15 +32,21 @@ func filterByIdentity(identities []uint32, getEndpoint func(*v1.Event) *flowpb.E
 type IdentityFilter struct{}
 
 // OnBuildFilter builds a security identity filter
-func (i *IdentityFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
+func (i *IdentityFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter, b *Budget) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetSourceIdentity() != nil {
-		fs = append(fs, filterByIdentity(ff.GetSourceIdentity(), sourceEndpoint))
+	if identities := ff.GetSourceIdentity(); identities != nil {
+		if err := b.Charge(CheapCost(len(identities))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByIdentity(identities, sourceEndpoint))
 	}
 
-	if ff.GetDestinationIdentity() != nil {
-		fs = append(fs, filterByIdentity(ff.GetDestinationIdentity(), destinationEndpoint))
+	if identities := ff.GetDestinationIdentity(); identities != nil {
+		if err := b.Charge(CheapCost(len(identities))); err != nil {
+			return nil, err
+		}
+		fs = append(fs, filterByIdentity(identities, destinationEndpoint))
 	}
 
 	return fs, nil

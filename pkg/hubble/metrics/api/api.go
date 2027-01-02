@@ -12,6 +12,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	pb "github.com/cilium/cilium/api/v1/flow"
+	"github.com/cilium/cilium/pkg/hubble/filters"
 	"github.com/cilium/cilium/pkg/k8s/types"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 )
@@ -133,12 +134,40 @@ type MetricConfig struct {
 	ExcludeFilters []*pb.FlowFilter `json:"excludeFilters,omitempty" yaml:"excludeFilters,omitempty"`
 	// PathContext adds a templated "path" label to the HTTP metrics.
 	PathContext *PathContext `json:"pathContext,omitempty" yaml:"pathContext,omitempty"`
+	// filtersCostLimit is the cost limit of IncludeFilters and
+	// ExcludeFilters together, 0 for no limit. The agent sets it, rather than
+	// the metrics configuration, with Config.SetFiltersCostLimit: unexported,
+	// JSON and YAML ignore it, and handlers read it with
+	// FiltersCostLimit.
+	filtersCostLimit filters.Cost
+}
+
+// FiltersCostLimit returns the cost limit of IncludeFilters and
+// ExcludeFilters together, filters.NoLimit if there is none, for
+// filters.FromProto.
+func (m *MetricConfig) FiltersCostLimit() filters.Cost {
+	if m.filtersCostLimit == 0 {
+		return filters.NoLimit
+	}
+	return m.filtersCostLimit
 }
 
 // Config represents the structure used for configuring
 // Hubble metrics context options
 type Config struct {
 	Metrics []*MetricConfig `json:"metrics,omitempty" yaml:"metrics,omitempty"`
+}
+
+// SetFiltersCostLimit sets the cost limit of the filters of every metric to
+// limit, the limit of the metrics use of the hubble-filters-cost-limits flag.
+// The agent sets one limit for every metric, rather than each metric's
+// configuration setting its own: a metric whose configuration left it out
+// would have either a limit of 0, which no filter fits in, or no limit at
+// all, and neither is what an operator expects.
+func (d *Config) SetFiltersCostLimit(limit filters.Cost) {
+	for _, m := range d.Metrics {
+		m.filtersCostLimit = limit
+	}
 }
 
 func (d *Config) GetMetricNames() map[string]*MetricConfig {
