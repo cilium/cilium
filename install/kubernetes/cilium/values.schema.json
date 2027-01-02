@@ -1768,6 +1768,9 @@
     },
     "dnsProxy": {
       "properties": {
+        "concurrencyLimit": {
+          "type": "integer"
+        },
         "dnsRejectResponseCode": {
           "type": "string"
         },

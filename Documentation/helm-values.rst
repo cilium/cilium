@@ -1084,6 +1084,10 @@
      - DNS policy for Cilium agent pods. Ref: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#pod-s-dns-policy
      - string
      - ``""``\
+   * - :spelling:ignore:`dnsProxy.concurrencyLimit`
+     - Maximum number of in-flight DNS messages the proxy can process concurrently. If set to 0, the limit is unbounded.
+     - int
+     - ``1024``\
    * - :spelling:ignore:`dnsProxy.dnsRejectResponseCode`
      - DNS response code for rejecting DNS requests, available options are '[nameError refused]'.
      - string

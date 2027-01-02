@@ -177,6 +177,9 @@ The following options have been introduced in this version of Cilium:
   the maximum total entries in the shared policy map (default ``2097152``), and
   ``--bpf-policy-shared-map-endpoint-max`` caps the entries a single endpoint
   may use (default ``16384``, ``0`` for no limit). See :ref:`shared-policy-map`.
+* The ``dnsProxy.concurrencyLimit`` Helm value (agent flag
+  ``--dnsproxy-concurrency-limit``) allows configuring the maximum number of
+  in-flight DNS messages that can be processed by DNS proxy.
 
 Changed Options
 ###############
@@ -209,6 +212,15 @@ differently than in prior releases:
   Kubernetes ``ClusterNetworkPolicy`` CRD, which previously had to be installed
   manually, is now installed by the Cilium Operator. See
   :ref:`ClusterNetworkPolicy` for details.
+* The default value of ``--dnsproxy-concurrency-limit`` changed from ``0``
+  (unbounded) to ``1024``. The new conservative default prevents a rogue endpoint
+  from exhausting all cilium-agent resources on a node.
+  When more than ``1024`` DNS messages are in flight on a node, the DNS proxy
+  now refuses new requests with ``SERVFAIL`` after the configured grace period.
+  Clusters with endpoints that send a high rate of DNS requests through ``toFQDNs``
+  policies, especially to slow or unresponsive upstream servers may see DNS failures
+  with the new default. Raise the limit in such cases, or set it to ``0`` to keep
+  the previous unbounded behavior.
 
 Deprecated Options
 ##################
