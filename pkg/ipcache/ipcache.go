@@ -745,10 +745,9 @@ func (ipc *IPCache) deleteLocked(ip string, source source.Source) (namedPortsCha
 
 	var err error
 	if cidrCluster, err = cmtypes.ParsePrefixCluster(ip); err == nil {
-		// Check whether the deleted CIDR was shadowed by an endpoint IP. In
-		// this case, skip calling back the listeners since they don't know
-		// about its mapping.
-		if _, endpointIPFound := ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()]; endpointIPFound {
+		// Only a full-length CIDR can be shadowed by an endpoint IP, since
+		// they share the same BPF key. Skip notifying listeners in that case.
+		if _, endpointIPFound := ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()]; cidrCluster.IsSingleIP() && endpointIPFound {
 			ipc.logger.Debug(
 				"Deleting CIDR shadowed by endpoint IP",
 			)
