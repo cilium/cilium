@@ -6,6 +6,9 @@ package reconciler
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,20 +19,26 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/cilium/cilium/api/v1/models"
+	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/endpointstate"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/k8s/resource"
+	slim_corev1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/api/core/v1"
 	slim_metav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/k8s/types"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/policy"
 	"github.com/cilium/cilium/pkg/promise"
 	testendpointmanager "github.com/cilium/cilium/pkg/testutils/endpointmanager"
+	testpolicy "github.com/cilium/cilium/pkg/testutils/policy"
 	"github.com/cilium/cilium/pkg/ztunnel/config"
 	"github.com/cilium/cilium/pkg/ztunnel/table"
 	"github.com/cilium/cilium/pkg/ztunnel/xds"
+	"github.com/cilium/cilium/pkg/ztunnel/zds"
 
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -700,6 +709,121 @@ func TestEnrollmentReconciler_EndpointCreated(t *testing.T) {
 			}
 		})
 	}
+}
+
+type blockingEnroller struct {
+	rejects    bool
+	onEnroll   func(*endpoint.Endpoint)
+	enrolls    atomic.Int32
+	disenrolls atomic.Int32
+	started    chan struct{}
+	release    chan struct{}
+}
+
+func (e *blockingEnroller) SeedInitialSnapshot(...*endpoint.Endpoint) {}
+
+func (e *blockingEnroller) EnrollEndpoint(ep *endpoint.Endpoint) error {
+	n := e.enrolls.Add(1)
+	if e.onEnroll != nil {
+		e.onEnroll(ep)
+	}
+	if ep.GetPod() == nil {
+		return fmt.Errorf("endpoint has %w", zds.ErrNoPodMetadata)
+	}
+	if e.rejects {
+		return errors.New("enrollment rejected")
+	}
+	if e.started != nil && n == 2 {
+		close(e.started)
+		<-e.release
+	}
+	return nil
+}
+
+func (e *blockingEnroller) DisenrollEndpoint(*endpoint.Endpoint) error {
+	e.disenrolls.Add(1)
+	return nil
+}
+
+func TestEnrollmentReconciler_EndpointCreatedWithoutMetadata(t *testing.T) {
+	setup := func(t *testing.T, enroller *blockingEnroller) (*EnrollmentReconciler, *endpoint.Endpoint) {
+		db, tbl, epMgr, _, ops, _ := setupTest(t)
+		ops.endpointEnroller = enroller
+
+		txn := db.WriteTxn(tbl)
+		tbl.RegisterInitializer(txn, "test")(txn)
+		tbl.Insert(txn, &table.EnrolledNamespace{Name: "test-ns", Status: reconciler.StatusPending()})
+		txn.Commit()
+
+		ep, err := endpoint.NewEndpointFromChangeModel(endpoint.EndpointParams{
+			Logger:     hivetest.Logger(t),
+			PolicyRepo: policy.NewPolicyRepository(hivetest.Logger(t), cmtypes.DefaultClusterInfo, nil, nil, nil, nil, testpolicy.NewPolicyMetricsNoop()),
+		}, nil, &endpoint.FakeEndpointProxy{}, &models.EndpointChangeRequest{
+			K8sNamespace:          "test-ns",
+			K8sPodName:            "pod-1",
+			ContainerNetnsPath:    "/var/run/netns/test1",
+			State:                 models.EndpointStateWaitingDashForDashIdentity.Pointer(),
+			DatapathConfiguration: &models.EndpointDatapathConfiguration{},
+		}, nil)
+		require.NoError(t, err)
+		t.Cleanup(ep.Stop)
+		epMgr.Endpoints = append(epMgr.Endpoints, ep)
+
+		return ops, ep
+	}
+	const wait, tick = 10 * time.Second, 10 * time.Millisecond
+
+	never := func(t *testing.T, enroller *blockingEnroller, more int32) {
+		t.Helper()
+		require.Never(t, func() bool { return enroller.enrolls.Load() > more }, 2500*time.Millisecond, tick)
+	}
+
+	t.Run("rejected after metadata arrives", func(t *testing.T) {
+		t.Parallel()
+		enroller := &blockingEnroller{rejects: true}
+		ops, ep := setup(t, enroller)
+
+		ops.EndpointCreated(ep)
+		ep.SetPod(&slim_corev1.Pod{})
+
+		require.Eventually(t, func() bool { return enroller.enrolls.Load() == 2 }, wait, tick)
+		never(t, enroller, 2)
+	})
+
+	t.Run("rejected while metadata arrives", func(t *testing.T) {
+		t.Parallel()
+		enroller := &blockingEnroller{rejects: true, onEnroll: func(ep *endpoint.Endpoint) { ep.SetPod(&slim_corev1.Pod{}) }}
+		ops, ep := setup(t, enroller)
+
+		ops.EndpointCreated(ep)
+
+		never(t, enroller, 1)
+	})
+
+	t.Run("endpoint deleted during enrollment", func(t *testing.T) {
+		t.Parallel()
+		enroller := &blockingEnroller{started: make(chan struct{}), release: make(chan struct{})}
+		ops, ep := setup(t, enroller)
+		release := sync.OnceFunc(func() { close(enroller.release) })
+		t.Cleanup(release)
+
+		ops.EndpointCreated(ep)
+		ep.SetPod(&slim_corev1.Pod{})
+		select {
+		case <-enroller.started:
+		case <-time.After(wait):
+			t.Fatal("endpoint was not enrolled in the background")
+		}
+
+		ep.Stop()
+		var wg sync.WaitGroup
+		wg.Go(func() { ops.EndpointDeleted(ep, endpoint.DeleteConfig{}) })
+		require.Never(t, func() bool { return enroller.disenrolls.Load() > 0 }, 200*time.Millisecond, tick)
+		release()
+		wg.Wait()
+
+		require.EqualValues(t, 1, enroller.disenrolls.Load())
+	})
 }
 
 // TestEnrollmentReconciler_EndpointDeleted tests the EndpointDeleted event handler,
