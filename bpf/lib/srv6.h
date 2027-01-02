@@ -254,7 +254,7 @@ srv6_handling4(struct __ctx_buff *ctx, union v6addr *src_sid,
 	 * extension headers (none here), the outer IPv6 payload_len
 	 * is equal to the inner IPv4 tot_len.
 	 */
-	new_payload_len = bpf_ntohs(ip4->tot_len) - (__u16)(ip4->ihl << 2) + sizeof(struct iphdr);
+	new_payload_len = bpf_ntohs(ip4->tot_len);
 
 	if (eth_store_proto(ctx, outer_proto, 0) < 0)
 		return DROP_WRITE_ERROR;
