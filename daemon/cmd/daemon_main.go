@@ -829,6 +829,7 @@ func initEnv(logger *slog.Logger, vp *viper.Viper) {
 	logger.Info("|  _| | | | | |     |")
 	logger.Info("|___|_|_|_|___|_|_|_|")
 	logger.Info(fmt.Sprintf("Cilium %s", version.Version))
+	logger.Info("Cilium Perf Regression testing")
 
 	if option.Config.LogSystemLoadConfig {
 		loadinfo.StartBackgroundLogger(logger)
