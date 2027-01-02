@@ -879,7 +879,8 @@
       // Only allow minor and patch updates for Documentation dependencies, no major updates
       "enabled": false,
       "matchFileNames": [
-        "Documentation/requirements-min/requirements.txt"
+        "Documentation/requirements-min/requirements.txt",
+        "images/docs-builder/requirements.txt"
       ],
       "matchUpdateTypes": [
         "major"
