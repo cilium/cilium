@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Authors of Cilium
+// This file was not reviewed by a human before submission.
 
 package loader
 
@@ -8,8 +9,8 @@ import (
 	"log/slog"
 	"net/netip"
 
+	bpfgen "github.com/cilium/cilium/bpf"
 	"github.com/cilium/cilium/pkg/bpf"
-	bpfgen "github.com/cilium/cilium/pkg/datapath/bpf"
 	"github.com/cilium/cilium/pkg/loadbalancer/maps"
 
 	"github.com/cilium/ebpf"

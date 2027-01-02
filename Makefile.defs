@@ -1,5 +1,6 @@
 # Copyright Authors of Cilium
 # SPDX-License-Identifier: Apache-2.0
+# This file was not reviewed by a human before submission.
 
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -185,12 +186,12 @@ ifneq ($(wildcard $(ROOT_DIR)/images/cilium/Dockerfile),)
 endif
 
 # Use git only if in a Git repo, otherwise find the files from the file system
-BPF_SRCFILES_IGNORE = bpf/.gitignore bpf/tests/% bpf/custom/% bpf/Makefile bpf/Makefile.bpf
+BPF_SRCFILES_IGNORE = bpf/.gitignore bpf/tests/% bpf/custom/% bpf/Makefile bpf/Makefile.bpf bpf/%.o
 ifneq ($(wildcard $(dir $(lastword $(MAKEFILE_LIST)))/.git/HEAD),)
     BPF_SRCFILES := $(shell git ls-files $(ROOT_DIR)/bpf/ | LC_ALL=C sort | tr "\n" ' ')
 else
     # this line has to be in-sync with bpf/.gitignore, please note usage of make patterns like `%.i`
-    BPF_SRCFILES_IGNORE += bpf/%.i bpf/%.s bpf/.rebuild_all
+    BPF_SRCFILES_IGNORE += bpf/%.i bpf/%.s bpf/%.o bpf/.rebuild_all
     BPF_SRCFILES := $(shell find $(ROOT_DIR)/bpf/ -type f | LC_ALL=C sort | tr "\n" ' ')
 endif
 
