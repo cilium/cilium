@@ -1,4 +1,5 @@
 name: Go Related Checks
+# This file was not reviewed by a human before submission.
 
 # Any change in triggers needs to be reflected in the concurrency group.
 on:
@@ -89,9 +90,6 @@ jobs:
         run: |
           # The trailing slash makes the second entry a retry of proxy.golang.org with its own error cache.
           echo "GOPROXY=https://proxy.golang.org|https://proxy.golang.org/|direct" >> "$GITHUB_ENV"
-      - name: Build BPF datapath objects
-        run: |
-          contrib/scripts/builder.sh make --quiet -C bpf all -j "$(nproc)"
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:

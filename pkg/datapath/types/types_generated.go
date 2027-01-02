@@ -962,6 +962,21 @@ type SkipLB6Key struct {
 	Pad2 uint16
 }
 
+// SockTermFilter is generated from the BPF C type sock_term_filter.
+type SockTermFilter struct {
+	_       structs.HostLayout
+	Address struct {
+		_     structs.HostLayout
+		Addr6 struct {
+			_    structs.HostLayout
+			Addr [16]uint8
+		}
+	}
+	Port          uint16
+	AddressFamily uint8
+	_             [1]byte
+}
+
 // SocketLBConfig is generated from the BPF C type socket_lb_config.
 type SocketLBConfig struct {
 	_             structs.HostLayout

@@ -1,3 +1,4 @@
+# This file was not reviewed by a human before submission.
 # when updating this file, make sure to update `BPF_SRCFILES_IGNORE` in `Makefile.defs`
 compile_commands.json
 *.i
@@ -6,6 +7,14 @@ compile_commands.json
 
 # ignore CLANG intermediate compilation tmp files
 *.o.tmp
+
+# Keep the committed BPF objects in the tree: placeholder.o (see the
+# placeholder.o rule in the Makefile) and the bpf2go-generated probe and
+# sockterm objects. Build artifacts of `make -C bpf all` (*.o of the datapath
+# programs) stay ignored by the root .gitignore.
+!placeholder.o
+!probes_*.o
+!sockterm_*.o
 
 # ignore scapy autgen and python cache
 tests/scapy/__pycache__/*
