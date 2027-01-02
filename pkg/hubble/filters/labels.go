@@ -14,19 +14,50 @@ import (
 	ciliumLabels "github.com/cilium/cilium/pkg/labels"
 )
 
+// flowLabels are the labels of a flow as the flow holds them, strings of the
+// form "source:key=value". It implements k8sLabels.Labels, and parses a label
+// only when a lookup reaches it: evaluating a selector then neither copies
+// nor sorts the flow's labels, and doesn't parse those after the one it looks
+// up.
+type flowLabels []string
+
+// Lookup returns the value of the first label whose key matches key, a
+// selector key with '.' as the source delimiter, such as "k8s.app" or
+// "any.app".
+func (ls flowLabels) Lookup(key string) (value string, exists bool) {
+	keyLabel := ciliumLabels.ParseSelectDotLabel(key)
+	for _, label := range ls {
+		l := ciliumLabels.ParseLabel(label)
+		if l.HasKey(&keyLabel) {
+			return l.Value, true
+		}
+	}
+	return "", false
+}
+
+// Has returns whether a label's key matches key, as Lookup does.
+func (ls flowLabels) Has(key string) bool {
+	_, exists := ls.Lookup(key)
+	return exists
+}
+
+// Get returns the value of the first label whose key matches key, as Lookup
+// does.
+func (ls flowLabels) Get(key string) string {
+	value, _ := ls.Lookup(key)
+	return value
+}
+
 func sourceLabels(ev *v1.Event) k8sLabels.Labels {
-	labels := ev.GetFlow().GetSource().GetLabels()
-	return ciliumLabels.ParseK8sLabelArrayFromArray(labels)
+	return flowLabels(ev.GetFlow().GetSource().GetLabels())
 }
 
 func destinationLabels(ev *v1.Event) k8sLabels.Labels {
-	labels := ev.GetFlow().GetDestination().GetLabels()
-	return ciliumLabels.ParseK8sLabelArrayFromArray(labels)
+	return flowLabels(ev.GetFlow().GetDestination().GetLabels())
 }
 
 func nodeLabels(ev *v1.Event) k8sLabels.Labels {
-	labels := ev.GetFlow().GetNodeLabels()
-	return ciliumLabels.ParseK8sLabelArrayFromArray(labels)
+	return flowLabels(ev.GetFlow().GetNodeLabels())
 }
 
 func parseSelector(selector string) (k8sLabels.Selector, error) {

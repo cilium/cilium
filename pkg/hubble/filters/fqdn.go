@@ -23,12 +23,10 @@ func destinationFQDN(ev *v1.Event) []string {
 
 // filterByFQDNs returns a FilterFunc that filters a flow by its DNS names, as
 // returned by getFQDNs. The filter function returns true if and only if one of
-// the names matches fqdnRegexp.
-func filterByFQDNs(fqdnRegexp *regexp.Regexp, getFQDNs func(*v1.Event) []string) FilterFunc {
+// the names matches one of patterns.
+func filterByFQDNs(patterns wildcardPatterns, getFQDNs func(*v1.Event) []string) FilterFunc {
 	return func(ev *v1.Event) bool {
-		return slices.ContainsFunc(getFQDNs(ev), func(fqdn string) bool {
-			return fqdnRegexp.MatchString(fqdn)
-		})
+		return slices.ContainsFunc(getFQDNs(ev), patterns.matches)
 	}
 }
 
@@ -55,19 +53,19 @@ func (f *FQDNFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) (
 	var fs []FilterFunc
 
 	if patterns := ff.GetSourceFqdn(); patterns != nil {
-		fqdnRegexp, err := compileFQDNPattern(patterns)
+		compiled, err := parseFQDNPatterns(patterns)
 		if err != nil {
 			return nil, err
 		}
-		fs = append(fs, filterByFQDNs(fqdnRegexp, sourceFQDN))
+		fs = append(fs, filterByFQDNs(compiled, sourceFQDN))
 	}
 
 	if patterns := ff.GetDestinationFqdn(); patterns != nil {
-		fqdnRegexp, err := compileFQDNPattern(patterns)
+		compiled, err := parseFQDNPatterns(patterns)
 		if err != nil {
 			return nil, err
 		}
-		fs = append(fs, filterByFQDNs(fqdnRegexp, destinationFQDN))
+		fs = append(fs, filterByFQDNs(compiled, destinationFQDN))
 	}
 
 	if queryPatterns := ff.GetDnsQuery(); queryPatterns != nil {

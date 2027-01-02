@@ -109,3 +109,31 @@ func TestBenchmarkFiltersAreEquivalent(t *testing.T) {
 	gotCel = celFuncs.MatchAll(nonMatchingEvent)
 	assert.Equal(t, gotBasic, gotCel, "expected basic L4 filter and CEL L4 filter to be the same")
 }
+
+// httpStatusCodeEvent is the flow of BenchmarkHTTPStatusCodeFilter, with an
+// HTTP response code that none of its status code filters match.
+var httpStatusCodeEvent = &v1.Event{Event: &flowpb.Flow{
+	Verdict: flowpb.Verdict_FORWARDED,
+	L7:      &flowpb.Layer7{Record: &flowpb.Layer7_Http{Http: &flowpb.HTTP{Code: 503}}},
+}}
+
+// BenchmarkHTTPStatusCodeFilter measures the HTTP status code filter with a
+// code, a prefix and ten codes against httpStatusCodeEvent, and the verdict
+// filter with one entry for reference.
+func BenchmarkHTTPStatusCodeFilter(b *testing.B) {
+	filters := []struct {
+		name   string
+		filter *flowpb.FlowFilter
+	}{
+		{name: "verdict", filter: &flowpb.FlowFilter{Verdict: []flowpb.Verdict{flowpb.Verdict_DROPPED}}},
+		{name: "code", filter: &flowpb.FlowFilter{HttpStatusCode: []string{"200"}}},
+		{name: "prefix", filter: &flowpb.FlowFilter{HttpStatusCode: []string{"4+"}}},
+		{name: "codes=10", filter: &flowpb.FlowFilter{HttpStatusCode: []string{"200", "201", "204", "301", "302", "304", "400", "401", "403", "404"}}},
+	}
+	for _, f := range filters {
+		b.Run(f.name, func(b *testing.B) {
+			b.ReportAllocs()
+			runFilterBenchmark(b, f.filter, []*v1.Event{httpStatusCodeEvent})
+		})
+	}
+}
