@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/cilium/cilium/operator/pkg/gateway-api/helpers"
 	"github.com/cilium/cilium/operator/pkg/gateway-api/indexers"
+	"github.com/cilium/cilium/operator/pkg/gateway-api/loading"
 	watchhandlers "github.com/cilium/cilium/operator/pkg/gateway-api/watch-handlers"
 )
 
@@ -68,4 +70,18 @@ func (tcpr *TCPRouteResource) GetWatchHandlers(c client.Client, logger *slog.Log
 
 func (tcpr *TCPRouteResource) HasStatusSubresource() bool {
 	return true
+}
+
+var _ Loadable = (*TCPRouteResource)(nil)
+
+func (tcpr *TCPRouteResource) Priority() int {
+	return priorityTCPRoute
+}
+
+func (tcpr *TCPRouteResource) ShouldLoad(*loading.LoadState) bool {
+	return tcpr.registryConfig.IncludeTCPRoutes
+}
+
+func (tcpr *TCPRouteResource) Load(ctx context.Context, reader client.Reader, state *loading.LoadState) error {
+	return loading.LoadTCPRoutes(ctx, reader, state)
 }
