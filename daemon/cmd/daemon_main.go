@@ -626,7 +626,7 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.MarkHidden(option.FQDNRegexCompileLRUSize)
 	option.BindEnv(vp, option.FQDNRegexCompileLRUSize)
 
-	flags.Int(option.DNSProxyConcurrencyLimit, 0, "Limit concurrency of DNS message processing")
+	flags.Int(option.DNSProxyConcurrencyLimit, defaults.DNSProxyConcurrencyLimit, "Limit concurrency of DNS message processing (0 implies unbounded)")
 	option.BindEnv(vp, option.DNSProxyConcurrencyLimit)
 
 	flags.Int(option.DNSProxyLockCount, defaults.DNSProxyLockCount, "Array size containing mutexes which protect against parallel handling of DNS response names. Preferably use prime numbers")

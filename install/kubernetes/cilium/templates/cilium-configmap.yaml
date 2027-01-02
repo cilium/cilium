@@ -1532,6 +1532,7 @@ data:
   tofqdns-proxy-response-max-delay: {{ .Values.dnsProxy.proxyResponseMaxDelay | quote }}
   {{- end }}
   tofqdns-preallocate-identities:  {{ .Values.dnsProxy.preAllocateIdentities | quote }}
+  dnsproxy-concurrency-limit: {{ .Values.dnsProxy.concurrencyLimit | quote }}
 {{- end }}
 
 {{- if hasKey .Values "agentNotReadyTaintKey" }}

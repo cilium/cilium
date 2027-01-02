@@ -109,7 +109,7 @@ cilium-agent [flags]
       --disable-iptables-feeder-rules strings                                Chains to ignore when installing feeder rules.
       --dns-max-ips-per-restored-rule int                                    Maximum number of IPs to maintain for each restored DNS rule (default 1000)
       --dns-policy-unload-on-shutdown[=true|false]                           Unload DNS policy rules on graceful shutdown
-      --dnsproxy-concurrency-limit int                                       Limit concurrency of DNS message processing
+      --dnsproxy-concurrency-limit int                                       Limit concurrency of DNS message processing (0 implies unbounded) (default 1024)
       --dnsproxy-concurrency-processing-grace-period duration                Grace time to wait when DNS proxy concurrent limit has been reached during DNS message processing
       --dnsproxy-enable-transparent-mode[=true|false]                        Enable DNS proxy transparent mode
       --dnsproxy-socket-linger-timeout int                                   Timeout (in seconds) when closing the connection between the DNS proxy and the upstream server. If set to 0, the connection is closed immediately (with TCP RST). If set to -1, the connection is closed asynchronously in the background (default 10)

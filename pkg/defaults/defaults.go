@@ -125,6 +125,10 @@ const (
 	// DNSProxyEnableTransparentMode enables transparent mode for the DNS proxy.
 	DNSProxyEnableTransparentMode = false
 
+	// DNSProxyConcurrencyLimit is the default limit on the number of DNS
+	// messages the proxy processes concurrently.
+	DNSProxyConcurrencyLimit = 1024
+
 	// DNSProxyLockCount is the default array size containing mutexes which protect
 	// against parallel handling of DNS response names.
 	DNSProxyLockCount = 131
