@@ -3871,6 +3871,22 @@ func init() {
         }
       }
     },
+    "LabelSelector": {
+      "description": "Label matching criteria for label-based selectors. An empty object matches all labels.",
+      "type": "object",
+      "x-go-type": {
+        "hints": {
+          "kind": "object",
+          "noValidation": true,
+          "nullable": true
+        },
+        "import": {
+          "alias": "slim_metav1",
+          "package": "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+        },
+        "type": "LabelSelector"
+      }
+    },
     "Labels": {
       "description": "Set of labels",
       "type": "array",
@@ -4567,12 +4583,15 @@ func init() {
             "type": "integer"
           }
         },
+        "labelSelector": {
+          "$ref": "#/definitions/LabelSelector"
+        },
         "labels": {
           "description": "Labels is a list of labels of the policy rules currently using this selector",
           "$ref": "#/definitions/LabelArrayList"
         },
         "selector": {
-          "description": "string form of selector",
+          "description": "String key identifying the selector in the selector cache.",
           "type": "string"
         },
         "users": {
@@ -9685,6 +9704,22 @@ func init() {
         }
       }
     },
+    "LabelSelector": {
+      "description": "Label matching criteria for label-based selectors. An empty object matches all labels.",
+      "type": "object",
+      "x-go-type": {
+        "hints": {
+          "kind": "object",
+          "noValidation": true,
+          "nullable": true
+        },
+        "import": {
+          "alias": "slim_metav1",
+          "package": "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
+        },
+        "type": "LabelSelector"
+      }
+    },
     "Labels": {
       "description": "Set of labels",
       "type": "array",
@@ -10395,12 +10430,15 @@ func init() {
             "type": "integer"
           }
         },
+        "labelSelector": {
+          "$ref": "#/definitions/LabelSelector"
+        },
         "labels": {
           "description": "Labels is a list of labels of the policy rules currently using this selector",
           "$ref": "#/definitions/LabelArrayList"
         },
         "selector": {
-          "description": "string form of selector",
+          "description": "String key identifying the selector in the selector cache.",
           "type": "string"
         },
         "users": {

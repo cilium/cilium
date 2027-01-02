@@ -317,6 +317,12 @@ func NewLabelSelectorFromLabels(lbls ...labels.Label) *LabelSelector {
 	return NewLabelSelector(api.EndpointSelector{LabelSelector: labelSelector})
 }
 
+// GetLabelSelector returns the underlying label selector.
+// Callers must not modify the returned selector.
+func (p *LabelSelector) GetLabelSelector() *slim_metav1.LabelSelector {
+	return p.ls
+}
+
 func (p *LabelSelector) Key() string {
 	return p.key
 }
