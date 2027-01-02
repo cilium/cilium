@@ -167,7 +167,7 @@ func RunBenchmark(cfg Config) {
 		reconciled := false
 		expectedRedirects := max(cfg.ServiceMatcherLRPs, 0)
 		for waitStart := time.Now(); time.Since(waitStart) < reconciliationTimeout; time.Sleep(10 * time.Millisecond) {
-			reconciled, nextRevision = fastCheckTables(db, writer, cfg.Services, expectedRedirects, nextRevision)
+			reconciled, nextRevision = fastCheckTables(db, writer, cfg.Services, objects.backendCount, expectedRedirects, nextRevision)
 			if reconciled {
 				break
 			}
@@ -178,11 +178,9 @@ func RunBenchmark(cfg Config) {
 
 		if cfg.Validate {
 			if err := checkTables(db, writer, objects); err != nil {
-				fmt.Printf("checking tables failed with error: %v", err)
-				panic("")
-			} else {
-				fmt.Printf("table check succeeded ")
+				panic(fmt.Errorf("checking tables failed: %w", err))
 			}
+			fmt.Print("table check succeeded ")
 		}
 
 		insertDuration := time.Since(start)
