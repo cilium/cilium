@@ -32,67 +32,88 @@ var (
 	enableDefaultDenyDefault = true
 )
 
+// maxRuleValidationErrors caps the number of individual validation errors
+// reported by Rule.Validate so that large invalid policies do not produce
+// oversized Kubernetes status condition messages.
+const maxRuleValidationErrors = 10
+
+type validationErrorCollector struct {
+	errs     []error
+	overflow int
+}
+
+func (c *validationErrorCollector) add(err error) {
+	if err == nil {
+		return
+	}
+	if len(c.errs) < maxRuleValidationErrors {
+		c.errs = append(c.errs, err)
+		return
+	}
+	c.overflow++
+}
+
+func (c *validationErrorCollector) err() error {
+	if len(c.errs) == 0 {
+		return nil
+	}
+	if c.overflow > 0 {
+		c.errs = append(c.errs, fmt.Errorf("... and %d more validation error(s)", c.overflow))
+	}
+	return errors.Join(c.errs...)
+}
+
 // Validate validates a policy rule returning error if validation fails.
 //
 // NOTE: This method is immutable and MUST not modify the Rule itself. Any edits
 // to the rule object should be done within Sanitize()
 func (r *Rule) Validate() error {
+	var errs validationErrorCollector
+
 	if len(r.Ingress) == 0 && len(r.IngressDeny) == 0 && len(r.Egress) == 0 && len(r.EgressDeny) == 0 {
-		return fmt.Errorf("rule must have at least one of Ingress, IngressDeny, Egress, EgressDeny")
+		errs.add(fmt.Errorf("rule must have at least one of Ingress, IngressDeny, Egress, EgressDeny"))
 	}
 
 	if r.EndpointSelector.LabelSelector == nil && r.NodeSelector.LabelSelector == nil {
-		return errors.New("rule must have one of EndpointSelector or NodeSelector")
+		errs.add(errors.New("rule must have one of EndpointSelector or NodeSelector"))
 	}
 	if r.EndpointSelector.LabelSelector != nil && r.NodeSelector.LabelSelector != nil {
-		return errors.New("rule cannot have both EndpointSelector and NodeSelector")
+		errs.add(errors.New("rule cannot have both EndpointSelector and NodeSelector"))
 	}
 
 	for _, lbl := range r.Labels {
 		if lbl.Key == "" {
-			return errors.New("label key is required")
+			errs.add(errors.New("label key is required"))
 		}
 	}
 
 	if r.EndpointSelector.LabelSelector != nil {
-		if err := r.EndpointSelector.Validate(); err != nil {
-			return err
-		}
+		errs.add(r.EndpointSelector.Validate())
 	}
 
 	var hostPolicy bool
 	if r.NodeSelector.LabelSelector != nil {
-		if err := r.NodeSelector.Validate(); err != nil {
-			return err
-		}
+		errs.add(r.NodeSelector.Validate())
 		hostPolicy = true
 	}
 
 	for i := range r.Ingress {
-		if err := r.Ingress[i].Validate(hostPolicy); err != nil {
-			return err
-		}
+		errs.add(r.Ingress[i].Validate(hostPolicy))
 	}
 
 	for i := range r.IngressDeny {
-		if err := r.IngressDeny[i].Validate(); err != nil {
-			return err
-		}
+		errs.add(r.IngressDeny[i].Validate())
 	}
 
 	for i := range r.Egress {
-		if err := r.Egress[i].Validate(hostPolicy); err != nil {
-			return err
-		}
+		errs.add(r.Egress[i].Validate(hostPolicy))
 	}
 
 	for i := range r.EgressDeny {
-		if err := r.EgressDeny[i].Validate(); err != nil {
-			return err
-		}
+		errs.add(r.EgressDeny[i].Validate())
 	}
 
-	return nil
+	return errs.err()
 }
 
 // Sanitize sanitizes a policy rule. Minor edits such as capitalization of the protocol name
