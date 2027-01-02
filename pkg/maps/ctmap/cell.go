@@ -30,7 +30,9 @@ var Cell = cell.Module(
 func newCTMapFromRegistry(
 	reg *mapregistry.MapRegistry,
 	mapName string,
+	statsName string,
 	m mapType,
+	daemonCfg *option.DaemonConfig,
 	metrics *metrics.Registry,
 ) (*Map, error) {
 	bpfMap, err := bpf.NewMapFromRegistry(reg, mapName, m.key(), m.value())
@@ -40,6 +42,16 @@ func newCTMapFromRegistry(
 	bpfMap.WithPressureMetric(metrics)
 
 	result := &Map{Map: bpfMap, mapType: m}
+
+	if daemonCfg.BPFConntrackTelemetry {
+		sm := statsMapType(m)
+		statsBPF, err := bpf.NewMapFromRegistry(reg, statsName, sm.key(), sm.value())
+		if err != nil {
+			return nil, fmt.Errorf("create CT stats map %s from registry: %w", statsName, err)
+		}
+		statsBPF.WithPressureMetric(metrics)
+		result.stats = &statsMap{Map: statsBPF, mapType: sm}
+	}
 	return result, nil
 }
 
@@ -59,11 +71,11 @@ func newCTMaps(
 		OnStart: func(context cell.HookContext) error {
 			if daemonConfig.IPv4Enabled() {
 				var err error
-				ctMaps.v4AnyMap, err = newCTMapFromRegistry(reg, maps.CiliumCTAny4Global, mapTypeIPv4AnyGlobal, metrics)
+				ctMaps.v4AnyMap, err = newCTMapFromRegistry(reg, maps.CiliumCTAny4Global, maps.CiliumGlobalCTStatsAny4, mapTypeIPv4AnyGlobal, daemonConfig, metrics)
 				if err != nil {
 					return err
 				}
-				ctMaps.v4TCPMap, err = newCTMapFromRegistry(reg, maps.CiliumCT4Global, mapTypeIPv4TCPGlobal, metrics)
+				ctMaps.v4TCPMap, err = newCTMapFromRegistry(reg, maps.CiliumCT4Global, maps.CiliumGlobalCTStatsTCP4, mapTypeIPv4TCPGlobal, daemonConfig, metrics)
 				if err != nil {
 					return err
 				}
@@ -71,11 +83,11 @@ func newCTMaps(
 
 			if daemonConfig.IPv6Enabled() {
 				var err error
-				ctMaps.v6AnyMap, err = newCTMapFromRegistry(reg, maps.CiliumCTAny6Global, mapTypeIPv6AnyGlobal, metrics)
+				ctMaps.v6AnyMap, err = newCTMapFromRegistry(reg, maps.CiliumCTAny6Global, maps.CiliumGlobalCTStatsAny6, mapTypeIPv6AnyGlobal, daemonConfig, metrics)
 				if err != nil {
 					return err
 				}
-				ctMaps.v6TCPMap, err = newCTMapFromRegistry(reg, maps.CiliumCT6Global, mapTypeIPv6TCPGlobal, metrics)
+				ctMaps.v6TCPMap, err = newCTMapFromRegistry(reg, maps.CiliumCT6Global, maps.CiliumGlobalCTStatsTCP6, mapTypeIPv6TCPGlobal, daemonConfig, metrics)
 				if err != nil {
 					return err
 				}
@@ -102,18 +114,28 @@ func configure(daemonConfig *option.DaemonConfig, reg *mapregistry.MapRegistry) 
 
 	for _, patch := range []struct {
 		name       string
+		statsName  string
 		maxEntries int
 	}{
-		{name: maps.CiliumCTAny4Global, maxEntries: anyMapSize},
-		{name: maps.CiliumCTAny6Global, maxEntries: anyMapSize},
-		{name: maps.CiliumCT4Global, maxEntries: tcpMapSize},
-		{name: maps.CiliumCT6Global, maxEntries: tcpMapSize},
+		{name: maps.CiliumCTAny4Global, statsName: maps.CiliumGlobalCTStatsAny4, maxEntries: anyMapSize},
+		{name: maps.CiliumCTAny6Global, statsName: maps.CiliumGlobalCTStatsAny6, maxEntries: anyMapSize},
+		{name: maps.CiliumCT4Global, statsName: maps.CiliumGlobalCTStatsTCP4, maxEntries: tcpMapSize},
+		{name: maps.CiliumCT6Global, statsName: maps.CiliumGlobalCTStatsTCP6, maxEntries: tcpMapSize},
 	} {
 		if err := reg.Modify(patch.name, func(m *mapregistry.MapSpecPatch) {
 			m.MaxEntries = uint32(patch.maxEntries)
 			m.Flags = bpf.GetMapMemoryFlags(ebpf.LRUHash)
 		}); err != nil {
 			return fmt.Errorf("configure %s inner map: %w", patch.name, err)
+		}
+
+		if daemonConfig.BPFConntrackTelemetry {
+			if err := reg.Modify(patch.statsName, func(m *mapregistry.MapSpecPatch) {
+				m.MaxEntries = uint32(patch.maxEntries)
+				m.Flags = bpf.GetMapMemoryFlags(ebpf.LRUHash)
+			}); err != nil {
+				return fmt.Errorf("configure %s stats inner map: %w", patch.statsName, err)
+			}
 		}
 	}
 	return nil

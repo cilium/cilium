@@ -298,3 +298,42 @@ test_result_cursor = 0;
 	} \
 	assert(sum == (__bytes)); \
 })
+
+#define __assert_ct_stats_packets(__stats, __rx_packets, __tx_packets)		\
+({										\
+	if (!(__stats)) test_fatal("ct stats lookup failed");			\
+	assert((__stats)->rx_packets == (__rx_packets));			\
+	assert((__stats)->tx_packets == (__tx_packets));			\
+})
+
+#define __assert_ct_stats(__stats, __rx_packets, __rx_bytes,			\
+			  __tx_packets, __tx_bytes)				\
+({										\
+	__assert_ct_stats_packets(__stats, __rx_packets, __tx_packets);		\
+	assert((__stats)->rx_bytes == (__rx_bytes));				\
+	assert((__stats)->tx_bytes == (__tx_bytes));				\
+})
+
+#define assert_ct_stats4(tuple, rx_packets, rx_bytes, tx_packets, tx_bytes)	\
+({										\
+	struct ct_stats *__s4 = ct_stats_lookup4(tuple);			\
+	__assert_ct_stats(__s4, rx_packets, rx_bytes, tx_packets, tx_bytes);	\
+})
+
+#define assert_ct_stats6(tuple, rx_packets, rx_bytes, tx_packets, tx_bytes)	\
+({										\
+	struct ct_stats *__s6 = ct_stats_lookup6(tuple);			\
+	__assert_ct_stats(__s6, rx_packets, rx_bytes, tx_packets, tx_bytes);	\
+})
+
+#define assert_ct_stats_packets4(tuple, rx_packets, tx_packets)			\
+({										\
+	struct ct_stats *__s4 = ct_stats_lookup4(tuple);			\
+	__assert_ct_stats_packets(__s4, rx_packets, tx_packets);		\
+})
+
+#define assert_ct_stats_packets6(tuple, rx_packets, tx_packets)			\
+({										\
+	struct ct_stats *__s6 = ct_stats_lookup6(tuple);			\
+	__assert_ct_stats_packets(__s6, rx_packets, tx_packets);		\
+})

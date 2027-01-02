@@ -27,6 +27,7 @@ ASSIGN_CONFIG(struct socket_lb_config, socket_lb, { .hostns_only = true })
 ASSIGN_CONFIG(bool, enable_ipv4, true)
 ASSIGN_CONFIG(bool, enable_ipv6, true)
 ASSIGN_CONFIG(bool, enable_conntrack_accounting, true)
+ASSIGN_CONFIG(bool, enable_conntrack_telemetry, true)
 ASSIGN_CONFIG(bool, enable_ipv4_fragments, true)
 ASSIGN_CONFIG(bool, enable_ipv6_fragments, true)
 ASSIGN_CONFIG(bool, enable_nodeport, true)
@@ -258,6 +259,8 @@ int nodeport_lb4_fragments_1_check(struct __ctx_buff *ctx)
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
 
+	assert_ct_stats4(&expected_ct_tuple, 0, 0, count, bytes);
+
 	test_finish();
 }
 
@@ -336,6 +339,8 @@ int nodeport_lb4_fragments_2_check(struct __ctx_buff *ctx)
 	assert(ct_entry);
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
+
+	assert_ct_stats4(&expected_ct_tuple, 0, 0, count, bytes);
 
 	test_finish();
 }
@@ -428,6 +433,8 @@ int nodeport_lb6_fragment1_check(struct __ctx_buff *ctx)
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
 
+	assert_ct_stats6(&expected_ct_tuple, 0, 0, count, bytes);
+
 	test_finish();
 }
 
@@ -502,6 +509,8 @@ int nodeport_lb6_fragment2_check(struct __ctx_buff *ctx)
 	assert(ct_entry);
 	assert(ct_entry->packets == count);
 	assert(ct_entry->bytes == bytes);
+
+	assert_ct_stats6(&expected_ct_tuple, 0, 0, count, bytes);
 
 	test_finish();
 }

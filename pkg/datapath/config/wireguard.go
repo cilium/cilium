@@ -39,6 +39,7 @@ func Wireguard(lnc *Config, link netlink.Link) any {
 	cfg.EnableIPv6Fragments = option.Config.EnableIPv6FragmentsTracking
 
 	cfg.EnableNodeEncryption = lnc.EnableNodeEncryption
+	cfg.EnableConntrackTelemetry = option.Config.BPFConntrackTelemetry
 
 	return cfg
 }

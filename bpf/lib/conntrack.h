@@ -17,6 +17,7 @@
 #include "l4.h"
 #include "ipfrag.h"
 #include "auxvars.h"
+#include "conntrack_stats.h"
 
 /* Traffic is allowed/dropped based on user-defined policies. */
 DECLARE_CONFIG(bool, enable_extended_ip_protocols, "Pass traffic with extended IP protocols")
@@ -352,8 +353,8 @@ ct_entry_matches_types(const struct ct_entry *entry __maybe_unused,
 static __always_inline enum ct_status
 __ct_lookup(const void *map, const struct __ctx_buff *ctx, const void *tuple,
 	    enum ct_action action, enum ct_dir dir, __u32 ct_entry_types,
-	    struct ct_state *ct_state, bool is_tcp, union tcp_flags seen_flags,
-	    __u32 *monitor)
+	    struct ct_state *ct_state, bool is_ipv6, bool is_tcp,
+	    union tcp_flags seen_flags, __u32 *monitor)
 {
 	bool syn = seen_flags.value & TCP_FLAG_SYN;
 	struct ct_entry *entry;
@@ -376,6 +377,8 @@ __ct_lookup(const void *map, const struct __ctx_buff *ctx, const void *tuple,
 			__sync_fetch_and_add(&entry->packets, 1);
 			__sync_fetch_and_add(&entry->bytes, ctx_full_len(ctx));
 		}
+
+		ct_stats_update(tuple, is_ipv6, is_tcp, ctx_full_len(ctx), dir);
 
 		switch (action) {
 		case ACTION_CREATE:
@@ -682,8 +685,8 @@ __ct_lookup6(const void *map, struct ipv6_ct_tuple *tuple, const struct __ctx_bu
 	case SCOPE_REVERSE:
 	case SCOPE_BIDIR:
 		/* Lookup in the reverse direction first: */
-		ret = __ct_lookup(map, ctx, tuple, action, dir, ct_entry_types,
-				  ct_state, is_tcp, tcp_flags, monitor);
+		ret = __ct_lookup(map, ctx, tuple, action, dir,
+				  ct_entry_types, ct_state, true, is_tcp, tcp_flags, monitor);
 		if (ret != CT_NEW) {
 			if (unlikely(tuple->flags & TUPLE_F_RELATED))
 				ret = CT_RELATED;
@@ -699,8 +702,8 @@ __ct_lookup6(const void *map, struct ipv6_ct_tuple *tuple, const struct __ctx_bu
 		ipv6_ct_tuple_reverse(tuple);
 		fallthrough;
 	case SCOPE_FORWARD:
-		ret = __ct_lookup(map, ctx, tuple, action, dir, ct_entry_types,
-				  ct_state, is_tcp, tcp_flags, monitor);
+		ret = __ct_lookup(map, ctx, tuple, action, dir,
+				  ct_entry_types, ct_state, true, is_tcp, tcp_flags, monitor);
 	}
 
 out:
@@ -932,8 +935,8 @@ __ct_lookup4(const void *map, struct ipv4_ct_tuple *tuple, const struct __ctx_bu
 	case SCOPE_REVERSE:
 	case SCOPE_BIDIR:
 		/* Lookup in the reverse direction first: */
-		ret = __ct_lookup(map, ctx, tuple, action, dir, ct_entry_types,
-				  ct_state, is_tcp, tcp_flags, monitor);
+		ret = __ct_lookup(map, ctx, tuple, action, dir,
+				  ct_entry_types, ct_state, false, is_tcp, tcp_flags, monitor);
 		if (ret != CT_NEW) {
 			if (unlikely(tuple->flags & TUPLE_F_RELATED))
 				ret = CT_RELATED;
@@ -949,8 +952,8 @@ __ct_lookup4(const void *map, struct ipv4_ct_tuple *tuple, const struct __ctx_bu
 		ipv4_ct_tuple_reverse(tuple);
 		fallthrough;
 	case SCOPE_FORWARD:
-		ret = __ct_lookup(map, ctx, tuple, action, dir, ct_entry_types,
-				  ct_state, is_tcp, tcp_flags, monitor);
+		ret = __ct_lookup(map, ctx, tuple, action, dir,
+				  ct_entry_types, ct_state, false, is_tcp, tcp_flags, monitor);
 	}
 
 out:
@@ -1095,6 +1098,8 @@ static __always_inline int ct_create6(const void *map_main, const void *map_rela
 	if (unlikely(err < 0))
 		goto drop_err;
 
+	ct_stats_create(tuple, true, is_tcp, ctx_full_len(ctx), dir);
+
 	return 0;
 
 drop_err:
@@ -1158,6 +1163,8 @@ static __always_inline int ct_create4(const void *map_main,
 	err = map_update_elem(map_main, tuple, entry, 0);
 	if (unlikely(err < 0))
 		goto drop_err;
+
+	ct_stats_create(tuple, false, is_tcp, ctx_full_len(ctx), dir);
 
 	return 0;
 

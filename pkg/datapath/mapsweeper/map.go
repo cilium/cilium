@@ -248,6 +248,13 @@ func (ms *MapSweeper) RemoveDisabledMaps() {
 		}...)
 	}
 
+	if !option.Config.EnableIPv4 || !option.Config.BPFConntrackTelemetry {
+		maps = append(maps, datapathmaps.CiliumGlobalCTStatsTCP4, datapathmaps.CiliumGlobalCTStatsAny4)
+	}
+	if !option.Config.EnableIPv6 || !option.Config.BPFConntrackTelemetry {
+		maps = append(maps, datapathmaps.CiliumGlobalCTStatsTCP6, datapathmaps.CiliumGlobalCTStatsAny6)
+	}
+
 	// Remove the shared policy maps when the shared policy map is disabled, so that their
 	// contents can't take effect again if it is re-enabled later. Endpoints then start
 	// from their per-endpoint policy maps again, see bpf/lib/policy.h.

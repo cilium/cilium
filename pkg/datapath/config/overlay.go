@@ -22,6 +22,7 @@ func Overlay(lnc *Config, link netlink.Link) any {
 		cfg.InterfaceMAC.Addr = em
 	}
 
+	cfg.EnableConntrackTelemetry = option.Config.BPFConntrackTelemetry
 	cfg.EnableExtendedIPProtocols = option.Config.EnableExtendedIPProtocols
 	cfg.EnableNoServiceEndpointsRoutable = lnc.SvcRouteConfig.EnableNoServiceEndpointsRoutable
 	cfg.EnableServiceNoBackendResponse = option.Config.ServiceNoBackendResponseEnabled()

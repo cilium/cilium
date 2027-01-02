@@ -25,6 +25,7 @@ add_type(struct ipv6_ct_tuple);
 
 #include "lib/conntrack.h"
 add_type(struct ct_entry);
+add_type(struct ct_stats);
 
 #include "lib/eps.h"
 add_type(struct endpoint_key);

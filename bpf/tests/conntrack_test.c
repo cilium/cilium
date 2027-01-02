@@ -116,7 +116,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		/* First packet is monitored */
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_INGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == TRACE_PAYLOAD_LEN);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
@@ -127,7 +127,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		advance_time();
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_INGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == 0);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
@@ -137,7 +137,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value &= ~TCP_FLAG_SYN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_INGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == 0);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).connection_lifetime_tcp));
@@ -147,7 +147,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value |= TCP_FLAG_FIN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_INGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == TRACE_PAYLOAD_LEN);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).connection_lifetime_tcp));
@@ -157,7 +157,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value &= ~TCP_FLAG_FIN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_INGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == 0);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).connection_lifetime_tcp));
@@ -170,7 +170,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value |= TCP_FLAG_FIN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_EGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == TRACE_PAYLOAD_LEN);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).close_timeout));
@@ -181,7 +181,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value &= ~TCP_FLAG_FIN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_EGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == 0);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).close_timeout - 1));
@@ -192,7 +192,7 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value = TCP_FLAG_SYN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_EGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_NEW);
 		assert(monitor == TRACE_PAYLOAD_LEN);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
@@ -202,9 +202,26 @@ int bpf_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value = TCP_FLAG_SYN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_INGRESS,
-				  CT_ENTRY_ANY, NULL, true, seen_flags, &monitor);
+				  CT_ENTRY_ANY, NULL, false, true, seen_flags, &monitor);
 		assert(res == CT_NEW);
 		assert(monitor == TRACE_PAYLOAD_LEN);
+	});
+
+	TEST("ct_stats_disabled", {
+		struct ipv4_ct_tuple tuple = {};
+		struct ct_stats zero = {};
+
+		tuple.saddr = 789;
+		tuple.nexthdr = IPPROTO_TCP;
+
+		ct_stats_create(&tuple, false, true, 100, CT_EGRESS);
+		assert(!map_lookup_elem(&cilium_global_ct_stats_tcp4, &tuple));
+
+		/* A leftover entry is not updated either. */
+		map_update_elem(&cilium_global_ct_stats_tcp4, &tuple, &zero, BPF_ANY);
+		ct_stats_update(&tuple, false, true, 100, CT_EGRESS);
+
+		assert_ct_stats4(&tuple, 0, 0, 0, 0);
 	});
 
 	TEST("ct_has_nodeport_egress_entry", {
@@ -270,7 +287,7 @@ int svc_test(__maybe_unused struct __sk_buff *sctx)
 		/* First packet is monitored */
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_SERVICE,
-				  CT_ENTRY_SVC, &ct_state, true, seen_flags, &monitor);
+				  CT_ENTRY_SVC, &ct_state, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == TRACE_PAYLOAD_LEN);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
@@ -281,7 +298,7 @@ int svc_test(__maybe_unused struct __sk_buff *sctx)
 		advance_time();
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_SERVICE,
-				  CT_ENTRY_SVC, &ct_state, true, seen_flags, &monitor);
+				  CT_ENTRY_SVC, &ct_state, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == 0);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).syn_timeout));
@@ -291,7 +308,7 @@ int svc_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value &= ~TCP_FLAG_SYN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_SERVICE,
-				  CT_ENTRY_SVC, &ct_state, true, seen_flags, &monitor);
+				  CT_ENTRY_SVC, &ct_state, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == 0);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).service_lifetime_tcp));
@@ -301,7 +318,7 @@ int svc_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value |= TCP_FLAG_FIN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_SERVICE,
-				  CT_ENTRY_SVC, &ct_state, true, seen_flags, &monitor);
+				  CT_ENTRY_SVC, &ct_state, false, true, seen_flags, &monitor);
 		assert(res == CT_ESTABLISHED);
 		assert(monitor == TRACE_PAYLOAD_LEN);
 		assert(timeout_in(entry, CONFIG(ct_timeouts).close_timeout));
@@ -311,7 +328,7 @@ int svc_test(__maybe_unused struct __sk_buff *sctx)
 		seen_flags.value = TCP_FLAG_SYN;
 		res = __ct_lookup(get_ct_map4(&tuple), &ctx, &tuple,
 				  ct_tcp_select_action(seen_flags), CT_SERVICE,
-				  CT_ENTRY_SVC, &ct_state, true, seen_flags, &monitor);
+				  CT_ENTRY_SVC, &ct_state, false, true, seen_flags, &monitor);
 		assert(res == CT_NEW);
 		assert(monitor == TRACE_PAYLOAD_LEN);
 	});
