@@ -138,7 +138,16 @@ func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&ciliumv2.CiliumEnvoyConfig{}).
 		// This handles Services _owned_ by the reconciler, or in other words, LB Services.
 		Owns(&corev1.Service{}).
-		Owns(&discoveryv1.EndpointSlice{})
+		Owns(&discoveryv1.EndpointSlice{}).
+		// Backend slices aren't owned by the Gateway. Route their changes to
+		// Gateways that mirror them so the frontend endpoints stay up to date.
+		Watches(&discoveryv1.EndpointSlice{}, watchhandlers.EnqueueGatewaysForBackendEndpointSlice(r.client, r.logger),
+			builder.WithPredicates(predicates.NonManagedEndpointSlice())).
+		Watches(&corev1.Service{}, watchhandlers.EnqueueGatewaysForMirroredService(r.client, r.logger))
+
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &discoveryv1.EndpointSlice{}, watchhandlers.FrontendEndpointSliceBackendIndex, watchhandlers.IndexFrontendEndpointSliceByBackend); err != nil {
+		return fmt.Errorf("failed to index frontend EndpointSlices by backend: %w", err)
+	}
 
 	// Gateways don't fit in the current Resource Registry
 	// TODO(youngnick): Decide if we will change things to make them fit.

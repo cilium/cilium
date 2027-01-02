@@ -16,5 +16,4 @@ const (
 	numRoutes          = "numRoutes"
 	policies           = "policies"
 	backendTLSPolicy   = "BackendTLSPolicy"
-	endpointSlice      = "endpointSlice"
 )
