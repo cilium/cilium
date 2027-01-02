@@ -752,16 +752,23 @@ func (pp *PortProtocol) Validate(hasDNSRules bool) (isZero bool, err error) {
 		}
 	}
 
+	// Extended IP protocols and tunnel/encapsulation protocols do not have
+	// transport-layer ports. Require port to be empty or 0, and endPort to be 0.
+	if isExtendedIPProtocol(L4Proto(strings.ToUpper(string(pp.Protocol)))) {
+		if pp.Port != "" && pp.Port != "0" {
+			return isZero, errors.New("port must be empty or 0")
+		}
+		if pp.EndPort != 0 {
+			return isZero, errors.New("endPort cannot be used with a portless protocol")
+		}
+		return pp.Port == "0", nil
+	}
+
 	if iana.IsSvcName(pp.Port) {
 		if pp.EndPort != 0 {
 			return isZero, errors.New("endPort cannot be used with a named port")
 		}
 	} else if pp.Port != "" {
-		// Extended IP protocols and tunnel/encapsulation protocols do not have
-		// transport-layer ports. Require port to be empty or 0 for these protocols.
-		if pp.Port != "0" && isExtendedIPProtocol(pp.Protocol) {
-			return isZero, errors.New("port must be empty or 0")
-		}
 		p, err := strconv.ParseUint(pp.Port, 0, 16)
 		if err != nil {
 			return isZero, fmt.Errorf("unable to parse port: %w", err)
