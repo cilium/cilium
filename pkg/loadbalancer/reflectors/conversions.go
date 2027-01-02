@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-	"sync"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -52,12 +51,16 @@ func isHeadless(svc *slim_corev1.Service) bool {
 
 func convertService(cfg loadbalancer.Config, extCfg loadbalancer.ExternalConfig, rawlog *slog.Logger, localNode *node.LocalNode, svc *slim_corev1.Service, source source.Source) (s *loadbalancer.Service, fes []loadbalancer.FrontendParams) {
 	// Lazily construct the augmented logger as we very rarely log here. This improves throughput by 20% and avoids an allocation.
-	log := sync.OnceValue(func() *slog.Logger {
-		return rawlog.With(
-			logfields.Service, svc.GetName(),
-			logfields.K8sNamespace, svc.GetNamespace(),
-		)
-	})
+	var cachedLog *slog.Logger
+	log := func() *slog.Logger {
+		if cachedLog == nil {
+			cachedLog = rawlog.With(
+				logfields.Service, svc.GetName(),
+				logfields.K8sNamespace, svc.GetNamespace(),
+			)
+		}
+		return cachedLog
+	}
 
 	name := loadbalancer.NewServiceName(svc.Namespace, svc.Name)
 	s = &loadbalancer.Service{

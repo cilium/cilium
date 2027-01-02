@@ -270,8 +270,8 @@ func TestServiceEndpointReflectorPreservesSyntheticServices(t *testing.T) {
 		context.Background(),
 		&cell.SimpleHealth{},
 		params,
-		func(writer.WriteTxn) {},
-		func(writer.WriteTxn) {},
+		func(*writer.WriteTxn) {},
+		func(*writer.WriteTxn) {},
 	))
 
 	// The sync deletes only the non-synthetic Kubernetes service.

@@ -7,7 +7,6 @@ import (
 	"iter"
 	"log/slog"
 	"slices"
-	"sync"
 
 	cmtypes "github.com/cilium/cilium/pkg/clustermesh/types"
 	"github.com/cilium/cilium/pkg/k8s"
@@ -96,12 +95,16 @@ func (ae *AllEndpoints) Backends() iter.Seq2[cmtypes.AddrCluster, *k8s.Backend] 
 func Convert(rawlog *slog.Logger, cfg loadbalancer.ExternalConfig, svcName loadbalancer.ServiceName, bes iter.Seq2[cmtypes.AddrCluster, *k8s.Backend]) iter.Seq[loadbalancer.Backend] {
 	return func(yield func(be loadbalancer.Backend) bool) {
 		// Lazily construct the augmented logger as we very rarely log here.
-		log := sync.OnceValue(func() *slog.Logger {
-			return rawlog.With(
-				logfields.Service, svcName.Name,
-				logfields.K8sNamespace, svcName.Namespace,
-			)
-		})
+		var cachedLog *slog.Logger
+		log := func() *slog.Logger {
+			if cachedLog == nil {
+				cachedLog = rawlog.With(
+					logfields.Service, svcName.Name,
+					logfields.K8sNamespace, svcName.Namespace,
+				)
+			}
+			return cachedLog
+		}
 
 		for addrCluster, be := range bes {
 			if (!cfg.EnableIPv6 && addrCluster.Is6()) || (!cfg.EnableIPv4 && addrCluster.Is4()) {
