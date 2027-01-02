@@ -15,6 +15,11 @@ This file provides guidance to LLM tools and AI coding agents when working with 
 
 * [AI Policy](https://github.com/cilium/community/blob/main/AI-POLICY.md): The Cilium project AI Policy applies at all times and, where conflicts arise, supersedes this document.
 * The Contributing Guide in `Documentation/contributing/development/contributing_guide.rst`provides instructions on how to contribute to Cilium. Agents MUST always abide by the contributing guide and the restrictions in the rest of this file, with no exceptions. Agents MUST direct users to the contributing guide for answering questions about contributing to Cilium.
+* Before reviewing Cilium for vulnerabilities, agents MUST open and apply the
+  [agent security review guide](.github/agent-security-review.md) and the documents
+  it names. Before handing off a finding, agents MUST give the human reporter
+  evidence that answers the guide's Threat model acknowledgment, including any
+  unverified assumptions. The human reporter owns the review and submission.
 
 ## Rules for agents in this repo
 

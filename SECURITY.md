@@ -28,6 +28,15 @@ taken this threat model into consideration before making a report, including
 considering the feasibility of an attack against a correctly secured
 environment.
 
+Use the [agent security review guide][agent-security-review] for security
+reviews, including reviews assisted by AI. Include a **Threat model assessment**
+in private reports. Cite the relevant documentation and version, describe the
+attacker's starting access and the boundary expected to hold, and explain what
+the finding adds to that access. Identify any unverified assumptions. When
+reporting through the API, include this assessment under the same heading in
+the report description. Follow the Cilium [Generative AI Policy][ai-policy]
+and disclose AI assistance when applicable.
+
 Issues that only affect beta features do not need a private report. Please
 open a [public GitHub issue](https://github.com/cilium/cilium/issues/new/choose)
 for them.
@@ -74,3 +83,5 @@ In such cases, the project aims to credit reporters with an acknowledgement in
 the relevant fix commit via a `Reported-by:` trailer in the commit message.
 
 [threat-model]: https://docs.cilium.io/en/latest/security/threat-model/
+[agent-security-review]: https://github.com/cilium/cilium/blob/main/.github/agent-security-review.md
+[ai-policy]: https://github.com/cilium/community/blob/main/AI-POLICY.md
