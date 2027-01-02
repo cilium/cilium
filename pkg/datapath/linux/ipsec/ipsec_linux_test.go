@@ -172,7 +172,7 @@ func TestLoadKeysLenChange(t *testing.T) {
 	require.NoError(t, err)
 	keys := bytes.NewReader(append(keysDat, keysNullDat...))
 	_, err = a.loadIPSecKeys(keys)
-	require.ErrorContains(t, err, "invalid key rotation: key length must not change")
+	require.ErrorContains(t, err, "invalid key rotation: ICV or authentication key length must not change")
 }
 
 func TestLoadKeysSameSPI(t *testing.T) {

@@ -25,10 +25,10 @@ func newGcmAesKey(key ipsecKey) (ipsecKey, error) {
 		return ipsecKey{}, err
 	}
 	newKey := ipsecKey{
-		spi:  key.nextSPI(),
-		algo: "rfc4106(gcm(aes))",
-		key:  authKey,
-		size: 128,
+		spi:    key.nextSPI(),
+		algo:   "rfc4106(gcm(aes))",
+		key:    authKey,
+		icvLen: 128,
 	}
 	return newKey, nil
 }

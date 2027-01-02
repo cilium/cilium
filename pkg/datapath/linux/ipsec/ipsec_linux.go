@@ -80,12 +80,12 @@ const (
 )
 
 type ipSecKey struct {
-	Spi    uint8
-	KeyLen int
-	ReqID  int
-	Auth   *netlink.XfrmStateAlgo
-	Crypt  *netlink.XfrmStateAlgo
-	Aead   *netlink.XfrmStateAlgo
+	Spi        uint8
+	AuthKeyLen int
+	ReqID      int
+	Auth       *netlink.XfrmStateAlgo
+	Crypt      *netlink.XfrmStateAlgo
+	Aead       *netlink.XfrmStateAlgo
 }
 
 type oldXfrmStateKey struct {
@@ -277,7 +277,7 @@ func (a *agent) AuthKeySize() int {
 	defer a.RUnlock()
 
 	if a.key != nil {
-		return a.key.KeyLen
+		return a.key.AuthKeyLen
 	}
 
 	return 0
@@ -342,9 +342,9 @@ func (a *agent) getNodeIPsecKey(localNodeIP, remoteNodeIP net.IP, srcBootID, dst
 	}
 
 	nodeKey := &ipSecKey{
-		Spi:    a.key.Spi,
-		KeyLen: a.key.KeyLen,
-		ReqID:  a.key.ReqID,
+		Spi:        a.key.Spi,
+		AuthKeyLen: a.key.AuthKeyLen,
+		ReqID:      a.key.ReqID,
 	}
 
 	srcNodeIP := canonicalIP(localNodeIP)
@@ -1180,8 +1180,8 @@ func (a *agent) loadIPSecKeys(r io.Reader) (uint8, error) {
 			if a.key.Spi == maxSPI && newKey.Spi != 1 {
 				return 0, fmt.Errorf("invalid SPI: it should rollover from %d to 1", maxSPI)
 			}
-			if a.key.KeyLen != newKey.KeyLen {
-				return 0, fmt.Errorf("invalid key rotation: key length must not change")
+			if a.key.AuthKeyLen != newKey.AuthKeyLen {
+				return 0, fmt.Errorf("invalid key rotation: ICV or authentication key length must not change")
 			}
 			a.keysRemovalTime[a.key.Spi] = time.Now()
 		}
@@ -1243,7 +1243,7 @@ func (k *ipSecKey) setAEAD(algo, keyStr, icvStr string) error {
 	}
 
 	k.Aead = &netlink.XfrmStateAlgo{Name: algo, Key: key, ICVLen: icvLen}
-	k.KeyLen = icvLen / 8
+	k.AuthKeyLen = icvLen / 8
 	return nil
 }
 
@@ -1259,7 +1259,7 @@ func (k *ipSecKey) setAuthEnc(authAlgo, authKeyStr, encAlgo, encKeyStr string) e
 
 	k.Auth = &netlink.XfrmStateAlgo{Name: authAlgo, Key: authKey}
 	k.Crypt = &netlink.XfrmStateAlgo{Name: encAlgo, Key: encKey}
-	k.KeyLen = keyLen
+	k.AuthKeyLen = keyLen
 	return nil
 }
 
