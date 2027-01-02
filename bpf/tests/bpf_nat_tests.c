@@ -1585,4 +1585,61 @@ int test_nat4_port_allocation_udp_check(struct __ctx_buff *ctx)
 	test_finish();
 }
 
+/* This test checks that replies of masqueraded connections are handled
+ * separately than new connections to a service in the SNAT port range.
+ */
+CHECK(PROG_TYPE, "nat4_has_rev_match")
+int test_nat4_has_rev_match(__maybe_unused struct __ctx_buff *ctx)
+{
+	const __u16 snat_port = NODEPORT_PORT_MIN_NAT + 10;
+	struct ipv4_ct_tuple tuple = {
+		.nexthdr = IPPROTO_TCP,
+		.saddr = bpf_htonl(IP_ENDPOINT),
+		.daddr = bpf_htonl(IP_WORLD),
+		.sport = bpf_htons(snat_port),
+		.dport = bpf_htons(80),
+		.flags = NAT_DIR_EGRESS,
+	};
+	struct ipv4_nat_target target = {
+		.addr = bpf_htonl(IP_HOST),
+		.min_port = snat_port,
+		.max_port = snat_port,
+	};
+	/* Reply as seen by lb4_extract_tuple(): ports are swapped. */
+	struct ipv4_ct_tuple reply = {
+		.nexthdr = IPPROTO_TCP,
+		.saddr = bpf_htonl(IP_WORLD),
+		.daddr = bpf_htonl(IP_HOST),
+		.sport = bpf_htons(snat_port),
+		.dport = bpf_htons(80),
+	};
+	struct ipv4_ct_tuple rtuple = {};
+	struct ipv4_nat_entry state;
+	void *map;
+	int ret;
+
+	test_init();
+
+	map = get_cluster_snat_map_v4(target.cluster_id);
+	assert(map);
+
+	assert(!snat_v4_has_rev_match(&reply));
+
+	ret = snat_v4_new_mapping(ctx, map, &tuple, &state, &target, false, NULL);
+	assert(ret == 0);
+	assert(state.to_sport == bpf_htons(snat_port));
+
+	assert(snat_v4_has_rev_match(&reply));
+
+	/* Same local port, different remote port: a new connection. */
+	reply.dport = bpf_htons(81);
+	assert(!snat_v4_has_rev_match(&reply));
+
+	set_v4_rtuple(&tuple, &state, &rtuple);
+	map_delete_elem(map, &tuple);
+	map_delete_elem(map, &rtuple);
+
+	test_finish();
+}
+
 BPF_LICENSE("Dual BSD/GPL");
