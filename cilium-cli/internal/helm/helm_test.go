@@ -231,6 +231,264 @@ func TestEnvoyLocalityClusterXDSMode(t *testing.T) {
 	}
 }
 
+func TestGatewayAPISocketLBAndAlgorithmAnnotation(t *testing.T) {
+	chart, err := loader.LoadDir("../../../install/kubernetes/cilium")
+	require.NoError(t, err)
+
+	const (
+		configMapTemplate = "templates/cilium-configmap.yaml"
+		notesTemplate     = "templates/NOTES.txt"
+		warningsTemplate  = "templates/warnings.txt"
+	)
+	templates := chart.Templates[:0]
+	for _, template := range chart.Templates {
+		if template.Name == configMapTemplate ||
+			template.Name == notesTemplate ||
+			template.Name == warningsTemplate ||
+			strings.HasSuffix(template.Name, ".tpl") {
+			templates = append(templates, template)
+		}
+	}
+	chart.Templates = templates
+
+	boolPtr := func(b bool) *bool { return &b }
+
+	tests := []struct {
+		name               string
+		gatewayAPI         bool
+		socketLBNil        bool
+		defaultSocketLB    bool
+		hostServicesFalse  bool
+		hostNamespaceOnly  *bool
+		lbAlgorithmAnnot   *bool
+		setNilExplicitly   bool
+		hubbleRelayNoTLS   bool
+		wantAlgorithmAnnot string
+		wantHostNSOnly     string
+		wantHostNSKey      bool
+		wantWarning        bool
+	}{
+		{
+			name:               "defaults with gateway API disabled",
+			gatewayAPI:         false,
+			defaultSocketLB:    true,
+			wantAlgorithmAnnot: "false",
+			wantHostNSKey:      false,
+			wantWarning:        false,
+		},
+		{
+			name:               "explicit false with gateway API disabled",
+			gatewayAPI:         false,
+			hostNamespaceOnly:  boolPtr(false),
+			lbAlgorithmAnnot:   boolPtr(false),
+			wantAlgorithmAnnot: "false",
+			wantHostNSOnly:     "false",
+			wantHostNSKey:      true,
+			wantWarning:        false,
+		},
+		{
+			name:               "explicit nil with gateway API disabled",
+			gatewayAPI:         false,
+			setNilExplicitly:   true,
+			wantAlgorithmAnnot: "false",
+			wantHostNSKey:      false,
+			wantWarning:        false,
+		},
+		{
+			name:               "explicit true with gateway API disabled",
+			gatewayAPI:         false,
+			hostNamespaceOnly:  boolPtr(true),
+			lbAlgorithmAnnot:   boolPtr(true),
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "true",
+			wantHostNSKey:      true,
+			wantWarning:        false,
+		},
+		{
+			name:               "gateway API enabled defaults both to true",
+			gatewayAPI:         true,
+			defaultSocketLB:    true,
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "true",
+			wantHostNSKey:      true,
+			wantWarning:        false,
+		},
+		{
+			name:               "gateway API enabled with nil socketLB defaults both to true",
+			gatewayAPI:         true,
+			socketLBNil:        true,
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "true",
+			wantHostNSKey:      true,
+			wantWarning:        false,
+		},
+		{
+			name:               "gateway API enabled respects legacy hostServices.hostNamespaceOnly=false",
+			gatewayAPI:         true,
+			socketLBNil:        true,
+			hostServicesFalse:  true,
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "false",
+			wantHostNSKey:      true,
+			wantWarning:        true,
+		},
+		{
+			name:               "gateway API enabled respects explicit socketLB.hostNamespaceOnly=false",
+			gatewayAPI:         true,
+			hostNamespaceOnly:  boolPtr(false),
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "false",
+			wantHostNSKey:      true,
+			wantWarning:        true,
+		},
+		{
+			name:               "gateway API enabled respects explicit bpf.lbAlgorithmAnnotation=false",
+			gatewayAPI:         true,
+			lbAlgorithmAnnot:   boolPtr(false),
+			wantAlgorithmAnnot: "false",
+			wantHostNSOnly:     "true",
+			wantHostNSKey:      true,
+			wantWarning:        true,
+		},
+		{
+			name:               "gateway API enabled respects both explicitly false",
+			gatewayAPI:         true,
+			hostNamespaceOnly:  boolPtr(false),
+			lbAlgorithmAnnot:   boolPtr(false),
+			wantAlgorithmAnnot: "false",
+			wantHostNSOnly:     "false",
+			wantHostNSKey:      true,
+			wantWarning:        true,
+		},
+		{
+			name:               "gateway API enabled with both explicitly true has no warning",
+			gatewayAPI:         true,
+			hostNamespaceOnly:  boolPtr(true),
+			lbAlgorithmAnnot:   boolPtr(true),
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "true",
+			wantHostNSKey:      true,
+			wantWarning:        false,
+		},
+		{
+			name:               "gateway API enabled with explicit nil values defaults both to true",
+			gatewayAPI:         true,
+			setNilExplicitly:   true,
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "true",
+			wantHostNSKey:      true,
+			wantWarning:        false,
+		},
+		{
+			name:               "gateway API warning stays newline-separated from other warnings",
+			gatewayAPI:         true,
+			hostNamespaceOnly:  boolPtr(false),
+			hubbleRelayNoTLS:   true,
+			wantAlgorithmAnnot: "true",
+			wantHostNSOnly:     "false",
+			wantHostNSKey:      true,
+			wantWarning:        true,
+		},
+	}
+
+	const gatewayAPIWarning = "- WARNING: Gateway API is enabled while socketLB.hostNamespaceOnly or bpf.lbAlgorithmAnnotation"
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			userVals := map[string]any{
+				"kubeProxyReplacement": true,
+				"gatewayAPI":           map[string]any{"enabled": tt.gatewayAPI},
+				"bpf":                  map[string]any{},
+			}
+			if tt.socketLBNil {
+				userVals["socketLB"] = nil
+			} else if !tt.defaultSocketLB {
+				userVals["socketLB"] = map[string]any{"enabled": true}
+			}
+			if tt.hostServicesFalse {
+				userVals["hostServices"] = map[string]any{
+					"enabled":           true,
+					"hostNamespaceOnly": false,
+				}
+			}
+			if tt.hostNamespaceOnly != nil {
+				userVals["socketLB"].(map[string]any)["hostNamespaceOnly"] = *tt.hostNamespaceOnly
+			} else if tt.setNilExplicitly {
+				userVals["socketLB"].(map[string]any)["hostNamespaceOnly"] = nil
+			}
+			if tt.lbAlgorithmAnnot != nil {
+				userVals["bpf"].(map[string]any)["lbAlgorithmAnnotation"] = *tt.lbAlgorithmAnnot
+			} else if tt.setNilExplicitly {
+				userVals["bpf"].(map[string]any)["lbAlgorithmAnnotation"] = nil
+			}
+			if tt.hubbleRelayNoTLS {
+				userVals["hubble"] = map[string]any{
+					"enabled": true,
+					"relay": map[string]any{
+						"enabled": true,
+						"tls": map[string]any{
+							"server": map[string]any{"enabled": false},
+						},
+					},
+				}
+			}
+
+			values, err := util.ToRenderValues(chart, userVals, common.ReleaseOptions{
+				Name:      "cilium",
+				Namespace: "kube-system",
+				IsInstall: true,
+			}, nil)
+			require.NoError(t, err)
+
+			rendered, err := engine.Render(chart, values)
+			require.NoError(t, err)
+
+			var configMap struct {
+				Data map[string]string
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(rendered["cilium/"+configMapTemplate]), &configMap))
+			assert.Equal(t, tt.wantAlgorithmAnnot, configMap.Data["bpf-lb-algorithm-annotation"])
+			if tt.wantHostNSKey {
+				assert.Equal(t, tt.wantHostNSOnly, configMap.Data["bpf-lb-sock-hostns-only"])
+			} else {
+				assert.NotContains(t, configMap.Data, "bpf-lb-sock-hostns-only")
+			}
+
+			notes := rendered["cilium/"+notesTemplate]
+			if tt.wantWarning {
+				assert.Contains(t, notes, gatewayAPIWarning)
+				if tt.hubbleRelayNoTLS {
+					assert.Contains(t, notes, "WARNINGS:\n- WARNING: TLS is not enabled for the Hubble Relay server")
+					assert.Contains(t, notes, "#hubble-data-attacker\n"+gatewayAPIWarning)
+				} else {
+					assert.Contains(t, notes, "WARNINGS:\n"+gatewayAPIWarning)
+				}
+			} else {
+				assert.NotContains(t, notes, "WARNINGS:")
+				assert.NotContains(t, notes, gatewayAPIWarning)
+			}
+		})
+	}
+
+	t.Run("preflight with nil bpf does not panic in warnings", func(t *testing.T) {
+		values, err := util.ToRenderValues(chart, map[string]any{
+			"preflight": map[string]any{"enabled": true},
+			"agent":     false,
+			"operator":  map[string]any{"enabled": false},
+			"bpf":       nil,
+		}, common.ReleaseOptions{
+			Name:      "cilium",
+			Namespace: "kube-system",
+			IsInstall: true,
+		}, nil)
+		require.NoError(t, err)
+
+		rendered, err := engine.Render(chart, values)
+		require.NoError(t, err)
+		assert.NotContains(t, rendered["cilium/"+notesTemplate], "WARNINGS:")
+	})
+}
+
 func TestMergeMaps(t *testing.T) {
 	t.Run("nil base map", func(t *testing.T) {
 		b := map[string]any{

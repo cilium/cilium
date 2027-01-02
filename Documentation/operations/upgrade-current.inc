@@ -194,6 +194,17 @@ differently than in prior releases:
   The ``clustermesh-apiserver.cilium.io`` DNS name is also no longer included by default.
 * Cluster Mesh certificates are now configured to be automatically regenerated every
   4 months, when the ``cronJob`` generation mode is selected.
+* When ``gatewayAPI.enabled=true``, the Helm chart sets ``bpf-lb-sock-hostns-only="true"``
+  and ``bpf-lb-algorithm-annotation="true"`` so per-backend weights on ``TCPRoute`` and
+  ``UDPRoute`` take effect. Running socket LB in host-namespace-only mode disables
+  in-pod socket LB for ClusterIP Services, which can cause ephemeral port exhaustion
+  (``EADDRNOTAVAIL``) for in-cluster clients opening a high rate of short-lived
+  connections to a single ClusterIP Service. On affected v1.20 chart versions where
+  explicit ``socketLB.hostNamespaceOnly=false`` or ``bpf.lbAlgorithmAnnotation=false``
+  is overridden, pass ``--set-string extraConfig.bpf-lb-sock-hostns-only=false`` (and
+  ``--set-string extraConfig.bpf-lb-algorithm-annotation=false`` if needed) as a
+  workaround (noting that ``TCPRoute``/``UDPRoute`` backend weights will not be
+  respected).
 
 Deprecated Options
 ##################

@@ -1,3 +1,4 @@
+
 Prerequisites
 #############
 
@@ -143,3 +144,18 @@ Once CRDs are installed, use Helm or Cilium CLI to enable Cilium Gateway API con
         .. code-block:: shell-session
 
             $ cilium status
+
+.. note::
+
+   When ``gatewayAPI.enabled=true``, the Cilium Helm chart defaults
+   ``socketLB.hostNamespaceOnly`` (``bpf-lb-sock-hostns-only``) and
+   ``bpf.lbAlgorithmAnnotation`` (``bpf-lb-algorithm-annotation``) to ``true``
+   so that per-backend weights on ``TCPRoute`` and ``UDPRoute`` take effect.
+   Because ``socketLB.hostNamespaceOnly=true`` limits socket-level load
+   balancing to the host namespace, in-cluster pods opening a high rate of
+   short-lived connections to a single ClusterIP Service may experience
+   ephemeral port exhaustion (``EADDRNOTAVAIL``). Explicitly setting
+   ``socketLB.hostNamespaceOnly=false`` or ``bpf.lbAlgorithmAnnotation=false``
+   takes precedence over the Gateway API default, with the caveat that
+   per-backend weights on ``TCPRoute`` and ``UDPRoute`` will not be respected
+   when either option is ``false``.

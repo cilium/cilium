@@ -209,7 +209,7 @@
      - bool
      - ``false``\
    * - :spelling:ignore:`bpf.lbAlgorithmAnnotation`
-     - Enable the option to define the load balancing algorithm on a per-service basis through service.cilium.io/lb-algorithm annotation.
+     - Enable the option to define the load balancing algorithm on a per-service basis through service.cilium.io/lb-algorithm annotation. Defaults to ``true`` when ``gatewayAPI.enabled=true``\ , otherwise ``false``.
      - bool
      - ``false``\
    * - :spelling:ignore:`bpf.lbExternalClusterIP`
