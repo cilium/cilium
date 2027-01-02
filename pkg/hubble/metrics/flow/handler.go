@@ -20,10 +20,9 @@ import (
 )
 
 type flowHandler struct {
-	flows     *prometheus.CounterVec
-	context   *api.ContextOptions
-	AllowList filters.FilterFuncs
-	DenyList  filters.FilterFuncs
+	flows   *prometheus.CounterVec
+	context *api.ContextOptions
+	Filters *filters.BoundedFilters
 }
 
 func (h *flowHandler) Init(registry *prometheus.Registry, options *api.MetricConfig) error {
@@ -63,7 +62,7 @@ func (h *flowHandler) ListMetricVec() []*prometheus.MetricVec {
 }
 
 func (h *flowHandler) ProcessFlow(ctx context.Context, flow *flowpb.Flow) error {
-	if !filters.Apply(h.AllowList, h.DenyList, &v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
+	if !h.Filters.Match(&v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
 		return nil
 	}
 
@@ -119,11 +118,7 @@ func (h *flowHandler) HandleConfigurationUpdate(cfg *api.MetricConfig) error {
 
 func (h *flowHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.AllowList, err = filters.BuildFilterList(context.Background(), cfg.IncludeFilters, filters.DefaultFilters(slog.Default()))
-	if err != nil {
-		return err
-	}
-	h.DenyList, err = filters.BuildFilterList(context.Background(), cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
 	if err != nil {
 		return err
 	}

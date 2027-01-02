@@ -24,9 +24,8 @@ type dnsHandler struct {
 	includeQuery bool
 	ignoreAAAA   bool
 
-	context   *api.ContextOptions
-	AllowList filters.FilterFuncs
-	DenyList  filters.FilterFuncs
+	context *api.ContextOptions
+	Filters *filters.BoundedFilters
 
 	queries       *prometheus.CounterVec
 	responses     *prometheus.CounterVec
@@ -121,7 +120,7 @@ func (h *dnsHandler) ProcessFlow(ctx context.Context, flow *flowpb.Flow) error {
 		return nil
 	}
 
-	if !filters.Apply(h.AllowList, h.DenyList, &v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
+	if !h.Filters.Match(&v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
 		return nil
 	}
 
@@ -188,11 +187,7 @@ func (h *dnsHandler) HandleConfigurationUpdate(cfg *api.MetricConfig) error {
 
 func (h *dnsHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.AllowList, err = filters.BuildFilterList(context.Background(), cfg.IncludeFilters, filters.DefaultFilters(slog.Default()))
-	if err != nil {
-		return err
-	}
-	h.DenyList, err = filters.BuildFilterList(context.Background(), cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
 	if err != nil {
 		return err
 	}

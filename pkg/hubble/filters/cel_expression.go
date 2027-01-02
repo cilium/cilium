@@ -114,12 +114,10 @@ func compileCELFilters(exprs []string) ([]cel.Program, error) {
 	return programs, nil
 }
 
-func filterByCELExpression(ctx context.Context, log *slog.Logger, exprs []string) (FilterFunc, error) {
-	programs, err := compileCELFilters(exprs)
-	if err != nil {
-		return nil, err
-	}
-
+// filterByCELExpression returns a FilterFunc that filters a flow by the
+// compiled CEL programs. The filter function returns true if and only if one
+// of the programs evaluates to true for the flow.
+func filterByCELExpression(ctx context.Context, log *slog.Logger, programs []cel.Program) FilterFunc {
 	return func(ev *v1.Event) bool {
 		for _, prg := range programs {
 			out, _, err := prg.ContextEval(ctx, map[string]any{
@@ -146,7 +144,7 @@ func filterByCELExpression(ctx context.Context, log *slog.Logger, exprs []string
 			}
 		}
 		return false
-	}, nil
+	}
 }
 
 // CELExpressionFilter implements filtering based on CEL (common expression
@@ -158,11 +156,11 @@ type CELExpressionFilter struct {
 // OnBuildFilter builds a CEL expression filter.
 func (t *CELExpressionFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
 	if exprs := ff.GetExperimental().GetCelExpression(); exprs != nil {
-		filter, err := filterByCELExpression(ctx, t.log, exprs)
+		programs, err := compileCELFilters(exprs)
 		if err != nil {
 			return nil, err
 		}
-		return []FilterFunc{filter}, nil
+		return []FilterFunc{filterByCELExpression(ctx, t.log, programs)}, nil
 	}
 	return []FilterFunc{}, nil
 }

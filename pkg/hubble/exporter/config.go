@@ -73,8 +73,7 @@ func (f *exporterFactory) Create(config ExporterConfig) (FlowLogExporter, error)
 
 func (f *exporterFactory) create(config *FlowLogConfig) (*exporter, error) {
 	exporterOpts := []Option{
-		WithAllowList(f.logger, config.IncludeFilters),
-		WithDenyList(f.logger, config.ExcludeFilters),
+		WithFilters(f.logger, config.IncludeFilters, config.ExcludeFilters),
 		WithFieldMask(config.FieldMask),
 		WithFieldAggregate(config.FieldAggregate),
 		WithAggregationInterval(time.Duration(config.AggregationInterval)),

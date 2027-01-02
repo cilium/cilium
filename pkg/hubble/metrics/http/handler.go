@@ -29,8 +29,7 @@ type httpHandler struct {
 	responses *prometheus.CounterVec
 	duration  *prometheus.HistogramVec
 	context   *api.ContextOptions
-	AllowList filters.FilterFuncs
-	DenyList  filters.FilterFuncs
+	Filters   *filters.BoundedFilters
 	useV2     bool
 	exemplars bool
 
@@ -197,7 +196,7 @@ func (h *httpHandler) processMetricsV2(flow *flowpb.Flow) error {
 	reporter := h.reporter(flow)
 	traceID := h.traceID(flow)
 
-	if !filters.Apply(h.AllowList, h.DenyList, &v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
+	if !h.Filters.Match(&v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
 		return nil
 	}
 
@@ -232,7 +231,7 @@ func (h *httpHandler) processMetricsV1(flow *flowpb.Flow) error {
 	reporter := h.reporter(flow)
 	traceID := h.traceID(flow)
 
-	if !filters.Apply(h.AllowList, h.DenyList, &v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
+	if !h.Filters.Match(&v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
 		return nil
 	}
 
@@ -333,11 +332,7 @@ func (h *httpHandler) setPaths(paths *pathtemplate.Matcher, p *api.PathContext) 
 
 func (h *httpHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.AllowList, err = filters.BuildFilterList(context.Background(), cfg.IncludeFilters, filters.DefaultFilters(slog.Default()))
-	if err != nil {
-		return err
-	}
-	h.DenyList, err = filters.BuildFilterList(context.Background(), cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
 	if err != nil {
 		return err
 	}

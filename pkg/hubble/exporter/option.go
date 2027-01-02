@@ -30,10 +30,10 @@ type Options struct {
 	OnExportEvent       []OnExportEvent
 
 	// keep types that can't be marshalled as JSON private
-	newWriterFunc             NewWriterFunc
-	newEncoderFunc            NewEncoderFunc
-	allowFilters, denyFilters filters.FilterFuncs
-	aggregationInterval       time.Duration
+	newWriterFunc       NewWriterFunc
+	newEncoderFunc      NewEncoderFunc
+	filters             *filters.BoundedFilters
+	aggregationInterval time.Duration
 }
 
 // Option customizes the configuration of the hubble server.
@@ -55,26 +55,14 @@ func WithNewEncoderFunc(newEncoderFunc NewEncoderFunc) Option {
 	}
 }
 
-// WithAllowListFilter sets allowlist filter for the exporter.
-func WithAllowList(log *slog.Logger, f []*flowpb.FlowFilter) Option {
+// WithFilters sets the allow and deny list filters for the exporter.
+func WithFilters(log *slog.Logger, allow, deny []*flowpb.FlowFilter) Option {
 	return func(o *Options) error {
-		filterList, err := filters.BuildFilterList(context.Background(), f, filters.DefaultFilters(log))
+		flowFilters, err := filters.FromProto(context.Background(), allow, deny, filters.DefaultFilters(log))
 		if err != nil {
 			return err
 		}
-		o.allowFilters = filterList
-		return nil
-	}
-}
-
-// WithDenyListFilter sets denylist filter for the exporter.
-func WithDenyList(log *slog.Logger, f []*flowpb.FlowFilter) Option {
-	return func(o *Options) error {
-		filterList, err := filters.BuildFilterList(context.Background(), f, filters.DefaultFilters(log))
-		if err != nil {
-			return err
-		}
-		o.denyFilters = filterList
+		o.filters = flowFilters
 		return nil
 	}
 }
@@ -132,12 +120,8 @@ func WithOnExportEventFunc(onExportEventFunc OnExportEventFunc) Option {
 	return WithOnExportEvent(onExportEventFunc)
 }
 
-func (o *Options) AllowFilters() filters.FilterFuncs {
-	return o.allowFilters
-}
-
-func (o *Options) DenyFilters() filters.FilterFuncs {
-	return o.denyFilters
+func (o *Options) Filters() *filters.BoundedFilters {
+	return o.filters
 }
 
 func (o *Options) NewWriterFunc() NewWriterFunc {

@@ -21,8 +21,7 @@ import (
 type sctpHandler struct {
 	sctpChunkTypes *prometheus.CounterVec
 	context        *api.ContextOptions
-	AllowList      filters.FilterFuncs
-	DenyList       filters.FilterFuncs
+	Filters        *filters.BoundedFilters
 }
 
 func (h *sctpHandler) Init(registry *prometheus.Registry, options *api.MetricConfig) error {
@@ -72,7 +71,7 @@ func (h *sctpHandler) ProcessFlow(ctx context.Context, flow *flowpb.Flow) error 
 		return nil
 	}
 
-	if !filters.Apply(h.AllowList, h.DenyList, &v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
+	if !h.Filters.Match(&v1.Event{Event: flow, Timestamp: &timestamppb.Timestamp{}}) {
 		return nil
 	}
 
@@ -104,11 +103,7 @@ func (h *sctpHandler) HandleConfigurationUpdate(cfg *api.MetricConfig) error {
 
 func (h *sctpHandler) SetFilters(cfg *api.MetricConfig) error {
 	var err error
-	h.AllowList, err = filters.BuildFilterList(context.Background(), cfg.IncludeFilters, filters.DefaultFilters(slog.Default()))
-	if err != nil {
-		return err
-	}
-	h.DenyList, err = filters.BuildFilterList(context.Background(), cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
+	h.Filters, err = filters.FromProto(context.Background(), cfg.IncludeFilters, cfg.ExcludeFilters, filters.DefaultFilters(slog.Default()))
 	if err != nil {
 		return err
 	}

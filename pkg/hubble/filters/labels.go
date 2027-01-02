@@ -50,9 +50,8 @@ func parseSelector(selector string) (k8sLabels.Selector, error) {
 	return k8sLabels.Parse(translated)
 }
 
-// FilterByLabelSelectors returns a FilterFunc. The FilterFunc returns true if and only if any of the
-// specified selectors select the event. The caller specifies how to extract labels from the event.
-func FilterByLabelSelectors(labelSelectors []string, getLabels func(*v1.Event) k8sLabels.Labels) (FilterFunc, error) {
+// parseSelectors parses each of labelSelectors.
+func parseSelectors(labelSelectors []string) ([]k8sLabels.Selector, error) {
 	selectors := make([]k8sLabels.Selector, 0, len(labelSelectors))
 	for _, selector := range labelSelectors {
 		s, err := parseSelector(selector)
@@ -61,13 +60,18 @@ func FilterByLabelSelectors(labelSelectors []string, getLabels func(*v1.Event) k
 		}
 		selectors = append(selectors, s)
 	}
+	return selectors, nil
+}
 
+// filterByLabelSelectors returns a FilterFunc. The FilterFunc returns true if and only if any of the
+// specified selectors select the event. The caller specifies how to extract labels from the event.
+func filterByLabelSelectors(selectors []k8sLabels.Selector, getLabels func(*v1.Event) k8sLabels.Labels) FilterFunc {
 	return func(ev *v1.Event) bool {
 		labels := getLabels(ev)
 		return slices.ContainsFunc(selectors, func(selector k8sLabels.Selector) bool {
 			return selector.Matches(labels)
 		})
-	}, nil
+	}
 }
 
 // LabelsFilter implements filtering based on labels
@@ -78,27 +82,27 @@ func (l *LabelsFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter)
 	var fs []FilterFunc
 
 	if ff.GetSourceLabel() != nil {
-		slf, err := FilterByLabelSelectors(ff.GetSourceLabel(), sourceLabels)
+		selectors, err := parseSelectors(ff.GetSourceLabel())
 		if err != nil {
 			return nil, fmt.Errorf("invalid source label filter: %w", err)
 		}
-		fs = append(fs, slf)
+		fs = append(fs, filterByLabelSelectors(selectors, sourceLabels))
 	}
 
 	if ff.GetDestinationLabel() != nil {
-		dlf, err := FilterByLabelSelectors(ff.GetDestinationLabel(), destinationLabels)
+		selectors, err := parseSelectors(ff.GetDestinationLabel())
 		if err != nil {
 			return nil, fmt.Errorf("invalid destination label filter: %w", err)
 		}
-		fs = append(fs, dlf)
+		fs = append(fs, filterByLabelSelectors(selectors, destinationLabels))
 	}
 
 	if ff.GetNodeLabels() != nil {
-		nlf, err := FilterByLabelSelectors(ff.GetNodeLabels(), nodeLabels)
+		selectors, err := parseSelectors(ff.GetNodeLabels())
 		if err != nil {
 			return nil, fmt.Errorf("invalid node label filter: %w", err)
 		}
-		fs = append(fs, nlf)
+		fs = append(fs, filterByLabelSelectors(selectors, nodeLabels))
 	}
 
 	return fs, nil

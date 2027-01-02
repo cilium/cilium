@@ -201,9 +201,9 @@ func TestFQDNFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := BuildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&FQDNFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&FQDNFilter{}})
 			if (err != nil) != tt.wantErr {
-				t.Errorf("BuildFilterList() with FQDNFilter: error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("buildFilterList() with FQDNFilter: error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			for i, ev := range tt.args.ev {
@@ -295,7 +295,7 @@ func Test_filterByDNSQuery(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := BuildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&FQDNFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&FQDNFilter{}})
 			assert.Equal(t, tt.wantErr, err != nil)
 			if err == nil {
 				got := fl.MatchOne(tt.args.ev)

@@ -5,6 +5,7 @@ package filters
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	flowpb "github.com/cilium/cilium/api/v1/flow"
@@ -13,13 +14,9 @@ import (
 )
 
 // filterByNodeNames returns a function that filters flow events based on the
-// node name.
-func filterByNodeNames(nodeNames []string) (FilterFunc, error) {
-	nodeNameRegexp, err := compileNodeNamePattern(nodeNames)
-	if err != nil {
-		return nil, err
-	}
-
+// node name. The filter function returns true if and only if the node name,
+// with a cluster name, matches nodeNameRegexp.
+func filterByNodeNames(nodeNameRegexp *regexp.Regexp) FilterFunc {
 	return func(ev *v1.Event) bool {
 		nodeName := ev.GetFlow().GetNodeName()
 		if nodeName == "" {
@@ -30,7 +27,7 @@ func filterByNodeNames(nodeNames []string) (FilterFunc, error) {
 			nodeName = ciliumDefaults.ClusterName + "/" + nodeName
 		}
 		return nodeNameRegexp.MatchString(nodeName)
-	}, nil
+	}
 }
 
 // A NodeNameFilter filters on node name.
@@ -40,12 +37,12 @@ type NodeNameFilter struct{}
 func (n *NodeNameFilter) OnBuildFilter(ctx context.Context, ff *flowpb.FlowFilter) ([]FilterFunc, error) {
 	var fs []FilterFunc
 
-	if ff.GetNodeName() != nil {
-		nodeNameF, err := filterByNodeNames(ff.GetNodeName())
+	if patterns := ff.GetNodeName(); patterns != nil {
+		nodeNameRegexp, err := compileNodeNamePattern(patterns)
 		if err != nil {
 			return nil, err
 		}
-		fs = append(fs, nodeNameF)
+		fs = append(fs, filterByNodeNames(nodeNameRegexp))
 	}
 
 	return fs, nil

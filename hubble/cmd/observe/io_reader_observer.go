@@ -77,8 +77,7 @@ type ioReaderClient struct {
 	scanner        *bufio.Scanner
 	discardUnknown bool
 	request        *observerpb.GetFlowsRequest
-	allow          filters.FilterFuncs
-	deny           filters.FilterFuncs
+	filters        *filters.BoundedFilters
 
 	// Used for --last
 	buffer *container.RingBuffer[*observerpb.GetFlowsResponse]
@@ -88,11 +87,7 @@ type ioReaderClient struct {
 }
 
 func newIOReaderClient(ctx context.Context, logger *slog.Logger, scanner *bufio.Scanner, request *observerpb.GetFlowsRequest) (*ioReaderClient, error) {
-	allow, err := filters.BuildFilterList(ctx, request.GetWhitelist(), filters.DefaultFilters(logger))
-	if err != nil {
-		return nil, err
-	}
-	deny, err := filters.BuildFilterList(ctx, request.GetBlacklist(), filters.DefaultFilters(logger))
+	flowFilters, err := filters.FromProto(ctx, request.GetWhitelist(), request.GetBlacklist(), filters.DefaultFilters(logger))
 	if err != nil {
 		return nil, err
 	}
@@ -108,8 +103,7 @@ func newIOReaderClient(ctx context.Context, logger *slog.Logger, scanner *bufio.
 	return &ioReaderClient{
 		scanner: scanner,
 		request: request,
-		allow:   allow,
-		deny:    deny,
+		filters: flowFilters,
 		buffer:  buf,
 	}, nil
 }
@@ -219,7 +213,7 @@ func (c *ioReaderClient) unmarshalNext() *observerpb.GetFlowsResponse {
 	if c.request.GetUntil() != nil && c.request.GetUntil().AsTime().Before(res.GetTime().AsTime()) {
 		return nil
 	}
-	if !filters.Apply(c.allow, c.deny, &v1.Event{Timestamp: res.GetTime(), Event: res.GetFlow()}) {
+	if !c.filters.Match(&v1.Event{Timestamp: res.GetTime(), Event: res.GetFlow()}) {
 		return nil
 	}
 	return &res

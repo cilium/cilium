@@ -151,9 +151,9 @@ func TestEventTypeFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fl, err := BuildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&EventTypeFilter{}})
+			fl, err := buildFilterList(t.Context(), tt.args.f, []OnBuildFilter{&EventTypeFilter{}})
 			if (err != nil) != tt.wantErr {
-				t.Errorf("BuildFilterList() with EventTypeFilter: error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("buildFilterList() with EventTypeFilter: error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			for i, ev := range tt.args.ev {
