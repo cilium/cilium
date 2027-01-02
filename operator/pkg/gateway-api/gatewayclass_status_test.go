@@ -69,8 +69,14 @@ func Test_gatewayClassAcceptedCondition(t *testing.T) {
 	}
 }
 
-func Test_gatewayClassSupportsTLSRouteModeTerminate(t *testing.T) {
-	assert.Contains(t, gatewayClassSupportedFeatures, gatewayv1.SupportedFeature{
+func Test_gatewayClassSupportedFeatures(t *testing.T) {
+	gwc := setGatewayClassSupportedFeatures(&gatewayv1.GatewayClass{})
+	assert.Contains(t, gwc.Status.SupportedFeatures, gatewayv1.SupportedFeature{
 		Name: gatewayv1.FeatureName(features.SupportTLSRouteModeTerminate),
 	})
+	for _, meshFeature := range features.SetsToNamesSet(features.MeshCoreFeatures, features.MeshExtendedFeatures).UnsortedList() {
+		assert.NotContains(t, gwc.Status.SupportedFeatures, gatewayv1.SupportedFeature{
+			Name: gatewayv1.FeatureName(meshFeature),
+		})
+	}
 }
