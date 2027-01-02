@@ -172,6 +172,16 @@ func createTestEndpoint(t *testing.T, uid string, id uint16) (*endpoint.Endpoint
 	return ep, cleanup
 }
 
+func TestPrivilegedZDSEnrollWithoutPodMetadata(t *testing.T) {
+	server := setupZDSTestSuite(t)
+
+	ep, cleanup := createTestEndpoint(t, testUID, 1)
+	defer cleanup()
+	ep.SetPod(nil)
+
+	require.ErrorIs(t, server.EnrollEndpoint(ep), ErrNoPodMetadata)
+}
+
 func TestPrivilegedZDSConnHandlerEndpointUpdate(t *testing.T) {
 	server := setupZDSTestSuite(t)
 

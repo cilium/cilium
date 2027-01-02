@@ -5,10 +5,12 @@ package reconciler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"log/slog"
 
+	"github.com/cilium/cilium/pkg/controller"
 	"github.com/cilium/cilium/pkg/endpoint"
 	"github.com/cilium/cilium/pkg/endpointmanager"
 	"github.com/cilium/cilium/pkg/endpointstate"
@@ -16,9 +18,11 @@ import (
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2alpha1"
 	"github.com/cilium/cilium/pkg/k8s/resource"
 	"github.com/cilium/cilium/pkg/k8s/types"
+	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging/logfields"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/promise"
+	"github.com/cilium/cilium/pkg/time"
 	"github.com/cilium/cilium/pkg/ztunnel/config"
 	"github.com/cilium/cilium/pkg/ztunnel/table"
 	"github.com/cilium/cilium/pkg/ztunnel/xds"
@@ -28,6 +32,8 @@ import (
 	"github.com/cilium/statedb"
 	"github.com/cilium/statedb/reconciler"
 )
+
+var enrollWithMetadataControllerGroup = controller.NewGroup("ztunnel-enroll-with-metadata")
 
 type params struct {
 	cell.In
@@ -46,6 +52,9 @@ type params struct {
 }
 
 type EnrollmentReconciler struct {
+	// enrollmentLocks keeps a background enrollment from overtaking a removal.
+	enrollmentLocks lock.KeyedMutex[uint16]
+
 	db                          *statedb.DB
 	logger                      *slog.Logger
 	enrolledNamespaceTable      statedb.RWTable[*table.EnrolledNamespace]
@@ -138,7 +147,7 @@ func (ops *EnrollmentReconciler) Update(ctx context.Context, txn statedb.ReadTxn
 		if ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 			continue
 		}
-		err := ops.endpointEnroller.EnrollEndpoint(ep)
+		err := ops.enroll(ep)
 		if err != nil {
 			ops.logger.Error("Failed to enroll endpoint to ztunnel",
 				logfields.K8sNamespace, ns.Name,
@@ -158,7 +167,7 @@ func (ops *EnrollmentReconciler) Delete(ctx context.Context, txn statedb.ReadTxn
 		if ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 			continue
 		}
-		err := ops.endpointEnroller.DisenrollEndpoint(ep)
+		err := ops.disenroll(ep)
 		if err != nil {
 			ops.logger.Error("Failed to disenroll endpoint from ztunnel",
 				logfields.K8sNamespace, ns.Name,
@@ -255,6 +264,10 @@ func (ops *EnrollmentReconciler) EndpointCreated(ep *endpoint.Endpoint) {
 	if epNamespace == "" || ep.GetContainerNetnsPath() == "" || isZtunnelPod(ep) {
 		return
 	}
+	defer ops.enrollmentLocks.Lock(ep.ID)()
+	if !ep.IsAlive() {
+		return
+	}
 	// Check if namespace is enrolled
 	txn := ops.db.ReadTxn()
 	_, _, found := ops.enrolledNamespaceTable.Get(txn, table.EnrolledNamespaceByName(epNamespace))
@@ -272,7 +285,35 @@ func (ops *EnrollmentReconciler) EndpointCreated(ep *endpoint.Endpoint) {
 			logfields.Pod, ep.K8sPodName,
 			logfields.Error, err,
 		)
+		// Don't retry other errors: a rejected request closes the connection all endpoints share.
+		if errors.Is(err, zds.ErrNoPodMetadata) {
+			ops.enrollWithMetadata(ep)
+		}
 	}
+}
+
+func (ops *EnrollmentReconciler) enrollWithMetadata(ep *endpoint.Endpoint) {
+	ep.UpdateController(fmt.Sprintf("ztunnel-enroll-with-metadata (%d)", ep.ID), controller.ControllerParams{
+		Group:            enrollWithMetadataControllerGroup,
+		MaxRetryInterval: 10 * time.Second,
+		DoFunc: func(context.Context) error {
+			if ep.GetPod() == nil {
+				return zds.ErrNoPodMetadata
+			}
+			ops.EndpointCreated(ep)
+			return nil
+		},
+	})
+}
+
+func (ops *EnrollmentReconciler) enroll(ep *endpoint.Endpoint) error {
+	defer ops.enrollmentLocks.Lock(ep.ID)()
+	return ops.endpointEnroller.EnrollEndpoint(ep)
+}
+
+func (ops *EnrollmentReconciler) disenroll(ep *endpoint.Endpoint) error {
+	defer ops.enrollmentLocks.Lock(ep.ID)()
+	return ops.endpointEnroller.DisenrollEndpoint(ep)
 }
 
 func (ops *EnrollmentReconciler) EndpointDeleted(ep *endpoint.Endpoint, _ endpoint.DeleteConfig) {
@@ -291,7 +332,7 @@ func (ops *EnrollmentReconciler) EndpointDeleted(ep *endpoint.Endpoint, _ endpoi
 		)
 		return
 	}
-	err := ops.endpointEnroller.DisenrollEndpoint(ep)
+	err := ops.disenroll(ep)
 	if err != nil {
 		ops.logger.Error("Failed to disenroll endpoint from ztunnel",
 			logfields.K8sNamespace, epNamespace,

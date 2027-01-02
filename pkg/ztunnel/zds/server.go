@@ -116,10 +116,12 @@ func (zc *ztunnelConn) sendAndWaitForAck(req *pb.WorkloadRequest, netnsPath stri
 	return nil
 }
 
+var ErrNoPodMetadata = errors.New("no pod metadata")
+
 func endpointToWorkload(ep *endpoint.Endpoint) (*pb.AddWorkload, error) {
 	pod := ep.GetPod()
 	if pod == nil {
-		return nil, fmt.Errorf("endpoint %d has no pod metadata", ep.GetID16())
+		return nil, fmt.Errorf("endpoint %d has %w", ep.GetID16(), ErrNoPodMetadata)
 	}
 
 	namespace := ep.GetK8sNamespace()
